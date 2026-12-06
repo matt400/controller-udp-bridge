@@ -100,12 +100,15 @@ Raspberry Pi OS / Debian / Ubuntu:
 
 ```
 sudo apt install python3 python3-evdev bluez git
-git clone https://github.com/matt400/controller-udp-bridge
-cd controller-udp-bridge/sender
-cp sender.example.toml sender.toml
-nano sender.toml                        # uncomment and set: host = "PC's IP"
+sudo git clone https://github.com/matt400/controller-udp-bridge /opt/controller-udp-bridge
+cd /opt/controller-udp-bridge/sender
+sudo cp sender.example.toml sender.toml
+sudo nano sender.toml                   # uncomment and set: host = "PC's IP"
 sudo ./install-service.sh
 ```
+
+The service runs as root, so its code lives in a root-owned folder (`/opt`). The installer refuses a clone that another
+user can change, e.g. one in your home folder (details: [docs/SECURITY.md](docs/SECURITY.md)).
 
 postmarketOS / Alpine: `doas apk add python3 py3-evdev bluez git`, and `doas` instead of `sudo` in the other commands.
 

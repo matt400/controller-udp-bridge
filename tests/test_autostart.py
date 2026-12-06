@@ -89,4 +89,40 @@ assert not A.run_admin_task() and runs[-1][0] == "/query", "task without the hig
 qrc[0] = 1
 assert not A.run_admin_task(), "brak zadania"
 ok("DualSenseBridgeAdmin task: created without a trigger, run only with the highest privileges")
+
+# ---------- code a regular user can change: no task with the highest privileges ----------
+script = os.path.join(os.path.dirname(A.__file__), "receiver_controller.py")
+tasks = {}
+def task_schtasks(*args):
+    runs.append(args)
+    name = args[args.index("/tn") + 1]
+    if args[0] == "/query":
+        return types.SimpleNamespace(returncode=0 if name in tasks else 1, stdout=tasks.get(name, ""), stderr="")
+    if args[0] == "/create":
+        tasks[name] = open(args[args.index("/xml") + 1], encoding="utf-16").read()
+    if args[0] == "/delete":
+        tasks.pop(name, None)
+    return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+A._schtasks = task_schtasks
+A.create_task(r"C:\Py\pythonw.exe", f'"{script}" --config r.toml', elevated=True)
+A.create_task(r"C:\Py\pythonw.exe", f'"{script}"', elevated=True, name=A.ADMIN_NAME, logon=False)
+assert A.demote() and A.LEAST in tasks[A.NAME] and A.ADMIN_NAME not in tasks
+assert "--config r.toml" in tasks[A.NAME] and "<LogonTrigger>" in tasks[A.NAME], "the autostart keeps its command and trigger"
+assert not A.demote(), "nothing elevated left: no change"
+ok("demote: the autostart task back to normal privileges (own command kept), the admin task removed")
+
+import rx_security, rx_config
+calls = []
+A.elevate = lambda *a: calls.append("elevate") or True
+A.ensure_admin_task = lambda *a: calls.append("admin") or True
+A.demote = lambda: calls.append("demote") or True
+rx_config.autostart_command = lambda: ("py.exe", "rc.py")
+rx_security.elevation_exposed = lambda: True
+A.sync_privileges()
+assert calls == ["demote"], calls
+calls.clear()
+rx_security.elevation_exposed = lambda: False
+A.sync_privileges()
+assert calls == ["elevate", "admin"], calls
+ok("sync_privileges: exposed code -> demote only (no task without a UAC prompt); secured -> elevate + the admin task")
 print("AUTOSTART OK")

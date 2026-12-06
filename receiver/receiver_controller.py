@@ -80,23 +80,15 @@ def _startup_events(rx_winapi: ModuleType) -> None:
         return
 
     def migrate() -> None:
-        """Autostart housekeeping thread.
-
-        Migrate the old Run entry, then raise the task to the highest privileges and refresh the admin task.
-        """
+        """Autostart housekeeping thread: migrate the old Run entry, then set the tasks' privileges (rx_autostart.sync_privileges)."""
         import rx_autostart
         if rx_autostart.migrate():
             ev.info(_("Autostart przeniesiony do Harmonogramu zadań - receiver startuje zaraz po zalogowaniu"))
-        # the receiver runs as administrator (HIDMaestro): the autostart task gets the highest privileges - from the
-        # next logon it starts like that on its own, without a UAC prompt
-        if not rx_winapi.is_admin():
-            return
-        rx_autostart.harden()                       # an older task: add -E -s before it starts as administrator again
-        cmd = rx_config.autostart_command()
-        if rx_autostart.elevate(*cmd):
-            ev.info(_("Autostart ustawiony na uprawnienia administratora (HIDMaestro)"))
-        rx_autostart.ensure_admin_task(*cmd)       # the next manual start as administrator without a UAC prompt
+        if rx_winapi.is_admin():
+            rx_autostart.harden()                   # an older task: add -E -s before it starts as administrator again
+            rx_autostart.sync_privileges()
     threading.Thread(target=migrate, name="autostart", daemon=True).start()
+
 
 
 def _gamebar() -> None:

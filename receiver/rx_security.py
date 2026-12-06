@@ -1,6 +1,8 @@
 """Receiver: security settings check - warnings in the log at startup and the Settings -> Security card.
 
   code_exposed() an elevated receiver whose code (or .git) a regular user can change - the updater refuses git then
+  elevation_exposed()  code_exposed() or a Python / own HIDMaestro DLL a regular user can change - then no task may start the
+                 receiver as administrator without a UAC prompt (rx_autostart.demote)
   issues()       list of problems (Issue): no HMAC key, the paired key file readable without elevation (rx_keyfile), DSU
                  server reachable from the network, receiver or Python folder or an own HIDMaestro.Core.dll (Settings ->
                  Pads) writable without administrator rights (the receiver runs as administrator - an ordinary program
@@ -131,6 +133,18 @@ def code_exposed() -> bool:
     if w is None or not w.is_admin():
         return False
     return any(w.code_exposed(path) is True for path in protected_paths())
+
+
+def elevation_exposed() -> bool:
+    """Tell whether an elevated receiver loads anything a regular user can change: its code, its Python or an own DLL.
+
+    Such a receiver must not keep a task that starts it with the highest privileges (no UAC prompt): any program of the
+    user could change one of these files and get administrator rights at the next start. Not elevated / not Windows -> False.
+    """
+    w = _winapi()
+    if w is None or not w.is_admin():
+        return False
+    return code_exposed() or w.code_exposed(python_dir()) is True or any(w.code_exposed(p) is True for p in own_dll_paths())
 
 
 def issues() -> list[Issue]:

@@ -1,6 +1,7 @@
 """Receiver window: the Backups and Security tabs of the settings window (Security also holds pairing with the sender)."""
 from __future__ import annotations
 
+import threading
 
 from rx_i18n import _
 from PySide6.QtCore import Qt, QTimer
@@ -323,4 +324,7 @@ class SafetyTabs(TabBase):
         """Harden the receiver folder and show the result."""
         ok, msg = rx_security.harden()
         self._status(("✓ " if ok else "") + msg, "ok" if ok else "bad")
+        if ok:
+            import rx_autostart     # the folder is safe now: the tasks may start the receiver as administrator again
+            threading.Thread(target=rx_autostart.sync_privileges, name="autostart", daemon=True).start()
         self._sec_state()

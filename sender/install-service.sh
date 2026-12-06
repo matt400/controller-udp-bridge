@@ -5,6 +5,7 @@
 #   doas ./install-service.sh                     sender arguments: --config sender.toml (the file next to the script)
 #   doas ./install-service.sh 192.168.1.4 --key X  your own sender arguments (the key goes to the environment file)
 #   doas ./install-service.sh --own-root ...      make root the owner of the sender code (see below)
+#   doas ./install-service.sh --allow-insecure ...  install even though another user can change the code (not recommended)
 #   doas ./install-service.sh --remove            remove the service
 #
 # Security (docs/SECURITY.md):
@@ -16,6 +17,8 @@
 #   git pull then runs as root; run ./setup-update-key.sh through doas in that case). It also needs every folder above the
 #   repository to be root's and not writable by others: in /home/USER the user could simply rename the repository and put
 #   their own in its place. --own-root refuses such a place and tells how to move the repository (e.g. to /opt).
+#   A plain install refuses such a repository too (code owned by another user, or a folder above it that others can
+#   change): the documented way is a clone by root in /opt. --allow-insecure installs anyway, with a warning.
 #
 # Log: journalctl -u dualsense-sender
 # Tests: ROOT=directory - the files go under ROOT, the service is not started.
@@ -68,10 +71,14 @@ if [ "${1:-}" = "--remove" ]; then
 fi
 
 OWN_ROOT=0
-if [ "${1:-}" = "--own-root" ]; then
-	OWN_ROOT=1
-	shift
-fi
+ALLOW_INSECURE=0
+while :; do
+	case ${1:-} in
+		--own-root) OWN_ROOT=1; shift ;;
+		--allow-insecure) ALLOW_INSECURE=1; shift ;;
+		*) break ;;
+	esac
+done
 
 if [ $# -eq 0 ]; then
 	if [ -f "$DIR/sender.toml" ]; then
@@ -96,6 +103,31 @@ if [ $OWN_ROOT -eq 1 ] && [ -n "$BAD_PARENT" ]; then
 	echo "--own-root is not enough here: $BAD_PARENT can be changed by a user other than root, so the repository" >&2
 	echo "could be replaced by their own code. Move it to a root folder and install from there:" >&2
 	echo "  doas mkdir -p /opt && doas mv $REPO /opt/ && cd /opt/$(basename "$REPO")/sender && doas ./install-service.sh --own-root ..." >&2
+	exit 1
+fi
+# Who else can change the code (a plain install): the repository's owner when it is not root, a folder above it, or a
+# repository folder writable by the group / others. Empty = only root can.
+EXPOSED=
+if [ $OWN_ROOT -eq 0 ]; then
+	if [ -n "$BAD_PARENT" ]; then
+		EXPOSED=$BAD_PARENT
+	else
+		read -r r_uid r_perm <<-EOF
+		$(stat -c '%u %a' "$REPO")
+		EOF
+		if { [ "$r_uid" -ne 0 ] && [ "$r_uid" -ne "$SAFE_UID" ]; } || [ $(( 0$r_perm & 022 )) -ne 0 ]; then
+			EXPOSED=$REPO
+		fi
+	fi
+fi
+if [ -n "$EXPOSED" ] && [ $ALLOW_INSECURE -eq 0 ]; then
+	echo "Refusing to install: the service runs as root, but $EXPOSED can be changed by another user (owner:" \
+		"$(stat -c %U "$EXPOSED")) - they (and any program of theirs) could run their own code as root." >&2
+	echo "Clone the repository as root into /opt and install from there:" >&2
+	echo "  doas git clone https://github.com/matt400/controller-udp-bridge /opt/controller-udp-bridge" >&2
+	echo "  cd /opt/controller-udp-bridge/sender && doas cp sender.example.toml sender.toml && doas ./install-service.sh" >&2
+	echo "or move this one there: doas mv $REPO /opt/ and run doas ./install-service.sh --own-root ... from /opt." >&2
+	echo "To install here anyway (not recommended): doas $0 --allow-insecure ..." >&2
 	exit 1
 fi
 
@@ -154,10 +186,10 @@ if [ $OWN_ROOT -eq 1 ]; then
 	live && chown -hR 0:0 "$REPO"
 	live && chmod -R go-w "$REPO"
 	echo "Repository $REPO is now owned by root (git pull from the window runs as root)"
-elif [ "$(stat -c %u "$REPO")" -ne 0 ] || [ -n "$BAD_PARENT" ]; then
-	echo "WARNING: the service runs as root, but ${BAD_PARENT:-$REPO} can be changed by another user (owner:" \
-		"$(stat -c %U "${BAD_PARENT:-$REPO}")) - they (and any program of theirs) can change code that runs as root." \
-		"To prevent it: move the repository to a root folder (e.g. /opt) and run doas ./install-service.sh --own-root ..." >&2
+elif [ -n "$EXPOSED" ]; then
+	echo "WARNING (--allow-insecure): the service runs as root, but $EXPOSED can be changed by another user (owner:" \
+		"$(stat -c %U "$EXPOSED")) - they (and any program of theirs) can change code that runs as root." \
+		"To prevent it: clone the repository as root into /opt and install from there." >&2
 fi
 if live; then
 	systemctl daemon-reload

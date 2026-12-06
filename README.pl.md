@@ -100,12 +100,15 @@ Raspberry Pi OS / Debian / Ubuntu:
 
 ```
 sudo apt install python3 python3-evdev bluez git
-git clone https://github.com/matt400/controller-udp-bridge
-cd controller-udp-bridge/sender
-cp sender.example.toml sender.toml
-nano sender.toml                        # odkomentuj i ustaw: host = "IP komputera"
+sudo git clone https://github.com/matt400/controller-udp-bridge /opt/controller-udp-bridge
+cd /opt/controller-udp-bridge/sender
+sudo cp sender.example.toml sender.toml
+sudo nano sender.toml                   # odkomentuj i ustaw: host = "IP komputera"
 sudo ./install-service.sh
 ```
+
+Usługa działa jako root, więc jej kod leży w folderze roota (`/opt`). Instalator odmawia, gdy klon może zmienić inny
+użytkownik, np. w Twoim katalogu domowym (szczegóły: [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md)).
 
 postmarketOS / Alpine: `doas apk add python3 py3-evdev bluez git`, a w pozostałych poleceniach `doas` zamiast `sudo`.
 

@@ -189,6 +189,10 @@ EN: Final[dict[str, str]] = {
         "The DSU server is reachable from the network (dsu_bind): anyone on the local network sees pad motion and "
         "buttons. Set dsu_bind = \"127.0.0.1\" if the emulator runs on this PC.",
     "Zabezpiecz folder": "Secure folder",
+    "Autostart bez uprawnień administratora: folder receivera (albo Python lub własny DLL) może zmienić "
+    "zwykły użytkownik, więc start pyta przez UAC. Użyj Ustawienia → Bezpieczeństwo → „Zabezpiecz folder”.":
+        "Autostart without administrator rights: a regular user can change the receiver folder (or Python, or an own DLL), "
+        "so the start asks through UAC. Use Settings \u2192 Security \u2192 \u201cSecure folder\u201d.",
     "Zapis w folderze receivera tylko dla administratorów (receiver dalej zapisuje ustawienia i się aktualizuje)":
         "Only administrators can write to the receiver folder (the receiver still saves settings and updates itself)",
     "✓ Nie wykryto problemów.": "✓ No problems found.",

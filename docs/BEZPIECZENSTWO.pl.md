@@ -97,8 +97,11 @@ wersji nie jest już używany i można go usunąć.
   Ciebie (hooki, konfiguracja) uruchomiłby kod jako administrator przy następnym sprawdzeniu aktualizacji. Sprawdzany jest
   właściciel **i** uprawnienia: folder utworzony przez administratora w `C:\` należy do Administratorów, ale dziedziczy z
   dysku „Użytkownicy uwierzytelnieni: Modyfikacja”, więc też jest narażony. Dopóki folder jest narażony, receiver w ogóle
-  nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Python
-  zainstalowany „tylko dla tego użytkownika” ma ten sam problem - zainstaluj go dla wszystkich użytkowników.
+  nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Nie
+  zostawia też żadnego zadania, które uruchamia go jako administrator bez okna UAC: zadanie autostartu wraca do zwykłych
+  uprawnień, a zadanie startu na żądanie jest usuwane, więc każdy start pyta przez UAC; po **Zabezpiecz folder** zadania
+  odzyskują uprawnienia. Python zainstalowany „tylko dla tego użytkownika” i własny DLL HIDMaestro w folderze, w którym
+  możesz pisać, mają ten sam problem (i ten sam skutek) - zainstaluj Pythona dla wszystkich użytkowników.
 - **Co działa jako administrator.** Każdy Python uruchamiany przez receiver (restart, podniesienie uprawnień, zadania
   autostartu i DualSenseBridgeAdmin, pip) dostaje `-E -s`: bez zmiennych `PYTHON*` i bez pakietów z Twojego profilu
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
@@ -128,12 +131,12 @@ wersji nie jest już używany i można go usunąć.
   pliku, zanim cokolwiek pobierze lub zapisze: podmienione wydanie nie zapełni dysku przed sprawdzeniem skrótu.
 - **Narzędzia nadajnika.** Nadajnik (root) uruchamia busctl, bluetoothctl, hciconfig i ip pełną ścieżką tylko z
   `/usr/sbin`, `/usr/bin`, `/sbin` i `/bin`, nigdy z `PATH`.
-- **Folder nadajnika.** Usługa działa jako root, a kod leży w folderze użytkownika. `sudo ./install-service.sh
-  --own-root ...` oddaje repozytorium rootowi (przycisk Aktualizuj dalej działa; `setup-update-key.sh` uruchamiaj
-  potem przez `sudo`/`doas`). To pomaga tylko wtedy, gdy każdy folder nad repozytorium też należy do roota: w
-  `/home/UŻYTKOWNIK` Twój użytkownik mógłby zmienić nazwę repozytorium i podłożyć własne, więc `--own-root` tam odmawia.
-  Najpierw je przenieś, np. `sudo mv ~/controller-udp-bridge /opt/`, i uruchom instalator z
-  `/opt/controller-udp-bridge/sender`. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
+- **Folder nadajnika.** Usługa działa jako root, więc nikt inny nie może móc zmienić jej kodu. README klonuje go jako
+  root do `/opt`. Instalator odmawia, gdy repozytorium należy do innego użytkownika albo leży pod folderem, który mogą
+  zmienić inni (w `/home/UŻYTKOWNIK` Twój użytkownik mógłby zmienić nazwę repozytorium i podłożyć własne). Istniejący klon
+  w katalogu domowym: przenieś go, np. `sudo mv ~/controller-udp-bridge /opt/`, i uruchom `sudo ./install-service.sh
+  --own-root ...` z `/opt/controller-udp-bridge/sender` (oddaje repozytorium rootowi; przycisk Aktualizuj dalej działa,
+  `setup-update-key.sh` uruchamiaj potem przez `sudo`/`doas`). `--allow-insecure` instaluje mimo to, z ostrzeżeniem. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
   katalogu domowego roota).
 - **systemd.** Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
   (`ProtectSystem=strict`), `/home` tylko do odczytu, prywatnym `/tmp`, tylko z potrzebnymi uprawnieniami (surowe
