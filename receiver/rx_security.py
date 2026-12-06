@@ -18,6 +18,7 @@ Details and recommendations: docs/SECURITY.md.
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 from collections.abc import MutableMapping
 from dataclasses import dataclass
@@ -40,8 +41,26 @@ UNSAFE_ENV_NAMES: Final = frozenset({"SSH_ASKPASS", "CURL_CA_BUNDLE", "REQUESTS_
 # git reads ~/.gitconfig (and ~/.config/git/config) from the user's profile: core.hooksPath, core.fsmonitor, core.sshCommand,
 # credential helpers there would run as administrator. GIT_CONFIG_GLOBAL replaces both files ("/dev/null": Git for Windows
 # maps it to NUL, and a path it cannot find is skipped as well); the system file (Program Files)
-# stays. ssh (a git remote over SSH) would read ~/.ssh/config (ProxyCommand) - "-F none" reads no config file.
-SAFE_ENV: Final = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSH_COMMAND": "ssh -F none"}
+# stays. ssh (a git remote over SSH) would read ~/.ssh/config (ProxyCommand) - "-F none" reads no config file. It would also
+# trust the host keys in ~/.ssh/known_hosts, which any program of the user can rewrite: with a spoofed github.com in the LAN
+# the update would then pull someone else's code as administrator. The host keys come from github_known_hosts next to this
+# module instead (GitHub's published keys; the folder is writable by administrators only once secured), nothing is added to
+# it, and any other key is refused. A remote on another SSH host fails the check: such a remote needs https.
+KNOWN_HOSTS_FILE: Final = os.path.join(HERE, "github_known_hosts")
+
+
+def pinned_ssh_command(known_hosts: str) -> str:
+    """The ``GIT_SSH_COMMAND`` of an elevated git: no ssh config, host keys only from ``known_hosts``, never asked about or added.
+
+    git runs the command through its own sh, so the path is written with forward slashes (ssh of Git for Windows takes C:/...)
+    and quoted for that shell.
+    """
+    args = ["ssh", "-F", "none", "-o", f"UserKnownHostsFile={known_hosts.replace(os.sep, '/')}",
+            "-o", "GlobalKnownHostsFile=none", "-o", "StrictHostKeyChecking=yes"]
+    return " ".join(shlex.quote(a) for a in args)
+
+
+SAFE_ENV: Final = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSH_COMMAND": pinned_ssh_command(KNOWN_HOSTS_FILE)}
 
 
 @dataclass(frozen=True, slots=True)

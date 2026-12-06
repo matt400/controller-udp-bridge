@@ -111,6 +111,9 @@ older version is no longer used and can be deleted.
   names, not values, are in the log). git as administrator ignores your `%USERPROFILE%\.gitconfig` (hooks, fsmonitor,
   credential helpers there ran as administrator) and, for an SSH remote, your `.ssh\config`; pip ignores `pip.ini` and
   `PIP_*`. .NET installed only in your profile (`DOTNET_ROOT`) is not used - install it for all users.
+  Over SSH it also does not trust `.ssh\known_hosts` from your profile (your programs could add a fake github.com there):
+  host keys come only from `receiver/github_known_hosts` (GitHub's published keys), so a remote on another SSH host fails
+  the update - use an https remote there.
 - **Settings backups.** `remap_file` can point to a folder you may write to, while `backups/` sits next to
   `settings.json`. A backup copies only plain files there: a link (symbolic or hard) in place of a settings file is
   skipped, so it cannot make the receiver copy a file only administrators can read into a backup.
