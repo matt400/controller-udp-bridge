@@ -39,6 +39,12 @@ Actions uruchamia to samo przy każdym pushu i PR (`.github/workflows/tests.yml`
 raport oraz `coverage.xml` i `htmlcov/`; kończy się błędem poniżej `fail_under` z `pyproject.toml`. CI mierzy pokrycie na
 Pythonie 3.13, pokazuje raport w podsumowaniu przebiegu i zachowuje go jako artefakt `coverage`.
 
+Test przechodzi, gdy kończy się kodem 0, nie wypisuje linii `FAIL` i żaden wyjątek nie uciekł z wątku ani zadania asyncio
+(Python tylko je wypisuje, więc wyścig w wątku pomocniczym przechodził niezauważony). Testy działają równolegle (`JOBS=N`,
+domyślnie liczba rdzeni) i tak też najłatwiej wyłapać testy zależne od czasu: `JOBS=6` na maszynie z 2 rdzeniami.
+Sprawdzenie czasu powinno mierzyć to, co kod obiecuje (przerwę pętli zdarzeń, spóźnienie względem terminu), a nie liczyć
+iteracje ani porównywać surowe odstępy, które obciążona maszyna zmienia, choć nic nie jest źle.
+
 Testy obejmują:
 - logikę obu stron: touchpad, gesty, limiter, przepełnienie bufora, skróty, profile, gyro, kształtowanie gałek;
 - komunikację end-to-end przez UDP;

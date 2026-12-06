@@ -47,6 +47,9 @@ xargs -P "$JOBS" -L 1 sh -c '
   export BTLOG="$(mktemp)"
   if out=$(timeout 120 "$@" 2>&1); then printf "OK    %s\n" "$name" > "$res"; else printf "FAIL  %s\n%s\n" "$name" "$(printf "%s\n" "$out" | tail -20)" > "$res"; fi
   if printf "%s" "$out" | grep -q "^FAIL"; then printf "FAIL  %s (assert)\n" "$name" >> "$res"; fi
+  # an exception that killed a thread or an asyncio task only prints (the exit code stays 0): a hidden race must fail the test
+  if printf "%s" "$out" | grep -qE "^(Exception in thread |Task exception was never retrieved|Exception in callback |Unhandled exception in )"; then
+    printf "FAIL  %s (uncaught exception in a thread or task)\n%s\n" "$name" "$(printf "%s\n" "$out" | grep -A12 -E "^(Exception in thread |Task exception|Exception in callback |Unhandled exception in )" | head -30)" >> "$res"; fi
   rm -f "$BTLOG"' "$OUT" < "$OUT/jobs"
 while read -r name _rest; do
   cat "$OUT/res.$name" 2>/dev/null || { printf 'FAIL  %s (no result)\n' "$name"; fail=1; }
