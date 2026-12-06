@@ -37,6 +37,7 @@ fg = [0]
 log = []
 W.foreground_window = lambda: (fg[0], WIN[fg[0]][0] if fg[0] in WIN else None)
 W.is_window = lambda h: h in WIN
+W.window_exe = lambda h: WIN[h][0] if h in WIN else None
 W.is_minimized = lambda h: WIN[h][1]
 def show(h, cmd):
     log.append(("show", h, cmd)); WIN[h][1] = cmd == W.SW_MINIMIZE
@@ -63,6 +64,11 @@ fg[0] = 1; log.clear()
 check(MZ.toggle(0, "desktop") == "minimized" and ("front", 2) in log and WIN[1][1], "target desktop: the shell window takes the front")
 del WIN[1]; fg[0] = 2
 check(MZ.toggle(0, "receiver") == "none" and MZ._game == 0, "the game closed meanwhile -> nothing, forgotten")
+WIN[1] = ["game.exe", False]; fg[0] = 1; MZ.toggle(0, "receiver")
+WIN[1] = ["elevated_tool.exe", False]; fg[0] = 3; log.clear()     # the game closed, Windows gave its handle to another window
+check(MZ.toggle(0, "receiver") == "none" and ("front", 1) not in log and MZ._game == 0,
+      "the remembered handle now names another program's window: not brought to the front, forgotten")
+del WIN[1]; fg[0] = 2
 WIN[1] = ["game.exe", False]; WIN[4] = ["other.exe", False]
 fg[0] = 1; MZ.toggle(0, "receiver"); fg[0] = 4
 check(MZ.toggle(0, "receiver") == "minimized" and MZ._game == 4, "another game in front is minimised (replaces the remembered one)")

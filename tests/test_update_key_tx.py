@@ -98,6 +98,11 @@ check("BatchMode=yes" in calls and f"'-i', '{key}'" in calls and "IdentitiesOnly
 open(authorized, "w").write(pub.split()[1] + "\n")
 r = setup()
 check(r.returncode == 0 and r.stdout.startswith("OK"), f"second run: access confirmed: {r.returncode} {r.stdout}{r.stderr}")
+odd = os.path.join(tmp, "it's a dir")                                   # a path with ' and a space (the ssh command line quotes it)
+shutil.copytree(work, odd, symlinks=True)
+r = subprocess.run(["sh", os.path.join(odd, "sender", "setup-update-key.sh")], capture_output=True, text=True)
+check(r.returncode == 0 and r.stdout.startswith("OK"), f"a clone under a path with ' and a space: access confirmed: {r.returncode} "
+      f"{r.stdout}{r.stderr}")
 open(os.path.join(seed, "a.txt"), "w").write("2")
 git(seed, "commit", "-qam", "nowa wersja"); git(seed, "push", "-q", "origin", "main")
 st, msg, old, new, files = gitupdate.git_pull(work)

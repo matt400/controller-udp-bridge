@@ -408,17 +408,23 @@ def foreground_window() -> tuple[int, str | None]:
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return 0, None
+    return hwnd, window_exe(hwnd)
+
+
+def window_exe(hwnd: int) -> str | None:
+    """Return the lower-case program name of a window's process, or None (no such window, no access)."""
     pid = wt.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) or not pid.value:
+        return None
     h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
     if not h:
-        return hwnd, None
+        return None
     try:
         buf = ctypes.create_unicode_buffer(1024)
         size = wt.DWORD(len(buf))
         if not k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
-            return hwnd, None
-        return hwnd, ntpath.basename(buf.value).lower() or None
+            return None
+        return ntpath.basename(buf.value).lower() or None
     finally:
         k32.CloseHandle(h)
 

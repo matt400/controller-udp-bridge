@@ -185,7 +185,9 @@ class HidWriter:
             t0 = time.perf_counter_ns()
             try:
                 os.write(fd, data)
-            except (BlockingIOError, InterruptedError):
+            except (BlockingIOError, InterruptedError) as e:
+                if tag is not None:             # the self-test record ends as a dropped write instead of staying open
+                    tag.finish(time.perf_counter_ns() - t0, e.errno or 0)
                 continue                        # a full kernel queue is not an error: the next report / refresh follows
             except OSError as e:
                 self._note(kind, 0, False)
