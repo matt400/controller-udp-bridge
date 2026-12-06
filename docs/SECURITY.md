@@ -151,9 +151,12 @@ the commit subject - are shown as plain text, tooltips included. HTML in them ap
 fake window elements or make the receiver open a file or a network share (on Windows that would send your login hash to
 whoever runs the share).
 
-A pad's identity comes from the pad itself (a USB pad can report any serial number). Both sides accept only a MAC address
-or a short device path as a pad id and turn anything else into a short hash, so a pad cannot pass itself off as a game
-profile of another pad. Device names and ids are written to the sender's log without control characters.
+A pad's identity comes from the pad itself (a USB pad can report any serial number). Both sides accept only a MAC
+address or a short device path as a pad id and turn anything else into a short hash, so a pad cannot pass itself off as
+a game profile of another pad. Device names and ids are written to the sender's log without control characters. The
+sender groups a pad's devices (pad, motion sensors, touchpad) by the HID device they belong to, so a device that reports
+a connected pad's MAC cannot attach itself to that pad; while two devices claim one id, the first one keeps it and the
+other is ignored with a line in the log.
 
 ## Reporting a problem
 

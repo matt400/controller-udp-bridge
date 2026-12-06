@@ -15,6 +15,7 @@ from evdev import InputDevice
 
 import sender_calib as calib
 import sender_events as events
+import sender_hidraw
 import sender_padtype as padtype
 import sender_state as state
 import sender_streams as streams
@@ -33,8 +34,10 @@ _MAC = re.compile(r"^[0-9a-f]{2}(:[0-9a-f]{2}){5}$", re.IGNORECASE)
 _not_pads: dict[str, tuple[int, int] | None] = {}   # path -> node identifier (inode, ctime) of a device that is not a pad
 _first_seen: dict[str, float] = {}     # key -> when we first saw an incomplete group of devices
 _no_slot: set[str] = set()             # pads rejected for lack of a free slot (max_pads) - the message once per connection
+_dup_warned: set[tuple[str, str | None]] = set()   # (key, HID device) of a device refused for another pad's id - logged once
 
 INPUT_DIR: Final = b"/dev/input"
+SYS_ROOT = "/sys"                       # the sysfs mount point (tests point it at a fake tree)
 TOUCH_NAME_MARK: Final = "Touchpad"
 MOTION_NAME_MARK: Final = "Motion"
 UNKNOWN_KEY: Final = "unknown"
@@ -81,13 +84,17 @@ def discover() -> dict[str, Group]:
     turned out not to be a supported pad are remembered per node so they are not re-opened on every scan. A duplicate
     device of the same kind inside one group is closed immediately.
 
+    The key is only the pad's identity: the devices of one pad are grouped by the HID device they hang off in sysfs, so a
+    device that reports another pad's MAC as its serial (a USB device can claim any) never joins that pad as its motion or
+    touchpad; see _one_device_per_key.
+
     Blocking (opens every new node): the supervisor runs it in a worker thread, so a pad connecting does not stall the
     read loops of the pads that are already playing.
 
     Returns:
         ``{key: {"pad"|"motion"|"touch": device}}``.
     """
-    groups: dict[str, Group] = {}
+    found: dict[str, dict[str | None, Group]] = {}
     paths = evdev.list_devices()
     for gone in [p for p in _not_pads if p not in paths]:
         del _not_pads[gone]
@@ -106,13 +113,47 @@ def discover() -> dict[str, Group]:
             dev.close()
             _not_pads[path] = nid
             continue
-        group = groups.setdefault(dev.uniq or dev.phys or UNKNOWN_KEY, {})
+        group = found.setdefault(dev.uniq or dev.phys or UNKNOWN_KEY, {}).setdefault(hid_of(path), {})
         kind = _kind_of(dev.name)
         if kind in group:
             dev.close()
         else:
             group[kind] = dev
-    return groups
+    return {key: kept for key, by_hid in found.items() if (kept := _one_device_per_key(key, by_hid)) is not None}
+
+
+def hid_of(path: str) -> str | None:
+    """The sysfs HID device (like 0005:054C:0CE6.0001) an evdev node belongs to, or None when sysfs does not show one.
+
+    A DualSense's pad, motion and touchpad nodes are children of one HID device, so this tells the devices of one physical
+    pad apart from another device that only reports the same serial (uniq).
+    """
+    node = os.path.realpath(f"{SYS_ROOT}/class/input/{os.path.basename(path)}")
+    hid = sender_hidraw.hid_device_dir(node)
+    return None if hid is None else os.path.basename(hid[0])
+
+
+def _one_device_per_key(key: str, by_hid: dict[str | None, Group]) -> Group | None:
+    """Keep one HID device per pad id; the devices of any other one are closed and logged once.
+
+    The pad already running under this id keeps it; otherwise the device whose pad node is the oldest (the lowest event
+    number) wins. Without this, a USB device reporting a connected pad's MAC was grouped with that pad and attached as its
+    motion or touchpad, or took its remembered slot.
+    """
+    running = state.active.get(key)
+    keep: str | None
+    if running is not None:
+        keep = hid_of(os.fsdecode(running.pad_dev.path))
+    else:
+        keep = min(by_hid, key=lambda h: event_num(by_hid[h]["pad"]) if "pad" in by_hid[h] else NO_PAD_ORDER)
+    for hid, group in by_hid.items():
+        if hid == keep:
+            continue
+        close_group(group)
+        if (key, hid) not in _dup_warned:
+            _dup_warned.add((key, hid))
+            print(f"Ignored input device {hid or '?'}: it reports the id {printable(key)} of another pad")
+    return by_hid.get(keep)
 
 
 def close_group(group: Group) -> None:
