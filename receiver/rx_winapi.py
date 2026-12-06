@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from typing import Any, Final
 
@@ -913,3 +914,81 @@ def file_sddl(path: str) -> str | None:
             k32.LocalFree(sd)
     except _WINAPI_ERRORS:
         return None
+
+
+# ---------------- A secret on the clipboard: kept out of the clipboard history and the cloud clipboard ----------------
+CF_UNICODETEXT: Final = 13
+GMEM_MOVEABLE: Final = 0x0002
+CLIPBOARD_OPEN_TRIES: Final = 10        # another program may hold the clipboard open for a moment
+CLIPBOARD_RETRY_S: Final = 0.02
+# Registered formats that Windows' clipboard history (Win + V) and cloud clipboard look for: the first one present (any data)
+# keeps clipboard monitors away, the other two set to a DWORD 0 keep the content out of the history and the cloud sync.
+# https://learn.microsoft.com/windows/win32/dataxchg/clipboard-formats#cloud-clipboard-and-clipboard-history-formats
+_PRIVATE_FORMATS: Final = (("ExcludeClipboardContentFromMonitorProcessing", b"\0"), ("CanIncludeInClipboardHistory", bytes(4)),
+                           ("CanUploadToCloudClipboard", bytes(4)))
+
+
+def _declare_clipboard_api() -> None:
+    """Declare the clipboard / global memory calls: a HANDLE is pointer-sized, ctypes' default int would cut it on 64-bit."""
+    user32.OpenClipboard.argtypes = [wt.HWND]
+    user32.SetClipboardData.argtypes = [wt.UINT, wt.HANDLE]
+    user32.SetClipboardData.restype = wt.HANDLE
+    user32.RegisterClipboardFormatW.argtypes = [wt.LPCWSTR]
+    user32.RegisterClipboardFormatW.restype = wt.UINT
+    k32.GlobalAlloc.argtypes = [wt.UINT, ctypes.c_size_t]
+    k32.GlobalAlloc.restype = wt.HGLOBAL
+    k32.GlobalLock.argtypes = k32.GlobalUnlock.argtypes = k32.GlobalFree.argtypes = [wt.HGLOBAL]
+    k32.GlobalLock.restype = ctypes.c_void_p
+
+
+def _put_clipboard(fmt: int, data: bytes) -> bool:
+    """Hand ``data`` in format ``fmt`` to the open clipboard; it owns the memory after a successful SetClipboardData."""
+    mem = k32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+    if not mem:
+        return False
+    ptr = k32.GlobalLock(mem)
+    if not ptr:
+        k32.GlobalFree(mem)
+        return False
+    ctypes.memmove(ptr, data, len(data))
+    k32.GlobalUnlock(mem)
+    if user32.SetClipboardData(fmt, mem):
+        return True
+    k32.GlobalFree(mem)
+    return False
+
+
+def copy_secret(text: str, hwnd: int) -> bool:
+    """Put ``text`` on the clipboard so that the clipboard history (Win + V) and the cloud clipboard never keep it.
+
+    Done with the Win32 clipboard directly: Qt's QMimeData with these extra formats made PySide6 crash at exit. The data is
+    rendered at once (no delayed rendering), so it stays on the clipboard after the receiver exits. ``hwnd`` must be a real
+    window of this process: with no owner, EmptyClipboard makes every SetClipboardData fail.
+
+    Returns:
+        True when the text and the private formats were set; False when the clipboard could not be used (nothing of the
+        text is left there then).
+    """
+    try:
+        _declare_clipboard_api()
+        for _ in range(CLIPBOARD_OPEN_TRIES):
+            if user32.OpenClipboard(hwnd):
+                break
+            time.sleep(CLIPBOARD_RETRY_S)
+        else:
+            return False
+        try:
+            if not user32.EmptyClipboard():
+                return False
+            formats = [(user32.RegisterClipboardFormatW(name), data) for name, data in _PRIVATE_FORMATS]
+            if not all(fmt and _put_clipboard(fmt, data) for fmt, data in formats):
+                user32.EmptyClipboard()
+                return False
+            if not _put_clipboard(CF_UNICODETEXT, (text + "\0").encode("utf-16-le")):
+                user32.EmptyClipboard()
+                return False
+            return True
+        finally:
+            user32.CloseClipboard()
+    except _WINAPI_ERRORS:
+        return False

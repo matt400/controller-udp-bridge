@@ -59,9 +59,11 @@ nowy klucz.
 
 ## Ręczne ustawienie klucza
 
-1. Wygeneruj: Ustawienia → Bezpieczeństwo → **Kopiuj nowy klucz** albo
-   `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
-2. Receiver: `key = "..."` w `receiver.toml` (albo zmienna środowiskowa `PADKEY`).
+1. Wygeneruj: Ustawienia → Bezpieczeństwo → **Kopiuj nowy klucz** (klucz jest oznaczony tak, żeby historia schowka
+   Windows i schowek w chmurze go nie zatrzymały) albo `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+2. Receiver: `key = "..."` w `receiver.toml` (albo zmienna środowiskowa `PADKEY`). W przeciwieństwie do klucza z
+   parowania (zaszyfrowanego, czytelnego tylko dla administratorów) klucz wpisany tutaj zostaje jawnym tekstem, który
+   mogą odczytać Twoje programy; bezpieczniej jest sparować.
 3. Nadajnik: `key = "..."` w `sender.toml` albo `sudo ./install-service.sh <IP PC> --key "..."` - instalator wpisuje
    klucz do `/etc/dualsense-sender.env` (prawa 0600), a nie do polecenia usługi, które każdy użytkownik widzi w `ps`.
 4. Uruchom oba ponownie. Inny klucz po obu stronach okno zgłasza w dzienniku zdarzeń.

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from rx_i18n import _
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QLayout, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLayout, QVBoxLayout, QWidget)
 
 import pairing
 import rx_backup
 import rx_pairing
 import rx_security
 import rx_update
+import rx_winapi
 from rx_backup import Backup
 from rx_qt_icons import icon, pixmap
 from rx_qt_style import set_prop
@@ -307,9 +308,14 @@ class SafetyTabs(TabBase):
         self.sec_harden.setVisible(any(i.code == "folder" for i in found))
 
     def _sec_key(self) -> None:
-        """Copy a freshly generated HMAC key to the clipboard."""
+        """Copy a freshly generated HMAC key to the clipboard, kept out of the clipboard history and the cloud clipboard.
+
+        No fallback to Qt's clipboard: that one would put the key into the history, where it outlives the paste.
+        """
         from proto import generate_key
-        QApplication.clipboard().setText(generate_key())
+        if not rx_winapi.copy_secret(generate_key(), int(self.sec_now.window().winId())):
+            self._status(_("Nie udało się skopiować klucza do schowka - spróbuj ponownie."), "bad")
+            return
         self._status(_("✓ Nowy klucz w schowku - wpisz go jako key w receiver.toml i w sender.toml, potem uruchom "
                        "oba programy ponownie."), "ok")
 

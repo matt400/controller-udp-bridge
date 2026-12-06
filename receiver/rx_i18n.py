@@ -192,6 +192,7 @@ EN: Final[dict[str, str]] = {
     "Zapis w folderze receivera tylko dla administratorów (receiver dalej zapisuje ustawienia i się aktualizuje)":
         "Only administrators can write to the receiver folder (the receiver still saves settings and updates itself)",
     "✓ Nie wykryto problemów.": "✓ No problems found.",
+    "Nie udało się skopiować klucza do schowka - spróbuj ponownie.": "Could not copy the key to the clipboard - try again.",
     "✓ Nowy klucz w schowku - wpisz go jako key w receiver.toml i w sender.toml, potem uruchom oba programy ponownie.":
         "✓ New key in the clipboard - put it as key in receiver.toml and in sender.toml, then restart both programs.",
     "Odrzucono przeterminowane pakiety nadajnika (powtórzone nagranie albo problem z zegarem)":

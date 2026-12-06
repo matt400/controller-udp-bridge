@@ -57,9 +57,11 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
 
 ## Setting a key by hand
 
-1. Generate one: Settings → Security → **Copy a new key**, or
-   `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
-2. Receiver: `key = "..."` in `receiver.toml` (or the `PADKEY` environment variable).
+1. Generate one: Settings → Security → **Copy a new key** (the key is marked so that the Windows clipboard history and
+   the cloud clipboard do not keep it), or `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+2. Receiver: `key = "..."` in `receiver.toml` (or the `PADKEY` environment variable). Unlike a paired key (encrypted,
+   readable by administrators only), a key written there stays plain text that your programs can read; pairing is the
+   safer way.
 3. Sender: `key = "..."` in `sender.toml`, or `sudo ./install-service.sh <PC IP> --key "..."` - the installer puts the
    key into `/etc/dualsense-sender.env` (mode 0600), not into the service command line, which every user can see in
    `ps`.
