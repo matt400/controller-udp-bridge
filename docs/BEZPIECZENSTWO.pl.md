@@ -116,6 +116,9 @@ wersji nie jest już używany i można go usunąć.
   pomocnicy logowania z niego działali jako administrator), a przy zdalnym repozytorium po SSH także `.ssh\config`; pip
   pomija `pip.ini` i `PIP_*`. .NET zainstalowany tylko w Twoim profilu (`DOTNET_ROOT`) nie jest używany - zainstaluj go
   dla wszystkich użytkowników.
+  Po SSH nie ufa też `.ssh\known_hosts` z Twojego profilu (Twoje programy mogłyby dopisać tam fałszywy github.com):
+  klucze hostów pochodzą tylko z `receiver/github_known_hosts` (opublikowane klucze GitHuba), więc zdalne repozytorium na
+  innym hoście SSH nie przejdzie aktualizacji - użyj tam adresu https.
 - **Kopie ustawień.** `remap_file` może wskazywać folder, do którego możesz pisać, a `backups/` leży obok
   `settings.json`. Kopia bierze stamtąd tylko zwykłe pliki: link (symboliczny albo twardy) w miejscu pliku ustawień jest
   pomijany, więc nie każe receiverowi skopiować do kopii pliku, który mogą czytać tylko administratorzy.

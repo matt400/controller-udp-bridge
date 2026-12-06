@@ -4,7 +4,7 @@ An elevated process gets the user's environment and profile, which any program o
 core.hooksPath or core.fsmonitor ran that program as administrator at the next update (a real git pull below); after
 rx_security.clean_environment the same pull runs nothing from the profile.
     python3 tests/test_elevated_env.py receiver"""
-import os, shutil, subprocess, sys, tempfile
+import base64, hashlib, os, shlex, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import gitupdate, rx_security, rx_update
@@ -19,7 +19,24 @@ env = {"GIT_CONFIG_GLOBAL": "C:\\Users\\u\\evil", "Git_Exec_Path": "x", "GCM_TRA
 removed = rx_security.clean_environment(env)
 check(set(env) == {"PATH", "PADKEY", "HTTPS_PROXY", *rx_security.SAFE_ENV}, f"only unrelated variables stay ({sorted(env)})")
 check(len(removed) == 13 and "Git_Exec_Path" in removed, f"names in any case removed ({sorted(removed)})")
-check(env["GIT_CONFIG_GLOBAL"] == "/dev/null" and env["GIT_SSH_COMMAND"] == "ssh -F none", "git: no global config, ssh without config")
+check(env["GIT_CONFIG_GLOBAL"] == "/dev/null", "git: no global config")
+
+# ---- ssh: no config, and only GitHub's published host keys from the receiver folder (never ~/.ssh/known_hosts) ----
+ssh = shlex.split(env["GIT_SSH_COMMAND"])
+check(ssh[:3] == ["ssh", "-F", "none"], f"ssh reads no config file ({ssh})")
+opts = dict(a.split("=", 1) for a in ssh[3:] if a != "-o")
+check(opts == {"UserKnownHostsFile": rx_security.KNOWN_HOSTS_FILE.replace(os.sep, "/"),
+               "GlobalKnownHostsFile": "none", "StrictHostKeyChecking": "yes"},
+      f"host keys only from the pinned file, never accepted or added ({opts})")
+odd = shlex.split(rx_security.pinned_ssh_command("C:\\Program Files\\it's\\github_known_hosts".replace("\\", os.sep)))
+check(any(a.endswith("Program Files/it's/github_known_hosts") for a in odd), f"a path with a space and a quote survives git's sh ({odd})")
+# GitHub's published SHA256 fingerprints (docs.github.com: GitHub's SSH key fingerprints)
+GITHUB = {"ssh-ed25519": "+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU", "ecdsa-sha2-nistp256": "p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM",
+          "ssh-rsa": "uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s"}
+with open(rx_security.KNOWN_HOSTS_FILE, encoding="ascii") as f:
+    lines = [ln.split() for ln in f if ln.strip()]
+prints = {kind: base64.b64encode(hashlib.sha256(base64.b64decode(key)).digest()).decode().rstrip("=") for _, kind, key in lines}
+check(all(host == "github.com" for host, _, _ in lines) and prints == GITHUB, f"the pinned file holds exactly GitHub's keys ({prints})")
 
 # ---- protect_elevated: only an elevated receiver on Windows ----
 calls = []
