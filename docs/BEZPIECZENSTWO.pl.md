@@ -108,6 +108,11 @@ wersji nie jest już używany i można go usunąć.
   pomocnicy logowania z niego działali jako administrator), a przy zdalnym repozytorium po SSH także `.ssh\config`; pip
   pomija `pip.ini` i `PIP_*`. .NET zainstalowany tylko w Twoim profilu (`DOTNET_ROOT`) nie jest używany - zainstaluj go
   dla wszystkich użytkowników.
+- **Kopie ustawień.** `remap_file` może wskazywać folder, do którego możesz pisać, a `backups/` leży obok
+  `settings.json`. Kopia bierze stamtąd tylko zwykłe pliki: link (symboliczny albo twardy) w miejscu pliku ustawień jest
+  pomijany, więc nie każe receiverowi skopiować do kopii pliku, który mogą czytać tylko administratorzy.
+- **Pobieranie HIDMaestro.** Oprócz przypiętego SHA-256 każdego pliku receiver sprawdza w katalogu zipa rozmiar każdego
+  pliku, zanim cokolwiek pobierze lub zapisze: podmienione wydanie nie zapełni dysku przed sprawdzeniem skrótu.
 - **Narzędzia nadajnika.** Nadajnik (root) uruchamia busctl, bluetoothctl, hciconfig i ip pełną ścieżką tylko z
   `/usr/sbin`, `/usr/bin`, `/sbin` i `/bin`, nigdy z `PATH`.
 - **Folder nadajnika.** Usługa działa jako root, a kod leży w folderze użytkownika. `sudo ./install-service.sh

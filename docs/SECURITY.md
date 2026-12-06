@@ -105,6 +105,11 @@ older version is no longer used and can be deleted.
   names, not values, are in the log). git as administrator ignores your `%USERPROFILE%\.gitconfig` (hooks, fsmonitor,
   credential helpers there ran as administrator) and, for an SSH remote, your `.ssh\config`; pip ignores `pip.ini` and
   `PIP_*`. .NET installed only in your profile (`DOTNET_ROOT`) is not used - install it for all users.
+- **Settings backups.** `remap_file` can point to a folder you may write to, while `backups/` sits next to
+  `settings.json`. A backup copies only plain files there: a link (symbolic or hard) in place of a settings file is
+  skipped, so it cannot make the receiver copy a file only administrators can read into a backup.
+- **HIDMaestro download.** Besides the pinned SHA-256 of every file, the size of each file is checked in the zip's
+  directory before anything is downloaded or written: a tampered release cannot fill the disk before the hash check.
 - **Sender tools.** The sender (root) starts busctl, bluetoothctl, hciconfig and ip by full path from `/usr/sbin`,
   `/usr/bin`, `/sbin` and `/bin` only, never from `PATH`.
 - **Sender folder.** The service runs as root, the code is in your user's folder. `sudo ./install-service.sh --own-root

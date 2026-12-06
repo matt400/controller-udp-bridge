@@ -87,10 +87,14 @@ def read_json_object(path: str) -> dict[str, Any]:
     Raises:
         FileNotFoundError: The file does not exist (callers usually treat that as "nothing saved yet").
         OSError: The file cannot be read.
-        ValueError: The file is not valid JSON, or its top level is not an object (``json.JSONDecodeError`` is a ValueError).
+        ValueError: The file is not valid JSON (nested too deeply included), or its top level is not an object
+            (``json.JSONDecodeError`` is a ValueError).
     """
     with open(path, encoding="utf-8") as f:
-        data = json.load(f)
+        try:
+            data = json.load(f)
+        except RecursionError:          # "[[[[..." a few thousand deep: not a settings file, and callers catch ValueError
+            raise ValueError("JSON nested too deeply") from None
     if not isinstance(data, dict):
         raise ValueError(f"expected a JSON object, got {type(data).__name__}")
     return data
