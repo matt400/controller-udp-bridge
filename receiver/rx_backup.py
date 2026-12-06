@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
 import time
 from dataclasses import dataclass
 from typing import Final
@@ -29,6 +30,7 @@ DIR_NAME: Final = "backups"
 META: Final = "meta.json"
 SHORT_COMMIT: Final = 7          # the length of an abbreviated git commit
 REASONS: Final = ("update", "restore", "manual")
+MAX_FILE_BYTES: Final = 16 << 20   # a settings file larger than this is not a settings file: not copied
 
 
 
@@ -45,6 +47,27 @@ def files() -> dict[str, str]:
     return {"settings.json": path("SETTINGS_PATH", "settings.json"), "console.json": path("CONSOLE_PATH", "console.json"),
             "remap.json": remap, "padcal.json": os.path.join(beside_remap, "padcal.json"),
             "gyrostick.json": os.path.join(beside_remap, "gyrostick.json")}
+
+
+def _read_own(path: str) -> bytes | None:
+    """Read a settings file for a backup, or None when it is missing or not a plain file of its own.
+
+    remap_file can point to a folder the user may write to, while backups/ is next to settings.json: a link (symbolic or
+    hard) placed there would make the receiver, as administrator, copy any file it can read into a backup. Only a regular
+    file with one name is read, and the open file must be the one checked (no swap in between).
+    """
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > MAX_FILE_BYTES:
+            return None
+        with open(path, "rb") as f:
+            opened = os.fstat(f.fileno())
+            if (opened.st_dev, opened.st_ino) != (st.st_dev, st.st_ino):
+                return None
+            data = f.read(MAX_FILE_BYTES + 1)
+    except OSError:
+        return None
+    return data if len(data) <= MAX_FILE_BYTES else None
 
 
 def backup_dir() -> str:
@@ -69,7 +92,7 @@ def create(reason: str = "update", commit: str = "", new: str = "") -> Backup | 
 
     Returns the Backup, or None when none of the files exists yet. Backups beyond the newest KEEP are deleted.
     """
-    present = {n: p for n, p in files().items() if os.path.isfile(p)}
+    present = {n: data for n, p in files().items() if (data := _read_own(p)) is not None}
     if not present:
         return None
     now = time.time()
@@ -80,8 +103,8 @@ def create(reason: str = "update", commit: str = "", new: str = "") -> Backup | 
         n += 1
         path = os.path.join(root, f"{base}-{n}")
     os.makedirs(path)
-    for name, src in present.items():
-        shutil.copy2(src, os.path.join(path, name))
+    for name, data in present.items():
+        write_file(os.path.join(path, name), data)
     meta = {"time": now, "commit": commit[:SHORT_COMMIT], "new": new[:SHORT_COMMIT], "reason": reason if reason in REASONS else "manual"}
     write_json(os.path.join(path, META), meta, indent=2)
     prune()

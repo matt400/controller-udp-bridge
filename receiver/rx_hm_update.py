@@ -73,6 +73,10 @@ ZIP_LOCAL_HEADER_LEN: Final = 30
 HTTP_PARTIAL: Final = 206
 PREFETCH_MAX: Final = 128 << 20
 LOCAL_SLACK: Final = 1 << 12                # an entry's local header can be longer than in the zip directory (the extra field)
+# Room for the largest file taken from the zip (the biggest, Microsoft.Windows.SDK.NET.dll, has a few tens of MB). The
+# size comes from the zip directory and is checked before anything is downloaded or written: a tampered release must not
+# fill the disk before the SHA-256 check (zipfile never reads past an entry's declared size).
+MAX_ENTRY_BYTES: Final = 128 << 20
 UA: Final = {"User-Agent": "dualsense-bridge"}
 _TAG: Final = re.compile(r"^v?(\d+(?:\.\d+)*)$")
 _SHA256: Final = re.compile(r"[0-9a-f]{64}")
@@ -191,9 +195,8 @@ def bad_versions() -> dict[str, str]:
     Entries with an environment reason (env_reason) do not count; the file is not rewritten for that.
     """
     try:
-        with open(_state_path(), encoding="utf-8") as f:
-            bad = json.load(f).get("bad")
-    except (OSError, ValueError, AttributeError):
+        bad = read_json_object(_state_path()).get("bad")
+    except (OSError, ValueError):
         return {}
     if not isinstance(bad, dict):
         return {}
@@ -389,6 +392,9 @@ def pick(infos: Iterable[zipfile.ZipInfo]) -> list[zipfile.ZipInfo]:
 
     The DLL from the zip root (or the first one found) and its WinRT dependencies from the folder of the application
     that ships it (HIDMaestroTest) - without test applications, samples and second copies of the DLL.
+
+    Raises:
+        OSError: The DLL is missing, or a chosen entry is larger than MAX_ENTRY_BYTES.
     """
     files = [i for i in infos if not i.is_dir()]
     by_name: dict[str, zipfile.ZipInfo] = {}
@@ -401,7 +407,12 @@ def pick(infos: Iterable[zipfile.ZipInfo]) -> list[zipfile.ZipInfo]:
     # only from the DLL folder, not someone else's from a subfolder
     wanted = {posixpath.join(folder, n): n for n in EXTRAS}
     extras = {wanted[_name(i)]: i for i in files if _name(i) in wanted}
-    return picked + [extras[n] for n in EXTRAS if n in extras]
+    chosen = picked + [extras[n] for n in EXTRAS if n in extras]
+    for i in chosen:
+        if max(i.file_size, i.compress_size) > MAX_ENTRY_BYTES:
+            raise OSError(f"{_name(i)} in the release zip is {max(i.file_size, i.compress_size) / 1e6:.0f} MB - not a "
+                          f"HIDMaestro file, not installing")
+    return chosen
 
 
 def entry_span(info: zipfile.ZipInfo) -> tuple[int, int]:
