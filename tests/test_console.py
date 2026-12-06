@@ -122,7 +122,7 @@ check(det("dpad_up")(0, 0, -1, 0, 0) and not det("dpad_up")(0, 0, 1, 0, 0) and d
 check(det("r2")(0, 0, 0, 0, 200) and not det("r2")(0, 0, 0, 0, 10) and det("l2")(0, 0, 0, 255, 0), "triggers")
 ok("detector: buttons, d-pad, triggers")
 
-# ---------- double click toggles ON/OFF (through the real rx_net.handle) ----------
+# ---------- double click toggles ON/OFF (through the real PI.handle) ----------
 c = new_console(audio_tv="LG TV", audio_pc="Głośniki", double_click_ms=400)
 click(); clock.advance(0.05); click()
 check(turned(c), "PS double click -> ON")

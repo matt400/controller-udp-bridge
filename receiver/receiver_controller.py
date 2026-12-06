@@ -7,7 +7,9 @@ Files: proto.py (shared), rx_config.py, rx_state.py, rx_buttons.py (remap + rema
        rx_shape.py (deadzones, curves, gyro), rx_hotkeys.py (PS shortcuts), rx_games.py (profile per game),
        rx_gyro.py (gyro as a mouse), rx_gstick.py + rx_gstick_io.py (pad tilt as a stick),
        rx_feedback.py (rumble, lightbar, confirmations),
-       rx_winapi.py, rx_mouse.py, rx_hidmouse.py (HID mouse), rx_report.py, rx_net.py, rx_dsu.py, rx_vpad.py,
+       rx_winapi.py, rx_mouse.py, rx_hidmouse.py (HID mouse), rx_report.py,
+       rx_net.py (socket, control packets) + rx_padin.py (per-pad packets), rx_dsu.py, rx_vpad.py,
+       rx_hm.py + rx_hm_il.py + rx_hm_output.py (HIDMaestro),
        rx_haptics.py (game HD haptics),
        rx_speaker.py (pad speaker),
        rx_console.py + rx_audio.py (console mode: monitor / TV, console.json),
@@ -324,6 +326,7 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     import rx_feedback
     import rx_haptics
     import rx_net
+    import rx_padin
     import rx_state as S
     import rx_winapi
 
@@ -341,7 +344,7 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     rx_haptics.stop_all()               # ends a running haptics stream (HAPT_END) before the socket closes
     for i in range(C.NUM_PADS):
         S.want[i].clear()
-        rx_net.clear_slot(i)
+        rx_padin.clear_slot(i)
         S.wake[i].set()
     deadline = time.monotonic() + 2.0
     for t in slot_threads:      # slot threads remove their virtual pads (HIDMaestro Dispose; thread end = removed)

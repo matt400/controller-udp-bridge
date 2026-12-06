@@ -207,7 +207,7 @@ def _net() -> Any:
 
 def pc_us(perf_ns: int) -> int:
     """A perf_counter_ns time as the PC clock the sender's records use (the pong2 clock: perf + the process base, us, low 32 bits)."""
-    base: int = _net().clock.base
+    base: int = S.clock.base
     return ((perf_ns + base) // 1000) & UINT32_MASK
 
 

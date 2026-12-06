@@ -135,7 +135,7 @@ def create(backend: Any, i: int) -> Device:
     """Create the virtual precision touchpad of slot i with a loaded HIDMaestro backend.
 
     Raises:
-        rx_hm.HMError: Binding SubmitTouch failed.
+        rx_hm_il.HMError: Binding SubmitTouch failed.
         Exception: HIDMaestro / the driver refused to create the device.
     """
     return Device(*rx_hm.create_touchpad(backend, INDEX_BASE + i, VID, PID, CONTACTS, WIDTH_MM, HEIGHT_MM,

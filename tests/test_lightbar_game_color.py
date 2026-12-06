@@ -48,8 +48,8 @@ F.game(0, rgb=(7, 8, 9))
 check(not F.fb[0].note, "further game colours without new entries")
 F.reset(0)
 check(not F.fb[0].note and not F.fb[0].has_rgb, "a new virtual pad starts from scratch")
-import rx_hm
-_motors, rgb = rx_hm.parse_ds4_output(rx_hm.DS4_OUT_REPORT, [rx_hm.DS4_F_LIGHTBAR, 0, 0, 0, 0, 9, 9, 9])
+import rx_hm_output
+_motors, rgb = rx_hm_output.parse_ds4_output(rx_hm_output.DS4_OUT_REPORT, [rx_hm_output.DS4_F_LIGHTBAR, 0, 0, 0, 0, 9, 9, 9])
 F.game(0, rgb=rgb)
 check(F.fb[0].note and (F.fb[0].r, F.fb[0].g, F.fb[0].b) == (9, 9, 9), "a DS4 output report (HIDMaestro): the game colour is marked too")
 F.reset(0)

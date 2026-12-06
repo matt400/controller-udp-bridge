@@ -90,12 +90,12 @@ ok("protocol: state2 / pong2 / trig by length, signature, one proto.py in common
 
 # ---------- measurement: the network segment from the PC clock ----------
 arr = 5_000_000_000                                   # ns
-assert rx_net._latency((arr // 1000 - 700, 1500, 300), arr) == (arr, 1500, 300, 700)
-assert rx_net._latency((0, 1500, 300), arr) is None and rx_net._latency((1, LAT_NONE, 300), arr) is None
-wrap = rx_net._latency(((arr // 1000 - 700) & 0xFFFFFFFF, 1500, 300), arr)
+assert PI._latency((arr // 1000 - 700, 1500, 300), arr) == (arr, 1500, 300, 700)
+assert PI._latency((0, 1500, 300), arr) is None and PI._latency((1, LAT_NONE, 300), arr) is None
+wrap = PI._latency(((arr // 1000 - 700) & 0xFFFFFFFF, 1500, 300), arr)
 assert wrap[3] == 700, "32-bit send time - overflow does not matter"
-assert rx_net._latency((arr // 1000 + 50, 1500, 300), arr)[3] == 0, "clocks offset by a fraction of the RTT -> 0, not negative"
-assert rx_net._latency((arr // 1000 - 3_000_000, 1500, 300), arr) is None, "network > 1 s = a bad clock, not a measurement"
+assert PI._latency((arr // 1000 + 50, 1500, 300), arr)[3] == 0, "clocks offset by a fraction of the RTT -> 0, not negative"
+assert PI._latency((arr // 1000 - 3_000_000, 1500, 300), arr) is None, "network > 1 s = a bad clock, not a measurement"
 ok("network measurement: PC clock, 32-bit overflow, negative -> 0, absurd rejected")
 
 # ---------- rx_latency: segment means, mean / p95 / max of the sum, window ----------
@@ -134,12 +134,12 @@ S.want[0].set(); S.alive[0] = True
 S.ignore_until[0] = 0
 S.states[0].lat = None; S.last_v[0] = None
 d = cod.pack(T_STATE2, 0, *st, (arr // 1000 - 400) & 0xFFFFFFFF, 900, 100)
-rx_net.handle(T_STATE2, 0, d, arr)
+PI.handle(T_STATE2, 0, d, arr)
 assert S.states[0].lat == (arr, 900, 100, 400), S.states[0].lat
 st2 = (130, *st[1:])
-rx_net.handle(T_STATE2, 0, cod.pack(T_STATE2, 0, *st2, 1, 5, 5), arr + 10)
+PI.handle(T_STATE2, 0, cod.pack(T_STATE2, 0, *st2, 1, 5, 5), arr + 10)
 assert S.states[0].lat == (arr, 900, 100, 400), "the measurement of the oldest unsent change stays"
-rx_net.clear_slot(0)
+PI.clear_slot(0)
 assert S.states[0].lat is None and not S.alive[0]
 ok("handle: measurement from state2 into the slot state (rx_vpad ends it at the HIDMaestro submit), slot clearing")
 

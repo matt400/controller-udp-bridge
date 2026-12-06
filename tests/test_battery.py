@@ -33,7 +33,7 @@ ok("BATT_UNKNOWN clears the battery")
 # ---------- the dispatch path (a real packet) ----------
 S.sender_batt = None
 pkt = cod.pack(T_BUILD3, 255, b"abc1234", 5, 0, MAC, BC, 61 | BATT_CHARGING)
-assert rx_net._on_control(T_BUILD3, 255, 1, pkt, ("192.168.1.50", 5005), time.monotonic(), 0)
+assert N._on_control(T_BUILD3, 255, 1, pkt, ("192.168.1.50", 5005), time.monotonic(), 0)
 assert S.sender_batt == (61, True) and S.peer == ("192.168.1.50", 5005), "build3 reaches on_build through _on_control"
 ok("build3 through the receive path")
 

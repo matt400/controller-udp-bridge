@@ -19,7 +19,7 @@ def mouse_thread() -> None:
     """Integrate each pad's gyro velocity into whole-pixel mouse moves.
 
     Sleeps on S.gyro_wake while no pad has a velocity - with no timeout: a velocity appears only through recompute, and
-    every state packet that leaves one wakes the thread (rx_net._on_state, S.set_remap, S.set_blocked; the shutdown wakes
+    every state packet that leaves one wakes the thread (rx_padin._on_state, S.set_remap, S.set_blocked; the shutdown wakes
     it too). Otherwise, every STEP_S it multiplies the velocity by the elapsed
     time (capped at MAX_DT) and adds the fractional remainder left from the previous step. Only the integer part is
     sent as a relative mouse move; the fraction is carried over, so slow movements are not lost to rounding.

@@ -39,7 +39,7 @@ class Timer:
 
 F.release_triggers = rec("release_triggers")
 rx_haptics.stop_all = rec("haptics.stop_all")
-N.clear_slot = rec("clear_slot")
+PI.clear_slot = rec("clear_slot")
 N.close = rec("net.close")
 rx_console.is_on = lambda: False
 rx_console.close = rec("console.close")

@@ -48,7 +48,7 @@ S.pad_kind[0] = None
 def kind_later():
     time.sleep(0.05)
     S.pad_kind[0] = (0, 0)
-    S.slots_touched()                       # what rx_net._on_padkind does
+    S.slots_touched()                       # what PI._on_padkind does
 
 
 threading.Thread(target=kind_later, daemon=True).start()
@@ -79,7 +79,7 @@ S.sender_info[1] = None
 def version_later():
     time.sleep(0.05)
     S.sender_info[1] = (0, 0, 0)
-    S.slots_touched()                       # what rx_net._on_version does
+    S.slots_touched()                       # what PI._on_version does
 
 
 threading.Thread(target=version_later, daemon=True).start()

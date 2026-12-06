@@ -16,7 +16,7 @@ check(all(abs(B._inv(B._inv(v)) - v) <= 1 for v in range(256)), "double inversio
 
 # ---------- PS held while the pad powers on ----------
 PS = BIT[316]
-H.reset(1); N._digital[1] = None
+H.reset(1); PI._digital[1] = None
 calls.clear()
 C.PS_HOLD_ACTION = "gamebar"
 state(1, mask=PS)                                   # first state after connecting: PS held since power-on

@@ -30,6 +30,7 @@ import rx_feedback as F
 import rx_swap
 import rx_haptics
 import rx_hm
+import rx_hm_il
 import rx_latency
 import rx_settings
 import rx_state as S
@@ -301,7 +302,7 @@ def hm_backend() -> rx_hm.Backend | None:
     global hm_note
     try:
         b = rx_hm.get(rx_settings.cur.vpad.hm_dll)
-    except rx_hm.HMError as e:
+    except rx_hm_il.HMError as e:
         _note_hm(_("HIDMaestro jest jeszcze pobierany") if e.missing and hm_auto_enabled() else str(e))
         return None
     hm_note = None
