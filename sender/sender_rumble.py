@@ -56,7 +56,7 @@ from sender_tick import OneShot
 from sender_trigfx import Effects, GameFx, TriggerFx
 from proto import (CAP_HAPTICS, CAP_SPEAKER, CAP_TRIGGERS, MUTE_OFF, MUTE_PULSE, PLAYER_LEDS_MASK, RFX_HOLD_S, RUMBLE_EVDEV,
                    RUMBLE_HIDRAW, SRC_PC, SRC_REPEAT, SRC_WATCHDOG, TRIG2_OFF, WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF, WHY_OK,
-                   WHY_OPEN)
+                   WHY_OPEN, printable)
 
 # Rumble modes (sender.toml) and the ways a rumble can actually be delivered.
 MODE_AUTO: Final = "auto"
@@ -644,7 +644,8 @@ def _test() -> None:
         return
     for d in pads:
         path, bt = find_hidraw(d)
-        print(f"== {d.name} {d.uniq or d.phys} ({os.fsdecode(d.path)}): {'Bluetooth' if bt else 'USB'}, hidraw {path}, "
+        print(f"== {printable(d.name)} {printable(d.uniq or d.phys)} ({os.fsdecode(d.path)}): {'Bluetooth' if bt else 'USB'}, "
+              f"hidraw {path}, "
               f"evdev FF {'yes' if has_ff(d) else 'NO (kernel without CONFIG_PLAYSTATION_FF)'}"
               + ("" if kernel_has_hidraw() else ", kernel WITHOUT CONFIG_HIDRAW"))
         steps: list[tuple[str, str, bool | None]] = [("evdev FF", WAY_EVDEV, None)] if has_ff(d) else []

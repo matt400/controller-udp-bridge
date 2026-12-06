@@ -7,7 +7,6 @@ import errno
 import glob
 import os
 import time
-import zlib
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
@@ -18,7 +17,7 @@ import sender_padtype as padtype
 import sender_state as state
 from proto import (CAP_HAPTICS, CAP_SPEAKER, IDENT_LEN, KEY_BIT, LAT_NONE, LEDS_MUTE, LEDS_PLAYER, MOUSE_TAP_ID_MAX,
                    MOUSE_TAP_ID_SHIFT, MUTE_BIT, RAW_STICKS_MAX_S, SENDER_VERSION, T_CLICK, T_IDENT, T_MOUSE, T_PADKIND, T_STATE, T_STATE2,
-                   T_TOUCH, T_VERSION, TRIG2_OFF, UINT32_MASK, WHY_OFF, clamp)
+                   T_TOUCH, T_VERSION, TRIG2_OFF, WHY_OFF, clamp, pad_ident)
 from sender_config import (AXIS_MAX, BURST_DELAYS, C, DEVICE_READ_ERRORS, HAT_AXES, IDLE_TP, L2_AXIS, NEUTRAL_PAD, PAD_ABS,
                            R2_AXIS, STICK_AXES, STICK_CENTER, US_PER_S)
 from sender_haptics import HapticsStream
@@ -81,16 +80,6 @@ def find_led(pad_dev: InputDevice[str], pattern: str = LED_GLOB) -> str | None:
     except OSError:
         return None
     return None
-
-
-def pad_ident(key: str) -> str:
-    """Return a stable pad identifier (at most IDENT_LEN bytes): the MAC from uniq; a hash for long keys.
-
-    The receiver uses it to select the per-pad profile, so it must stay the same across reconnects and restarts.
-    """
-    if len(key) <= IDENT_LEN:
-        return key
-    return "h" + format(zlib.crc32(key.encode()) & UINT32_MASK, "08x")
 
 
 class Ctrl:

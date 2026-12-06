@@ -134,9 +134,11 @@ import hmac
 import itertools
 import math
 import random
+import re
 import secrets
 import struct
 import time
+import zlib
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol, TypeAlias, TypeVar
@@ -504,6 +506,37 @@ def mac_text(raw: bytes | None) -> str:
 def magic_packet(mac: bytes) -> bytes:
     """Build a Wake-on-LAN magic packet: 6 x 0xFF and then the 6-byte MAC 16 times."""
     return b"\xff" * WOL_SYNC_LEN + bytes(mac) * WOL_MAC_REPEATS
+
+
+# A pad identity (the ident packet): the MAC from evdev's uniq, a short phys path, or "h" + a CRC32 of anything else. The
+# receiver keys per-pad profiles by it and builds game profile keys as "<pad>@<game.exe>", so "@" (and anything else) is
+# never let through: uniq comes from the device, and a USB pad can report any serial number.
+IDENT_RE: Final = re.compile(rf"[0-9a-z][0-9a-z:._/-]{{0,{IDENT_LEN - 1}}}")
+
+
+def pad_ident(key: str) -> str:
+    """Return a stable, safe pad identifier (at most IDENT_LEN characters).
+
+    The key itself (lower case) when IDENT_RE allows it, else "h" + a CRC32 of it: the same key always gives the same id,
+    across reconnects and restarts.
+    """
+    low = key.lower()
+    if IDENT_RE.fullmatch(low):
+        return low
+    return "h" + format(zlib.crc32(key.encode("utf-8", "surrogateescape")) & UINT32_MASK, "08x")
+
+
+LOG_TEXT_MAX: Final = 80
+
+
+def printable(text: str, limit: int = LOG_TEXT_MAX) -> str:
+    """Make text from a device or the network safe for a log line.
+
+    Control and other non-printable characters become "?" (no terminal escapes, no forged extra lines); the text is cut to
+    ``limit`` characters.
+    """
+    clean = "".join(c if c.isprintable() else "?" for c in text[:limit])
+    return clean + ("…" if len(text) > limit else "")
 
 
 def cstr(field: bytes) -> str:
