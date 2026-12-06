@@ -328,6 +328,7 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     import rx_winapi
 
     S.stop.set()
+    S.gyro_wake.set()        # the gyro mouse thread sleeps until woken (rx_gyro)
     console_on = rx_console.is_on()
     guard: threading.Timer | None = None
     if S.restart:            # a hung cleanup (pad driver, screen switching) must not block the restart

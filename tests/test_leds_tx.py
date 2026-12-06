@@ -159,6 +159,9 @@ async def scenarios():
     M.find_led = lambda dev_, pattern: found.append(pattern) or led
     mc = sender_ctrl.Ctrl(8, "aa:bb:cc:dd:ee:08", dev, None, None)
     sent.clear()
+    opens, real_open, real_close, closed = [], os.open, os.close, []
+    os.open = lambda path, *a, **k: opens.append(path) or real_open(path, *a, **k)
+    os.close = lambda fd: closed.append(fd) or real_close(fd)
     task = asyncio.create_task(M.stream_mute(mc))
     await asyncio.sleep(0.05)
     assert found == [M.MUTE_LED_GLOB] and not mc.mute_down and not sent, "nothing happens while the LED does not change"
@@ -183,7 +186,11 @@ async def scenarios():
     await asyncio.sleep(0.05)
     assert not mc.mute_down and not task.done()
     task.cancel()
-    ok("stream_mute: every change muted <-> unmuted presses for MUTE_HOLD_S, other changes and read errors do not")
+    await asyncio.sleep(0)
+    mute_opens = [x for x in opens if str(x).endswith("brightness")]
+    os.open, os.close = real_open, real_close
+    assert len(mute_opens) == 1 and closed, f"the brightness file is opened once (not on every poll) and closed at the end: {mute_opens}"
+    ok("stream_mute: every change muted <-> unmuted presses for MUTE_HOLD_S, other changes and read errors do not; one open")
 
     M.find_led = lambda dev_, pattern: None
     await M.stream_mute(mc)               # no kernel LED: ends quietly, nothing raised

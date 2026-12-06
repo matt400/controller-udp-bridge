@@ -1,4 +1,5 @@
-"""Receiver: a state change that turns the gyro mouse on wakes its thread, even when a newer state replaces it right away.
+"""Receiver: a state change that turns the gyro mouse on wakes its thread, even when a newer state replaces it right away;
+without a velocity the thread sleeps until woken (no wake-up every 0.25 s).
 
 set_remap / set_blocked read gyro_vel after releasing S.lock; the network thread could recompute the state in between, so the
 wake-up followed that newer state instead of the change that was just made.
@@ -42,6 +43,39 @@ try:
     check(not S.gyro_wake.is_set(), "no gyro velocity: no wake-up")
 finally:
     S.recompute, S.notify = real_recompute, real_notify
+
+# the thread itself: asleep without a velocity (no periodic wake-ups), moves the cursor once woken, ends on the shutdown wake
+import threading, time
+import rx_gyro, rx_hidmouse
+
+
+class CountingEvent(threading.Event):
+    waits = 0
+
+    def wait(self, timeout=None):
+        CountingEvent.waits += 1
+        return super().wait(timeout)
+
+
+moves = []
+rx_hidmouse.send = lambda kind, dx, dy: moves.append((dx, dy))
+rx_gyro.boost_thread = lambda: None
+S.gyro_wake = CountingEvent()
+for s in S.states:
+    s.gyro_vel = None
+th = threading.Thread(target=rx_gyro.mouse_thread, daemon=True)
+th.start()
+time.sleep(0.8)
+check(CountingEvent.waits == 1 and not moves, f"no gyro velocity: one wait, no periodic wake-ups ({CountingEvent.waits} waits in 0.8 s)")
+S.states[0].gyro_vel = (1000.0, 0.0)
+S.gyro_wake.set()
+time.sleep(0.1)
+check(sum(dx for dx, _ in moves) > 20, f"woken with a velocity: the cursor moves ({sum(dx for dx, _ in moves)} px)")
+S.states[0].gyro_vel = None
+time.sleep(0.05)
+S.stop.set(); S.gyro_wake.set()
+th.join(1.0)
+check(not th.is_alive(), "the shutdown wake ends the thread")
 
 print("GYRO WAKE RACE", "OK" if not fails else f"FAILURES: {len(fails)}")
 sys.exit(1 if fails else 0)
