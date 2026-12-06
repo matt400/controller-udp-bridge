@@ -18,7 +18,7 @@ import sender_events as events
 import sender_padtype as padtype
 import sender_state as state
 import sender_streams as streams
-from proto import CAL_FEW, E_ERROR, E_NO_SLOT, E_PAD_OFF, E_PAD_ON, LAT_NONE, PF_MOTION, PF_TOUCHPAD, T_BYE, TRIG2_OFF
+from proto import CAL_FEW, E_ERROR, E_NO_SLOT, E_PAD_OFF, E_PAD_ON, LAT_NONE, PF_MOTION, PF_TOUCHPAD, T_BYE, TRIG2_OFF, pad_ident, printable
 from fileio import read_json_object
 from sender_config import BURST_DELAYS, C, IDLE_TP, SETTLE_S
 from sender_ctrl import Ctrl
@@ -319,8 +319,8 @@ def _reject(key: str) -> None:
     if key in _no_slot:
         return
     _no_slot.add(key)
-    print(f"Controller {key}: ignored - all {C.MAX_PADS} slot(s) taken (max_pads in sender.toml)")
-    events.warn(E_NO_SLOT, 255, key)
+    print(f"Controller {printable(key)}: ignored - all {C.MAX_PADS} slot(s) taken (max_pads in sender.toml)")
+    events.warn(E_NO_SLOT, 255, pad_ident(key))
 
 
 def incomplete(c: Ctrl) -> bool:
@@ -336,10 +336,10 @@ def incomplete(c: Ctrl) -> bool:
 
 def _announce(c: Ctrl) -> None:
     """Print the devices of a freshly connected pad."""
-    print(f"== Controller {c.idx} ({c.key})")
-    print(f"   Pad:    {c.pad_dev.name} ({os.fsdecode(c.pad_dev.path)})")
-    print(f"   Motion: {c.motion_dev.name if c.motion_dev else 'NOT FOUND'}")
-    print(f"   Touch:  {c.touch_dev.name if c.touch_dev else 'NOT FOUND'}")
+    print(f"== Controller {c.idx} ({printable(c.key)})")
+    print(f"   Pad:    {printable(c.pad_dev.name)} ({os.fsdecode(c.pad_dev.path)})")
+    print(f"   Motion: {printable(c.motion_dev.name) if c.motion_dev else 'NOT FOUND'}")
+    print(f"   Touch:  {printable(c.touch_dev.name) if c.touch_dev else 'NOT FOUND'}")
     print(f"   Lightbar: {c.led or 'not found'}")
 
 
@@ -389,7 +389,7 @@ async def _start_pad(c: Ctrl) -> list[asyncio.Task[None]]:
     if c.leds != (None, None):            # the same for the LEDs the game set
         c.rumble.set_leds(*c.leds)
     c.send_ident()                        # the receiver knows right away which pad this is (remap profile)
-    events.info(E_PAD_ON, c.idx, c.key or "")
+    events.info(E_PAD_ON, c.idx, pad_ident(c.key) if c.key else "")
     c.starting = False                    # ready: from now on the heartbeat may resend its state
     tasks = [asyncio.create_task(streams.stream_pad(c)), asyncio.create_task(streams.stream_battery(c))]
     mute = asyncio.create_task(stream_mute(c))   # an extra task: without the kernel's mute LED it just ends, the pad stays

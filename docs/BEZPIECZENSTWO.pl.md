@@ -151,6 +151,10 @@ okno pokazuje jako zwykły tekst, także w podpowiedziach. HTML w nich widać do
 elementów okna ani nie każe receiverowi otworzyć pliku czy udziału sieciowego (w Windows wysłałoby to skrót Twojego
 hasła temu, kto udostępnia ten udział).
 
+Tożsamość pada pochodzi od samego pada (pad USB może podać dowolny numer seryjny). Obie strony przyjmują jako id pada tylko
+adres MAC albo krótką ścieżkę urządzenia, a wszystko inne zamieniają na krótki skrót, więc pad nie podszyje się pod profil
+gry innego pada. Nazwy i id urządzeń trafiają do logu nadajnika bez znaków sterujących.
+
 ## Zgłaszanie problemu
 
 Załóż zgłoszenie (issue) na GitHubie. Coś, co nie powinno być publiczne: prywatne zgłoszenie podatności na GitHubie

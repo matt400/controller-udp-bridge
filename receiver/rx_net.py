@@ -39,7 +39,7 @@ from proto import (BATT_CHARGING, BATT_UNKNOWN, BODY, CAL_MOVED, CAL_OK, CLICK_P
                    T_UPDMSG, TOUCH_MAX_X, TOUCH_MAX_Y,
                    T_VERSION, clamp, cstr, mac_bytes, mac_text)
 from pairing import PAIR_VER
-from proto import VER_SHIFT
+from proto import VER_SHIFT, pad_ident
 from rx_buttons import BUTTON_CODES, MASK_ALL, PS_BIT, TRIG_ON
 from rx_config import MAX_PADS, C
 from rx_i18n import _
@@ -675,7 +675,8 @@ def _on_mouse(i: int, data: bytes) -> None:
 
 def _on_ident(i: int, data: bytes) -> None:
     """The pad's identity (its id): a new pad in the slot switches the per-pad profile and may enable the console mode."""
-    pid = BODY[T_IDENT].unpack_from(data, HEADER_LEN)[0].rstrip(b"\0").decode("ascii", "replace").lower()
+    raw = BODY[T_IDENT].unpack_from(data, HEADER_LEN)[0].rstrip(b"\0").decode("ascii", "replace")
+    pid = pad_ident(raw) if raw else ""   # never "@" (game profile keys are "<pad>@<game.exe>"): anything odd becomes a hash
     if pid and pid != S.pad_id[i]:
         with S.profile_lock:              # the game thread (set_game) must not recompute the profile halfway through a pad change
             S.pad_id[i] = pid

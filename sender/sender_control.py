@@ -17,7 +17,7 @@ import sender_events as events
 import sender_net as net
 import sender_state as state
 import sender_update
-from proto import CAL_STATUS, CMD_GYRO_CAL, CMD_POWER_OFF, CMD_RAW_STICKS, CMD_UPDATE, E_POWER_OFF, T_INFO
+from proto import CAL_STATUS, CMD_GYRO_CAL, CMD_POWER_OFF, CMD_RAW_STICKS, CMD_UPDATE, E_POWER_OFF, T_INFO, printable
 from sender_config import C
 
 if TYPE_CHECKING:
@@ -49,7 +49,7 @@ async def power_off(c: Ctrl, reason: str) -> None:
         return
     c.powering_off = now
     if not c.is_bluetooth() or not MAC_RE.fullmatch(c.key or ""):
-        print(f"Controller {c.idx}: power off skipped - not a Bluetooth pad ({c.key})")
+        print(f"Controller {c.idx}: power off skipped - not a Bluetooth pad ({printable(c.key)})")
         return
     print(f"Controller {c.idx}: powering off ({reason})")
     events.info(E_POWER_OFF, c.idx, reason)

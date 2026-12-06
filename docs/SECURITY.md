@@ -145,6 +145,10 @@ the commit subject - are shown as plain text, tooltips included. HTML in them ap
 fake window elements or make the receiver open a file or a network share (on Windows that would send your login hash to
 whoever runs the share).
 
+A pad's identity comes from the pad itself (a USB pad can report any serial number). Both sides accept only a MAC address
+or a short device path as a pad id and turn anything else into a short hash, so a pad cannot pass itself off as a game
+profile of another pad. Device names and ids are written to the sender's log without control characters.
+
 ## Reporting a problem
 
 Open an issue on GitHub. For something that shouldn't be public, use GitHub's private vulnerability reporting
