@@ -210,7 +210,7 @@ time.sleep(0.6)
 check(len(tries) == 1, f"no retry loop while the pad stays connected ({len(tries)} tries)")
 hm = fake_hm()
 S.connected_at[0] = 2.0                            # the pad's next connection (rx_net sets the time) - even without a gap in want
-S.slots_touched()                                  # ... and wakes the slot waits with it (rx_net._mark_alive)
+S.slots_touched()                                  # ... and wakes the slot waits with it (PI._mark_alive)
 check(wait(lambda: S.plugged[0]) and not rx_vpad.failing[0] and not rx_vpad.errors[0], "the next connection: the pad is created")
 S.want[0].clear(); S.wake[0].set()
 check(wait(lambda: not S.plugged[0]), "detached")
@@ -263,13 +263,12 @@ check((b4[34] & 0x7F) == 7 and ((b4[36] >> 4) | (b4[37] << 4)) == R.DS4_TOUCH_MA
       "the DS4 gets the touch scaled down to its 1920x943 panel")
 check(b[36] & 0x80, "second finger inactive")
 check(b[52] == 0x15, f"battery: level 5, charging: {b[52]:#x}")
-import rx_net as N
-check(N.ds5_batt_byte(100, 1) == 0x2A, "full on the cable")
+check(PI.ds5_batt_byte(100, 1) == 0x2A, "full on the cable")
 # the pad battery in 10 % steps (kernel: level * 10 + 5) comes back unchanged in the game: 35 % does not drop to 25 %, 75 % does not rise to 85 %
-check([N.ds5_batt_byte(p, 0) & 0x0F for p in range(5, 100, 10)] == list(range(10)), "level = pct // 10 for every pad step")
-check([N.ds5_batt_byte(p, 0) * 10 + 5 for p in (35, 75)] == [35, 75], "35 % and 75 % without distortion")
-check(N.ds5_batt_byte(100, 0) == 10 and N.ds5_batt_byte(0, 0) == 0, "100 % = level 10, 0 % = level 0")
-check(N.ds5_batt_byte(55, 1) == 0x15 and N.ds5_batt_byte(255, 0) == 0x2A, "charging; unknown level (pad on USB) = full")
+check([PI.ds5_batt_byte(p, 0) & 0x0F for p in range(5, 100, 10)] == list(range(10)), "level = pct // 10 for every pad step")
+check([PI.ds5_batt_byte(p, 0) * 10 + 5 for p in (35, 75)] == [35, 75], "35 % and 75 % without distortion")
+check(PI.ds5_batt_byte(100, 0) == 10 and PI.ds5_batt_byte(0, 0) == 0, "100 % = level 10, 0 % = level 0")
+check(PI.ds5_batt_byte(55, 1) == 0x15 and PI.ds5_batt_byte(255, 0) == 0x2A, "charging; unknown level (pad on USB) = full")
 b = R.build_ds5_report(s, 1, True)
 check(b[9] == 0x01 and b[32] & 0x80, "mouse mode: no touchpad click and no touch in the game")
 

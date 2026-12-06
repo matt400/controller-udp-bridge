@@ -82,7 +82,7 @@ check(F.fb[0].large == 99, "after swapping back, player 0 rumble goes to pad 0")
 # ---------- the swap ends when a pad disconnects or joins ----------
 rx_swap.toggle()
 check(rx_swap.active(), "on again")
-N._on_bye(1)
+PI._on_bye(1)
 check(not rx_swap.active() and rx_swap.route(0) == 0, "a pad disconnect ends the swap")
 ident(1, B); state(1)
 rx_swap.toggle()
@@ -95,7 +95,7 @@ rx_swap.toggle()
 S.want[2].clear()
 state(2)                                              # a new, third pad
 check(not rx_swap.active(), "a new pad ends the swap")
-N._on_bye(2)
+PI._on_bye(2)
 ident(1, B); state(1)
 
 # ---------- shortcut on the pad: PS + square (a master action) ----------

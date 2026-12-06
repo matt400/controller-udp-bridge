@@ -65,11 +65,11 @@ now = time.monotonic()
 rx_diag.init(2)
 S.alive[0] = False
 S.want[0].clear()
-rx_net._mark_alive(0, now)
+PI._mark_alive(0, now)
 assert S.connected_at[0] == now and rx_diag.pads[0].connects == 1
-rx_net._mark_alive(0, now + 1)
+PI._mark_alive(0, now + 1)
 assert rx_diag.pads[0].connects == 1 and S.connected_at[0] == now, "a running pad is not a new connection"
-rx_net._on_bye(0)
+PI._on_bye(0)
 assert S.connected_at[0] is None and not S.alive[0]
 ok("connected_at and the connects counter follow _mark_alive / _on_bye")
 
@@ -80,7 +80,7 @@ def btlink(mac, rssi, q, flags, hci=0):
 
 S.pad_id[0] = MAC
 now = time.monotonic()
-assert rx_net._on_control(T_BTLINK, 255, 1, btlink(MAC.upper(), -4, 200, BTL_RSSI | BTL_LQ, 1), ("10.0.0.2", 5005), now, 0)
+assert N._on_control(T_BTLINK, 255, 1, btlink(MAC.upper(), -4, 200, BTL_RSSI | BTL_LQ, 1), ("10.0.0.2", 5005), now, 0)
 lk = rx_diag.link_of(0, now)
 assert lk is not None and (lk.rssi, lk.quality, lk.hci) == (-4, 200, 1), "the MAC finds the slot (any case)"
 rx_diag.on_btlink(btlink(MAC, 0, 120, BTL_LQ), now)

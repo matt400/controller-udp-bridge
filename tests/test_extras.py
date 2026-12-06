@@ -25,12 +25,12 @@ def st2(mask=0, lt=0, rt=0, lx=128, gyro=0, phone=900):
 
 
 def feed2(**kw):
-    rx_net.handle(T_STATE2, 0, st2(**kw), ARR)
+    PI.handle(T_STATE2, 0, st2(**kw), ARR)
 
 
 # ---------- button -> game: buttons only, D-pad, triggers past the threshold ----------
 S.ignore_until[0] = 0
-rx_net.clear_slot(0, forget_id=True)
+PI.clear_slot(0, forget_id=True)
 S.want[0].set()
 feed2()
 assert S.states[0].blat is None and S.states[0].lat is not None, "the first state after connecting is not a press"
@@ -74,9 +74,9 @@ assert L.buttons(0).n == L.BUTTON_KEEP, "ujemny odcinek PC (raport sprzed odbior
 L.clear(0)
 assert L.buttons(0) is not None, "the end of the 5 s window / silence does not clear the presses"
 S.alive[0] = True
-rx_net.clear_slot(0)
+PI.clear_slot(0)
 assert L.buttons(0) is not None, "a state reset after silence keeps the presses of the same pad"
-rx_net.clear_slot(0, forget_id=True)
+PI.clear_slot(0, forget_id=True)
 assert L.buttons(0) is None, "another pad in the slot - starts from zero"
 ok("rx_latency.buttons: the last 100 presses without a time limit, reset on a pad change")
 

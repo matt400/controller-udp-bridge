@@ -24,7 +24,7 @@ C.KEY = b"sekret"
 rx_net._sender_clock = None
 codec = rx_net.make_codec()
 tx_clock = EpochClock()                                         # the sender clock
-tx = Codec(b"sekret", token=lambda: rx_net.clock.ms32(), now_ms=tx_clock.ms32)
+tx = Codec(b"sekret", token=lambda: S.clock.ms32(), now_ms=tx_clock.ms32)
 
 
 def signed_v2(ptype, idx, *vals):
@@ -47,7 +47,7 @@ check(codec.parse(pkt)[0] == T_STATE and codec.parse(pkt) is None, "v3 state acc
 check(codec.parse(signed_v2(T_STATE, 0, *ST)) is None and codec.legacy_t > 0,
       "a signed v2 rejected and noted (an old sender version or a recording of one)")
 rx_net._times.first_ping -= 5        # the recording arrives after the clock sync (right after start - no entry, test_loss_indicator_restart)
-stale = Codec(b"sekret", token=lambda: (rx_net.clock.ms32() - FRESH_PAST_MS - 1000) & 0xFFFFFFFF)
+stale = Codec(b"sekret", token=lambda: (S.clock.ms32() - FRESH_PAST_MS - 1000) & 0xFFFFFFFF)
 check(codec.parse(stale.pack(T_STATE, 0, *ST)) is None and codec.stale == 1, "an expired stamp is rejected")
 rx_net.codec = codec
 seq = max((e.seq for e in ev.since(0)), default=0)
@@ -57,13 +57,13 @@ check(any("v2" in t for t in texts) and any("przeterminowane" in t for t in text
       f"log: warnings about signed v2 packets and expired ones: {texts}")
 
 # pong2: PC clock with a random offset, the network measurement computed on the same clock
-base = rx_net.clock.base
-rx_net.clock.base = 123_456_789_000
+base = S.clock.base
+S.clock.base = 123_456_789_000
 arr = time.perf_counter_ns()
-pc_us = (arr + rx_net.clock.base) // 1000 - 700
-check(rx_net._latency((pc_us & 0xFFFFFFFF, 1500, 300), arr) == (arr, 1500, 300, 700),
+pc_us = (arr + S.clock.base) // 1000 - 700
+check(PI._latency((pc_us & 0xFFFFFFFF, 1500, 300), arr) == (arr, 1500, 300, 700),
       "network measurement (state2) on the offset clock - the same as in pong2")
-rx_net.clock.base = base
+S.clock.base = base
 
 rx_net.codec = Codec(); C.KEY = b""
 

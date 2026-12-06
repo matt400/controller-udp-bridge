@@ -9,7 +9,7 @@ from typing import Any, Final, Literal
 
 import rx_access
 import rx_padcal
-from proto import SeqFilter
+from proto import EpochClock, SeqFilter
 from rx_buttons import apply_remap, apply_sticks, input_pressed, profile_size
 from rx_padstate import PadState
 from rx_config import C, keyless
@@ -82,6 +82,7 @@ MACS: Final = [bytes([0, 2, 3, 4, 5, 6 + s]) for s in range(5)]
 SENDER_TIMEOUT: Final = 3.0                       # silence longer than this (3 pings) = the sender is offline
 
 peer: tuple[str, int] | None = None   # address of the last sender (for feedback / pong)
+clock = EpochClock()     # the PC clock in pong2, in v3 tokens and in latency samples (a random offset per process)
 sender_build: tuple[str, int, int, float] | None = None   # (commit, commit time, update state UPD_*, receive time) from build
 sender_update_msg = ""  # the reason for the last sender update failure (the updmsg packet)
 sender_batt: tuple[int, bool] | None = None   # (percent, charging) of the sender device's battery (build3); None = none / old sender
