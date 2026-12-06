@@ -1,0 +1,8 @@
+# The workflow actions are pinned to commit SHAs (a moved tag cannot change what CI runs); Dependabot proposes the
+# newer SHA as a PR once a week, so the pins do not go stale.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

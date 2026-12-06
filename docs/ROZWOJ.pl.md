@@ -35,6 +35,12 @@ pip install evdev ruff mypy PySide6-Essentials
 dla każdego pakietu (receiver jak na Windowsie, sender jak na Linuksie), bo moduły importują się po płaskich nazwach. GitHub
 Actions uruchamia to samo przy każdym pushu i PR (`.github/workflows/tests.yml`).
 
+ruff pilnuje też zestawu reguł bandit (`S…` w `pyproject.toml`): bez `exec` / `eval`, `pickle` / `marshal`,
+`shell=True` / `os.system`, otwierania URL bez sprawdzonego schematu, słabych hashy, TLS bez weryfikacji. Workflowy
+działają z tokenem tylko do odczytu (`permissions: contents: read`), checkout nie zostawia tokenu w `.git`, a każda akcja
+jest przypięta do SHA commita z wersją w komentarzu; Dependabot co tydzień proponuje nowsze SHA (`.github/dependabot.yml`).
+Nową akcję przypinaj tak samo.
+
 `COVERAGE=1 ./tests/run_tests.sh` (wymaga `pip install coverage`) uruchamia każdy test pod coverage.py i wypisuje łączny
 raport oraz `coverage.xml` i `htmlcov/`; kończy się błędem poniżej `fail_under` z `pyproject.toml`. CI mierzy pokrycie na
 Pythonie 3.13, pokazuje raport w podsumowaniu przebiegu i zachowuje go jako artefakt `coverage`.

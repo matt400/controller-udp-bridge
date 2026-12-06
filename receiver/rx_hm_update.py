@@ -41,6 +41,7 @@ import posixpath
 import re
 import shutil
 import threading
+import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable, Mapping
@@ -291,8 +292,14 @@ def cleanup(keep: str) -> None:
 
 
 def _get(url: str, headers: Mapping[str, str] | None = None, timeout: float = TIMEOUT_S) -> Any:
-    """Make an HTTP GET with the project's User-Agent; returns the response (usable as a context manager)."""
-    return urllib.request.urlopen(urllib.request.Request(url, headers={**UA, **(headers or {})}), timeout=timeout)
+    """Make an HTTP GET with the project's User-Agent; returns the response (usable as a context manager).
+
+    Only https:// is opened: urlopen also reads file:// and ftp:// URLs, and this runs as administrator.
+    """
+    if not url.startswith("https://"):
+        raise urllib.error.URLError(f"not an https URL: {url[:80]!r}")
+    req = urllib.request.Request(url, headers={**UA, **(headers or {})})   # noqa: S310 - the scheme is checked above
+    return urllib.request.urlopen(req, timeout=timeout)                     # noqa: S310 - the scheme is checked above
 
 
 def zip_url(tag: str) -> str:
