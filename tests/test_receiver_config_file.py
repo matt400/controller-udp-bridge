@@ -25,6 +25,35 @@ finally:
     sys.stdout, sys.stderr = real_stdout, real_stderr
 check(handle is not None and handle.name == log, "a failed log rotation does not turn file logging off")
 if handle is not None:
+    os.replace = busy
+    try:
+        handle.write("still logging\n")
+    finally:
+        os.replace = real_replace
+    handle.close()
+check(open(log).read().endswith("still logging\n"), "the rotation failed (file in use): the line goes to the same file")
+
+# rotation while running: past the limit the file moves to .1 and a fresh one starts
+small = os.path.join(TMP, "small.log")
+r = rx_config.RotatingLog(small, limit=100)
+for k in range(30):
+    r.write(f"line {k}\n")
+r.close()
+check(os.path.getsize(small) <= 100 + 8 and os.path.exists(small + ".1") and "line 29" in open(small).read(),
+      "the log rotates by size while the receiver runs (not only at startup)")
+
+# no console (pythonw: the autostart) and no log_file: receiver.log anyway, so a crash loop leaves a trace
+nolog = os.path.join(TMP, "nolog.json")
+with open(nolog, "w") as f:
+    json.dump({}, f)
+real_argv0 = sys.argv[0]
+sys.stdout, sys.argv[0] = None, os.path.join(TMP, "receiver_controller.py")      # the log goes next to the entry script
+try:
+    handle = rx_config.init(["--config", nolog]).log_handle
+finally:
+    sys.stdout, sys.stderr, sys.argv[0] = real_stdout, real_stderr, real_argv0
+check(handle is not None and handle.name == os.path.join(TMP, rx_config.WINDOWLESS_LOG), "pythonw without log_file: receiver.log")
+if handle is not None:
     handle.close()
 
 cfg_dir = os.path.join(TMP, "rxdir")

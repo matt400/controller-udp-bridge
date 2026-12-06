@@ -46,6 +46,7 @@ EN: Final[dict[str, str]] = {
     "Haptyka gry (HD haptics)": "Game haptics (HD haptics)",
     "Haptyka gry (HD haptics) na tym padzie": "Game haptics (HD haptics) on this pad",
     "Pad nie jest podłączony.": "The pad is not connected.",
+    "Wątek {name} uległ awarii i startuje ponownie: {err}": "The {name} thread failed and is restarting: {err}",
     "Próba": "Test",
     "Test haptyki": "Test haptics",
     "Ton próbny wysłany do pada.": "Test tone sent to the pad.",

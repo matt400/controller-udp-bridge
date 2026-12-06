@@ -580,11 +580,50 @@ def _handle_error(e: Exception, now: float) -> None:
              + (_(" (i {n} kolejnych od ostatniego zgłoszenia)").format(n=more) if more else ""))
 
 
+def _checks(now: float, link: LinkStats, watch: SenderWatch) -> None:
+    """The periodic checks, each in its own try: one that raises must not skip the others or restart the network thread.
+
+    check_stale is the one that releases held buttons when the sender goes quiet; it has to keep running whatever the
+    statistics, the key warning or pairing do.
+    """
+    for tick in (check_stale, link.tick, watch.tick, check_key, rx_pairing.tick):
+        try:
+            tick(now)
+        except Exception as e:  # noqa: BLE001 - a bug in one check must not stop the others (or the thread)
+            _handle_error(e, now)
+
+
+def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: LinkStats, debug: _DebugStats) -> None:
+    """Authenticate / parse one datagram and hand it to its handler (pairing, a control packet or a per-pad packet)."""
+    if data[0] >> VER_SHIFT == PAIR_VER:        # pairing works with or without a key: never through the codec
+        rx_pairing.on_packet(data)
+        return
+    p = codec.parse(data)
+    if p is None:
+        debug.rejected += 1
+        return
+    t, i, sq = p
+    S.last_pkt = now
+    link.packet(sq, now)
+    if t in STATES and i < C.NUM_PADS:
+        link.states[i] += 1
+    if C.DEBUG:
+        debug.count((t, i, len(data)), now)
+    if t not in STATES and _on_control(t, i, sq, data, addr, now, arr):
+        return
+    if not _accepted(t, i, sq, now):
+        return
+    _adopt_peer(addr, now)
+    rx_padin.handle(t, i, data, arr, now)
+
+
 def net_loop() -> None:
     """The network thread.
 
     Receive a datagram (a timeout is the idle tick), run the periodic checks every 0.1 s, then authenticate / parse the
-    packet and dispatch it by type; per-pad packets go to handle() after the freshness and slot checks.
+    packet and dispatch it by type; per-pad packets go to handle() after the freshness and slot checks. An exception in a
+    check or in the handling of one packet is reported (_handle_error) and the loop goes on: a restart of the thread would
+    pause check_stale for up to RESTART_PAUSE_MAX_S, with the virtual pads holding the last buttons and stick positions.
     """
     boost_thread()
     link = LinkStats(C.NUM_PADS)
@@ -598,38 +637,13 @@ def net_loop() -> None:
         # junk still arriving, check_stale would never run and the last pad state (held buttons) would stay
         if now - t_check >= CHECK_EVERY_S:
             t_check = now
-            check_stale(now)
-            link.tick(now)
-            watch.tick(now)
-            check_key(now)
-            rx_pairing.tick(now)
+            _checks(now, link, watch)
         if received is None:
             continue
         data, addr, arr = received
         if not data or (C.ALLOWED_IP and addr[0] != C.ALLOWED_IP):
             continue
-        if data[0] >> VER_SHIFT == PAIR_VER:        # pairing works with or without a key: never through the codec
-            rx_pairing.on_packet(data)
-            continue
-
-        p = codec.parse(data)
-        if p is None:
-            debug.rejected += 1
-            continue
-        t, i, sq = p
-        S.last_pkt = now
-        link.packet(sq, now)
-        if t in STATES and i < C.NUM_PADS:
-            link.states[i] += 1
-        if C.DEBUG:
-            debug.count((t, i, len(data)), now)
-
-        if t not in STATES and _on_control(t, i, sq, data, addr, now, arr):
-            continue
-        if not _accepted(t, i, sq, now):
-            continue
-        _adopt_peer(addr, now)
         try:
-            rx_padin.handle(t, i, data, arr, now)
-        except Exception as e:  # noqa: BLE001 - a bug in one handler must not stop packet reception
+            _dispatch(data, addr, arr, now, link, debug)
+        except Exception as e:  # noqa: BLE001 - a bug in one packet's handling must not stop packet reception
             _handle_error(e, now)

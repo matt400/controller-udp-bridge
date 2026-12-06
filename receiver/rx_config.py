@@ -5,11 +5,13 @@ The computed values end up in the object C; call init() once at startup.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
+import threading
 from collections.abc import Sequence
 from types import SimpleNamespace
-from typing import Any, Final
+from typing import Any, Final, TextIO
 
 import pairing
 import rx_keyfile
@@ -41,7 +43,7 @@ DEFAULTS: dict[str, Any] = {
     "key": "",               # shared HMAC key (or the PADKEY environment variable)
     "pair_file": "paired.json",  # the key agreed by pairing with the pad (Settings -> Security); used only without key; "" = no pairing
     "stats": False,          # print packet statistics every 1 s
-    "log_file": "",          # e.g. "receiver.log" (useful with pythonw / autostart)
+    "log_file": "",          # e.g. "receiver.log"; "" without a console (pythonw / autostart) = receiver.log anyway
     "remap_file": "remap.json",  # remap profiles (the Save button in the window)
     "gui": True,             # the window (pads, battery, remapping; --no-gui disables it)
     "tray": True,            # minimise to the system tray
@@ -85,7 +87,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = "receiver.toml"     # loaded without --config when it lies next to the receiver
 
 
-LOG_ROTATE_BYTES: Final = 1_000_000   # a log larger than this is moved to <log>.1 at startup
+LOG_ROTATE_BYTES: Final = 1_000_000   # a log larger than this is moved to <log>.1 (at startup and while running)
+WINDOWLESS_LOG: Final = "receiver.log"  # log_file when none is set and there is no console (pythonw: the autostart)
 MAX_PADS: Final = 4
 MIN_PS_HOLD_S: Final = 0.3            # a shorter PS hold would fire by accident
 RGB_LEN: Final = 3
@@ -187,21 +190,83 @@ def _merge_settings(args: argparse.Namespace) -> tuple[dict[str, Any], str | Non
     return cfg, config
 
 
+class RotatingLog(io.TextIOBase):
+    """A text log file that moves itself to <path>.1 once it grows past ``limit`` characters (also while running).
+
+    stdout and stderr of the receiver point here; print comes from many threads, so writes and the rotation take a lock.
+    A failed rotation (Windows: a log viewer holds the file) keeps writing to the same file and tries again after another
+    ``limit`` characters.
+    """
+
+    def __init__(self, path: str, limit: int = LOG_ROTATE_BYTES) -> None:
+        """Open ``path`` for appending (line buffered, UTF-8); its current size counts toward the limit."""
+        super().__init__()
+        self.path, self.limit = path, limit
+        self._lock = threading.Lock()
+        self._f = self._open()
+        try:
+            self._size = os.path.getsize(path)
+        except OSError:
+            self._size = 0
+
+    def _open(self) -> TextIO:
+        """Open the file for appending (line buffered, UTF-8)."""
+        return open(self.path, "a", buffering=1, encoding="utf-8")
+
+    @property
+    def name(self) -> str:
+        """The log file's path (like a file object's name)."""
+        return self.path
+
+    def writable(self) -> bool:
+        """A log is written to."""
+        return True
+
+    def write(self, s: str) -> int:
+        """Append ``s``; rotate first when the file has grown past the limit."""
+        with self._lock:
+            if self._size >= self.limit:
+                self._rotate()
+            n = self._f.write(s)
+            self._size += n
+            return n
+
+    def _rotate(self) -> None:
+        """Move the file to <path>.1 and start a new one; on failure carry on in the same file."""
+        self._size = 0
+        self._f.close()
+        try:
+            os.replace(self.path, self.path + ".1")
+        except OSError:
+            pass                # another process holds the file: keep this one, try again after another `limit`
+        self._f = self._open()
+
+    def flush(self) -> None:
+        """Flush the file."""
+        with self._lock:
+            if not self._f.closed:
+                self._f.flush()
+
+    def close(self) -> None:
+        """Close the file."""
+        with self._lock:
+            self._f.close()
+        super().close()
+
+
 def _open_log(log_file: str, script_dir: str) -> None:
-    """Log to a file (rotated at startup) and redirect stdout / stderr to it; pythonw has no console."""
+    """Log to a file (rotated by size, at startup and while running) and redirect stdout / stderr to it.
+
+    Without log_file a start with no console (pythonw - the autostart) still logs to WINDOWLESS_LOG: otherwise a thread that
+    keeps failing would leave no trace anywhere.
+    """
     C.log_handle = None
+    if not log_file and sys.stdout is None:
+        log_file = WINDOWLESS_LOG
     if not log_file:
         return
-    path = os.path.join(script_dir, log_file)
     try:
-        if os.path.exists(path) and os.path.getsize(path) > LOG_ROTATE_BYTES:
-            os.replace(path, path + ".1")
-    except OSError:
-        # Windows: another process still holds the file (the old receiver right after a restart from the settings, a log
-        # viewer) - no rotation, but logging has to keep working
-        pass
-    try:
-        C.log_handle = open(path, "a", buffering=1, encoding="utf-8")  # noqa: SIM115 - the log stays open until the process ends
+        C.log_handle = RotatingLog(os.path.join(script_dir, log_file))     # a file already over the limit rotates on the first line
         sys.stdout = sys.stderr = C.log_handle
     except OSError:
         C.log_handle = None
