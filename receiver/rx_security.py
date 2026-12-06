@@ -144,10 +144,11 @@ def issues() -> list[Issue]:
         out.append(Issue("key", _("Brak klucza HMAC: mysz z touchpada, akcje systemowe padów, tryb konsoli i dźwięk do pada są "
                                   "wyłączone, a nadajnik odrzuca z sieci aktualizację, wyłączanie padów i ustawienia "
                                   "Wake-on-LAN. Sparuj nadajnik poniżej albo ustaw ten sam klucz (key) w receiverze i w nadajniku.")))
-    if C.DSU_BIND not in LOCAL_HOSTS:
+    if C.DSU_BIND not in LOCAL_HOSTS and not C.DSU_ALLOW:
         out.append(Issue("dsu", _("Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy "
-                                  "i przyciski padów. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa na tym "
-                                  "komputerze.")))
+                                  "i przyciski padów, a podrobiony adres zamienia serwer w źródło ruchu do dowolnego "
+                                  "hosta. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa na tym komputerze, "
+                                  "albo dsu_allow na adres urządzenia z emulatorem.")))
     w = _winapi()
     if w is not None and rx_keyfile.exposed(C.PAIR_FILE) is True:     # not elevated too: that is when it stays readable
         out.append(Issue("keyfile", _("Plik klucza parowania ({file}) mogą odczytać programy uruchomione bez uprawnień "

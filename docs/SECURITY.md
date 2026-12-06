@@ -77,6 +77,7 @@ older version is no longer used and can be deleted.
 | `allow` | receiver | "" | accept packets only from this IP (the sender); a filter, not protection: a UDP source address is easy to fake on the local network, only the key authenticates |
 | `dsu_bind` | receiver | `127.0.0.1` | the DSU server (gyro for emulators) only for this PC; `0.0.0.0` = an emulator on another device, but then anyone on the network sees the pads' motion and buttons, and a request with a faked address makes the receiver stream to someone else (capped by `dsu_max_clients`) |
 | `dsu_max_clients` | receiver | 4 | at most this many DSU subscribers (each gets a stream of up to `dsu_hz` packets/s) |
+| `dsu_allow` | receiver | `[]` | with `dsu_bind` open to the network: only these client IPs get answers and streams (e.g. the emulator device); requests with a wrong CRC32 are ignored either way |
 
 ## Files and permissions
 

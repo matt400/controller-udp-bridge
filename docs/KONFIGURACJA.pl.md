@@ -33,6 +33,7 @@ Najczęściej zmieniane:
 | `key` | oba | "" | wspólny klucz HMAC: podpisane pakiety i ochrona przed replay ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md)) |
 | `pair_file` | oba | `paired.json` | klucz z parowania w oknie (używany tylko, gdy `key` jest puste); "" = bez parowania |
 | `dsu_bind` | receiver | 127.0.0.1 | adres serwera DSU; `0.0.0.0` = emulator na innym urządzeniu |
+| `dsu_allow` | receiver | [] | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów (np. `["192.168.1.30"]`); `[]` = dowolny |
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | czułość myszy i przewijania touchpadem |
 | `ps_modifier` | receiver | true | PS jako klawisz skrótów (PS idzie do gry po puszczeniu) |
 | `ps_hold_action` | receiver | gamebar | długie PS: `gamebar`, `bigpicture`, `none` |
