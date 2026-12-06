@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Final
 
+import gitupdate
 import rx_keyfile
 from rx_config import HERE, C
 from rx_i18n import _
@@ -45,10 +46,10 @@ UNSAFE_ENV_NAMES: Final = frozenset({"SSH_ASKPASS", "CURL_CA_BUNDLE", "REQUESTS_
 # maps it to NUL, and a path it cannot find is skipped as well); the system file (Program Files)
 # stays. ssh (a git remote over SSH) would read ~/.ssh/config (ProxyCommand) - "-F none" reads no config file. It would also
 # trust the host keys in ~/.ssh/known_hosts, which any program of the user can rewrite: with a spoofed github.com in the LAN
-# the update would then pull someone else's code as administrator. The host keys come from github_known_hosts next to this
-# module instead (GitHub's published keys; the folder is writable by administrators only once secured), nothing is added to
+# the update would then pull someone else's code as administrator. The host keys come from common/github_known_hosts
+# instead (GitHub's published keys; the folder is writable by administrators only once secured), nothing is added to
 # it, and any other key is refused. A remote on another SSH host fails the check: such a remote needs https.
-KNOWN_HOSTS_FILE: Final = os.path.join(HERE, "github_known_hosts")
+KNOWN_HOSTS_FILE: Final = gitupdate.GITHUB_KNOWN_HOSTS
 
 
 def pinned_ssh_command(known_hosts: str) -> str:

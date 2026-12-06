@@ -19,10 +19,13 @@ GIT_PULL_TIMEOUT_S: Final = 120
 SSH_CONNECT_TIMEOUT_S: Final = 15
 DEFAULT_BRANCH: Final = "main"                          # when the clone has no origin/HEAD
 COMMIT_ABBREV_LEN: Final = 7                            # the commit hash length shown and sent in the build packet
-# the sender's deploy key (read-only) and its known_hosts - in .git, so they never end up in the repository;
-# created by sender/setup-update-key.sh. The service (root -> the repository owner) has no SSH agent or password for the key.
+# the sender's deploy key (read-only) - in .git, so it never ends up in the repository; created by
+# sender/setup-update-key.sh. The service (root -> the repository owner) has no SSH agent or password for the key.
 DEPLOY_KEY: Final = os.path.join(".git", "dualsense-deploy-key")
-KNOWN_HOSTS: Final = os.path.join(".git", "dualsense-known-hosts")
+# GitHub's published SSH host keys, the only ones an update trusts (both sides): a key learned on first use
+# (accept-new) or one from a known_hosts file any program can rewrite would let a spoofed github.com on the LAN serve
+# its own code to a process running as root / administrator. A remote on another SSH host fails the check (use https).
+GITHUB_KNOWN_HOSTS: Final = os.path.join(os.path.dirname(os.path.abspath(__file__)), "github_known_hosts")
 # the generic ending of every connection error - the real reason is in the lines before it
 _GENERIC_ERROR_LINES: Final = ("fatal: could not read from remote repository", "please make sure you have the correct access rights",
                                "and the repository exists")
@@ -69,8 +72,8 @@ def find_git(trusted_only: bool = False) -> str | None:
 def ssh_command(root: str) -> str | None:
     """Build ``GIT_SSH_COMMAND`` for the sender.
 
-    BatchMode means no password prompt (the service has no terminal, git would hang), and the deploy key is used if there is
-    one.
+    BatchMode means no password prompt (the service has no terminal, git would hang), the host key must be one of GitHub's
+    pinned keys (GITHUB_KNOWN_HOSTS - never accepted or added on first use), and the deploy key is used if there is one.
 
     Args:
         root: The repository root, where the deploy key and known_hosts live (in ``.git``).
@@ -80,11 +83,11 @@ def ssh_command(root: str) -> str | None:
     """
     if os.name != "posix" or "GIT_SSH_COMMAND" in os.environ or "GIT_SSH" in os.environ:
         return None
-    cmd = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={SSH_CONNECT_TIMEOUT_S}"]
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={SSH_CONNECT_TIMEOUT_S}",
+           "-o", f"UserKnownHostsFile={GITHUB_KNOWN_HOSTS}", "-o", "GlobalKnownHostsFile=none", "-o", "StrictHostKeyChecking=yes"]
     key = os.path.join(root, DEPLOY_KEY)
     if os.path.isfile(key):
-        cmd += ["-i", key, "-o", "IdentitiesOnly=yes", "-o", f"UserKnownHostsFile={os.path.join(root, KNOWN_HOSTS)}",
-                "-o", "StrictHostKeyChecking=accept-new"]
+        cmd += ["-i", key, "-o", "IdentitiesOnly=yes"]
     return " ".join(shlex.quote(part) for part in cmd)
 
 
@@ -166,7 +169,10 @@ def git(root: str, *args: str, git_exe: str | None = None, timeout: float = GIT_
     kwargs = _git_process_kwargs(root)
     if env:
         kwargs["env"] = {**kwargs["env"], **env}
-    return subprocess.run([git_exe or find_git() or "git", "-c", "safe.directory=*", *args], cwd=root,
+    # git refuses a repository owned by another user (the elevated receiver in an Administrators-owned folder); trust this
+    # one repository only - "*" would switch the ownership check off for any repository git meets in this call
+    safe = os.path.realpath(root).replace(os.sep, "/")
+    return subprocess.run([git_exe or find_git() or "git", "-c", f"safe.directory={safe}", *args], cwd=root,
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                           creationflags=NO_WINDOW, **kwargs)
 
