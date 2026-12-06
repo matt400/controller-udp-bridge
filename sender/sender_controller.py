@@ -15,7 +15,8 @@ Modules: proto.py (shared with the receiver), sender_config.py, sender_state.py,
          sender_bt.py (phone Bluetooth driven from the receiver window: scan, pair, connect - busctl / bluetoothctl),
          sender_batt.py (the battery of the device the sender runs on, shown in the window),
          sender_remotecfg.py (settings changed in the receiver window: checked, applied at once, saved in remote_cfg.json),
-         sender_pairing.py (the key agreed with the receiver window, confirmed by a button sequence on a pad).
+         sender_pairing.py (the key agreed with the receiver window, confirmed by a button sequence on a pad),
+         sender_sdnotify.py (systemd: READY and the watchdog heartbeat from the loop).
 Configuration: --config file.toml|json (keys as in DEFAULTS); CLI flags override the file.
 --stats also prints the real pad report rate and traffic rate (Hz, p99/max gaps).
 Switching a pad off: the "Off" button in the receiver window, or automatically after idle_off_min minutes without
@@ -45,6 +46,7 @@ import sender_net as net
 import sender_pairing
 import sender_remotecfg
 import sender_rt
+import sender_sdnotify
 import sender_selftest
 import sender_state as state
 import sender_streams as streams
@@ -109,7 +111,8 @@ async def main() -> None:
     try:
         await asyncio.gather(*(forever(name, fn) for name, fn in (
             ("socket", net.sock_keeper), ("heartbeat", streams.heartbeat), ("supervisor", sup.supervisor),
-            ("pinger", net.pinger), ("info", control.info_loop), ("bluetooth", sender_bt.bt.loop))))
+            ("pinger", net.pinger), ("info", control.info_loop), ("bluetooth", sender_bt.bt.loop),
+            ("watchdog", sender_sdnotify.watchdog))))
     finally:
         # pads first: their cleanup sends a neutral state and "bye" - the socket must still be alive
         try:

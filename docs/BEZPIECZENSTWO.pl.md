@@ -140,9 +140,11 @@ wersji nie jest już używany i można go usunąć.
   katalogu domowego roota).
 - **systemd.** Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
   (`ProtectSystem=strict`), `/home` tylko do odczytu, prywatnym `/tmp`, tylko z potrzebnymi uprawnieniami (surowe
-  gniazda Bluetooth, szeregowanie czasu rzeczywistego, `mknod`, git jako właściciel repozytorium, zapis w tym folderze),
+  gniazda Bluetooth, szeregowanie czasu rzeczywistego, `mknod`; git jako właściciel repozytorium i zapis w tym folderze
+  tylko dla repozytorium, które nie należy do roota, czyli `--allow-insecure`),
   tylko z używanymi rodzinami adresów sieci i bez przestrzeni nazw, montowania, modułów jądra i wywołań debugujących
-  (resztę pokazuje `systemd-analyze security dualsense-sender`). Coś przestało działać w Twoim systemie?
+  (resztę pokazuje `systemd-analyze security dualsense-sender`). Watchdog (`WatchdogSec=30`) restartuje
+  nadajnik, którego pętla się zawiesi, nie tylko taki, który padnie. Coś przestało działać w Twoim systemie?
   `sudo systemctl edit dualsense-sender` i wyzeruj winną opcję.
 
 ## Ustawienia nadajnika z okna

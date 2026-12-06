@@ -136,8 +136,10 @@ older version is no longer used and can be deleted.
   starts Python with `-E -s` (no `PYTHON*` variables, no packages from root's home).
 - **systemd.** The service runs with `NoNewPrivileges`, a read-only file system outside the repository
   (`ProtectSystem=strict`), read-only `/home`, private `/tmp`, only the capabilities it needs (raw Bluetooth sockets,
-  real-time scheduling, `mknod`, running git as the repository owner, writing in that folder), the network families it uses
-  and no namespaces, mounts, kernel modules or debugging calls (`systemd-analyze security dualsense-sender` shows the rest). If something stops working on your system:
+  real-time scheduling, `mknod`; running git as the repository owner and writing in that folder only for a repository
+  root does not own, i.e. `--allow-insecure`), the network families it uses
+  and no namespaces, mounts, kernel modules or debugging calls (`systemd-analyze security dualsense-sender` shows the rest).
+  A watchdog (`WatchdogSec=30`) restarts a sender whose loop hangs, not only one that crashes. If something stops working on your system:
   `sudo systemctl edit dualsense-sender` and reset the offending option.
 
 ## Sender settings from the window

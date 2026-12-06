@@ -168,14 +168,21 @@ if [ $HAS_KEY -eq 1 ]; then
 else
 	rm -f "$ENVF"
 fi
+# Capabilities: root's own repository (the default, or --own-root) needs none for files or git. A repository of another
+# user (--allow-insecure) needs git pull as its owner (setuid / setgid, kill on a timeout) and access to its folder.
+CAPS="CAP_NET_RAW CAP_NET_ADMIN CAP_SYS_NICE CAP_MKNOD"
+if [ $OWN_ROOT -eq 0 ] && [ "$(stat -c %u "$REPO")" -ne 0 ]; then
+	CAPS="$CAPS CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER"
+fi
 # substitution without sed: the arguments may contain |, & and \ (special characters for sed)
-U_DIR=$DIR U_REPO=$REPO U_ARGS=$ARGS awk '
+U_DIR=$DIR U_REPO=$REPO U_ARGS=$ARGS U_CAPS=$CAPS awk '
 	function rep(s, a, b,   out, i) {
 		out = ""
 		while ((i = index(s, a)) > 0) { out = out substr(s, 1, i - 1) b; s = substr(s, i + length(a)) }
 		return out s
 	}
-	{ print rep(rep(rep($0, "@ARGS@", ENVIRON["U_ARGS"]), "@DIR@", ENVIRON["U_DIR"]), "@REPO@", ENVIRON["U_REPO"]) }
+	{ print rep(rep(rep(rep($0, "@ARGS@", ENVIRON["U_ARGS"]), "@DIR@", ENVIRON["U_DIR"]), "@REPO@", ENVIRON["U_REPO"]),
+	            "@CAPS@", ENVIRON["U_CAPS"]) }
 ' "$DIR/service/$NAME.service" > "$UNIT"
 chmod 600 "$UNIT"
 # the configuration file may contain the HMAC key - owner only (the service reads it as root); never through a symbolic

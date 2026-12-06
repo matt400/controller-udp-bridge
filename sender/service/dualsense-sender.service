@@ -1,5 +1,5 @@
 # DualSense bridge sender as a systemd service - runs as root: rumble through /dev/hidraw, the low-latency mode.
-# Installation: doas ./install-service.sh (substitutes @DIR@, @REPO@ and @ARGS@)
+# Installation: doas ./install-service.sh (substitutes @DIR@, @REPO@, @ARGS@ and @CAPS@)
 [Unit]
 Description=DualSense bridge sender
 After=bluetooth.target network-online.target
@@ -13,6 +13,11 @@ EnvironmentFile=-/etc/dualsense-sender.env
 ExecStart=/usr/bin/python3 -E -s -u @DIR@/sender_controller.py @ARGS@
 Restart=always
 RestartSec=2
+# The sender reports READY and then beats the watchdog from its asyncio loop (sender_sdnotify): a loop that hangs - not
+# only one that crashes - gets the service restarted.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
 # Restrictions (docs/SECURITY.md): no gaining new privileges, a read-only file system outside the repository
 # (git pull updates, state files), a read-only /home. /dev and /sys stay (hidraw, evdev, lightbar, rfkill,
 # PM QoS). Something stopped working after a system update? doas systemctl edit dualsense-sender and reset the option.
@@ -26,9 +31,10 @@ ProtectClock=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 # What root may still do (a bug reachable from the network gets no more than this): raw HCI sockets (RSSI, link policy,
-# rfkill), SCHED_FIFO / nice / fast cores, mknod of a missing /dev/hidrawN, git pull as the repository owner (setuid /
-# setgid, killing it on a timeout), and writing state files in a repository folder that root does not own.
-CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN CAP_SYS_NICE CAP_MKNOD CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER
+# rfkill), SCHED_FIFO / nice / fast cores, mknod of a missing /dev/hidrawN. The installer adds more only for a repository
+# that root does not own (--allow-insecure): git pull as its owner (setuid / setgid, killing it on a timeout) and reading /
+# writing state files in that folder (DAC override, fowner).
+CapabilityBoundingSet=@CAPS@
 # UDP to the PC, D-Bus (BlueZ), netlink (ip, name lookups), Bluetooth (HCI)
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_BLUETOOTH
 RestrictNamespaces=yes
