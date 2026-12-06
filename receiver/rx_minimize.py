@@ -127,7 +127,7 @@ def toggle(i: int, target: str) -> str:
         ev.info(_("{pad}: gra {exe} zminimalizowana").format(pad=ev.pad_name(i), exe=exe))
         F.pulse(i, "action")
         return "minimized"
-    if _game and W.is_window(_game):
+    if _game and W.is_window(_game) and W.window_exe(_game) == _game_exe:   # a closed game's handle can be reused by another window
         game, name = _game, _game_exe
         _game, _game_exe = 0, ""
         if W.is_minimized(game):

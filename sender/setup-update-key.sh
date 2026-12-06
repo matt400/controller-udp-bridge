@@ -53,9 +53,15 @@ if [ ! -f "$KEY" ]; then
 	echo "Created key $KEY"
 fi
 
-# the same ssh command the sender uses when updating (proto.ssh_command)
-if ERR=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15 -i '$KEY' -o IdentitiesOnly=yes \
--o UserKnownHostsFile='$KNOWN' -o StrictHostKeyChecking=accept-new" git -C "$REPO" ls-remote origin HEAD 2>&1 >/dev/null); then
+# quote a path for the ssh command line, the way gitupdate.ssh_command does (shlex.quote): '...' with every ' as '\''
+quote() {
+	printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# the same ssh command the sender uses when updating (gitupdate.ssh_command)
+SSH_CMD="ssh -o BatchMode=yes -o ConnectTimeout=15 -i $(quote "$KEY") -o IdentitiesOnly=yes \
+-o UserKnownHostsFile=$(quote "$KNOWN") -o StrictHostKeyChecking=accept-new"
+if ERR=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$SSH_CMD" git -C "$REPO" ls-remote origin HEAD 2>&1 >/dev/null); then
 	echo "OK - the sender can reach $SLUG. The Update button in the PC window will now update the sender too."
 	exit 0
 fi

@@ -72,6 +72,29 @@ async def main():
     except OSError as e:
         check(e.errno == errno.EBADF, "a closed writer raises EBADF (the callers treat it as a failed write)")
 
+    # ---------- a full kernel queue (EAGAIN): the self-test record of that write ends as dropped, not left open ----------
+    class Tag:
+        dur = err = None
+        def finish(self, dur_ns, err=0):
+            self.dur, self.err = dur_ns, err
+
+    def full(fd, data):
+        raise BlockingIOError(errno.EAGAIN, "Resource temporarily unavailable")
+    path = os.path.join(TMP, "hidraw_eagain")
+    open(path, "wb").close()
+    w = HW.HidWriter(os.open(path, os.O_WRONLY), "te", lambda k, e: errs.append((k, e)), oks.append, loop)
+    tag, ok_tag = Tag(), Tag()
+    HW.os.write = full
+    try:
+        w.write(b"\x02" * 4, "hid", tag=tag)
+        await settle(w)
+    finally:
+        HW.os.write = real_write
+    w.write(b"\x02" * 4, "hid", tag=ok_tag)
+    w.close(wait=True)
+    check(tag.err == errno.EAGAIN and tag.dur is not None, f"EAGAIN: the tag is finished with the errno ({tag.err})")
+    check(ok_tag.err == 0 and not errs, "the next write finishes its tag normally; EAGAIN is not reported as an error")
+
     # ---------- a stuck write: the loop keeps running, the queue is bounded ----------
     gate = threading.Event()
 
