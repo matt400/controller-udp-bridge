@@ -3,6 +3,7 @@
 # The values below are the defaults.
 
 # in_port = 5005
+# in_bind = "0.0.0.0"   # the address the pad socket listens on; the PC's address on the sender's network = only that network
 # dsu_port = 26760
 # dsu_bind = "127.0.0.1"   # the DSU server for this computer only; "0.0.0.0" = an emulator on another device in the network
 #   (then anyone on the LAN sees the pads' movements and buttons, and a forged address turns the server into a traffic source)

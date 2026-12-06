@@ -59,6 +59,12 @@ FbValues = tuple[int, int, int, int, int]    # feedback: small motor, large moto
 
 
 # ---- the handlers of incoming packets: what sender_controller wires in (the packet's body fields, unpacked) ----
+# Packets the sender takes only with an HMAC key (fail-closed, docs/SECURITY.md): without one any host on the LAN can spoof the
+# PC (a connected socket filters the source, but the address can be forged and the port guessed), and none of these is needed
+# for a game to work. The game's rumble, lightbar, player LEDs and trigger effects stay: without a key games keep working.
+KEY_ONLY: Final = {T_HAPT: "HD haptics", T_SPK: "speaker audio", T_STCMD: "a self-test command"}
+
+
 class FeedbackFn(Protocol):
     """fb: rumble + lightbar of one pad."""
 
@@ -395,6 +401,9 @@ class Net:
         """
         now = time.monotonic()
         h, fresh = self.handlers, self.fb_filter.fresh
+        if t in KEY_ONLY and not self.keyed():
+            self._refused(KEY_ONLY[t], now)
+            return
         if t == T_FB:
             if fresh(idx, sq, now) and h.feedback is not None:
                 if selftest.armed:          # the self-test is measuring: the write this packet causes is matched by the number

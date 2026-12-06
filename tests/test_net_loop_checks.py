@@ -38,7 +38,7 @@ try:
     C.KEY = None
     S.peer = real; N._times.peer = time.monotonic()
     N._adopt_peer(other, time.monotonic() + 0.1, from_ping=True)
-    check(S.peer == other, "no key: the old behaviour (a ping moves the peer)")
+    check(S.peer == real, "no key: a ping from another address does not move a live peer either")
 finally:
     C.KEY = old_key
     S.peer = None

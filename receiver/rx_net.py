@@ -175,7 +175,7 @@ def init() -> None:
     if not C.KEY:
         print("WARNING: no HMAC key - the mouse, system shortcuts, master actions, console mode and pad audio are off until "
               "the sender is paired from the window (docs/SECURITY.md)")
-    in_sock = bind_udp(C.IN_PORT, "pad events", 1 << 20)
+    in_sock = bind_udp(C.IN_PORT, "pad events", 1 << 20, host=C.IN_BIND)
     recv_timeout(in_sock, 0.1)   # lets us detect silence from the sender (the timeout is in the kernel - no select() per packet)
 
 
@@ -192,14 +192,19 @@ def _adopt_peer(addr: tuple[str, int], now: float, from_ping: bool = False) -> N
     A ping is not checked for freshness (FRESH_EXEMPT), so with an HMAC key an old captured ping replayed from another IP
     must not take the address over while the real sender is alive. A ping may therefore only set the address when there is
     none, it is the same one, or no fresh packet came from the current one for SENDER_TIMEOUT (a restarted sender with a new
-    source port - its first packets are pings until it learns our clock). Every other accepted packet is fresh and
-    sets the address as before. Without a key anyone can spoof the sender anyway, so the old behaviour stays.
+    source port - its first packets are pings until it learns our clock). With a key every other accepted packet is
+    authenticated and fresh, so it moves the address at once.
+
+    Without a key any host on the LAN can send such packets, so no packet moves the address while the current one is
+    alive: otherwise one forged datagram would redirect rumble, triggers, LEDs and settings to the attacker and starve the
+    real sender of feedback. A sender that restarted with a new source port is taken over once the old address has been
+    silent for SENDER_TIMEOUT.
     """
     cur = S.peer
-    if from_ping:
-        if C.KEY and cur is not None and cur != addr and now - _times.peer <= S.SENDER_TIMEOUT:
-            return
-    else:
+    alive = cur is not None and cur != addr and now - _times.peer <= S.SENDER_TIMEOUT
+    if alive and (from_ping or not C.KEY):
+        return
+    if not from_ping or not C.KEY:
         _times.peer = now
     S.peer = addr
 
@@ -612,7 +617,7 @@ def net_loop() -> None:
             rx_pairing.on_packet(data)
             continue
 
-        p = codec.parse(data)
+        p = codec.parse(data, addr)
         if p is None:
             debug.rejected += 1
             continue

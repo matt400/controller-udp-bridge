@@ -16,7 +16,11 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - nadajnik: aktualizacja, wyłączanie padów i ustawienia Wake-on-LAN / zdarzeń do dziennika z sieci są odrzucane
   (Wake-on-LAN z pada działa z ostatnio zapisanymi ustawieniami); z operacji Bluetooth działają tylko lista, skan,
   parowanie i łączenie (żeby pierwszy pad dało się sparować z nadajnikiem bez ekranu) - rozłączanie, usuwanie,
-  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”.
+  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”. Haptyka HD, dźwięk do głośnika i self-test pada z sieci
+  są odrzucane (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
+- receiver trzyma adres nadajnika, dopóki nadajnik działa: niepodpisany pakiet z innego hosta nie przekieruje do siebie
+  wibracji, spustów ani ustawień (nadajnik po restarcie jest przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
+  PC w sieci nadajnika) odcina pakiety z innych sieci.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
 pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).

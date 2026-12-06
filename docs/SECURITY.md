@@ -16,7 +16,11 @@ remap profile. Everything that reaches beyond the game is off:
 - sender: update, pad power-off and the Wake-on-LAN / event log settings from the network are refused (Wake-on-LAN
   from the pad keeps its last saved settings); of the Bluetooth operations only list, scan, pair and
   connect run (so a first pad can still be paired to a sender without a screen) - disconnect, forget, power and the
-  adapter choice answer "needs pairing".
+  adapter choice answer "needs pairing". HD haptics, speaker audio and the pad self-test from the network are dropped
+  (the window's self-test asks for pairing); the game's rumble, lightbar, player LEDs and trigger effects still work;
+- the receiver keeps the sender's address while the sender is alive: an unsigned packet from another host does not
+  redirect rumble, triggers or settings to itself (a restarted sender is taken over once the old address has been
+  silent for 3 s). `in_bind` (the PC's address on the sender's network) keeps packets from other networks out.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
 carries a freshness token, so a recorded packet sent again later is rejected (replay protection).

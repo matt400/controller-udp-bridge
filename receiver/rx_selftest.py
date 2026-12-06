@@ -43,6 +43,7 @@ import rx_latency
 import rx_state as S
 import rx_swap
 import rx_testmode as testmode
+from rx_config import keyless
 from proto import (BODY, GOVERNORS, HAPT_FRAMES, HAPT_RATE, HEADER_LEN, PK_DS4, PK_DUALSENSE, PK_OTHER, PK_XBOX, RUMBLE_EVDEV,
                    RUMBLE_HIDRAW, SPK_RATE, SR_COUNT, SR_DONE, SR_FB, SR_HAPT, SR_SPK, SR_SYS, SR_WRITES, SRC_REPEAT, SRC_WATCHDOG,
                    SRF_PINNED, SRF_QOS, SRF_RT, ST_BEGIN, ST_END, ST_HAPTICS, ST_RECORDS, ST_SNAP, ST_SPEAKER, T_STRES, UINT32_MASK,
@@ -334,6 +335,8 @@ class SelfTest:
         """Why a run cannot start now (an English reason, the window translates it): None when it can."""
         if not 0 <= slot < len(S.alive) or not S.alive[slot]:
             return "pad"
+        if keyless():               # the sender takes self-test commands only from a paired PC (fail-closed)
+            return "key"
         if not (testmode.active and S.states[slot].blocked):
             return "block"
         return None

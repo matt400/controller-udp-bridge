@@ -17,6 +17,8 @@ from fileio import load_config
 
 DEFAULTS: dict[str, Any] = {
     "in_port": 5005,
+    "in_bind": "0.0.0.0",    # address the pad socket listens on: "0.0.0.0" = every network; the PC's address on the sender's
+                             # network (e.g. "192.168.1.10") = packets from other networks / adapters never reach it
     "dsu_port": 26760,
     "dsu_bind": "127.0.0.1", # DSU server address: this computer only; "0.0.0.0" = the emulator runs on another device in the network
     "dsu_max_clients": 4,    # the most DSU subscribers at once (each gets a stream of up to dsu_hz packets/s)
@@ -213,6 +215,7 @@ def _open_log(log_file: str, script_dir: str) -> None:
 def _apply_network(cfg: dict[str, Any]) -> None:
     """Fill C with the network, DSU and report-rate settings."""
     C.IN_PORT = int(cfg["in_port"])
+    C.IN_BIND = str(cfg["in_bind"] or "0.0.0.0")
     C.DSU_PORT = int(cfg["dsu_port"])
     C.DSU_BIND = str(cfg["dsu_bind"] or DEFAULT_DSU_BIND)
     C.DSU_MAX_CLIENTS = max(1, int(cfg["dsu_max_clients"]))

@@ -51,6 +51,23 @@ got_cmds, got_bt, got_ref = deliver(keyed, Codec(KEY, token=lambda: 0, now_ms=la
 check(got_cmds == list(ALL_CMDS) and got_bt == list(ALL_BT) and not got_ref and len(scfgs) == 1,
       f"with a key everything runs ({got_cmds}, {got_bt}, scfg {scfgs})")
 
+# ---------- feedback types: audio and the self-test need a key; game rumble, LEDs and triggers do not ----------
+from proto import HAPT_CHUNK, SPK_BYTES, T_FB, T_HAPT, T_LEDS, T_SPK, T_STCMD, T_TRIG3
+got = []
+net.handlers.feedback = lambda idx, vals: got.append(T_FB)
+net.handlers.leds = lambda idx, vals: got.append(T_LEDS)
+net.handlers.triggers = lambda idx, vals: got.append(T_TRIG3)
+net.handlers.haptics = lambda idx, frame, flags, view: got.append(T_HAPT)
+net.handlers.speaker = lambda idx, frame, flags, view: got.append(T_SPK)
+net.handlers.selftest = lambda idx, *vals: got.append(T_STCMD)
+fb_packets = [(T_FB, 0, 0, 0, 0, 0, 0), (T_LEDS, 0, 0, 0, 0), (T_TRIG3, 0, *([0] * 12), b"", b"", 0),
+              (T_HAPT, 0, 1, 0, bytes(HAPT_CHUNK)), (T_SPK, 0, 1, 0, bytes(SPK_BYTES)), (T_STCMD, 0, 1, 0, 1, 0, 0)]
+deliver(plain, Codec(), fb_packets)
+check(got == [T_FB, T_LEDS, T_TRIG3], f"no key: rumble, LEDs and triggers reach the pad; haptics, speaker, self-test do not ({got})")
+got.clear()
+deliver(keyed, Codec(KEY, token=lambda: 0, now_ms=lambda: 0), fb_packets)
+check(sorted(got) == sorted([T_FB, T_LEDS, T_TRIG3, T_HAPT, T_SPK, T_STCMD]), f"with a key every feedback type runs ({got})")
+
 # the Bluetooth manager shows the refusal as the last operation's result
 import sender_bt
 b = sender_bt.Bluetooth(run=None)
