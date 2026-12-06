@@ -70,6 +70,7 @@ def deliver(pkt):
     net.link._dispatch(p[0], p[1], p[2], pkt)
 
 
+net.link.keyed = lambda: True     # audio and self-test packets need a paired PC (fail-closed); this test is about the stream
 net.link.codec = Codec()
 tx = Codec()
 a, b = tx.pack(T_HAPT, 2, 10, HAPT_START, chunk(1)), tx.pack(T_HAPT, 2, 42, 0, chunk(2))

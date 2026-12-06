@@ -652,6 +652,7 @@ class Codec:
         # threads (the receiver) still get distinct numbers - without a lock taken for every packet
         self._seq = itertools.count(random.getrandbits(16) + 1)
         self.mismatch_t = float("-inf")
+        self._mismatch_addr: object = None      # the source of the last signed-only length (no key): ambiguous ones from it are dropped
         self.token, self.now_ms = token, now_ms
         self.legacy_t = float("-inf")
         self.stale_t = float("-inf")
@@ -702,7 +703,7 @@ class Codec:
             del seen[oldest]
         return mac in seen
 
-    def _parse_v3(self, packet: Packet, wire: int) -> tuple[int, int, int] | None:
+    def _parse_v3(self, packet: Packet, wire: int, addr: object) -> tuple[int, int, int] | None:
         """Validate a v3 packet and return ``(type, idx, seq)`` or None.
 
         The length must fit a known type, the HMAC must be right, the packet must not be an exact replay and its token must
@@ -715,6 +716,8 @@ class Codec:
         now = time.monotonic()
         if not self.key or not self._signature_ok(packet, n):
             self.mismatch_t = now                       # our packet, a bad signature: no key or a different key
+            if not self.key:
+                self._mismatch_addr = addr              # no key: evidence of a keyed peer, kept per source (see below)
             return None
         mac = bytes(packet[n - MAC_LEN:])
         if self._is_replay(mac, now):
@@ -739,20 +742,23 @@ class Codec:
         elif (wire, n - HEADER_LEN) in BY_SIZE or (wire, n - HEADER_LEN - MAC_LEN) in BY_SIZE:
             self.mismatch_t = time.monotonic()
 
-    def _unsigned_length_is_foreign(self, wire: int, n: int) -> bool:
+    def _unsigned_length_is_foreign(self, wire: int, n: int, addr: object) -> bool:
         """Without a key: tell whether a length that fits a packet *with* an HMAC means the other side has a key.
 
-        A length that fits only a signed packet is such a case, and it is remembered in ``mismatch_t``. A length that fits
-        both (state + HMAC = state2) is ambiguous and is rejected for KEY_MISMATCH_S after the last such evidence.
+        A length that fits only a signed packet is such a case, and it is remembered in ``mismatch_t`` together with its
+        source. A length that fits both (state + HMAC = state2) is ambiguous and is rejected for KEY_MISMATCH_S after the
+        last such evidence - but only from that same source: one forged datagram from another host on the LAN (or a second
+        sender with a key) must not freeze the real sender's state2 stream.
         """
         if n < HEADER_LEN + MAC_LEN or (wire, n - HEADER_LEN - MAC_LEN) not in BY_SIZE:
             return False
         if (wire, n - HEADER_LEN) not in BY_SIZE:
             self.mismatch_t = time.monotonic()
+            self._mismatch_addr = addr
             return True
-        return time.monotonic() - self.mismatch_t < KEY_MISMATCH_S
+        return addr == self._mismatch_addr and time.monotonic() - self.mismatch_t < KEY_MISMATCH_S
 
-    def parse(self, packet: Packet) -> tuple[int, int, int] | None:
+    def parse(self, packet: Packet, addr: object = None) -> tuple[int, int, int] | None:
         """Identify and authenticate a received packet.
 
         The packet type is found from the pair (type in the header, body length); a longer variant gets its own type. With a
@@ -761,6 +767,7 @@ class Codec:
 
         Args:
             packet: The datagram as received.
+            addr: Its source address (no key: the evidence of a keyed peer is kept per source; None = one source).
 
         Returns:
             ``(type, controller idx, sequence number)``, or None for a bad signature / version / type / length / token.
@@ -771,13 +778,13 @@ class Codec:
         version = packet[0] >> VER_SHIFT
         wire = packet[0] & WIRE_TYPE_MASK
         if version == VER3:
-            return self._parse_v3(packet, wire)
+            return self._parse_v3(packet, wire, addr)
         if version != VER:
             return None
         if self.key:
             self._reject_signed_v2(packet, wire, n)
             return None
-        if self._unsigned_length_is_foreign(wire, n):
+        if self._unsigned_length_is_foreign(wire, n, addr):
             return None
         ptype = BY_SIZE.get((wire, n - HEADER_LEN))
         return None if ptype is None else _identify(packet, ptype)

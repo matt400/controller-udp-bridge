@@ -219,6 +219,7 @@ async def main():
     got = []
     net.handlers.selftest = lambda idx, *a: got.append((idx, a))
     net.handlers.feedback = lambda idx, vals: None
+    net.link.keyed = lambda: True     # self-test commands need a paired PC (fail-closed); this part is about the request stream
     codec = proto.Codec()
     def feed(t, *v):
         data = codec.pack(t, 0, *v)

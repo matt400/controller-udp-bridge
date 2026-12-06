@@ -41,6 +41,7 @@ ZWSP: Final = "\u200b"          # a zero-width space: where a long path in a lab
 REFUSAL_TEXT: Final = {
     "pad": "Pad nie jest podłączony.",
     "block": "Wyjście do gry nie jest zablokowane - self-test działa w aktywnym oknie, w widoku Test.",
+    "key": "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).",
 }
 
 
