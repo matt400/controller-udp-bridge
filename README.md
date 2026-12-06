@@ -144,7 +144,7 @@ Most common:
   a different network.
 - **Latency spikes:** the sender is on Wi-Fi. Connect it with a cable.
 
-Secure the link: Settings → Security → **Pair with the sender**, then press the button sequence shown there on a pad (or set the same `key` on both sides): [docs/SECURITY.md](docs/SECURITY.md).
+Secure the link: Settings → Security → **Pair with the sender**, hold Create + Options on a pad, then press the button sequence shown there (or set the same `key` on both sides): [docs/SECURITY.md](docs/SECURITY.md).
 
 Full list: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 

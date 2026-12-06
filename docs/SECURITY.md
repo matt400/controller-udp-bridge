@@ -26,11 +26,11 @@ carries a freshness token, so a recorded packet sent again later is rejected (re
 Leave `key` empty on both sides and pair from the window: Settings → Security → **Pair with the sender**. Until then a
 bar on the main screen says pairing is required (or that the keys differ); its **Pair now** button starts it.
 
-1. The window shows six buttons (cross, circle, triangle, square, L1, R1 in some order), labelled for the connected
-   pads: an Xbox pad's are A / B / Y / X / LB / RB (arming: View + Menu), a Switch Pro's B / A / X / Y / L / R (Minus +
-   Plus), an unknown pad's the direction. The buttons count by position, the same way the sender maps them in a game.
-2. On any pad hold **Create + Options** until it flashes blue, then press the six buttons in that order. The pad flashes
-   green when it is done, red after a wrong button (start again).
+1. On any pad hold **Create + Options** until it flashes blue (an Xbox pad: View + Menu, a Switch Pro: Minus + Plus).
+2. The window now shows six buttons (cross, circle, triangle, square, L1, R1 in some order), labelled for the connected
+   pads: an Xbox pad's are A / B / Y / X / LB / RB, a Switch Pro's B / A / X / Y / L / R, an unknown pad's the
+   direction. The buttons count by position, the same way the sender maps them in a game. Press them in that order on
+   the same pad. It flashes green when it is done, red after a wrong button (start again).
 3. Both sides now use the same key, stored in `paired.json` next to each program (on the sender with mode 0600, on
    Windows encrypted and readable by administrators only - see [Files and permissions](#files-and-permissions)).
    Nothing to restart.
@@ -43,8 +43,14 @@ sender has answered, so whoever sits in the middle has to fix his own values bef
 make the two sequences equal: each exchange gives him a 1 in 46 656 chance. The sender completes at most 3 exchanges in
 2 minutes ("too many pairing attempts" in the window after that), which caps his tries against the sequence on your
 screen. The sender proves it saved the key (an HMAC with it) before the receiver switches. While pairing, the pads
-do not control the game or the window, and the sender only listens for the sequence after Create + Options were held,
-so a stray pairing request cannot turn normal play into guesses.
+do not control the game or the window.
+
+The sender takes part in an exchange only after Create + Options were held on one of its pads: until then a pairing
+request is only noted. The gesture makes the sender send a random ticket to the PC, and only a request that carries this
+ticket starts the exchange. Someone on the network who forges packets from the PC's address does not see the ticket, so he
+cannot start an exchange of his own, use up the 3 attempts or cancel yours - and a stray request cannot turn normal play
+into guesses. While one window's request is active, another one gets "the sender is already pairing with another window".
+Only someone who can read the PC's traffic (a man in the middle) can still disrupt a pairing; he cannot make it succeed.
 
 A key set in `receiver.toml` / `sender.toml` / `--key` / `PADKEY` always wins: pairing does not replace it (the window
 says which side has one). `pair_file = ""` switches pairing off. Pair again any time to get a new key.

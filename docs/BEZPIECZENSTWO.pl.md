@@ -27,11 +27,12 @@ Zostaw `key` puste po obu stronach i sparuj w oknie: Ustawienia → Bezpieczeńs
 czasu pasek na ekranie głównym mówi, że parowanie jest wymagane (albo że klucze się różnią); jego przycisk **Sparuj
 teraz** je zaczyna.
 
-1. Okno pokazuje sześć przycisków (krzyżyk, kółko, trójkąt, kwadrat, L1, R1 w jakiejś kolejności), z napisami
-   podłączonych padów: na padzie Xbox to A / B / Y / X / LB / RB (uzbrojenie: View + Menu), na Switch Pro B / A / X / Y /
-   L / R (Minus + Plus), na nieznanym padzie kierunek. Liczy się położenie przycisku, tak jak nadajnik mapuje je w grze.
-2. Na dowolnym padzie przytrzymaj **Create + Options**, aż mrugnie na niebiesko, potem wciśnij te sześć przycisków po
-   kolei. Po udanym parowaniu pad mrugnie na zielono, po złym przycisku na czerwono (zacznij od nowa).
+1. Na dowolnym padzie przytrzymaj **Create + Options**, aż mrugnie na niebiesko (pad Xbox: View + Menu, Switch Pro:
+   Minus + Plus).
+2. Okno pokazuje teraz sześć przycisków (krzyżyk, kółko, trójkąt, kwadrat, L1, R1 w jakiejś kolejności), z napisami
+   podłączonych padów: na padzie Xbox to A / B / Y / X / LB / RB, na Switch Pro B / A / X / Y / L / R, na nieznanym padzie
+   kierunek. Liczy się położenie przycisku, tak jak nadajnik mapuje je w grze. Wciśnij je po kolei na tym samym padzie.
+   Po udanym parowaniu pad mrugnie na zielono, po złym przycisku na czerwono (zacznij od nowa).
 3. Obie strony używają teraz tego samego klucza, zapisanego w `paired.json` obok każdego programu (w nadajniku z prawami
    0600, na Windows zaszyfrowany i do odczytu tylko dla administratorów - zob. [Pliki i uprawnienia](#pliki-i-uprawnienia)).
    Nic nie trzeba uruchamiać ponownie.
@@ -43,8 +44,14 @@ tylko skrót (zobowiązanie) swoich wartości, a ujawnia je dopiero po odpowiedz
 swoje wartości, zanim zobaczy nasze, i nie może ich dobrać tak, żeby obie sekwencje wyszły takie same: każda wymiana daje
 mu szansę 1 na 46 656. Nadajnik kończy najwyżej 3 wymiany w ciągu 2 minut (potem okno pokazuje „za dużo prób
 parowania”), co ogranicza liczbę jego prób przeciw sekwencji na Twoim ekranie. Nadajnik udowadnia, że zapisał klucz
-(HMAC tym kluczem), zanim receiver się przełączy. Na czas parowania pady nie sterują grą ani oknem, a nadajnik czeka na sekwencję dopiero
-po przytrzymaniu Create + Options, więc przypadkowe żądanie parowania nie zamieni zwykłej gry w zgadywanie.
+(HMAC tym kluczem), zanim receiver się przełączy. Na czas parowania pady nie sterują grą ani oknem.
+
+Nadajnik bierze udział w wymianie dopiero po przytrzymaniu Create + Options na jednym z jego padów: wcześniej żądanie
+parowania jest tylko odnotowane. Ten gest sprawia, że nadajnik wysyła do PC losowy bilet i tylko żądanie z tym biletem
+zaczyna wymianę. Ktoś w sieci, kto podrabia pakiety z adresu PC, nie widzi biletu, więc nie zacznie własnej wymiany, nie
+zużyje 3 prób i nie przerwie Twojej - a przypadkowe żądanie nie zamieni zwykłej gry w zgadywanie. Gdy trwa żądanie z
+jednego okna, drugie dostaje „nadajnik paruje się już z innym oknem”. Parowanie może zakłócić już tylko ktoś, kto czyta
+ruch PC (pośrodku połączenia) - ale nie sprawi, że się uda.
 
 Klucz ustawiony w `receiver.toml` / `sender.toml` / `--key` / `PADKEY` zawsze wygrywa: parowanie go nie zastępuje (okno
 mówi, po której stronie jest). `pair_file = ""` wyłącza parowanie. Sparować można ponownie w każdej chwili, żeby dostać

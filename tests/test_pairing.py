@@ -6,7 +6,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import pairing as P
 import rx_pairing as RP
-from pairing import OP_HELLO, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE, PAIR_FIXED_KEY, PAIR_WAITING, PAIR_WRONG
+from pairing import (OP_HELLO, OP_OPEN, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE, PAIR_FIXED_KEY, PAIR_NEED_ARM,
+                     PAIR_WAITING, PAIR_WRONG)
 
 from chk import check, fails
 
@@ -67,8 +68,20 @@ def last(op):
     return found[-1] if found else None
 
 
+def open_ticket():
+    """The sender's side up to the ticket: PAIR_NEED_ARM for the request, then OP_OPEN after the gesture; return the ticket."""
+    request, _ = last(OP_HELLO)
+    RP.on_packet(P.pack(OP_REPLY, 1, request, PAIR_NEED_ARM, bytes(16), bytes(P.PUB_LEN)))
+    ticket = P.new_session()
+    RP.on_packet(P.pack(OP_OPEN, 1, request, ticket))
+    return ticket
+
+
 def answer(code=PAIR_WAITING, party=None):
-    """Answer the window's hello as a sender would; return the session and what the sender derives from the reveal."""
+    """Answer the window's hello as a sender would (after the ticket for an acceptance); return the session and what the
+    sender derives from the reveal."""
+    if code == PAIR_WAITING:
+        open_ticket()
     session, commit = last(OP_HELLO)
     check(last(OP_REVEAL) is None, "nothing of the PC's values goes out before the reply")
     party = party or P.Party()
@@ -92,14 +105,36 @@ check(RP.start() and RP.status().phase == RP.HELLO and all(S.states[i].blocked f
 t0 = time.monotonic()
 RP.tick(t0 + 0.6)
 check(sum(P.parse(p)[0] == OP_HELLO for p in sent) == 2, "the hello is repeated until the reply")
-session, d = answer()
+request, _ = last(OP_HELLO)
+RP.on_packet(P.pack(OP_REPLY, 1, request, PAIR_WAITING, P.new_nonce(), P.Party().public))
+check(RP.status().phase == RP.HELLO and last(OP_REVEAL) is None,
+      "an acceptance before the ticket (an old sender, or a forgery) is ignored: nothing revealed")
+RP.on_packet(P.pack(OP_REPLY, 1, request, PAIR_NEED_ARM, bytes(16), bytes(P.PUB_LEN)))
+check(RP.status().phase == RP.ARM, "PAIR_NEED_ARM: the window asks for Create + Options")
+n = sum(P.parse(p)[0] == OP_HELLO for p in sent)
+RP.tick(time.monotonic() + RP.HELLO_GIVE_UP_S + 1)
+check(RP.status().phase == RP.ARM and sum(P.parse(p)[0] == OP_HELLO for p in sent) == n + 1,
+      "waiting for the gesture: no give-up, the request's hello keeps repeating (the sender keeps it while they come)")
+RP.on_packet(P.pack(OP_OPEN, 1, P.new_session(), P.new_session()))
+check(RP.status().phase == RP.ARM, "OP_OPEN for another session id (a forgery) is ignored")
+ticket = P.new_session()
+RP.on_packet(P.pack(OP_OPEN, 1, request, ticket))
+check(RP.status().phase == RP.HELLO and last(OP_HELLO)[0] == ticket, "OP_OPEN: the hello goes again with the ticket")
+RP.on_packet(P.pack(OP_OPEN, 1, request, P.new_session()))
+check(last(OP_HELLO)[0] == ticket, "a second OP_OPEN changes nothing (the first ticket wins)")
+session, commit = last(OP_HELLO)
+tx_party, tx_nonce = P.Party(), P.new_nonce()
+RP.on_packet(P.pack(OP_REPLY, 1, session, PAIR_WAITING, tx_nonce, tx_party.public))
+_, pc_nonce, pc_public = last(OP_REVEAL)
+check(P.commitment_ok(commit, session, pc_nonce, pc_public), "the reveal (sent after the reply) opens the ticket hello's commitment")
+d = P.derive(tx_party.shared(pc_public), session, pc_nonce, pc_public, tx_nonce, tx_party.public)
 check(RP.status().phase == RP.HELLO and not RP.status().sequence, "the reply alone: no sequence yet (the sender has no reveal)")
 n_reveals = sum(P.parse(p)[0] == OP_REVEAL for p in sent)
 RP.tick(time.monotonic() + 0.6)
 check(sum(P.parse(p)[0] == OP_REVEAL for p in sent) == n_reveals + 1, "the reveal is repeated until a status arrives")
 RP.on_packet(P.pack(OP_REPLY, 9, session, PAIR_WAITING, P.new_nonce(), P.Party().public))
-RP.on_packet(P.pack(OP_STATUS, 2, session, PAIR_WAITING, 0, bytes(16)))
-check(RP.status().phase == RP.WAITING and RP.status().sequence == d.sequence,
+RP.on_packet(P.pack(OP_STATUS, 2, session, PAIR_ARMED, 0, bytes(16)))
+check(RP.status().phase == RP.ARMED and RP.status().sequence == d.sequence,
       "the sender acknowledges the reveal: the window shows the sequence (a second reply changed nothing)")
 n_reveals = sum(P.parse(p)[0] == OP_REVEAL for p in sent)
 RP.tick(time.monotonic() + 1.2)
@@ -120,7 +155,7 @@ check(not any(S.states[i].blocked for i in range(C.NUM_PADS)), "the pads go back
 sent.clear()
 before = C.KEY
 RP.start(); session, d = answer()
-RP.on_packet(P.pack(OP_STATUS, 2, session, PAIR_WAITING, 0, bytes(16)))
+RP.on_packet(P.pack(OP_STATUS, 2, session, PAIR_ARMED, 0, bytes(16)))
 RP.on_packet(P.pack(OP_STATUS, 2, session, PAIR_WRONG, 1, bytes(16)))
 check(RP.status().phase == RP.FAILED and RP.status().code == PAIR_WRONG and before == C.KEY and N.codec.key == before,
       "a wrong press: failed, the key unchanged")
@@ -129,6 +164,14 @@ check(RP.status().code == PAIR_FIXED_KEY and not RP.active(), "the sender has a 
 sent.clear(); RP.start(); RP.cancel()
 check(P.parse(sent[-1])[0] == P.OP_CANCEL and RP.status().phase == RP.IDLE and not S.states[0].blocked,
       "cancel: the sender is told, the pads unblocked")
+sent.clear(); RP.start(); ticket = open_ticket(); RP.cancel()
+check(P.parse(sent[-1]) == (P.OP_CANCEL, (ticket,)), "cancel after OP_OPEN: the sender is told with the ticket")
+sent.clear(); RP.start(); open_ticket(); RP.reset(); RP.start()
+request, _ = last(OP_HELLO)
+RP.on_packet(P.pack(OP_REPLY, 1, request, PAIR_NEED_ARM, bytes(16), bytes(P.PUB_LEN)))
+RP.tick(time.monotonic() + P.PAIR_TIMEOUT_S + RP.SLACK_S + 1)
+check(RP.status().phase == RP.FAILED and RP.status().code == P.PAIR_TIMEOUT and not S.states[0].blocked,
+      "no gesture within the session time: timed out, the pads unblocked")
 sent.clear(); RP.start(); RP.tick(time.monotonic() + RP.HELLO_GIVE_UP_S + 1)
 check(RP.status().code == RP.NO_REPLY and not S.states[0].blocked, "no reply: an old sender, given up")
 sent.clear(); RP.start(); answer(); RP.tick(time.monotonic() + RP.HELLO_GIVE_UP_S + 1)

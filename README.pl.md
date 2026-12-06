@@ -142,7 +142,7 @@ Najczęstsze:
 - **„Nadajnik offline” w oknie:** zły `host` w `sender.toml`, zapora Windows (UDP 5005) albo nadajnik w innej sieci.
 - **Skoki opóźnienia:** nadajnik na Wi-Fi. Podłącz go kablem.
 
-Zabezpiecz połączenie: Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**, potem wciśnij na padzie pokazaną tam sekwencję przycisków (albo ustaw ten sam `key` po obu stronach): [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md).
+Zabezpiecz połączenie: Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**, przytrzymaj na padzie Create + Options, potem wciśnij pokazaną tam sekwencję przycisków (albo ustaw ten sam `key` po obu stronach): [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md).
 
 Pełna lista: [docs/PROBLEMY.pl.md](docs/PROBLEMY.pl.md).
 

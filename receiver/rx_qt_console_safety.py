@@ -53,7 +53,8 @@ def _pair_failure_text(code: int) -> str:
             pairing.PAIR_SAVE_FAILED: _("Nadajnik nie mógł zapisać klucza (pair_file) - sprawdź jego log."),
             pairing.PAIR_CANCELLED: _("Parowanie przerwane w nadajniku (zaczęte ponownie albo z innego okna)."),
             pairing.PAIR_DISABLED: _("Parowanie jest wyłączone w nadajniku (pair_file = \"\" w sender.toml)."),
-            pairing.PAIR_BUSY: _("Za dużo prób parowania w krótkim czasie - spróbuj ponownie za 2 minuty.")}.get(
+            pairing.PAIR_BUSY: _("Za dużo prób parowania w krótkim czasie - spróbuj ponownie za 2 minuty."),
+            pairing.PAIR_IN_USE: _("Nadajnik paruje się już z innym oknem - spróbuj ponownie za chwilę.")}.get(
         code, _("Parowanie nie powiodło się."))
 
 def _backup_reason(b: Backup) -> str:
@@ -258,7 +259,7 @@ class SafetyTabs(TabBase):
     def _pair_state(self) -> None:
         """Show the pairing state: the instruction, the sequence and progress, or the outcome."""
         st = rx_pairing.status()
-        running = st.phase in (rx_pairing.HELLO, rx_pairing.WAITING, rx_pairing.ARMED)
+        running = st.phase in rx_pairing.RUNNING
         if not running:
             self._pair_timer.stop()
             if st.phase == rx_pairing.DONE:
@@ -267,12 +268,12 @@ class SafetyTabs(TabBase):
         self.pair_btn.setVisible(not running)
         self.pair_btn.setEnabled(why is None)
         self.pair_cancel.setVisible(running)
-        self.pair_arm.setVisible(st.phase == rx_pairing.WAITING)
-        self.pair_seq.setVisible(st.phase in (rx_pairing.WAITING, rx_pairing.ARMED))
+        self.pair_arm.setVisible(st.phase == rx_pairing.ARM)
+        self.pair_seq.setVisible(st.phase == rx_pairing.ARMED)
         layouts = rx_pairing.pad_layouts()
         for w in self.pair_arm_icons:
             w.setVisible(any(k in (rx_pairing.DUALSENSE, rx_pairing.DS4) for k in layouts))
-        if st.phase in (rx_pairing.WAITING, rx_pairing.ARMED):
+        if st.phase == rx_pairing.ARMED:
             self._pair_sequence(st.sequence, st.presses, layouts)
         text, level = self._pair_message(st, why)
         self.pair_text.setText(text)
@@ -284,10 +285,11 @@ class SafetyTabs(TabBase):
         """The pairing block's message and its level for a state."""
         if st.phase == rx_pairing.HELLO:
             return _("Łączenie z nadajnikiem…"), ""
-        if st.phase == rx_pairing.WAITING:
-            return _("Na dowolnym padzie przytrzymaj {arm}, potem wciśnij po kolei:").format(arm=_arm_names()), ""
+        if st.phase == rx_pairing.ARM:
+            return _("Na dowolnym padzie przytrzymaj {arm} - potem pojawi się tu sekwencja przycisków.").format(
+                arm=_arm_names()), ""
         if st.phase == rx_pairing.ARMED:
-            return _("Wciśnij po kolei ({n} z {total}):").format(n=st.presses, total=len(st.sequence)), ""
+            return _("Na tym padzie wciśnij po kolei ({n} z {total}):").format(n=st.presses, total=len(st.sequence)), ""
         if st.phase == rx_pairing.DONE:
             if st.error:
                 return _("Sparowano, ale receiver nie zapisał klucza ({err}) - po restarcie sparuj ponownie.").format(
