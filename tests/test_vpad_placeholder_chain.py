@@ -11,7 +11,7 @@ import rx_master, rx_settings, rx_testmode, rx_vpad
 import rx_state as S
 from rx_config import C
 
-from chk import check, fails
+from chk import check, fails, wait_for
 
 C.NUM_PADS = 3                                     # rxenv sets up two slots; this needs three
 S.init(S.store)
@@ -32,22 +32,16 @@ for i in range(C.NUM_PADS):
     threading.Thread(target=rx_vpad.slot_thread, args=(i,), daemon=True).start()
 
 
-def wait(cond, t=3.0):
-    end = time.monotonic() + t
-    while not cond() and time.monotonic() < end:
-        time.sleep(0.01)
-    return cond()
-
 
 t0 = time.monotonic()
 S.want[2].set(); S.wake[2].set()
-check(wait(lambda: all(S.plugged)), f"pad alone in slot 2: all three slots plugged {S.plugged}")
+check(wait_for(lambda: all(S.plugged)), f"pad alone in slot 2: all three slots plugged {S.plugged}")
 took = time.monotonic() - t0
 check(took < 2.0, f"no ORDER_WAIT stall: plugged in {took:.2f} s")
 check(created == [0, 1, 2], f"placeholders first, in slot order: {created}")
 
 S.want[2].clear(); S.wake[2].set()
-check(wait(lambda: not any(S.plugged)), f"the pad leaves: both placeholders go too {S.plugged}")
+check(wait_for(lambda: not any(S.plugged)), f"the pad leaves: both placeholders go too {S.plugged}")
 check(not rx_vpad.holding, f"nothing left in holding: {rx_vpad.holding}")
 
 # hold mode never plugs a placeholder (unchanged): the pad waits for the lower ones, then comes up alone
