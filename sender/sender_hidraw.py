@@ -80,7 +80,7 @@ def _by_uniq(uniq: str | None, sys_root: str) -> tuple[str | None, bool]:
     return None, False
 
 
-def _hid_device_dir(node: str) -> tuple[str, int] | None:
+def hid_device_dir(node: str) -> tuple[str, int] | None:
     """Walk up from a sysfs node to its HID device directory (named like 0005:054C:0CE6.0001).
 
     Returns:
@@ -110,7 +110,7 @@ def find_hidraw(pad_dev: InputDevice[str], sys_root: str = "/sys") -> tuple[str 
         ``(/dev/hidrawN, is Bluetooth)``, or ``(None, False)``.
     """
     node = os.path.realpath(f"{sys_root}/class/input/{os.path.basename(os.fsdecode(pad_dev.path))}")
-    hid = _hid_device_dir(node)
+    hid = hid_device_dir(node)
     if hid is not None:
         directory, bus = hid
         found = sorted(glob.glob(os.path.join(directory, "hidraw", "hidraw*")))
