@@ -4,7 +4,7 @@ entries), versions in separate folders, the pin file with SHA-256 of every file,
 import hashlib, io, json, os, sys, tempfile, time, zipfile
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_hm, rx_hm_update as U
+import rx_hm, rx_hm_update as U, rx_hm_il
 
 REAL_PIN = (U.PINNED_TAG, dict(U.PINNED_SHA256))
 REAL_MIN = rx_hm.MIN_VERSION
@@ -302,7 +302,7 @@ try:
     try:
         rx_hm._load_clr("x.dll")
         check(False, "no .NET 10: an error before the CLR is loaded")
-    except rx_hm.HMError as e:
+    except rx_hm_il.HMError as e:
         check(e.need_dotnet and "8.0.20" in str(e) and "9.0.9" in str(e), f"the message lists the versions found: {e}")
     rx_hm.net_runtimes = lambda: [RT("8.0.20"), RT("10.0.2"), RT("10.0.12"), RT("11.0.0-preview")]
     check(rx_hm.best_runtime().version == "11.0.0-preview" or rx_hm.best_runtime().version.startswith("1"), "the newest >= 10")
@@ -322,7 +322,7 @@ try:
         try:
             rx_hm._load_clr("x.dll")
             check(False, "no pythonnet: error")
-        except rx_hm.HMError as e:
+        except rx_hm_il.HMError as e:
             check(not e.need_dotnet and e.env and "pythonnet" in str(e) and "Install dependencies" in str(e),
                   f"no pythonnet: an environment error about pythonnet that says how to fix it: {e}")
     # a RuntimeError from pythonnet.load is a failed runtime start, not "already loaded" (load() returns quietly then): it surfaces
@@ -333,10 +333,10 @@ try:
     real_pn = sys.modules.get("pythonnet")
     sys.modules["pythonnet"] = _t.SimpleNamespace(load=failing_load)
     try:
-        raises(rx_hm.HMError, lambda: rx_hm._load_clr("x.dll"), "pythonnet.load RuntimeError -> HMError, not swallowed")
+        raises(rx_hm_il.HMError, lambda: rx_hm._load_clr("x.dll"), "pythonnet.load RuntimeError -> HMError, not swallowed")
         try:
             rx_hm._load_clr("x.dll")
-        except rx_hm.HMError as e:
+        except rx_hm_il.HMError as e:
             check(e.env and str(e).startswith(".NET runtime: "), f"CoreCLR did not start: an environment error, not the version: {e}")
         check(not rx_hm._clr_ready, "a failed load does not mark the CLR as ready")
     finally:
@@ -432,7 +432,7 @@ check(U.restart_tag() == "", "nothing loaded: nothing to restart for")
 real_admin = rx_winapi.is_admin
 rx_winapi.is_admin = lambda: True
 try:
-    plain = rx_hm.HMError("driver install: boom")
+    plain = rx_hm_il.HMError("driver install: boom")
     out = rx_hm._load_failed(new_dll, plain)
     check(out is not plain and "marked as not working" in str(out) and "driver install: boom" in str(out) and U.failed_tag == "v1.1.0",
           f"a failed load: marked bad and the error says so: {out}")
@@ -441,15 +441,15 @@ try:
     try:
         rx_hm.get("")
         check(False, "after a failed version get() must not try the previous one in this process")
-    except rx_hm.HMError as e:
+    except rx_hm_il.HMError as e:
         check("v1.1.0" in str(e) and "restart" in str(e) and not e.missing,
               f"after a failed version: no second CLR load, the window and log say to restart ({e})")
     for flags in ({"need_dotnet": True}, {"missing": True}, {"env": True}):
-        err = rx_hm.HMError("no .NET", **flags)
+        err = rx_hm_il.HMError("no .NET", **flags)
         check(rx_hm._load_failed(old_dll, err) is err, f"{flags}: not the fault of the version, not marked")
     rx_winapi.is_admin = lambda: False
     fresh = fake_version("v1.2.0")
-    err = rx_hm.HMError("administrator rights required")
+    err = rx_hm_il.HMError("administrator rights required")
     check(rx_hm._load_failed(fresh, err) is err and "v1.2.0" not in U.bad_versions(), "no administrator rights: not the fault of the version")
 finally:
     rx_winapi.is_admin = real_admin
@@ -492,7 +492,7 @@ ver = _t.SimpleNamespace(Assembly=_t.SimpleNamespace(GetName=lambda: _t.SimpleNa
 check(rx_hm.assembly_version(ver) == (2, 4, 1), "the assembly version as (major, minor, build)")
 rx_hm.require_version(rx_hm.MIN_VERSION)
 rx_hm.require_version((3, 0, 0))
-e = raises(rx_hm.HMError, lambda: rx_hm.require_version((2, 3, 9)), "an older HIDMaestro is refused")
+e = raises(rx_hm_il.HMError, lambda: rx_hm.require_version((2, 3, 9)), "an older HIDMaestro is refused")
 check("2.3.9" in str(e) and "2.4.1" in str(e), f"the error names both versions: {e}")
 pin = json.load(open(os.path.join(os.path.dirname(rx_hm.__file__), "hm_pin.json")))["tag"]
 check(tuple(int(x) for x in pin.lstrip("v").split(".")) >= rx_hm.MIN_VERSION, f"the pinned release {pin} meets MIN_VERSION")

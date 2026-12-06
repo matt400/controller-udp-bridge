@@ -93,6 +93,7 @@ class FakeHM:
 
 
 import rx_hm
+import rx_hm_il
 REAL_HM_GET = rx_hm.get
 
 
@@ -117,5 +118,5 @@ def mem_copy():
 def no_hm(err="no DLL", **flags):
     """Make rx_hm.get() raise HMError(err) - HIDMaestro cannot load (flags: missing / need_dotnet)."""
     def get(cfg_path=""):
-        raise rx_hm.HMError(err, **flags)
+        raise rx_hm_il.HMError(err, **flags)
     rx_hm.get = get
