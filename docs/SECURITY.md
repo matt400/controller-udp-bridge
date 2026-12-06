@@ -99,7 +99,8 @@ older version is no longer used and can be deleted.
   DualSenseBridgeAdmin tasks, pip) gets `-E -s`: no `PYTHON*` variables and no packages from your user profile
   (`%APPDATA%\Python`), which any of your programs could change. A task made by an older version gets the flags at the
   next start as administrator; a receiver started by hand as administrator without them is reported in Settings →
-  Security. System tools (schtasks, icacls, shutdown, DisplaySwitch) are run from System32 by full path, and the
+  Security. `update.bat` starts Python with the same flags, so running it as administrator does not load modules from
+  your `PYTHONPATH` either. System tools (schtasks, icacls, shutdown, DisplaySwitch) are run from System32 by full path, and the
   updater running as administrator uses only Git installed for all users (Program Files), never one from `PATH` or your
   profile. Steam Big Picture (the long-PS action, minimizing to Steam) is opened through Explorer, so Steam starts with
   your rights, not as administrator: the `steam://` handler is read from a part of the registry your programs can

@@ -101,7 +101,8 @@ wersji nie jest już używany i można go usunąć.
   autostartu i DualSenseBridgeAdmin, pip) dostaje `-E -s`: bez zmiennych `PYTHON*` i bez pakietów z Twojego profilu
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
   przy następnym starcie jako administrator; receiver uruchomiony ręcznie jako administrator bez nich jest zgłaszany w
-  Ustawienia → Bezpieczeństwo. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
+  Ustawienia → Bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
+  administrator też nie wczytuje modułów z Twojego `PYTHONPATH`. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
   pełną ścieżką, a aktualizacja jako administrator używa tylko Gita zainstalowanego dla wszystkich użytkowników (Program
   Files), nigdy z `PATH` ani z Twojego profilu. Steam Big Picture (długie PS, minimalizacja do Steam) jest otwierany
   przez Eksplorator, więc Steam startuje z Twoimi uprawnieniami, a nie jako administrator: obsługa `steam://` jest
