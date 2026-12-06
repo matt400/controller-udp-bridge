@@ -8,8 +8,10 @@ SCRIPT = os.path.join(TX, "install-service.sh")
 
 
 def run(root, *args):
+    """Install from the real checkout; it may sit in a user's folder (CI), so these runs accept that explicitly."""
     env = dict(os.environ, ROOT=root)
-    return subprocess.run(["sh", SCRIPT, *args], env=env, capture_output=True, text=True)
+    flags = [] if args[:1] == ("--remove",) else ["--allow-insecure"]
+    return subprocess.run(["sh", SCRIPT, *flags, *args], env=env, capture_output=True, text=True)
 
 
 def systemd_argv(unit):
@@ -124,8 +126,13 @@ r = run_copy(script, root, "--own-root", "192.168.1.4", SAFE_UID=str(os.getuid()
 assert r.returncode == 1 and base in r.stderr and "/opt" in r.stderr, r.stderr
 assert not os.path.exists(os.path.join(root, "etc/systemd/system/dualsense-sender.service")), "nothing installed"
 r = run_copy(script, root, "192.168.1.4", SAFE_UID=str(os.getuid()))
+assert r.returncode == 1 and "Refusing" in r.stderr and base in r.stderr and "/opt" in r.stderr, r.stderr
+assert not os.path.exists(os.path.join(root, "etc/systemd/system/dualsense-sender.service")), "nothing installed"
+r = run_copy(script, root, "--allow-insecure", "192.168.1.4", SAFE_UID=str(os.getuid()))
 assert r.returncode == 0 and "WARNING" in r.stderr and base in r.stderr, r.stderr
-ok("--own-root refuses a repository under a folder others can write to (it could be swapped); without it: a warning")
+ok("a repository under a folder others can write to: --own-root and a plain install refuse it (it could be swapped); "
+   "--allow-insecure installs with a warning")
+
 
 
 def chain_safe(path, uid):
@@ -154,7 +161,7 @@ victim = os.path.join(base, "victim")
 open(victim, "w").close()
 os.chmod(victim, 0o644)
 os.symlink(victim, os.path.join(base, "repo", "sender", "sender.toml"))
-run_copy(script, tempfile.mkdtemp(), "192.168.1.4")
+run_copy(script, tempfile.mkdtemp(), "--allow-insecure", "192.168.1.4")
 assert os.stat(victim).st_mode & 0o777 == 0o644, "chmod went through the symbolic link"
 ok("sender.toml as a symbolic link: its target keeps its mode")
 

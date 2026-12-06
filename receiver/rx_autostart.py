@@ -17,6 +17,11 @@ for a long time. A "at logon" task starts without that delay, without a run time
   elevate()          a task with the highest privileges (HIDMaestro creates pads only as administrator) - only an administrator
                      process can change it, so a receiver running as administrator does it; the task command
                      stays its own
+  demote()           the opposite while a regular user can change the code: the autostart task back to normal privileges
+                     (Windows then asks through UAC) and no DualSenseBridgeAdmin task - otherwise any program of the user
+                     could edit the code and get administrator rights at the next start, without a prompt
+  sync_privileges()  elevate() + ensure_admin_task() when nothing the receiver loads is user-changeable, demote() otherwise
+                     (an elevated receiver at startup and after "Secure folder")
 """
 from __future__ import annotations
 
@@ -265,6 +270,31 @@ def elevate(exe: str, args: str) -> bool:
         return False
 
 
+def demote() -> bool:
+    """Take the highest privileges away from the receiver's tasks; True when something changed.
+
+    For a receiver whose code (or Python, or an own HIDMaestro DLL) a regular user can change: a task with the highest
+    privileges would run that user's edits as administrator without a UAC prompt. The autostart task stays (with its own
+    command) at normal privileges - the receiver then asks through UAC; the start-on-demand admin task is removed.
+    """
+    changed = False
+    try:
+        r = _schtasks("/query", "/tn", NAME, "/xml")
+        if r.returncode == 0 and HIGHEST in r.stdout and (action := task_action(r.stdout)) is not None:
+            ok, err = create_task(action[0], with_py_flags(action[1]), elevated=False)
+            if not ok:
+                print(f"Autostart: cannot lower the privileges ({err})")
+            changed |= ok
+        if _schtasks("/query", "/tn", ADMIN_NAME).returncode == 0:
+            ok = _schtasks("/delete", "/tn", ADMIN_NAME, "/f").returncode == 0
+            if not ok:
+                print("Admin start task: cannot remove it")
+            changed |= ok
+    except _TASK_ERRORS as e:
+        print(f"Autostart: lowering the privileges failed: {e!r}")
+    return changed
+
+
 def ensure_admin_task(exe: str, args: str) -> bool:
     """Create the start-on-demand task with the highest privileges; True when it exists.
 
@@ -299,3 +329,26 @@ def run_admin_task(args: str | None = None) -> bool:
     except _TASK_ERRORS as e:
         print(f"Admin start task: cannot run ({e!r})")
         return False
+
+
+def sync_privileges() -> None:
+    """Give the receiver's tasks the highest privileges only when nothing it loads can be changed by a regular user.
+
+    Safe: the autostart task gets the highest privileges (from the next logon the receiver starts as administrator on its
+    own, HIDMaestro needs it) and the admin task is refreshed (a manual start without a UAC prompt). Exposed
+    (rx_security.elevation_exposed): both lose them - a task would hand any program of the user administrator rights
+    without a prompt; the receiver asks through UAC until the folder is secured. Called by an elevated receiver only.
+    """
+    import rx_events as ev
+    import rx_security
+    import rx_config
+    from rx_i18n import _
+    if rx_security.elevation_exposed():
+        if demote():
+            ev.warn(_("Autostart bez uprawnień administratora: folder receivera (albo Python lub własny DLL) może zmienić "
+                      "zwykły użytkownik, więc start pyta przez UAC. Użyj Ustawienia → Bezpieczeństwo → „Zabezpiecz folder”."))
+        return
+    cmd = rx_config.autostart_command()
+    if elevate(*cmd):
+        ev.info(_("Autostart ustawiony na uprawnienia administratora (HIDMaestro)"))
+    ensure_admin_task(*cmd)       # the next manual start as administrator without a UAC prompt

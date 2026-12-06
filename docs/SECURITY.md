@@ -95,8 +95,11 @@ older version is no longer used and can be deleted.
   run code as administrator at the next update check. The check looks at the owner **and** the permissions: a folder an
   administrator created under `C:\` belongs to Administrators but inherits "Authenticated Users: Modify" from the drive,
   so it counts as exposed too. While the folder is exposed the receiver does not run git at all (no update check, the
-  Update button explains why) until you secure it. Python installed "for this user only" has the same problem - install
-  it for all users.
+  Update button explains why) until you secure it. It also keeps no task that starts it as administrator without a UAC
+  prompt: the autostart task drops to normal privileges and the start-on-demand admin task is removed, so every start
+  asks through UAC; after **Secure folder** the tasks get their privileges back. Python installed "for this user only"
+  and an own HIDMaestro DLL in a folder you can write to have the same problem (and the same effect) - install Python for
+  all users.
 - **What runs as administrator.** Every Python the receiver starts (restart, elevation, the autostart and
   DualSenseBridgeAdmin tasks, pip) gets `-E -s`: no `PYTHON*` variables and no packages from your user profile
   (`%APPDATA%\Python`), which any of your programs could change. A task made by an older version gets the flags at the
@@ -124,11 +127,12 @@ older version is no longer used and can be deleted.
   directory before anything is downloaded or written: a tampered release cannot fill the disk before the hash check.
 - **Sender tools.** The sender (root) starts busctl, bluetoothctl, hciconfig and ip by full path from `/usr/sbin`,
   `/usr/bin`, `/sbin` and `/bin` only, never from `PATH`.
-- **Sender folder.** The service runs as root, the code is in your user's folder. `sudo ./install-service.sh --own-root
-  ...` gives the repository to root (the Update button keeps working; run `setup-update-key.sh` with `sudo`/`doas`
-  afterwards). That only helps when every folder above the repository is root's too: in `/home/USER` your user could
-  rename the repository and put their own in its place, so `--own-root` refuses there. Move it first, e.g.
-  `sudo mv ~/controller-udp-bridge /opt/`, and run the installer from `/opt/controller-udp-bridge/sender`. The service
+- **Sender folder.** The service runs as root, so the code must not be changeable by anyone else. The README clones it
+  as root into `/opt`. The installer refuses a repository that another user owns or that sits under a folder others can
+  change (in `/home/USER` your user could rename the repository and put their own in its place). An existing clone in
+  your home folder: move it, e.g. `sudo mv ~/controller-udp-bridge /opt/`, and run `sudo ./install-service.sh --own-root
+  ...` from `/opt/controller-udp-bridge/sender` (gives the repository to root; the Update button keeps working, run
+  `setup-update-key.sh` with `sudo`/`doas` afterwards). `--allow-insecure` installs anyway, with a warning. The service
   starts Python with `-E -s` (no `PYTHON*` variables, no packages from root's home).
 - **systemd.** The service runs with `NoNewPrivileges`, a read-only file system outside the repository
   (`ProtectSystem=strict`), read-only `/home`, private `/tmp`, only the capabilities it needs (raw Bluetooth sockets,

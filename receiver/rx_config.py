@@ -144,9 +144,12 @@ def set_autostart(on: bool) -> None:
     """Enable or disable autostart with Windows: a Task Scheduler task at logon (no delay - rx_autostart)."""
     import rx_autostart
     if on:
+        import rx_security
         import rx_winapi
         exe, args = autostart_command()
-        print(rx_autostart.enable(exe, args, elevated=rx_winapi.is_admin()))   # as administrator = HIDMaestro at startup
+        # as administrator = HIDMaestro at startup; never while a regular user can change what that start would load
+        elevated = rx_winapi.is_admin() and not rx_security.elevation_exposed()
+        print(rx_autostart.enable(exe, args, elevated=elevated))
     else:
         print(rx_autostart.disable())
 

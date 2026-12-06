@@ -102,8 +102,8 @@ online". A bar with a notice appears below the header (the **Update** button is 
   background 20 s after start and every 30 min, without downloading code and without a login prompt; also a one-time
   tray notification);
 - the sender has a different version than the receiver - "The sender has a different version (…) than the receiver
-  (…)". This requires git clones on both sides (`git clone https://github.com/matt400/controller-udp-bridge`, then on the
-  sender `install-service.sh` from that folder) and Git for Windows.
+  (…)". This requires git clones on both sides (on the sender the README's clone in `/opt` and
+  `install-service.sh` from that folder) and Git for Windows.
 Settings and profiles (`console.json`, `settings.json`, `remap.json`, `sender.toml`, `slots.json`) are left untouched,
 and after downloading a new version the receiver still makes a backup of them (Settings → Backups) - in case the new
 version changes something in them at startup.
