@@ -26,6 +26,26 @@ REAL_MONOTONIC = time.monotonic
 PERIOD = S.PERIOD_S
 HAVE_OPUS = O.available()
 
+def clock_interval(stamps, period):
+    """The stream's report interval in ms, measured the way the stream keeps its clock; returns (interval, resyncs).
+
+    A tick more than RESYNC_S after its deadline (a loop stalled on a busy CI runner) restarts the timeline on purpose, with no
+    burst of catch-up reports; shorter stalls are made up for by the next ticks. So the stamps are split where a tick was that
+    late against the deadline of its own timeline (not where a gap between two writes was long: a late tick after an early one
+    makes a long gap without a resync, and dropping it while keeping the catch-up ticks made the mean too short). Each part's
+    interval is the slope of a line fitted through its stamps, which one late tick barely moves; a drift would.
+    """
+    parts, start = [], 0
+    for k in range(1, len(stamps)):
+        if stamps[k] - (stamps[start] + (k - start) * period) > H.RESYNC_S:
+            parts.append(stamps[start:k])
+            start = k
+    parts.append(stamps[start:])
+    fits = [(len(p), statistics.linear_regression(range(len(p)), p).slope) for p in parts if len(p) >= 10]
+    assert fits, [len(p) for p in parts]
+    return sum(n * slope for n, slope in fits) / sum(n for n, _ in fits) * 1000, len(parts) - 1
+
+
 
 def frame(n):
     return bytes([n % 100 + 1]) * SPK_BYTES            # a whole frame of one value (never 0): easy to tell apart and from silence
@@ -743,11 +763,8 @@ async def ctrl_scenarios():
     assert complexity_of(c.speaker.encoder) == 1, "speaker_opus_complexity reaches the real encoder"
     sender_config.C.SPEAKER_OPUS_COMPLEXITY = O.COMPLEXITY_AUTO
     gaps = [(b - a) * 1000 for a, b in itertools.pairwise(stamps)]
-    # a loop stalled for longer than RESYNC_S (a busy CI runner) restarts the timeline on purpose - no burst of catch-up reports - so
-    # that one gap is left out of the mean; shorter stalls are made up for by the next ticks and stay in it, and so would a drift
-    steady = [g for g in gaps if g < H.RESYNC_S * 1000]
-    mean = statistics.fmean(steady)
-    assert len(gaps) - len(steady) <= 2, gaps
+    mean, resyncs = clock_interval(stamps, S.PERIOD_S)
+    assert resyncs <= 2, (resyncs, gaps)
     assert 10.55 < mean < 10.78 and 9.5 < statistics.median(gaps) < 11.5, (mean, statistics.median(gaps))   # the pad's clock is 10.667 ms
     assert "speaker start" in buf.getvalue() and "speaker end (end of stream)" in buf.getvalue(), buf.getvalue()
     # the packets are valid Opus and carry our 440 Hz sine

@@ -35,11 +35,20 @@ def hello(session, party=None, nonce=None):
     return party, nonce
 
 
+def forged_pair():
+    """What a spoofer can send blind: a hello with his own session and the reveal his commitment matches."""
+    s, party, nonce = P.new_session(), P.Party(), P.new_nonce()
+    return (P.pack(P.OP_HELLO, 0, s, P.commitment(s, nonce, party.public)), P.pack(P.OP_REVEAL, 0, s, nonce, party.public))
+
+
+# made up front: a key pair costs milliseconds, and 50 of them made inside a flood stretched it past REPLY_GAP_S on a busy machine
+FORGED = [forged_pair() for _ in range(150)]
+
+
 def forged_exchange():
-    """What a spoofer can do blind: a hello with his own session and the reveal his commitment matches."""
-    s = P.new_session()
-    party, nonce = hello(s)
-    SP.on_packet(P.pack(P.OP_REVEAL, 0, s, nonce, party.public))
+    """Send one ready forged hello + reveal pair."""
+    for pkt in FORGED.pop():
+        SP.on_packet(pkt)
 
 
 async def hold(c, seconds):

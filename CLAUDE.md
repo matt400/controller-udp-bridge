@@ -98,6 +98,8 @@ ruff check receiver sender tests                                 # lint only
 - Manual only (can't be done in CI): a real pad, HIDMaestro (pads, driver), DisplaySwitch, pycaw, notifications.
 - `test_hm_il.py` checks the IL helpers on a real CoreCLR (pythonnet + .NET 10, apt on Linux); with `HM_DLL=.../HIDMaestro.Core.dll`
   also the pinned DLL's profiles and delegates. Without pythonnet / .NET it skips itself. Tests fake HIDMaestro with `rxenv.fake_hm`.
+- A test fails on an exit code, a `FAIL` line, or an exception that escaped a thread / asyncio task (`run_tests.sh` greps for it).
+  Timing checks measure loop pauses or lateness against a deadline, never iteration counts; check new ones with `JOBS=6`.
 
 ## Running
 - Receiver: `cd receiver && pip install -r requirements.txt && python receiver_controller.py` (elevates itself to admin; `--no-elevate`).

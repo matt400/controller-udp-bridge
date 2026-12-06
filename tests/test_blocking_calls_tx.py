@@ -20,11 +20,22 @@ MAIN = threading.get_ident()
 SLOW_S = 0.3
 
 
-async def ticker(counter):
-    """Counts loop iterations: a blocked loop does not count."""
+async def ticker(gap):
+    """Records the longest pause of the loop: a call that blocks it for SLOW_S shows up as a pause of at least SLOW_S.
+
+    The longest pause rather than the number of iterations: a busy machine runs fewer iterations without anything blocking.
+    """
+    last = time.monotonic()
     while True:
         await asyncio.sleep(0.01)
-        counter[0] += 1
+        now = time.monotonic()
+        gap[0] = max(gap[0], now - last)
+        last = now
+
+
+def not_blocked(gap):
+    """True when the loop never paused for most of SLOW_S (a blocking call pauses it for all of it)."""
+    return gap[0] < SLOW_S * 0.8
 
 
 # ---------- rumble backend ----------
@@ -42,12 +53,12 @@ pad = types.SimpleNamespace(idx=0, pad_dev=None, kind=sender_padtype.DUALSENSE)
 
 
 async def rumble_cases():
-    ticks = [0]
-    t = asyncio.create_task(ticker(ticks))
+    gap = [0.0]
+    t = asyncio.create_task(ticker(gap))
     r = await sup._open_rumble(pad)
     t.cancel()
     check(isinstance(r, SlowRumble) and SlowRumble.thread != MAIN, "rumble backend is created in a worker thread")
-    check(ticks[0] >= SLOW_S / 0.01 / 2, f"the loop kept running while it opened ({ticks[0]} ticks in {SLOW_S} s)")
+    check(not_blocked(gap), f"the loop kept running while it opened (longest pause {gap[0] * 1000:.0f} ms)")
 
     SlowRumble.made.clear(); SlowRumble.closed.clear()
     task = asyncio.create_task(sup._open_rumble(pad))
@@ -76,13 +87,13 @@ sup.discover, sup._apply_scan = slow_discover, apply_scan
 
 
 async def scan_case():
-    ticks = [0]
-    t = asyncio.create_task(ticker(ticks))
+    gap = [0.0]
+    t = asyncio.create_task(ticker(gap))
     await sup._scan_once()
     t.cancel()
     check(seen["discover_thread"] != MAIN, "discover() runs in a worker thread")
     check(seen["apply_thread"] == MAIN and "aa:bb:cc:dd:ee:01" in seen["groups"], "the scan result is applied on the event loop")
-    check(ticks[0] >= SLOW_S / 0.01 / 2, f"the loop kept running during the scan ({ticks[0]} ticks)")
+    check(not_blocked(gap), f"the loop kept running during the scan (longest pause {gap[0] * 1000:.0f} ms)")
 
 asyncio.run(scan_case())
 
@@ -137,14 +148,14 @@ async def adapter_case():
     try:
         b = SB.Bluetooth(run=None, emit=lambda *a: None)
         b.sysfs = "/nonexistent"
-        ticks = [0]
-        t = asyncio.create_task(ticker(ticks))
+        gap = [0.0]
+        t = asyncio.create_task(ticker(gap))
         await b.check_adapters()
         t.cancel()
     finally:
         btadapter.scan = real
     check(seen.get("thread") not in (None, MAIN), "btadapter.scan runs in a worker thread")
-    check(ticks[0] >= SLOW_S / 0.01 / 2, f"the loop kept running during the adapter scan ({ticks[0]} ticks)")
+    check(not_blocked(gap), f"the loop kept running during the adapter scan (longest pause {gap[0] * 1000:.0f} ms)")
 
 asyncio.run(adapter_case())
 print("SENDER OK" if not fails else f"FAILED: {len(fails)}")
