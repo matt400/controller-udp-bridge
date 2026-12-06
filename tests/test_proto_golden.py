@@ -354,7 +354,6 @@ CONSTANTS = {'BODY_LEN': {0: 62,
  'HDR3': 48,
  'KEY_BIT': {304: 1, 305: 2, 307: 4, 308: 8, 310: 16, 311: 32, 314: 64, 315: 128, 316: 256, 317: 512, 318: 1024},
  'KEY_MISMATCH_S': 5.0,
- 'KNOWN_HOSTS': '.git/dualsense-known-hosts',
  'LAT_NONE': 65535,
  'LEDS_MUTE': 1,
  'LEDS_PLAYER': 2,
@@ -598,7 +597,7 @@ def _canonical(name, value):
 def check_constants():
     """Every public constant keeps its name and value: other modules (and older peers) depend on them.
 
-    The git paths (DEPLOY_KEY, KNOWN_HOSTS, GIT_PATHS) live in gitupdate, PERMISSION_BITS in fileio, next to proto.
+    The git paths (DEPLOY_KEY, GIT_PATHS) live in gitupdate, PERMISSION_BITS in fileio, next to proto.
     """
     for name, expected in CONSTANTS.items():
         if name == "BY_SIZE":
