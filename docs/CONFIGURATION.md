@@ -34,6 +34,7 @@ Most often changed:
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
 | `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
+| `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | touchpad mouse and scroll sensitivity |
 | `ps_modifier` | receiver | true | PS as the shortcut key (PS goes to the game on release) |
 | `ps_hold_action` | receiver | gamebar | long PS: `gamebar`, `bigpicture`, `none` |

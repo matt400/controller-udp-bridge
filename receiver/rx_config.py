@@ -22,6 +22,7 @@ DEFAULTS: dict[str, Any] = {
     "dsu_port": 26760,
     "dsu_bind": "127.0.0.1", # DSU server address: this computer only; "0.0.0.0" = the emulator runs on another device in the network
     "dsu_max_clients": 4,    # the most DSU subscribers at once (each gets a stream of up to dsu_hz packets/s)
+    "dsu_allow": [],         # with dsu_bind open to the network: only these client IPs (e.g. ["192.168.1.30"]); [] = any
     "pads": 4,               # number of slots (max 4); virtual pads are created only for connected pads (which cards the
                              # window shows: Settings -> Pads - only connected ones, or a fixed number)
     "mouse_pads": [0],       # which controllers start in mouse mode (when there is a master pad: the master has the mouse)
@@ -219,6 +220,7 @@ def _apply_network(cfg: dict[str, Any]) -> None:
     C.DSU_PORT = int(cfg["dsu_port"])
     C.DSU_BIND = str(cfg["dsu_bind"] or DEFAULT_DSU_BIND)
     C.DSU_MAX_CLIENTS = max(1, int(cfg["dsu_max_clients"]))
+    C.DSU_ALLOW = frozenset(str(a) for a in cfg["dsu_allow"])
     C.NUM_PADS = max(1, min(MAX_PADS, int(cfg["pads"])))
     given = list(cfg["mouse_pads"])
     C.MOUSE_PADS = {p for p in given if isinstance(p, int) and not isinstance(p, bool) and 0 <= p < C.NUM_PADS}    # a text is no slot

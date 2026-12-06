@@ -176,6 +176,33 @@ def _handle_request(sock: socket.socket, data: bytes, addr: tuple[str, int]) -> 
         _subscribe(addr)
 
 
+CLIENT_HDR: Final = struct.Struct("<4sHHII")   # "DSUC", version, length, crc, client id; the length counts what follows
+CRC_AT: Final = 8                               # the CRC field: zeroed for the checksum
+CRC_ZERO: Final = bytes(4)
+
+
+def request_ok(data: bytes, addr: tuple[str, int]) -> bool:
+    """Tell whether a client datagram is a well-formed DSU request from an allowed address.
+
+    The magic, a length field that fits the datagram and the CRC32 over the counted part with the CRC field zeroed (as the
+    client computed it): random junk and truncated packets get no answer. dsu_allow (when set) limits the clients to the
+    listed addresses - with dsu_bind open to the network a forged source address would otherwise make the server stream to
+    any host (the CRC is no defence against that: anyone can compute it).
+    """
+    if len(data) < CLIENT_HDR_LEN or data[:4] != b"DSUC":
+        return False
+    if C.DSU_ALLOW and addr[0] not in C.DSU_ALLOW:
+        return False
+    length: int
+    crc: int
+    _magic, _ver, length, crc, _client = CLIENT_HDR.unpack_from(data)
+    end = CLIENT_HDR.size + length
+    if end < CLIENT_HDR_LEN or end > len(data):      # at least the event number, and nothing claimed past the datagram
+        return False
+    view = memoryview(data)
+    return zlib.crc32(view[CRC_AT + 4:end], zlib.crc32(CRC_ZERO, zlib.crc32(view[:CRC_AT]))) == crc
+
+
 def rx_thread(sock: socket.socket) -> None:
     """Receive thread: answer the protocol-version and slot-info requests and register data subscriptions.
 
@@ -186,7 +213,7 @@ def rx_thread(sock: socket.socket) -> None:
         if got is None:
             continue
         data, addr = got
-        if len(data) < CLIENT_HDR_LEN or data[:4] != b"DSUC":
+        if not request_ok(data, addr):
             continue
         with contextlib.suppress(OSError):         # a client that vanished mid-answer
             _handle_request(sock, data, addr)
@@ -284,7 +311,8 @@ def start() -> None:
     global dsu
     dsu = sock = bind_udp(C.DSU_PORT, "DSU server", host=C.DSU_BIND)
     if sock.getsockname()[0] != "127.0.0.1":
-        print(f"DSU server on {C.DSU_BIND}:{C.DSU_PORT} - reachable from the network (dsu_bind)")
+        allowed = ", ".join(sorted(C.DSU_ALLOW)) or "any address"
+        print(f"DSU server on {C.DSU_BIND}:{C.DSU_PORT} - reachable from the network (dsu_bind), clients: {allowed}")
     # the receive thread checks S.stop; closing the socket from another thread does not interrupt recvfrom on Linux
     sock.settimeout(0.25)
     print(f"DSU server on UDP {C.DSU_PORT} (slots 0..{C.NUM_PADS - 1}).")
