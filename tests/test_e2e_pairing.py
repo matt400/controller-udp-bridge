@@ -60,15 +60,16 @@ async def press(c, bits):
 
 
 async def arm(c):
+    """Pairing started in the window: wait for its request to the gesture, hold Create + Options until the sequence shows."""
+    await wait(lambda: RP.status().phase == RP.ARM, "the window asks for Create + Options")
     c.mask |= P.ARM_BITS; SP.on_mask(c)
-    await wait(lambda: RP.status().phase == RP.ARMED, "armed after holding Create + Options")
+    await wait(lambda: RP.status().phase == RP.ARMED, "the sequence shown after holding Create + Options")
     c.mask &= ~P.ARM_BITS; SP.on_mask(c)
 
 
 async def pair(c):
     """Pair from the window and type the sequence it shows on pad c; return the sequence."""
     assert RP.start(), RP.refusal()
-    await wait(lambda: RP.status().phase == RP.WAITING, "the window shows the sequence")
     await arm(c)
     seq = RP.status().sequence
     for bit in seq:
@@ -90,7 +91,6 @@ async def main():
 
     # 1. a wrong press: nothing changes
     assert RP.start()
-    await wait(lambda: RP.status().phase == RP.WAITING, "sequence shown")
     await arm(c)
     wrong = next(b for b in P.SAS_BITS if b != RP.status().sequence[0])
     await press(c, wrong)
@@ -137,13 +137,11 @@ async def main():
 
 asyncio.run(main())
 S.stop.set()
-# a flood of hellos with new sessions (spoofed): one exchange per NEW_SESSION_GAP_S, not one per packet
+# a flood of forged hellos: no exchange at all (no modular exponentiation on the sender's loop) before the gesture
 SP.reset()
-sessions = []
-for _ in range(5):
+for _ in range(50):
     SP.on_packet(P.pack(P.OP_HELLO, 0, P.new_session(), bytes(P.COMMIT_LEN)))
-    sessions.append(SP.current.session if SP.current else None)
-assert len({x for x in sessions if x}) == 1, sessions
+assert SP.current is None, SP.current
 SP.reset()
-print("OK   a flood of hellos starts one session per NEW_SESSION_GAP_S (no busy loop on modular exponentiation)")
+print("OK   a flood of forged hellos starts no exchange (the ticket from the gesture is needed)")
 print("E2E PAIRING OK")

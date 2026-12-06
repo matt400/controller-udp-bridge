@@ -2,9 +2,19 @@
 
 Neither side has to type a key. The window starts pairing; both sides run a Diffie-Hellman exchange (RFC 3526 group 14,
 2048-bit MODP: plain ``pow``, no extra package) and derive from it, with HKDF-SHA256 over the whole transcript, the key and a
-short button sequence (SAS, "short authentication string"). The window shows the sequence; the user holds Create + Options
-on a pad (the arming gesture: rare in a game, so a stray HELLO cannot turn normal play into guesses), then presses the
-sequence. The sender compares the presses with the sequence it derived itself and saves the key only when they match.
+short button sequence (SAS, "short authentication string"). The user first holds Create + Options on a pad (the arming
+gesture: rare in a game, so a stray hello cannot turn normal play into guesses); only then does the sender take part in an
+exchange, the window shows the sequence and the user presses it on that pad. The sender compares the presses with the
+sequence it derived itself and saves the key only when they match.
+
+Gesture first, then a ticket: before the gesture the sender only notes the window's request (a hello) and answers
+PAIR_NEED_ARM - no Diffie-Hellman, no session. The gesture makes it pick a random ticket and send it to the PC (OP_OPEN, tied
+to the request's session id); the exchange runs only for a hello that carries this ticket as its session id. UDP from the
+PC's address is trivial to spoof on the LAN, but the ticket goes to the PC: someone who only sends packets cannot see it, so
+he can neither start an exchange (nor spend the MAX_REVEALS budget), nor cancel the user's one. A request is kept while its
+hellos keep coming (REQUEST_ALIVE_S): another one cannot take its place meanwhile (PAIR_IN_USE). Only someone who can read
+the PC's traffic (a man in the middle) can still disturb a pairing - he can drop packets anyway - and the commitment plus
+the budget below keep him from steering the sequence.
 
 Why it is safe without a key: someone on the network who answers in place of one side (a man in the middle) runs two
 exchanges, one with each side, and the sequence the window shows comes from one of them, the sequence the sender expects
@@ -22,15 +32,20 @@ Pairing packets are not protocol v2 / v3 packets: version PAIR_VER in the header
 ``proto.Codec`` (a side with a key must still be able to pair again). The header is ``proto.HDR`` (version << 4 | op,
 idx = NO_PAD, sequence number); the bodies:
 
-  hello  (op 1) "8s32s"        PC -> sender: session id, commitment(session, PC nonce, PC public value). Sent until the reply.
-  reply  (op 2) "8sB16s256s"   sender -> PC: session id, PAIR_* status (PAIR_WAITING = accepted), sender nonce, public value.
+  hello  (op 1) "8s32s"        PC -> sender: session id, commitment(session, PC nonce, PC public value). Repeated every
+                               HELLO_EVERY_S: first with the window's own session id (the request, kept alive by the
+                               repeats until the gesture), then with the ticket from OP_OPEN until the reply.
+  reply  (op 2) "8sB16s256s"   sender -> PC: session id, PAIR_* status, sender nonce, public value. PAIR_NEED_ARM (zero
+                               nonce / value) answers a request; PAIR_WAITING (with the values) accepts the ticket's hello.
+  open   (op 6) "8s8s"         sender -> PC after the gesture: the request's session id, the ticket. Repeated every
+                               OPEN_EVERY_S until the ticket's hello arrives, for at most OPEN_S.
   reveal (op 5) "8s16s256s"    PC -> sender, only after the reply: the PC nonce and public value the hello committed to.
                                Sent until a status arrives; the sender checks them against the commitment, then derives.
   status (op 3) "8sBB16s"      sender -> PC: session id, PAIR_* status, presses so far, confirmation (PAIR_DONE: the HMAC of
                                b"pair-done" + session with the new key; zeros otherwise). Sent for an accepted reveal
-                               (PAIR_WAITING) and on every change; PAIR_DONE is repeated for a few seconds, the receiver
-                               switches when it arrives.
-  cancel (op 4) "8s"           PC -> sender: the window closed the pairing.
+                               (PAIR_ARMED: the gesture came first, the sequence can be pressed) and on every change;
+                               PAIR_DONE is repeated for a few seconds, the receiver switches when it arrives.
+  cancel (op 4) "8s"           PC -> sender: the window closed the pairing (the request's session id, or the ticket).
 
   load_key() / save_key()   the paired key file (paired.json, 0600) - used only when no key is configured; on Windows the
                   receiver stores it through rx_keyfile (DPAPI + a file only administrators can read)
@@ -55,11 +70,12 @@ from fileio import read_json_object, write_json
 from proto import HDR, HEADER_LEN, NO_PAD, SEQ_MASK, VER_SHIFT, WIRE_TYPE_MASK
 
 PAIR_VER: Final = 4                                     # header version of pairing packets (protocol packets are 2 / 3)
-OP_HELLO, OP_REPLY, OP_STATUS, OP_CANCEL, OP_REVEAL = 1, 2, 3, 4, 5
+OP_HELLO, OP_REPLY, OP_STATUS, OP_CANCEL, OP_REVEAL, OP_OPEN = 1, 2, 3, 4, 5, 6
 
 # PAIR_* status (reply / status packets)
-PAIR_WAITING: Final = 0        # accepted: waiting for Create + Options held on a pad
-PAIR_ARMED: Final = 1          # armed: waiting for the sequence (the count of presses so far travels along)
+PAIR_WAITING: Final = 0        # the ticket's hello accepted: waiting for the reveal
+PAIR_ARMED: Final = 1          # the reveal accepted: waiting for the sequence on the pad that armed (the count of presses
+                               # so far travels along)
 PAIR_DONE: Final = 2           # the sequence matched, the key is saved and in use (the confirmation HMAC travels along)
 PAIR_WRONG: Final = 3          # a wrong press: the attempt is over
 PAIR_TIMEOUT: Final = 4        # nothing finished within PAIR_TIMEOUT_S
@@ -68,10 +84,16 @@ PAIR_SAVE_FAILED: Final = 6    # the key could not be written to the sender's fi
 PAIR_CANCELLED: Final = 7      # the window cancelled
 PAIR_DISABLED: Final = 8       # pairing is switched off on the sender (pair_file = "")
 PAIR_BUSY: Final = 9           # MAX_REVEALS exchanges within REVEAL_WINDOW_S already: try again in a moment
+PAIR_NEED_ARM: Final = 10      # the request is noted: waiting for Create + Options held on a pad (then OP_OPEN)
+PAIR_IN_USE: Final = 11        # another request is alive (its hellos keep coming): try again in a moment
 PAIR_FINAL: Final = frozenset({PAIR_DONE, PAIR_WRONG, PAIR_TIMEOUT, PAIR_FIXED_KEY, PAIR_SAVE_FAILED, PAIR_CANCELLED,
-                               PAIR_DISABLED, PAIR_BUSY})
+                               PAIR_DISABLED, PAIR_BUSY, PAIR_IN_USE})
 
-PAIR_TIMEOUT_S: Final = 120.0  # a session lasts this long after the hello
+PAIR_TIMEOUT_S: Final = 120.0  # a request, and a session after the ticket's hello, lasts this long
+HELLO_EVERY_S: Final = 0.5     # the window repeats its hello this often (the request's, then the ticket's until the reply)
+REQUEST_ALIVE_S: Final = 3 * HELLO_EVERY_S     # a request without a hello for this long is gone: another may take its place
+OPEN_S: Final = 10.0           # a ticket is valid this long after the gesture
+OPEN_EVERY_S: Final = 0.25     # OP_OPEN repeats (the window switches to the ticket at the first copy)
 # The sender completes at most MAX_REVEALS exchanges (each one a fresh random sequence) per REVEAL_WINDOW_S. A man in the
 # middle fixes the sequence on the screen with one exchange and then needs the sender's to match it: with this cap he gets
 # at most MAX_REVEALS chances in 46 656 for each pairing on the screen, while the user can still retry a failed attempt.
@@ -117,6 +139,7 @@ BODY: Final[dict[int, struct.Struct]] = {
     OP_STATUS: struct.Struct(f"!{SESSION_LEN}sBB{CONFIRM_LEN}s"),
     OP_CANCEL: struct.Struct(f"!{SESSION_LEN}s"),
     OP_REVEAL: struct.Struct(f"!{SESSION_LEN}s{NONCE_LEN}s{PUB_LEN}s"),
+    OP_OPEN: struct.Struct(f"!{SESSION_LEN}s{SESSION_LEN}s"),
 }
 
 

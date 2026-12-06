@@ -112,8 +112,9 @@ EN: Final[dict[str, str]] = {
         "While pairing, the pads control neither the game nor the window.",
     "przytrzymaj razem, aż pad mrugnie na niebiesko": "hold both until the pad flashes blue",
     "Łączenie z nadajnikiem…": "Connecting to the sender…",
-    "Na dowolnym padzie przytrzymaj {arm}, potem wciśnij po kolei:": "On any pad hold {arm}, then press in this order:",
-    "Wciśnij po kolei ({n} z {total}):": "Press in this order ({n} of {total}):",
+    "Na dowolnym padzie przytrzymaj {arm} - potem pojawi się tu sekwencja przycisków.":
+        "On any pad hold {arm} - then the button sequence appears here.",
+    "Na tym padzie wciśnij po kolei ({n} z {total}):": "On that pad press in this order ({n} of {total}):",
     "✓ Sparowano - pakiety są podpisane kluczem {fp}.": "✓ Paired - packets are signed with key {fp}.",
     "Sparowano, ale receiver nie zapisał klucza ({err}) - po restarcie sparuj ponownie.":
         "Paired, but the receiver could not save the key ({err}) - pair again after a restart.",
@@ -137,6 +138,8 @@ EN: Final[dict[str, str]] = {
     "Parowanie nie powiodło się.": "Pairing failed.",
     "Za dużo prób parowania w krótkim czasie - spróbuj ponownie za 2 minuty.":
         "Too many pairing attempts in a short time - try again in 2 minutes.",
+    "Nadajnik paruje się już z innym oknem - spróbuj ponownie za chwilę.":
+        "The sender is already pairing with another window - try again in a moment.",
     "Sparuj teraz": "Pair now",
     "Wymagane sparowanie z nadajnikiem: do tego czasu mysz z touchpada, akcje systemowe padów i tryb konsoli są "
     "wyłączone.":

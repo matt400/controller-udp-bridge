@@ -100,18 +100,23 @@ from PySide6.QtWidgets import QLabel
 alive0 = list(S.alive)
 S.alive[0], S.alive[1] = True, False
 S.pad_kind[0] = (PK_XBOX, 0)
-rx_pairing._cur.state = rx_pairing.Status(rx_pairing.WAITING, seq, 0)
+rx_pairing._cur.state = rx_pairing.Status(rx_pairing.ARMED, seq, 0)
 dlg._pair_state()
 assert step_texts() == [["A"], ["B"], ["Y"], ["X"], ["LB"], ["RB"]], step_texts()
+rx_pairing._cur.state = rx_pairing.Status(rx_pairing.ARM)        # before the gesture: what to hold, no sequence yet
+dlg._pair_state()
 assert "View + Menu" in dlg.pair_text.text() and all(w.isHidden() for w in dlg.pair_arm_icons), dlg.pair_text.text()
+assert dlg.pair_seq.isHidden() and not dlg.pair_arm.isHidden() and not dlg.pair_cancel.isHidden()
 S.alive[1] = True                                   # slot 1: a DualSense (no padkind yet)
 dlg._pair_state()
-assert step_texts()[0] == ["Xbox A"] and "Create + Options (DualSense) / View + Menu (Xbox)" in dlg.pair_text.text()
-assert not dlg.pair_arm_icons[0].isHidden()
+assert "Create + Options (DualSense) / View + Menu (Xbox)" in dlg.pair_text.text() and not dlg.pair_arm_icons[0].isHidden()
+rx_pairing._cur.state = rx_pairing.Status(rx_pairing.ARMED, seq, 0)
+dlg._pair_state()
+assert step_texts()[0] == ["Xbox A"] and dlg.pair_arm.isHidden()
 S.alive[:], S.pad_kind[0] = alive0, None
 rx_pairing._cur, rx_pairing._last = None, rx_pairing.Status()
 dlg._pair_state()
-ok("pairing block: offline refusal, failure text, the sequence as icons with progress, Xbox labels / mixed pads")
+ok("pairing block: offline refusal, failure text, the gesture first, then the sequence as icons with progress, Xbox labels / mixed pads")
 # the main window's pairing bar: no key -> visible, the button only with the sender online; it opens the Security tab and pairs
 C.KEY = b""                                         # rxenv runs paired
 win.slow_tick(); pump()

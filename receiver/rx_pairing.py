@@ -1,13 +1,14 @@
 """Receiver: pairing with the sender - the window's half of common/pairing.py (no Qt).
 
-  start()          a new session: our Diffie-Hellman half, a hello carrying only the commitment to it (repeated by tick()
-                   until the reply), the pads' game output blocked (the sequence is pressed on a pad and must not reach a
-                   game or the TV-mode navigation)
-  on_packet()      a pairing packet from the sender (rx_net hands it over before the codec): the reply gives the sequence to
-                   show and sends the reveal (our nonce + public value, only now); a status moves the progress (any status
-                   acknowledges the reveal); PAIR_DONE with a valid confirmation HMAC -> the key is saved to pair_file and
-                   the codec switches to it
-  tick()           the network thread's 0.1 s check: hello / reveal repeats, giving up without an answer, the session timeout
+  start()          a new session: our Diffie-Hellman half, a hello carrying only the commitment to it (repeated by tick():
+                   it is the request the sender keeps while the repeats come), the pads' game output blocked (the gesture
+                   and the sequence are pressed on a pad and must not reach a game or the TV-mode navigation)
+  on_packet()      a pairing packet from the sender (rx_net hands it over before the codec): PAIR_NEED_ARM -> the window
+                   asks for Create + Options; OP_OPEN (the gesture was made) -> the session id becomes the ticket and the
+                   hello goes again with it; the reply to that hello sends the reveal (our nonce + public value, only now);
+                   a status moves the progress (PAIR_ARMED acknowledges the reveal: the sequence is shown); PAIR_DONE with
+                   a valid confirmation HMAC -> the key is saved to pair_file and the codec switches to it
+  tick()           the network thread's 0.1 s check: hello / reveal repeats, giving up without an answer, the timeouts
   cancel()         the window cancels (also when the settings window closes)
   status()         a snapshot for the window
   refusal()        why pairing cannot start now (a key from the configuration, pairing off, the sender offline), or None
@@ -18,6 +19,8 @@
 
 Nothing is trusted before the confirmation: a reply or status from someone else at most shows a sequence the sender does
 not expect (the first press fails) or a wrong count; only the sender that holds the new key can produce PAIR_DONE's HMAC.
+OP_OPEN counts only with our random session id (someone who only sends packets does not know it), and only once: the
+first ticket wins, as the first reply does.
 The reveal goes out only after the first reply, never before: that order is what keeps whoever answered from choosing his
 values to match ours (common/pairing.py).
 """
@@ -32,17 +35,18 @@ from typing import Final
 import pairing
 import rx_keyfile
 import rx_state as S
-from pairing import (OP_CANCEL, OP_HELLO, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE, PAIR_FINAL, PAIR_TIMEOUT_S,
-                     PAIR_WAITING, SAS_BITS)
+from pairing import (HELLO_EVERY_S, OP_CANCEL, OP_HELLO, OP_OPEN, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE,
+                     PAIR_FINAL, PAIR_NEED_ARM, PAIR_TIMEOUT, PAIR_TIMEOUT_S, PAIR_WAITING, SAS_BITS)
 from proto import PK_DS4, PK_OTHER, PK_XBOX
 from rx_config import C
 
-HELLO_EVERY_S: Final = 0.5          # hello repeats until the reply, the reveal until the first status
 HELLO_GIVE_UP_S: Final = 6.0        # no reply (or no status after the reveal) this long: the sender is gone or too old
 SLACK_S: Final = 5.0                # the window waits this much past the sender's own session timeout
 
-# phases of a session (status().phase)
-IDLE, HELLO, WAITING, ARMED, DONE, FAILED = "idle", "hello", "waiting", "armed", "done", "failed"
+# phases of a session (status().phase): HELLO = talking to the sender (before PAIR_NEED_ARM, and from the ticket to the
+# sequence), ARM = waiting for Create + Options on a pad, ARMED = the sequence is shown and pressed
+IDLE, HELLO, ARM, ARMED, DONE, FAILED = "idle", "hello", "arm", "armed", "done", "failed"
+RUNNING: Final = (HELLO, ARM, ARMED)
 NO_REPLY: Final = -1                # status().code when the sender never answered
 
 
@@ -51,7 +55,7 @@ class Status:
     """What the window shows.
 
     Attributes:
-        phase: IDLE / HELLO / WAITING / ARMED / DONE / FAILED.
+        phase: IDLE / HELLO / ARM / ARMED / DONE / FAILED.
         sequence: The buttons to press (bits of SAS_BITS) once known, else empty.
         presses: How many of them the sender has counted.
         code: The PAIR_* status of a failure (NO_REPLY when the sender never answered), PAIR_DONE when done.
@@ -71,13 +75,14 @@ class Status:
 class _Session:
     """One pairing attempt of the window."""
 
-    session: bytes
+    session: bytes                                          # our request's id, after OP_OPEN the sender's ticket
     nonce: bytes
     party: pairing.Party
     started: float
     next_hello: float                                       # the next hello, or after the reply the next reveal
+    asked: float                                            # since when we wait for an answer (start, OP_OPEN, the reply)
+    opened: float = 0.0                                     # when OP_OPEN came (0 = not yet)
     derived: pairing.Derived | None = None
-    replied: float = 0.0                                    # when the reply came (0 = not yet)
     state: Status = field(default_factory=Status)
     blocked: list[int] = field(default_factory=list)       # the slots this session blocked (and must unblock)
 
@@ -167,7 +172,7 @@ def notice(now: float | None = None) -> str | None:
 def active() -> bool:
     """True while a session waits for the sender or the pad (the pads' output is blocked)."""
     s = _cur
-    return s is not None and s.state.phase in (HELLO, WAITING, ARMED)
+    return s is not None and s.state.phase in RUNNING
 
 
 def status() -> Status:
@@ -197,7 +202,7 @@ def start(now: float | None = None) -> bool:
         return False
     cancel()
     now = time.monotonic() if now is None else now
-    s = _Session(pairing.new_session(), pairing.new_nonce(), pairing.Party(), now, now, state=Status(HELLO))
+    s = _Session(pairing.new_session(), pairing.new_nonce(), pairing.Party(), now, now, now, state=Status(HELLO))
     with _lock:
         _cur = s
     _block(s)
@@ -207,7 +212,7 @@ def start(now: float | None = None) -> bool:
 
 
 def _hello(s: _Session, now: float) -> None:
-    """Send (or repeat) the hello: only the commitment to our nonce and public value."""
+    """Send (or repeat) the hello: only the commitment to our nonce and public value (bound to the current session id)."""
     s.next_hello = now + HELLO_EVERY_S
     _send(pairing.pack(OP_HELLO, next(_seq), s.session, pairing.commitment(s.session, s.nonce, s.party.public)))
 
@@ -231,7 +236,7 @@ def cancel() -> None:
     """Cancel the running session, if any, and tell the sender."""
     with _lock:
         s = _cur
-        if s is None or s.state.phase not in (HELLO, WAITING, ARMED):
+        if s is None or s.state.phase not in RUNNING:
             return
         _finish(s, Status(IDLE))
     _send(pairing.pack(OP_CANCEL, next(_seq), s.session))
@@ -239,42 +244,64 @@ def cancel() -> None:
 
 
 def tick(now: float) -> None:
-    """The network thread's periodic check: repeat the hello, give up without a reply, end an expired session."""
+    """The network thread's periodic check: repeat the hello / reveal, give up without an answer, end an expired session.
+
+    The request's hello repeats in ARM too: the sender keeps the request only while they come (REQUEST_ALIVE_S).
+    """
     with _lock:
         s = _cur
         if s is None:
             return
         phase = s.state.phase
         revealing = s.derived is not None                   # HELLO after the reply: the reveal waits for its status
-        since = s.replied if revealing else s.started
-        if phase == HELLO and now - since > HELLO_GIVE_UP_S:
+        if phase == HELLO and now - s.asked > HELLO_GIVE_UP_S:
             _finish(s, Status(FAILED, code=NO_REPLY))
             return
-        if phase in (WAITING, ARMED) and now - s.started > PAIR_TIMEOUT_S + SLACK_S:
-            _finish(s, Status(FAILED, s.state.sequence, s.state.presses, pairing.PAIR_TIMEOUT))
+        if phase in (ARM, ARMED) and now - (s.opened or s.started) > PAIR_TIMEOUT_S + SLACK_S:
+            _finish(s, Status(FAILED, s.state.sequence, s.state.presses, PAIR_TIMEOUT))
             return
-        repeat = phase == HELLO and now >= s.next_hello
+        repeat = phase in (HELLO, ARM) and now >= s.next_hello
     if repeat:
         (_reveal if revealing else _hello)(s, now)
 
 
 def _on_reply(s: _Session, code: int, tx_nonce: bytes, tx_public: bytes) -> None:
-    """The sender's reply (caller holds the lock): a refusal ends the session, an acceptance gives the sequence.
+    """The sender's reply (caller holds the lock): the gesture is needed, a refusal, or the ticket's hello accepted.
 
-    The first acceptance wins: from then on our values are revealed, and a later reply (from anyone) changes nothing. The
-    sequence is shown only when the sender acknowledges the reveal (_on_status): before that it could not arm yet.
+    The first acceptance wins: from then on our values are revealed, and a later reply (from anyone) changes nothing. An
+    acceptance before the ticket is not from our sender (an old one answers so): ignored, the window gives up as for no
+    reply. The sequence is shown only when the sender acknowledges the reveal (_on_status).
     """
-    if s.state.phase != HELLO or s.derived is not None:
+    if s.state.phase not in (HELLO, ARM) or s.derived is not None:
         return                                   # a repeated reply (our hello was repeated), or anyone's after the first
-    if code != PAIR_WAITING:
+    if code == PAIR_NEED_ARM:
+        if not s.opened and s.state.phase == HELLO:
+            s.state = Status(ARM)
+        return
+    if code in PAIR_FINAL:
         _finish(s, Status(FAILED, code=code))
+        return
+    if code != PAIR_WAITING or not s.opened:
         return
     secret = s.party.shared(tx_public)
     if secret is None:
         return                                   # not a usable public value: not our sender
     s.derived = pairing.derive(secret, s.session, s.nonce, s.party.public, tx_nonce, tx_public)
-    s.replied = time.monotonic()
-    _reveal(s, s.replied)
+    s.asked = time.monotonic()
+    _reveal(s, s.asked)
+
+
+def _on_open(s: _Session, ticket: bytes) -> None:
+    """The gesture was made on a pad (caller holds the lock): from now on the session id is the sender's ticket.
+
+    Only the first OP_OPEN of a session counts (its later copies still carry the old id and no longer match).
+    """
+    if s.opened or s.state.phase not in (HELLO, ARM):
+        return
+    now = time.monotonic()
+    s.session, s.opened, s.asked = ticket, now, now
+    s.state = Status(HELLO)
+    _hello(s, now)
 
 
 def _on_status(s: _Session, code: int, presses: int, confirm: bytes) -> None:
@@ -288,10 +315,8 @@ def _on_status(s: _Session, code: int, presses: int, confirm: bytes) -> None:
         return                                   # without a valid HMAC it is not from the sender that has the key
     if code in PAIR_FINAL:
         _finish(s, Status(FAILED, d.sequence, presses, code))
-    elif code == PAIR_ARMED:
+    elif code == PAIR_ARMED:                     # the sender has our reveal: now the sequence can be pressed
         s.state = Status(ARMED, d.sequence, min(presses, len(d.sequence)))
-    elif code == PAIR_WAITING and s.state.phase == HELLO:
-        s.state = Status(WAITING, d.sequence)    # the sender has our reveal: now the sequence can be pressed
 
 
 def _adopt(s: _Session, key: str) -> None:
@@ -315,7 +340,7 @@ def _adopt(s: _Session, key: str) -> None:
 
 
 def on_packet(data: bytes) -> None:
-    """Handle a pairing packet from the sender (reply or status of the running session; anything else is dropped)."""
+    """Handle a pairing packet from the sender (reply, open or status of the running session; anything else is dropped)."""
     p = pairing.parse(data)
     if p is None:
         return
@@ -328,6 +353,8 @@ def on_packet(data: bytes) -> None:
             _on_reply(s, vals[1], vals[2], vals[3])
         elif op == OP_STATUS:
             _on_status(s, vals[1], vals[2], vals[3])
+        elif op == OP_OPEN:
+            _on_open(s, vals[1])
 
 
 def reset() -> None:
