@@ -4,6 +4,9 @@ hid-playstation reads the mute button but does not turn it into an input event: 
 shows it on the pad's mute LED, which it also exposes as the LED class device ``*:micmute`` (brightness = muted or not). A
 press therefore shows up as a change of that brightness. ``stream_mute`` polls it a few times a second and turns each change into
 a short "held" pulse of MUTE_BIT in the state packet (``Ctrl.mute_down``), so the PC sees a normal button press and release.
+Polling it is: the driver sends no notification for this LED (no brightness_hw_changed), and poll() on a sysfs attribute
+without one always reports it readable. The file is opened once and read with pread - one small syscall per tick, no open()
+and close() in the loop.
 
 The kernel keeps toggling its own state and LED on every press; what the LED shows afterwards is up to the game / program on the
 PC (the leds packet), which sets it right after the press arrives.
@@ -11,6 +14,8 @@ PC (the leds packet), which sets it right after the press arrives.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import os
 from typing import TYPE_CHECKING, Final
 
 from sender_config import BURST_DELAYS
@@ -24,11 +29,13 @@ MUTE_POLL_S: Final = 0.05                               # how often the LED is r
 MUTE_HOLD_S: Final = 0.08                               # how long the press stays "held" - long enough for a game that polls at 30-60 Hz
 
 
-def read_state(led: str) -> int | None:
-    """Read the mute LED brightness (0 = not muted, anything else = muted); None when it cannot be read."""
+BRIGHTNESS_READ: Final = 16                             # "255\n" and the like: a few bytes
+
+
+def read_state(fd: int) -> int | None:
+    """Read the mute LED brightness from its open brightness file (0 = not muted, anything else = muted); None on an error."""
     try:
-        with open(f"{led}/brightness") as f:
-            return int(f.read().strip())
+        return int(os.pread(fd, BRIGHTNESS_READ, 0))
     except (OSError, ValueError):
         return None
 
@@ -64,12 +71,21 @@ async def stream_mute(c: Ctrl) -> None:
     if led is None:
         print(f"Controller {c.idx}: mute button not available (no {MUTE_LED_GLOB} LED from the kernel driver)")
         return
+    try:
+        fd = os.open(f"{led}/brightness", os.O_RDONLY | os.O_CLOEXEC)
+    except OSError as e:
+        print(f"Controller {c.idx}: mute button not available (cannot open {led}/brightness: {e.strerror})")
+        return
     loop = asyncio.get_running_loop()
-    last = read_state(led)
-    while True:
-        await asyncio.sleep(MUTE_POLL_S)
-        now = read_state(led)
-        if now is not None and last is not None and (now != 0) != (last != 0):
-            press(c, loop)
-        if now is not None:
-            last = now
+    try:
+        last = read_state(fd)
+        while True:
+            await asyncio.sleep(MUTE_POLL_S)
+            now = read_state(fd)
+            if now is not None and last is not None and (now != 0) != (last != 0):
+                press(c, loop)
+            if now is not None:
+                last = now
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(fd)
