@@ -74,7 +74,7 @@ base = time.perf_counter_ns()
 pc.pong(base, 9_000_000, base + 2_000_000)              # RTT 2 ms
 pc.pong(base, 9_000_000 + 50, base + 400_000)           # RTT 0.4 ms - more accurate
 assert pc.offset_us == 9_000_050 - (base + base + 400_000) // 2000
-pc.pong(base + 10, 1, base - 5)                         # ujemny RTT - odrzucony
+pc.pong(base + 10, 1, base - 5)                         # a negative RTT - rejected
 assert len(pc.samples) == 2
 expect = (time.perf_counter_ns() // 1000 + pc.offset_us) & 0xFFFFFFFF
 assert abs(pc.now_us() - expect) < 2000

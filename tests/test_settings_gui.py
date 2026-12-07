@@ -113,6 +113,16 @@ assert "Create + Options (DualSense) / View + Menu (Xbox)" in dlg.pair_text.text
 rx_pairing._cur.state = rx_pairing.Status(rx_pairing.ARMED, seq, 0)
 dlg._pair_state()
 assert step_texts()[0] == ["Xbox A"] and dlg.pair_arm.isHidden()
+# the receiver's own challenge after PAIR_DONE: its buttons with progress, the sender's address, a pinned one that differs
+rx_pairing._cur.state = rx_pairing.Status(rx_pairing.CONFIRM, seq[:4], 1, peer="192.168.1.20", pinned="192.168.1.21")
+dlg._pair_state()
+assert not dlg.pair_seq.isHidden() and dlg.pair_seq_row.count() == 4 + 1 and "1 z 4" in dlg.pair_text.text(), dlg.pair_text.text()
+assert "192.168.1.20" in dlg.pair_text.text() and "192.168.1.21" in dlg.pair_text.text(), dlg.pair_text.text()
+assert dlg.pair_text.property("level") == "warn", dlg.pair_text.property("level")
+rx_pairing._last, rx_pairing._cur = rx_pairing.Status(rx_pairing.FAILED, code=rx_pairing.CHALLENGE_WRONG), None
+dlg._pair_state()
+assert "sekwencji receivera" in dlg.pair_text.text(), dlg.pair_text.text()
+rx_pairing._cur = _Run()
 S.alive[:], S.pad_kind[0] = alive0, None
 rx_pairing._cur, rx_pairing._last = None, rx_pairing.Status()
 dlg._pair_state()
@@ -126,6 +136,8 @@ win.slow_tick(); pump()
 assert win.pair_now.isEnabled() and "offline" not in win.pair_text.text()
 sent_pair, prev_send_peer = [], N.send_peer
 N.send_peer = sent_pair.append
+N.send_to = lambda pkt, addr: sent_pair.append(pkt)
+S.alive[0] = True                                   # a pad sends through the sender (no "no_pad" refusal)
 win.pair_now.click(); pump()
 assert dlg.isVisible() and dlg.tabs.tabText(dlg.tabs.currentIndex()) == "Bezpieczeństwo" and rx_pairing.active() and sent_pair
 win.slow_tick(); pump()

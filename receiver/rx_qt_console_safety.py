@@ -42,12 +42,16 @@ def _pair_refusal_text(why: str) -> str:
     """Why the Pair button is disabled (rx_pairing.refusal)."""
     return {"fixed": _("Klucz jest ustawiony w konfiguracji receivera (key / --key / PADKEY) - parowanie go nie zastępuje."),
             "disabled": _("Parowanie jest wyłączone (pair_file = \"\" w receiver.toml)."),
-            "offline": _("Nadajnik jest offline - parowanie zadziała, gdy się połączy.")}.get(why, "")
+            "offline": _("Nadajnik jest offline - parowanie zadziała, gdy się połączy."),
+            "recent": _("Nadajnik dopiero się połączył - parowanie będzie możliwe za kilka sekund."),
+            "no_pad": _("Najpierw połącz pad z nadajnikiem - sekwencję wciska się na padzie.")}.get(why, "")
 
 
 def _pair_failure_text(code: int) -> str:
     """The text of a failed pairing (a PAIR_* status from the sender, or rx_pairing.NO_REPLY)."""
     return {rx_pairing.NO_REPLY: _("Nadajnik nie odpowiada na parowanie - zaktualizuj go (przycisk Aktualizuj) i spróbuj ponownie."),
+            rx_pairing.CHALLENGE_WRONG: _("Zły przycisk sekwencji receivera - klucz odrzucony. Sparuj jeszcze raz (jeśli nic nie "
+                                          "wciskałeś, ktoś w sieci podszywał się pod nadajnik)."),
             pairing.PAIR_WRONG: _("Zły przycisk - parowanie przerwane. Spróbuj jeszcze raz."),
             pairing.PAIR_TIMEOUT: _("Czas minął - spróbuj jeszcze raz."),
             pairing.PAIR_FIXED_KEY: _("Nadajnik ma klucz w konfiguracji (sender.toml / --key / PADKEY) - parowanie go nie "
@@ -271,11 +275,12 @@ class SafetyTabs(TabBase):
         self.pair_btn.setEnabled(why is None)
         self.pair_cancel.setVisible(running)
         self.pair_arm.setVisible(st.phase == rx_pairing.ARM)
-        self.pair_seq.setVisible(st.phase == rx_pairing.ARMED)
+        showing = st.phase in (rx_pairing.ARMED, rx_pairing.CONFIRM)
+        self.pair_seq.setVisible(showing)
         layouts = rx_pairing.pad_layouts()
         for w in self.pair_arm_icons:
             w.setVisible(any(k in (rx_pairing.DUALSENSE, rx_pairing.DS4) for k in layouts))
-        if st.phase == rx_pairing.ARMED:
+        if showing:
             self._pair_sequence(st.sequence, st.presses, layouts)
         text, level = self._pair_message(st, why)
         self.pair_text.setText(text)
@@ -284,7 +289,19 @@ class SafetyTabs(TabBase):
 
     @staticmethod
     def _pair_message(st: rx_pairing.Status, why: str | None) -> tuple[str, str]:
-        """The pairing block's message and its level for a state."""
+        """The pairing block's message and its level for a state; while it runs, the sender's address goes along."""
+        text, level = SafetyTabs._pair_step_message(st, why)
+        if st.phase in rx_pairing.RUNNING and st.peer:
+            text += "\n" + _("Nadajnik: {ip}").format(ip=st.peer)
+            if st.pinned:
+                text += "\n" + _("Uwaga: wcześniej sparowany nadajnik miał adres {old}. Jeśli to nie Twój telefon, anuluj.").format(
+                    old=st.pinned)
+                level = "warn"
+        return text, level
+
+    @staticmethod
+    def _pair_step_message(st: rx_pairing.Status, why: str | None) -> tuple[str, str]:
+        """The message of one pairing step (or the outcome) and its level."""
         if st.phase == rx_pairing.HELLO:
             return _("Łączenie z nadajnikiem…"), ""
         if st.phase == rx_pairing.ARM:
@@ -292,11 +309,15 @@ class SafetyTabs(TabBase):
                 arm=_arm_names()), ""
         if st.phase == rx_pairing.ARMED:
             return _("Na tym padzie wciśnij po kolei ({n} z {total}):").format(n=st.presses, total=len(st.sequence)), ""
+        if st.phase == rx_pairing.CONFIRM:
+            return _("Ostatni krok: nadajnik przyjął klucz. Teraz wciśnij na padzie tę sekwencję receivera ({n} z {total}) - "
+                     "potwierdza, że to Twój nadajnik:").format(n=st.presses, total=len(st.sequence)), ""
         if st.phase == rx_pairing.DONE:
             if st.error:
                 return _("Sparowano, ale receiver nie zapisał klucza ({err}) - po restarcie sparuj ponownie.").format(
                     err=st.error), "warn"
-            return _("✓ Sparowano - pakiety są podpisane kluczem {fp}.").format(fp=st.fingerprint), "ok"
+            return _("✓ Sparowano z nadajnikiem {ip} - pakiety są podpisane kluczem {fp}.").format(
+                ip=st.peer, fp=st.fingerprint), "ok"
         if st.phase == rx_pairing.FAILED:
             return _pair_failure_text(st.code), "bad"
         return (_pair_refusal_text(why), "warn") if why else ("", "")

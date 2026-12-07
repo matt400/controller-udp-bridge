@@ -38,6 +38,7 @@ C.KEY = b""
 S.peer, S.last_pkt = ("127.0.0.1", 5005), time.monotonic()      # the sender online: "Pair now" is enabled
 pairing_sent = []
 N.send_peer = pairing_sent.append
+N.send_to = lambda pkt, addr: pairing_sent.append(pkt)          # pairing packets go to the session's address
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 820); win.show()
 win.set_fullscreen(True); pump(150); activate(win)
 state(0); win.slow_tick(); pump()

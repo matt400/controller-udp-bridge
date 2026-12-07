@@ -42,9 +42,14 @@ bar on the main screen says pairing is required (or that the keys differ); its *
    pads: an Xbox pad's are A / B / Y / X / LB / RB, a Switch Pro's B / A / X / Y / L / R, an unknown pad's the
    direction. The buttons count by position, the same way the sender maps them in a game. Press them in that order on
    the same pad. It flashes green when it is done, red after a wrong button (start again).
-3. Both sides now use the same key, stored in `paired.json` next to each program (on the sender with mode 0600, on
-   Windows encrypted and readable by administrators only - see [Files and permissions](#files-and-permissions)).
-   Nothing to restart.
+3. The window now shows four more buttons: the receiver's own sequence. Press them on the pad as well. The sender does
+   not know them (they are never sent), so this proves to the receiver that the sender it talks to is yours.
+4. Both sides now use the same key, stored in `paired.json` next to each program (on the sender with mode 0600, on
+   Windows encrypted and readable by administrators only - see [Files and permissions](#files-and-permissions)). The
+   receiver also stores the sender's IP address there. Nothing to restart.
+
+While pairing runs the window shows the sender's IP address; check that it is your phone. If an earlier pairing pinned
+another address, the window says so - cancel unless you know why the phone's address changed.
 
 How it works: the receiver and the sender agree on the key with a Diffie-Hellman exchange (2048-bit group, RFC 3526),
 which someone listening on the network cannot turn into the key. Someone who answers in place of either side ends up
@@ -55,6 +60,19 @@ make the two sequences equal: each exchange gives him a 1 in 46 656 chance. The 
 2 minutes ("too many pairing attempts" in the window after that), which caps his tries against the sequence on your
 screen. The sender proves it saved the key (an HMAC with it) before the receiver switches. While pairing, the pads
 do not control the game or the window.
+
+The sender's sequence proves to the **sender** that the user sees the window; on its own it proves nothing to the
+**receiver**. With the phone switched off, a host on the network could take the silent sender's address over, wait for
+**Pair now** and run the whole exchange itself - it holds the key it agreed with the receiver, so its confirmation is
+valid. That is what the receiver's own sequence (step 3) is for: it is drawn by the receiver, shown only in the window and
+checked in pad state packets signed with the new key, so only the holder of the new key who also sees your screen can
+press it. Until then the new key is only pending: nothing is saved, the receiver's earlier key (if any) stays in its
+file, and everything beyond the game stays off exactly as without a key (mouse, PS shortcuts, master actions, console
+mode, pad audio). The first wrong button, a cancel or 60 s without the sequence drop the pending key (1 in 1296 for a
+blind guess, and every new try needs you to click **Pair now** again). The receiver also refuses to start pairing
+while the sender's address is less than 10 s old or no pad has sent anything through it yet, takes pairing packets only
+from the address the pairing started with, and pins the paired sender's IP address: it moves only after a packet
+signed with the key, never after a ping or an unsigned packet.
 
 The sender takes part in an exchange only after Create + Options were held on one of its pads: until then a pairing
 request is only noted. The gesture makes the sender send a random ticket to the PC, and only a request that carries this
@@ -186,6 +204,19 @@ a game profile of another pad. Device names and ids are written to the sender's 
 sender groups a pad's devices (pad, motion sensors, touchpad) by the HID device they belong to, so a device that reports
 a connected pad's MAC cannot attach itself to that pad; while two devices claim one id, the first one keeps it and the
 other is ignored with a line in the log.
+
+## Threat model
+
+Who the protections above are for, and what each one stops. "Attacker" is a host on the same network (or on any
+network `in_bind` lets in) that can send any UDP packet with any source address and record what it sees on the air.
+
+| Threat | What stops it |
+|---|---|
+| Forged pad input / commands without a key | fail-closed: only game input works (see [What works without a key](#what-works-without-a-key)) |
+| Forged or replayed packets with a key | HMAC-SHA256 on every packet, protocol v3 freshness token, exact-replay filter |
+| Passive listener during pairing | Diffie-Hellman: the key never travels |
+| Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |
+| A host posing as the sender during pairing (the phone off, its address taken over) | the receiver's own button sequence: the key stays pending (nothing saved, no features beyond the game) until it is pressed in packets signed with that key; pairing refused for 10 s after the sender's address changes and before any pad; pairing packets only from the session's address; the sender's IP pinned and shown |
 
 ## Reporting a problem
 

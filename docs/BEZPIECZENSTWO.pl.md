@@ -45,9 +45,14 @@ teraz** je zaczyna.
    podłączonych padów: na padzie Xbox to A / B / Y / X / LB / RB, na Switch Pro B / A / X / Y / L / R, na nieznanym padzie
    kierunek. Liczy się położenie przycisku, tak jak nadajnik mapuje je w grze. Wciśnij je po kolei na tym samym padzie.
    Po udanym parowaniu pad mrugnie na zielono, po złym przycisku na czerwono (zacznij od nowa).
-3. Obie strony używają teraz tego samego klucza, zapisanego w `paired.json` obok każdego programu (w nadajniku z prawami
+3. Okno pokazuje teraz jeszcze cztery przyciski: własną sekwencję receivera. Wciśnij je również na padzie. Nadajnik ich
+   nie zna (nigdy nie są wysyłane), więc to dowodzi receiverowi, że nadajnik, z którym rozmawia, jest Twój.
+4. Obie strony używają teraz tego samego klucza, zapisanego w `paired.json` obok każdego programu (w nadajniku z prawami
    0600, na Windows zaszyfrowany i do odczytu tylko dla administratorów - zob. [Pliki i uprawnienia](#pliki-i-uprawnienia)).
-   Nic nie trzeba uruchamiać ponownie.
+   Receiver zapisuje tam też adres IP nadajnika. Nic nie trzeba uruchamiać ponownie.
+
+W trakcie parowania okno pokazuje adres IP nadajnika; sprawdź, czy to Twój telefon. Jeśli wcześniejsze parowanie
+przypięło inny adres, okno o tym mówi - anuluj, chyba że wiesz, dlaczego adres telefonu się zmienił.
 
 Jak to działa: receiver i nadajnik uzgadniają klucz wymianą Diffiego-Hellmana (grupa 2048-bitowa, RFC 3526), której
 podsłuch w sieci nie zamieni w klucz. Ktoś, kto odpowie zamiast którejś strony, dostaje inny klucz z każdą z nich, a
@@ -57,6 +62,19 @@ swoje wartości, zanim zobaczy nasze, i nie może ich dobrać tak, żeby obie se
 mu szansę 1 na 46 656. Nadajnik kończy najwyżej 3 wymiany w ciągu 2 minut (potem okno pokazuje „za dużo prób
 parowania”), co ogranicza liczbę jego prób przeciw sekwencji na Twoim ekranie. Nadajnik udowadnia, że zapisał klucz
 (HMAC tym kluczem), zanim receiver się przełączy. Na czas parowania pady nie sterują grą ani oknem.
+
+Sekwencja nadajnika dowodzi **nadajnikowi**, że użytkownik widzi okno; sama w sobie nic nie dowodzi **receiverowi**.
+Przy wyłączonym telefonie host w sieci mógłby przejąć adres milczącego nadajnika, poczekać na **Sparuj teraz** i sam
+przeprowadzić całą wymianę - ma klucz, który uzgodnił z receiverem, więc jego potwierdzenie jest poprawne. Do tego służy
+własna sekwencja receivera (krok 3): losuje ją receiver, pokazuje tylko w oknie i sprawdza w pakietach stanu pada
+podpisanych nowym kluczem, więc wcisnąć ją może tylko posiadacz nowego klucza, który widzi też Twój ekran. Do tego czasu
+nowy klucz jest tylko oczekujący: nic nie jest zapisywane, wcześniejszy klucz receivera (jeśli był) zostaje w pliku, a
+wszystko poza grą jest wyłączone dokładnie jak bez klucza (mysz, skróty PS, akcje mastera, tryb konsoli, dźwięk na pad).
+Pierwszy zły przycisk, anulowanie albo 60 s bez sekwencji odrzucają oczekujący klucz (1 na 1296 przy zgadywaniu na ślepo,
+a każda kolejna próba wymaga ponownego kliknięcia **Sparuj teraz**). Receiver nie zaczyna też parowania, gdy adres
+nadajnika ma mniej niż 10 s albo żaden pad jeszcze nic przez niego nie wysłał, przyjmuje pakiety parowania tylko z adresu,
+z którym parowanie się zaczęło, i przypina adres IP sparowanego nadajnika: zmienia się on tylko po pakiecie podpisanym
+kluczem, nigdy po pingu ani po niepodpisanym pakiecie.
 
 Nadajnik bierze udział w wymianie dopiero po przytrzymaniu Create + Options na jednym z jego padów: wcześniej żądanie
 parowania jest tylko odnotowane. Ten gest sprawia, że nadajnik wysyła do PC losowy bilet i tylko żądanie z tym biletem
@@ -194,6 +212,20 @@ pod profil gry innego pada. Nazwy i id urządzeń trafiają do logu nadajnika be
 urządzenia pada (pad, czujniki ruchu, touchpad) po urządzeniu HID, do którego należą, więc urządzenie podające MAC
 połączonego pada nie podepnie się do niego; gdy dwa urządzenia podają to samo id, zostaje pierwsze, a drugie jest
 pomijane z wpisem w logu.
+
+## Model zagrożeń
+
+Przed kim chronią zabezpieczenia opisane wyżej i co każde z nich zatrzymuje. „Atakujący” to host w tej samej sieci (albo w
+każdej sieci, którą wpuszcza `in_bind`), który może wysłać dowolny pakiet UDP z dowolnym adresem źródłowym i nagrać to, co
+widzi w sieci.
+
+| Zagrożenie | Co je zatrzymuje |
+|---|---|
+| Podrobione wejście pada / polecenia bez klucza | fail-closed: działa tylko wejście do gry (zob. [Co działa bez klucza](#co-działa-bez-klucza)) |
+| Podrobione albo powtórzone pakiety z kluczem | HMAC-SHA256 każdego pakietu, znacznik świeżości protokołu v3, filtr dokładnych powtórzeń |
+| Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
+| Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |
+| Host podszywający się pod nadajnik w trakcie parowania (telefon wyłączony, jego adres przejęty) | własna sekwencja przycisków receivera: klucz czeka (nic nie zapisane, nic poza grą) aż zostanie wciśnięta w pakietach podpisanych tym kluczem; parowanie odmawiane przez 10 s po zmianie adresu nadajnika i bez żadnego pada; pakiety parowania tylko z adresu sesji; IP nadajnika przypięte i pokazane |
 
 ## Zgłaszanie problemu
 

@@ -27,6 +27,7 @@ import rx_latency
 import rx_master as master
 import rx_minimize
 import rx_mouse as mouse
+import rx_pairing
 import rx_ptp
 import rx_state as S
 import rx_swap
@@ -249,12 +250,14 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
 
 
 def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: bool) -> bool:
-    """A button / D-pad / trigger change: the Test view exit, then the shortcuts, the master, console mode and minimise.
+    """A button / D-pad / trigger change: the pairing challenge, the Test view exit, shortcuts, master, console mode, minimise.
 
     Returns:
         True when the change ended the Test view (the master's Options + Create, also from the pad under test): the inputs
         have already been swallowed and the slot is no longer blocked.
     """
+    if rx_pairing.on_buttons(i, mask):  # the receiver's pairing challenge (the slot is blocked meanwhile): nothing else
+        return False
     testmode.sync(i)                    # the Test view opened / closed - the slot's shortcuts start from a clean state
     if testmode.on_state(i, (mask, hx, hy, lt, rt)):
         return True

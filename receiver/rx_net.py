@@ -222,15 +222,23 @@ def _adopt_peer(addr: tuple[str, int], now: float, from_ping: bool = False) -> N
         return
     if not from_ping or not C.KEY:
         _times.peer = now
-    S.peer = addr
+        if C.KEY and not C.KEY_PENDING and C.PEER_PIN and addr[0] != C.PEER_PIN:
+            rx_pairing.repin(addr[0])       # a signed, fresh packet from a new address (DHCP): the pin follows it
+    if addr != S.peer:
+        S.peer, S.peer_since = addr, now
 
 
 def send_peer(pkt: bytes | None) -> None:
     """Send a packet to the sender (ignored while it is unknown or the packet is None); send errors are dropped."""
-    p, sock = S.peer, in_sock
-    if p is not None and pkt is not None and sock is not None:     # pkt None: v3 without the sender's clock (before the first ping)
+    send_to(pkt, S.peer)
+
+
+def send_to(pkt: bytes | None, addr: tuple[str, int] | None) -> None:
+    """Send a packet to `addr` (ignored when either is None or the socket is not bound); send errors are dropped."""
+    sock = in_sock
+    if addr is not None and pkt is not None and sock is not None:     # pkt None: v3 without the sender's clock (before the first ping)
         with contextlib.suppress(OSError):      # a send error is dropped: UDP, the peer may be gone
-            sock.sendto(pkt, p)
+            sock.sendto(pkt, addr)
 
 
 REPEAT_DELAYS: Final = (0.01, 0.03, 0.06)   # repeats of packets that must not get lost (commands, triggers, scfg) [s]
@@ -635,7 +643,7 @@ def _checks(now: float, link: LinkStats, watch: SenderWatch) -> None:
 def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: LinkStats, debug: _DebugStats) -> None:
     """Authenticate / parse one datagram and hand it to its handler (pairing, a control packet or a per-pad packet)."""
     if data[0] >> VER_SHIFT == PAIR_VER:        # pairing works with or without a key: never through the codec
-        rx_pairing.on_packet(data)
+        rx_pairing.on_packet(data, addr)
         return
     p = codec.parse(data, addr)
     if p is None:

@@ -29,6 +29,7 @@ from sender_ctrl import Ctrl
 net.init()
 net.handlers.pairing = SP.on_packet
 SP.ARM_HOLD_S = 0.05
+RP.PEER_SETTLE_S = 0.0                    # the test pairs right after the sender's first packets
 got = []
 net.handlers.command = lambda i, cmd, arg: got.append((i, cmd))
 sniffed = []
@@ -67,13 +68,26 @@ async def arm(c):
     c.mask &= ~P.ARM_BITS; SP.on_mask(c)
 
 
+async def tap(c, bit):
+    """Press and release a button on pad c as the receiver sees it: state packets (signed with the sender's current key)."""
+    c.mask |= bit; c.send_state(True)
+    await asyncio.sleep(0.02)
+    c.mask &= ~bit; c.send_state(True)
+    await asyncio.sleep(0.02)
+
+
 async def pair(c):
-    """Pair from the window and type the sequence it shows on pad c; return the sequence."""
+    """Pair from the window: type the sender's sequence, then the receiver's challenge on pad c; return the first one."""
     assert RP.start(), RP.refusal()
     await arm(c)
     seq = RP.status().sequence
     for bit in seq:
         await press(c, bit)
+    await wait(lambda: RP.status().phase == RP.CONFIRM, "the sender took the key: the receiver's challenge shown")
+    assert C.KEY_PENDING and C.KEY != TC.KEY and N.codec.key == TC.KEY, "the key is pending until the receiver's own challenge"
+    await asyncio.sleep(RP.CONFIRM_GRACE_S + 0.05)           # a person reads the window first
+    for bit in RP.status().sequence:
+        await tap(c, bit)
     return seq
 
 

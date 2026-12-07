@@ -84,8 +84,13 @@ def keyless() -> bool:
     """Tell whether the receiver runs without an HMAC key (fail-closed: the features in rx_master.KEY_FEATURES are off).
 
     Read live: pairing sets C.KEY while the receiver runs, which lifts the restriction at once.
+
+    A key that pairing has agreed but the user has not yet confirmed on the pad (C.KEY_PENDING, rx_pairing's last step)
+    counts as no key: whoever holds it may still be someone on the network posing as the sender.
     """
-    return not getattr(C, "KEY", b"")
+    return not getattr(C, "KEY", b"") or getattr(C, "KEY_PENDING", False)
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = "receiver.toml"     # loaded without --config when it lies next to the receiver
 # The interpreter of the elevated receiver, written by it at startup for update.bat: run as administrator, the batch file
@@ -372,9 +377,13 @@ def _apply_paths_and_ui(cfg: dict[str, Any], script_dir: str) -> None:
     C.KEY_FIXED = bool(C.KEY)                                    # from the configuration / --key / PADKEY: pairing does not replace it
     pair_file = str(cfg["pair_file"] or "")
     C.PAIR_FILE = os.path.join(script_dir, pair_file) if pair_file else ""
+    C.KEY_PENDING = False                                        # rx_pairing: a new key waiting for the pad's confirmation
+    C.PEER_PIN = ""                                              # the sender's IP address pinned at pairing (rx_pairing / rx_net)
     if not C.KEY_FIXED and (paired := rx_keyfile.load(C.PAIR_FILE)):
         C.KEY = paired.encode()
-        print(f"HMAC key from pairing ({C.PAIR_FILE}, {pairing.fingerprint(paired)})")
+        C.PEER_PIN = rx_keyfile.load_peer(C.PAIR_FILE)
+        print(f"HMAC key from pairing ({C.PAIR_FILE}, {pairing.fingerprint(paired)}"
+              + (f", sender {C.PEER_PIN})" if C.PEER_PIN else ")"))
     C.DEBUG = bool(cfg["stats"])
     C.USE_GUI = bool(cfg["gui"])
     C.LOW_BATT = int(cfg["low_batt"])

@@ -118,13 +118,29 @@ EN: Final[dict[str, str]] = {
     "Na dowolnym padzie przytrzymaj {arm} - potem pojawi się tu sekwencja przycisków.":
         "On any pad hold {arm} - then the button sequence appears here.",
     "Na tym padzie wciśnij po kolei ({n} z {total}):": "On that pad press in this order ({n} of {total}):",
-    "✓ Sparowano - pakiety są podpisane kluczem {fp}.": "✓ Paired - packets are signed with key {fp}.",
     "Sparowano, ale receiver nie zapisał klucza ({err}) - po restarcie sparuj ponownie.":
         "Paired, but the receiver could not save the key ({err}) - pair again after a restart.",
     "Klucz jest ustawiony w konfiguracji receivera (key / --key / PADKEY) - parowanie go nie zastępuje.":
         "The key is set in the receiver configuration (key / --key / PADKEY) - pairing does not replace it.",
     "Parowanie jest wyłączone (pair_file = \"\" w receiver.toml).": "Pairing is switched off (pair_file = \"\" in receiver.toml).",
     "Nadajnik jest offline - parowanie zadziała, gdy się połączy.": "The sender is offline - pairing works once it connects.",
+    "Nadajnik dopiero się połączył - parowanie będzie możliwe za kilka sekund.":
+        "The sender has only just connected - pairing will be possible in a few seconds.",
+    "Najpierw połącz pad z nadajnikiem - sekwencję wciska się na padzie.":
+        "Connect a pad to the sender first - the sequence is pressed on a pad.",
+    "Zły przycisk sekwencji receivera - klucz odrzucony. Sparuj jeszcze raz (jeśli nic nie wciskałeś, ktoś w sieci "
+    "podszywał się pod nadajnik).":
+        "Wrong button of the receiver's sequence - the key was rejected. Pair again (if you pressed nothing, someone on the "
+        "network was posing as the sender).",
+    "Nadajnik: {ip}": "Sender: {ip}",
+    "Uwaga: wcześniej sparowany nadajnik miał adres {old}. Jeśli to nie Twój telefon, anuluj.":
+        "Note: the sender paired before had the address {old}. If this is not your phone, cancel.",
+    "Ostatni krok: nadajnik przyjął klucz. Teraz wciśnij na padzie tę sekwencję receivera ({n} z {total}) - potwierdza, "
+    "że to Twój nadajnik:":
+        "Last step: the sender took the key. Now press this sequence of the receiver on the pad ({n} of {total}) - it "
+        "confirms this is your sender:",
+    "✓ Sparowano z nadajnikiem {ip} - pakiety są podpisane kluczem {fp}.":
+        "✓ Paired with the sender {ip} - packets are signed with the key {fp}.",
     "Nadajnik nie odpowiada na parowanie - zaktualizuj go (przycisk Aktualizuj) i spróbuj ponownie.":
         "The sender does not answer pairing - update it (the Update button) and try again.",
     "Zły przycisk - parowanie przerwane. Spróbuj jeszcze raz.": "Wrong button - pairing stopped. Try again.",
