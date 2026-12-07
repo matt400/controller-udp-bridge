@@ -23,6 +23,50 @@ N._receive, N.check_stale = orig_recv, orig_stale
 S.stop.clear()
 check(calls["stale"] >= 2, f"net_loop runs the silence checks without any valid packet ({calls['stale']})")
 
+# an exception in a packet handler or in one check: reported, the thread goes on and check_stale still releases held buttons
+import rx_padin
+from proto import CMD_UPDATE, T_CMD, Codec
+errors, cleared = [], []
+ctl = Codec().pack(T_CMD, 255, CMD_UPDATE, 0)
+def ctl_recv():
+    time.sleep(0.002)
+    return ctl, ("10.0.0.1", 5000), 0
+def boom(*_a):
+    raise RuntimeError("handler bug")
+def boom_check(*_a):
+    raise RuntimeError("check bug")
+orig = (N._receive, N._on_control, N.check_key, N._handle_error, rx_padin.clear_slot)
+N._receive, N._on_control, N.check_key = ctl_recv, boom, boom_check
+N._handle_error = lambda e, now: errors.append(repr(e))
+rx_padin.clear_slot = lambda i, forget_id=False: cleared.append(i)
+S.alive[0], S.last_seen[0] = True, time.monotonic()      # a pad holding its last state; the sender goes quiet now
+S.stop.clear()
+th = threading.Thread(target=N.net_loop, daemon=True); th.start()
+time.sleep(C.STALE_S + 0.4)
+alive = th.is_alive()
+S.stop.set(); th.join(2)
+N._receive, N._on_control, N.check_key, N._handle_error, rx_padin.clear_slot = orig
+S.stop.clear(); S.alive[0] = False
+check(alive and any("handler bug" in e for e in errors) and any("check bug" in e for e in errors),
+      f"a raising control handler and a raising check are reported, net_loop keeps running ({len(errors)})")
+check(0 in cleared, "check_stale still runs after the other check raised: the held state is released after stale_s")
+
+# a thread that crashes shows up in the window's event log, not only in print (pythonw: no console)
+import rx_events as ev
+seen = []
+orig_err = ev.error
+ev.error = lambda text: seen.append(text)
+runs = []
+def crash_once():
+    runs.append(1)
+    if len(runs) == 1:
+        raise ValueError("loop bug")
+try:
+    S.run_forever("demo", crash_once)
+finally:
+    ev.error = orig_err
+check(len(runs) == 2 and any("demo" in t and "loop bug" in t for t in seen), f"run_forever: the restart is in the event log ({seen})")
+
 # a replayed ping from another address does not take the peer over while the sender is alive (only with a key)
 real, other = ("10.0.0.1", 5000), ("10.0.0.9", 6000)
 old_key = C.KEY

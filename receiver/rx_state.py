@@ -8,11 +8,13 @@ from collections.abc import Callable
 from typing import Any, Final, Literal
 
 import rx_access
+import rx_events as ev
 import rx_padcal
 from proto import EpochClock, SeqFilter
 from rx_buttons import apply_remap, apply_sticks, input_pressed, profile_size
 from rx_padstate import PadState
 from rx_config import C, keyless
+from rx_i18n import _
 from rx_gstick import drive_state
 from rx_buttons import RemapStore
 from rx_shape import Profile, gyro_mouse_velocity, gyro_rates, gyro_stick, merge_triggers, shape_stick, shape_trigger
@@ -195,6 +197,8 @@ def run_forever(name: str, fn: Callable[..., None], *args: Any) -> None:
                 print(f"{name} thread error - restarting:\n{traceback.format_exc()}")
             else:
                 print(f"{name} thread error #{errors} - restarting: {e!r}")
+            # the window's event log too: an autostart runs pythonw, where print may reach no file at all
+            ev.error(_("Wątek {name} uległ awarii i startuje ponownie: {err}").format(name=name, err=repr(e)))
             stop.wait(min(RESTART_PAUSE_MAX_S, RESTART_PAUSE_STEP_S * errors))
 
 
