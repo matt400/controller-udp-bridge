@@ -24,6 +24,9 @@ for path in flows:
     check(re.search(r"^permissions:\n  contents: read\n", text, re.M) is not None, f"{name}: read-only token for every job")
     check("pull_request_target" not in text, f"{name}: no pull_request_target (a PR from a fork would get the repo token)")
     check("${{ secrets." not in text, f"{name}: no secrets")
+    # a ": " inside an unquoted plain scalar breaks the YAML and GitHub silently runs nothing (no PyYAML here: a line check)
+    bad_yaml = [m for m in re.findall(r"^\s*-? ?(?:name|run): ([^\"'|>].*)$", text, re.M) if ": " in m or m.rstrip().endswith(":")]
+    check(not bad_yaml, f"{name}: no unquoted ': ' in a name or a one-line run ({bad_yaml})")
     uses = re.findall(r"uses:\s*(\S+)", text)
     loose = [u for u in uses if not re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u)]
     check(uses and not loose, f"{name}: every action pinned to a commit SHA ({loose})")

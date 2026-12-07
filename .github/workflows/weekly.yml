@@ -23,7 +23,7 @@ jobs:
           python-version: "3.13"
       - name: Python packages
         run: pip install --require-hashes -r sender/requirements.txt
-      - name: Fuzz the parsers of both sides (the seed is printed: a finding is reproducible with FUZZ_SEED)
+      - name: Fuzz the parsers of both sides (the seed is printed, so FUZZ_SEED reproduces a finding)
         env:
           FUZZ_ROUNDS: "2000"
           FUZZ_SEED: ${{ github.run_id }}
