@@ -186,6 +186,24 @@ def close() -> None:
         in_sock.close()
 
 
+def _other_peer_alive(addr: tuple[str, int], now: float) -> bool:
+    """Whether the sender is known at another address than `addr` and sent a fresh packet within SENDER_TIMEOUT."""
+    cur = S.peer
+    return cur is not None and cur != addr and now - _times.peer <= S.SENDER_TIMEOUT
+
+
+def _foreign(addr: tuple[str, int], now: float) -> bool:
+    """Without a key: whether a packet from `addr` must be dropped because the real sender is alive at another address.
+
+    Unsigned packets prove nothing about their source, so while the sender is alive every packet from another host is
+    dropped, not only kept from moving S.peer: pad state, events, the Bluetooth list, build, settings, update messages and
+    self-test records from a spoofing host would otherwise reach the window and the virtual pads. Once the sender has been
+    silent for SENDER_TIMEOUT the new address is accepted and taken over (_adopt_peer), as for a restarted sender. With a
+    key every packet is authenticated, so the source address does not matter.
+    """
+    return not C.KEY and _other_peer_alive(addr, now)
+
+
 def _adopt_peer(addr: tuple[str, int], now: float, from_ping: bool = False) -> None:
     """Remember `addr` as the sender's address (feedback, pongs and commands go there).
 
@@ -200,9 +218,7 @@ def _adopt_peer(addr: tuple[str, int], now: float, from_ping: bool = False) -> N
     real sender of feedback. A sender that restarted with a new source port is taken over once the old address has been
     silent for SENDER_TIMEOUT.
     """
-    cur = S.peer
-    alive = cur is not None and cur != addr and now - _times.peer <= S.SENDER_TIMEOUT
-    if alive and (from_ping or not C.KEY):
+    if _other_peer_alive(addr, now) and (from_ping or not C.KEY):
         return
     if not from_ping or not C.KEY:
         _times.peer = now
@@ -535,6 +551,13 @@ def _on_selftest_record(i: int, sq: int, data: bytes, addr: tuple[str, int], now
         rx_selftest.on_stres(i, data)
 
 
+def _on_sender_event(i: int, data: bytes, addr: tuple[str, int], now: float) -> None:
+    """An event packet: the slot must be one this receiver has (or 255 = the sender itself), like any per-pad packet."""
+    if i == NO_PAD or _slot_ok(i):
+        _adopt_peer(addr, now)
+        on_event(i, data)
+
+
 def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now: float, arr: int) -> bool:
     """Handle the packets about the sender itself (update, build, Bluetooth, events, ping); False = a per-pad packet."""
     if t == T_UPDMSG:  # the reason for a sender update failure (arrives before the build packet with the result)
@@ -556,7 +579,7 @@ def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now
         if S.seen.fresh((WIRE[t], NO_PAD, data[HEADER_LEN]), sq, now):
             rx_sender_cfg.on_packet(data, now)
     elif t == T_EVENT:  # a sender event for the log (idx = the pad's slot or 255)
-        on_event(i, data)
+        _on_sender_event(i, data, addr, now)
     elif t == T_STRES:  # a record of the pad self-test (only an answer to our request, see rx_selftest)
         _on_selftest_record(i, sq, data, addr, now)
     elif t == T_PING:   # ping -> pong2: the echo (the sender's round trip) and the PC clock (latency measurement)
@@ -619,6 +642,9 @@ def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: Li
         debug.rejected += 1
         return
     t, i, sq = p
+    if _foreign(addr, now):              # no key, the sender alive elsewhere: a spoofing host (before any state or counter)
+        debug.rejected += 1
+        return
     S.last_pkt = now
     link.packet(sq, now)
     if t in STATES and i < C.NUM_PADS:

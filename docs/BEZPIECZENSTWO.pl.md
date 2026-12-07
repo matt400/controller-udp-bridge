@@ -18,8 +18,10 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
   parowanie i łączenie (żeby pierwszy pad dało się sparować z nadajnikiem bez ekranu) - rozłączanie, usuwanie,
   zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”. Haptyka HD, dźwięk do głośnika i self-test pada z sieci
   są odrzucane (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
-- receiver trzyma adres nadajnika, dopóki nadajnik działa: niepodpisany pakiet z innego hosta nie przekieruje do siebie
-  wibracji, spustów ani ustawień (nadajnik po restarcie jest przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
+- receiver trzyma adres nadajnika, dopóki nadajnik działa, i odrzuca każdy pakiet z innego hosta: taki pakiet nie
+  przekieruje do siebie wibracji, spustów ani ustawień i nie trafi do padów, dziennika zdarzeń, listy Bluetooth,
+  wersji / komunikatów aktualizacji nadajnika, jego ustawień ani self-testu pada (nadajnik po restarcie jest
+  przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
   PC w sieci nadajnika) odcina pakiety z innych sieci.
 - sfałszowane pakiety nie wyczerpią pamięci: pakiety dla slotu pada, którego receiver nie ma, są odrzucane przed dalszą
   obsługą, a filtry duplikatów po obu stronach pamiętają ograniczoną liczbę strumieni (najpierw znikają te, które milczą
