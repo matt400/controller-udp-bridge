@@ -1,0 +1,62 @@
+name: weekly
+# The long checks that would slow every PR down: deep fuzzing with a fresh seed each run, a soak of the receiver's network
+# side (memory, handles, threads, latency) on Linux over a degraded loopback (tc netem) and on Windows.
+on:
+  schedule:
+    - cron: "41 3 * * 0"
+  workflow_dispatch:
+
+# read-only token: the jobs only check out and test
+permissions:
+  contents: read
+
+jobs:
+  deep-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Python packages
+        run: pip install --require-hashes -r sender/requirements.txt
+      - name: Fuzz the parsers of both sides (the seed is printed: a finding is reproducible with FUZZ_SEED)
+        env:
+          FUZZ_ROUNDS: "2000"
+          FUZZ_SEED: ${{ github.run_id }}
+        run: |
+          python tests/test_fuzz_parsers.py receiver
+          python tests/test_fuzz_sender_tx.py sender
+
+  soak-linux-netem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: A bad Wi-Fi on the loopback (delay with jitter, loss, duplicates, reordering)
+        run: sudo tc qdisc add dev lo root netem delay 3ms 3ms loss 5% duplicate 2% reorder 5%
+      - name: Soak 10 min
+        run: python tools/net_smoke.py --soak 600
+
+  soak-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Receiver requirements
+        run: "pip install --require-hashes --only-binary :all: -r receiver/requirements.txt"
+      - name: Soak 10 min on the real WinAPI
+        run: python tools/net_smoke.py --soak 600
