@@ -57,7 +57,7 @@ Every module has a docstring with its role; find the file here before opening an
 `sender_rumble`, `sender_bt`, `rx_net`.
 
 **Runtime files** (gitignored, never commit, no need to read): `*.toml` except `*.example.toml`, `remap.json`, `settings.json`, `console.json`, `slots.json`,
-`wol.json`, `remote_cfg.json`, `gyro_cal.json`, `bt.json`, `padcal.json`, `paired.json`, `receiver_ui.ini`, `receiver/backups/`, `receiver/reports/`, `receiver/hidmaestro/`.
+`wol.json`, `remote_cfg.json`, `gyro_cal.json`, `bt.json`, `padcal.json`, `paired.json`, `receiver_ui.ini`, `receiver/interpreter.txt`, `receiver/backups/`, `receiver/reports/`, `receiver/hidmaestro/`.
 
 ## Hard rules
 - `common/` holds the only copy of `proto.py`, `fileio.py`, `gitupdate.py`, `cfgspec.py`, `pairing.py`; never copy them into `receiver/` or `sender/`

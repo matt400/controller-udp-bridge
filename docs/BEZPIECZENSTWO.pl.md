@@ -120,7 +120,10 @@ wersji nie jest już używany i można go usunąć.
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
   przy następnym starcie jako administrator; receiver uruchomiony ręcznie jako administrator bez nich jest zgłaszany w
   Ustawienia → Bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
-  administrator też nie wczytuje modułów z Twojego `PYTHONPATH`. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
+  administrator też nie wczytuje modułów z Twojego `PYTHONPATH`, i pełną ścieżką, nigdy `python` z `PATH` ani z
+  bieżącego folderu: interpreter zapisany przez receiver przy ostatnim starcie jako administrator
+  (`receiver\interpreter.txt`, ten sam, którego używa każdy start z uprawnieniami), a bez niego `py.exe` z folderu
+  Windows - przed użyciem `update.bat` uruchom raz receiver jako administrator. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
   pełną ścieżką, a aktualizacja jako administrator używa tylko Gita zainstalowanego dla wszystkich użytkowników, nigdy
   z `PATH` ani z Twojego profilu: z `C:\Program Files` albo z folderu zapisanego przez Git for Windows w rejestrze (np. na
   innym dysku), jeśli ani on, ani żaden folder nad nim nie może zmienić zwykły użytkownik. Folder na innym dysku często

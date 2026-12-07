@@ -224,9 +224,9 @@ MAX_PATH: Final = 260
 
 
 def python_cmd(script: str, *args: str) -> list[str]:
-    """The command that runs ``script`` (made absolute) with this interpreter and rx_config.PY_FLAGS."""
-    from rx_config import PY_FLAGS
-    return [sys.executable, *PY_FLAGS, os.path.abspath(script), *args]
+    """The command that runs ``script`` (made absolute) with this interpreter and rx_config.PY_FLAGS (rx_config.elevated_command)."""
+    from rx_config import elevated_command
+    return elevated_command(script, *args)
 
 
 def started_safely() -> bool:
