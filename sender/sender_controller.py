@@ -163,6 +163,8 @@ if __name__ == "__main__":
     net.handlers.scfg = wol.apply_scfg
     net.handlers.bt = sender_bt.bt.on_command        # phone Bluetooth driven from the receiver window (scan, pair, connect)
     net.handlers.bt_refused = sender_bt.bt.refuse   # a btcmd refused without a key: BTR_NO_KEY in the window
+    net.handlers.bt_pair_ok = sender_bt.bt.pair_allowed_keyless   # keyless BT_PAIR: after Create + Options on a pad, or the first pad
+    sender_pairing.bt_panel_open = sender_bt.bt.active      # that gesture counts only while the window's Bluetooth panel is open
     net.handlers.cfg = sender_remotecfg.on_packet    # settings changed in the receiver window (only v3 with the key)
     net.handlers.pairing = sender_pairing.on_packet  # pairing from the receiver window: the key confirmed on a pad
     # the pad self-test of the receiver window: it asks, the sender answers with what only it can see (v19+)

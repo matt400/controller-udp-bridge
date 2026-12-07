@@ -15,9 +15,12 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - okno receivera w trybie TV: pad steruje tylko paskiem parowania i blokiem parowania w Ustawienia → Bezpieczeństwo;
 - nadajnik: aktualizacja, wyłączanie padów i ustawienia Wake-on-LAN / zdarzeń do dziennika z sieci są odrzucane
   (Wake-on-LAN z pada działa z ostatnio zapisanymi ustawieniami); z operacji Bluetooth działają tylko lista, skan,
-  parowanie i łączenie (żeby pierwszy pad dało się sparować z nadajnikiem bez ekranu) - rozłączanie, usuwanie,
-  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”. Haptyka HD, dźwięk do głośnika i self-test pada z sieci
-  są odrzucane (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
+  parowanie i łączenie - rozłączanie, usuwanie, zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”.
+  Parowanie nowego urządzenia Bluetooth wymaga kogoś przy padach: działa tylko przez 2 minuty po przytrzymaniu
+  **Create + Options** na padzie już połączonym z nadajnikiem przy otwartym panelu Bluetooth w oknie (pad mignie na
+  niebiesko) albo gdy z nadajnikiem nie jest jeszcze sparowany żaden pad (pierwszy pad nadajnika bez ekranu); w innym
+  wypadku okno każe przytrzymać Create + Options. Haptyka HD, dźwięk do głośnika i self-test pada z sieci są odrzucane
+  (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
 - receiver trzyma adres nadajnika, dopóki nadajnik działa, i odrzuca każdy pakiet z innego hosta: taki pakiet nie
   przekieruje do siebie wibracji, spustów ani ustawień i nie trafi do padów, dziennika zdarzeń, listy Bluetooth,
   wersji / komunikatów aktualizacji nadajnika, jego ustawień ani self-testu pada (nadajnik po restarcie jest
@@ -171,7 +174,9 @@ nadajnik sprawdza pod kątem zakresu; adresu, portu, klucza i ścieżek plików 
 
 Parowanie z okna działa tylko dla padów do gier; tylko pady dostają flagę „zaufany” (zaufane urządzenie może łączyć
 się samo). Po parowaniu adapter przestaje przyjmować parowanie. Urządzenie wciąż może udawać pada - paruj tylko,
-patrząc na listę.
+patrząc na listę. Bez klucza nadajnik paruje nowe urządzenie tylko zaraz po przytrzymaniu Create + Options na
+połączonym padzie albo przed pierwszym padem (zob. „Co działa bez klucza”), więc host w sieci sam nie dołoży
+fałszywego pada.
 
 ## Tekst z sieci w oknie
 

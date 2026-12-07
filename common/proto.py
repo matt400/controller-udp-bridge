@@ -89,7 +89,8 @@ packet (idx 255) to the receiver from which scfg arrived; the receiver sends btc
   btcmd   (type 10) "BB6s"      PC -> sender (idx 255): operation BT_*, argument (BT_SCAN_START: seconds, at most
                                BT_SCAN_MAX_S; BT_POWER: 1 / 0; BT_ADAPTER: mode BTA_AUTO / BTA_MANUAL;
                                BT_ADAPTER_USE: the number N of the hciN controller from the btctrl list), the device's MAC (zeros = none).
-                               Without an HMAC key the sender runs only NO_KEY_BT_OPS and answers the rest with BTR_NO_KEY.
+                               Without an HMAC key the sender runs only NO_KEY_BT_OPS and answers the rest with BTR_NO_KEY
+                               (BT_PAIR only after Create + Options held on a connected pad, or before the first pad is paired).
                                BT_ADAPTER* only to a sender that reports the mode in btstate. BT_LIST = "panel open":
                                for BT_ACTIVE_S the sender sends the state and the device list every second, afterwards only the state
                                every 5 s
@@ -329,7 +330,8 @@ MAC_TEXT_DIGITS: Final = 2 * MAC_BYTES
 (BT_LIST, BT_SCAN_START, BT_SCAN_STOP, BT_PAIR, BT_CONNECT, BT_DISCONNECT, BT_REMOVE, BT_POWER, BT_ADAPTER,
  BT_ADAPTER_USE) = range(10)
 # Without an HMAC key: only what the first pad's setup on a sender without a screen needs (list, scan, pair, connect);
-# disconnect, forget, power and the adapter choice need a key (fail-closed, see NO_KEY_CMDS)
+# disconnect, forget, power and the adapter choice need a key (fail-closed, see NO_KEY_CMDS). BT_PAIR without a key runs
+# only right after Create + Options held on a connected pad, or while no pad is paired yet (the sender decides; else BTR_NO_KEY)
 NO_KEY_BT_OPS: Final = frozenset({BT_LIST, BT_SCAN_START, BT_SCAN_STOP, BT_PAIR, BT_CONNECT})
 # choice of the sender's Bluetooth controller: the best (a USB dongle before the built-in one), chosen in the window, unchanged (manual)
 BTA_AUTO, BTA_PICK, BTA_MANUAL = 1, 2, 3

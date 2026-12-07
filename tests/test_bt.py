@@ -437,6 +437,9 @@ RB.reset()
 bz2 = FakeBlueZ()
 bt = SB.Bluetooth(run=bz2)                     # emit = sender_net.emit (prawdziwe gniazdo)
 net.handlers.bt = bt.on_command
+net.handlers.bt_pair_ok = bt.pair_allowed_keyless   # no key and a pad already paired (PAD2): pairing needs the gesture ...
+import sender_pairing
+sender_pairing._bt_open_until = time.monotonic() + 60   # ... as if Create + Options were just held on a connected pad
 
 async def t_e2e():
     loop = asyncio.get_running_loop()

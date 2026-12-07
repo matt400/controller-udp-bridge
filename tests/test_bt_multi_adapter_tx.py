@@ -44,7 +44,7 @@ class Bus:
 # ---------- parse_objects: address and adapter count ----------
 info = {}
 st, path, devs = SB.parse_objects(objects(), "/org/bluez/hci1", info)
-assert (st, path) == (BTS_OK, "/org/bluez/hci1") and info == {"address": DONGLE, "count": 2}, info
+assert (st, path) == (BTS_OK, "/org/bluez/hci1") and info == {"address": DONGLE, "count": 2, "paired_pads": 0}, info
 assert SB.parse_objects(objects())[:2] == (BTS_OK, "/org/bluez/hci1"), "no info - as before"
 ok("BlueZ: address of the selected controller and the controller count (to pick the controller for the scan)")
 

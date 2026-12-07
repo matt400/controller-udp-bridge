@@ -10,7 +10,7 @@ that has sent btstate (one that manages Bluetooth).
 """
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 import rx_events as ev
 import rx_net
@@ -48,6 +48,8 @@ RESULT_TEXT = {
     BTR_OFF: "Bluetooth nadajnika wyłączony", BTR_BUSY: "trwa inna operacja - spróbuj za chwilę",
     BTR_NO_KEY: "wymaga sparowania z nadajnikiem",
 }
+# a keyless sender pairs a new pad only right after Create + Options held on a connected pad (or the first pad at all)
+PAIR_NO_KEY_TEXT: Final = "przytrzymaj Create + Options na połączonym padzie i spróbuj ponownie (albo sparuj z nadajnikiem)"
 
 
 class Device(BtDevice):
@@ -262,7 +264,12 @@ def result_text(op: int, result: int, mac: str = "") -> str:
     who = f" {name(mac)}" if mac else ""
     if result == BTR_RUNNING:
         return f"{what}{who}…"
-    tail = _(DONE_TEXT.get(op, "gotowe")) if result == BTR_OK else _(RESULT_TEXT.get(result, "nie udało się"))
+    if result == BTR_OK:
+        tail = _(DONE_TEXT.get(op, "gotowe"))
+    elif op == BT_PAIR and result == BTR_NO_KEY:
+        tail = _(PAIR_NO_KEY_TEXT)
+    else:
+        tail = _(RESULT_TEXT.get(result, "nie udało się"))
     return f"{what}{who}: {tail}"
 
 

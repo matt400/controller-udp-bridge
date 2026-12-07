@@ -32,6 +32,7 @@ from typing import Any, Final
 import sender_btadapter as btadapter
 import sender_btlink as btlink
 import sender_net as net
+import sender_pairing
 import sender_state as state
 from proto import (BODY, EmitFn, BTA_MANUAL, BTA_PICK, BTC_ACTIVE, BTC_BLOCKED, BTC_FIXED, BTC_PICKED, BTC_USB,
                    BTD_CONNECTED, BTD_PAD, BTD_PAIRED, BTD_TRUSTED, BTF_BUSY, BTF_HAS_BUILTIN, BTF_HAS_USB, BTF_LIST,
@@ -79,6 +80,7 @@ class Bluetooth:
         self.adapter = ""
         self.adapter_addr = ""                       # the address (MAC) of the adapter self.adapter
         self.adapter_count = 0                       # how many adapters BlueZ sees
+        self.paired_pads: int | None = None          # game controllers paired on any adapter; None = not read yet
         self.devices: list[Device] = []
         self.last = (BTR_NONE, BTR_NONE, b"")       # the last operation: (BT_*, BTR_*, MAC 6 B)
         self.busy: asyncio.Task[Any] | None = None      # the operation's task (tests wait for it)
@@ -127,6 +129,17 @@ class Bluetooth:
             elif op in OPS:
                 self.start_op(op, arg, mac)
         self.poke()
+
+    def pair_allowed_keyless(self, now: float) -> bool:
+        """Whether a BT_PAIR from the network may run without an HMAC key.
+
+        Pairing adds a trusted device to the sender (root), and the pad filter rests on the class / icon the device announces
+        about itself, so without a key a request from the LAN is not enough: someone must have held Create + Options on a
+        connected pad within the last few minutes (sender_pairing.bt_pair_open), or no pad is paired yet (the first pad of
+        a sender without a screen, which has no pad to make the gesture with). Until the first refresh the count is unknown,
+        which counts as "a pad may be paired": only the gesture opens it then.
+        """
+        return sender_pairing.bt_pair_open(now) or self.paired_pads == 0
 
     def refuse(self, op: int, mac: bytes) -> None:
         """The network layer refused a btcmd for lack of an HMAC key (proto.NO_KEY_BT_OPS): the window shows why, not nothing."""
@@ -233,7 +246,7 @@ class Bluetooth:
                 self.state, self.adapter, self.devices = await asyncio.to_thread(parse_objects, out, self.prefer(), info)
             else:
                 self.state, self.adapter, self.devices = parse_objects(out, self.prefer(), info)
-            self.adapter_addr, self.adapter_count = info["address"], info["count"]
+            self.adapter_addr, self.adapter_count, self.paired_pads = info["address"], info["count"], info["paired_pads"]
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             print(f"Bluetooth: unexpected busctl output: {e!r}")
             self.state = BTS_ERROR

@@ -93,8 +93,9 @@ def parse_objects(text: str, prefer: str = "", info: dict[str, Any] | None = Non
     Args:
         text: The busctl JSON output.
         prefer: The D-Bus path of the preferred adapter.
-        info: If given, receives the "address" of the chosen adapter and "count" - how many adapters BlueZ sees
-            (needed by the scan: select).
+        info: If given, receives the "address" of the chosen adapter, "count" - how many adapters BlueZ sees
+            (needed by the scan: select) - and "paired_pads": the game controllers paired on any adapter (the keyless
+            pairing gate of the window: the first pad may be paired without the gesture).
 
     Returns:
         ``(BTS_* state, adapter path, devices)``.
@@ -102,7 +103,8 @@ def parse_objects(text: str, prefer: str = "", info: dict[str, Any] | None = Non
     objects: dict[str, dict[str, Any]] = json.loads(text)["data"][0]
     adapters = {path: ifaces[ADAPTER] for path, ifaces in objects.items() if ADAPTER in ifaces}
     if info is not None:
-        info.update(address="", count=len(adapters))
+        info.update(address="", count=len(adapters), paired_pads=sum(
+            1 for ifaces in objects.values() if (d := ifaces.get(DEVICE)) is not None and prop_value(d, "Paired", False) and is_pad(d)))
     if not adapters:
         return BTS_NO_ADAPTER, "", []
     path = prefer if prefer in adapters else min(adapters, key=lambda p: (not prop_value(adapters[p], "Powered", False), p))
