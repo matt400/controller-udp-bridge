@@ -4,7 +4,10 @@
 
 The receiver runs **as administrator** on the PC, the sender runs **as root**, and they talk over UDP on the local
 network. Without a key anyone on that network can send them packets, so both sides run **fail-closed** until they are
-paired (or share a `key`).
+paired (or share a `key`). Game input is the exception: without a key anyone on the network can steer the pads in a game,
+which the window's pairing bar and the tray tooltip say until you pair. With `in_bind = "0.0.0.0"` (the default) the
+receiver listens on every network adapter, VPNs and public Wi-Fi included; once the sender is connected, Settings →
+Security names the PC's address on the sender's network to put in `in_bind` instead.
 
 ## What works without a key
 

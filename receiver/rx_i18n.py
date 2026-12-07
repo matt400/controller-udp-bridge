@@ -169,10 +169,17 @@ EN: Final[dict[str, str]] = {
     "Nadajnik paruje się już z innym oknem - spróbuj ponownie za chwilę.":
         "The sender is already pairing with another window - try again in a moment.",
     "Sparuj teraz": "Pair now",
-    "Wymagane sparowanie z nadajnikiem: do tego czasu mysz z touchpada, akcje systemowe padów i tryb konsoli są "
-    "wyłączone.":
-        "Pairing with the sender required: until then the touchpad mouse, the pads' system actions and the console mode "
-        "are off.",
+    "Bez klucza każdy w Twojej sieci może sterować padami w grach. Wymagane sparowanie z nadajnikiem: do tego czasu mysz "
+    "z touchpada, akcje systemowe padów i tryb konsoli są wyłączone.":
+        "Without a key anyone on your network can control the pads in games. Pairing with the sender required: until then "
+        "the touchpad mouse, the pads' system actions and the console mode are off.",
+    "⚠ Bez klucza: każdy w sieci może sterować padami w grach - sparuj nadajnik":
+        "⚠ No key: anyone on the network can control the pads in games - pair the sender",
+    "Receiver słucha na wszystkich kartach sieciowych (in_bind = 0.0.0.0), także w VPN i w publicznym Wi-Fi. Nadajnik "
+    "łączy się przez {ip}: ustaw in_bind = \"{ip}\" w receiver.toml, a pakiety z innych sieci nie dotrą do receivera.":
+        "The receiver listens on every network adapter (in_bind = 0.0.0.0), VPNs and public Wi-Fi included. The sender "
+        "comes in through {ip}: set in_bind = \"{ip}\" in receiver.toml and packets from other networks will not reach "
+        "the receiver.",
     "Receiver i nadajnik mają różne klucze - pady nie działają. Sparuj je ponownie.":
         "The receiver and the sender have different keys - the pads do not work. Pair them again.",
     "(Nadajnik offline - sparujesz, gdy się połączy.)": "(The sender is offline - you can pair once it connects.)",

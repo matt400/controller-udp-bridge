@@ -4,7 +4,10 @@
 
 Receiver działa na PC **jako administrator**, nadajnik **jako root**, a rozmawiają przez UDP w sieci lokalnej. Bez
 klucza każdy w tej sieci może im wysyłać pakiety, dlatego do sparowania (albo wspólnego `key`) obie strony działają
-w trybie **fail-closed**.
+w trybie **fail-closed**. Wyjątkiem jest wejście do gry: bez klucza każdy w sieci może sterować padami w grze, o czym
+mówią pasek parowania w oknie i podpowiedź ikony w zasobniku, dopóki nie sparujesz. Z `in_bind = "0.0.0.0"` (domyślnie)
+receiver słucha na wszystkich kartach sieciowych, także w VPN i w publicznym Wi-Fi; gdy nadajnik się połączy, Ustawienia
+→ Bezpieczeństwo podają adres PC w sieci nadajnika do wpisania w `in_bind`.
 
 ## Co działa bez klucza
 

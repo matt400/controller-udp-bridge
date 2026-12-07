@@ -43,6 +43,8 @@ win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 820); w
 win.set_fullscreen(True); pump(150); activate(win)
 state(0); win.slow_tick(); pump()
 check(win.pair_bar.isVisible() and win.pair_now.isEnabled(), "no key: the pairing bar with an enabled 'Pair now'")
+check("każdy w Twojej sieci" in win.pair_text.text() and "każdy w sieci" in win.tip,
+      f"no key: the bar and the tray tooltip say anyone on the network can control the pads ({win.tip!r})")
 
 win.bt_btn.setFocus(Qt.FocusReason.TabFocusReason)
 press("cross"); settle_drawers(win)
