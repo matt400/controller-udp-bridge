@@ -30,7 +30,9 @@ remap profile. Everything that reaches beyond the game is off:
   second go first), however many distinct packets arrive.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
-carries a freshness token, so a recorded packet sent again later is rejected (replay protection).
+carries a freshness token, so a recorded packet sent again later is rejected (replay protection). A ping is the one
+packet accepted with an old token (a restarted side learns the clock from it), so with a key a ping counts as the
+sender - its address, "online" in the window - only when its token is fresh; a replayed one only gets a pong back.
 
 ## Pairing (the easy way)
 
@@ -246,6 +248,7 @@ network `in_bind` lets in) that can send any UDP packet with any source address 
 |---|---|
 | Forged pad input / commands without a key | fail-closed: only game input works (see [What works without a key](#what-works-without-a-key)) |
 | Forged or replayed packets with a key | HMAC-SHA256 on every packet, protocol v3 freshness token, exact-replay filter |
+| A recorded ping replayed after the sender went quiet (to take its address: rumble, settings and the pairing hello would follow) | a ping counts as the sender (address, "online") only with a fresh token; a stale one gets just a pong to its own source |
 | A weak hand-set key guessed offline from one captured packet | a strength check at startup on both sides (~128 bits), shown in the log and in Settings → Security; pairing gives 256 random bits |
 | Passive listener during pairing | Diffie-Hellman: the key never travels |
 | Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |

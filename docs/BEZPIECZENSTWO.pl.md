@@ -31,7 +31,9 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
   od sekundy), niezależnie od tego, ile różnych pakietów przyjdzie.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
-pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).
+pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay). Ping to
+jedyny pakiet przyjmowany ze starym znacznikiem (zrestartowana strona uczy się z niego zegara), więc z kluczem ping liczy
+się jako nadajnik - jego adres, „online” w oknie - tylko ze świeżym znacznikiem; odtworzony dostaje tylko ponga.
 
 ## Parowanie (najprościej)
 
@@ -256,6 +258,7 @@ widzi w sieci.
 |---|---|
 | Podrobione wejście pada / polecenia bez klucza | fail-closed: działa tylko wejście do gry (zob. [Co działa bez klucza](#co-działa-bez-klucza)) |
 | Podrobione albo powtórzone pakiety z kluczem | HMAC-SHA256 każdego pakietu, znacznik świeżości protokołu v3, filtr dokładnych powtórzeń |
+| Nagrany ping odtworzony, gdy nadajnik zamilkł (żeby przejąć jego adres: poszłyby za nim wibracje, ustawienia i hello parowania) | ping liczy się jako nadajnik (adres, „online”) tylko ze świeżym znacznikiem; nieświeży dostaje tylko ponga na swój adres źródłowy |
 | Słaby ręczny klucz odgadnięty offline z jednego podsłuchanego pakietu | sprawdzenie siły przy starcie po obu stronach (~128 bitów), w logu i w Ustawienia → Bezpieczeństwo; parowanie daje 256 losowych bitów |
 | Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
 | Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |

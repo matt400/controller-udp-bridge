@@ -67,22 +67,14 @@ finally:
     ev.error = orig_err
 check(len(runs) == 2 and any("demo" in t and "loop bug" in t for t in seen), f"run_forever: the restart is in the event log ({seen})")
 
-# a replayed ping from another address does not take the peer over while the sender is alive (only with a key)
+# without a key no packet from another address moves a live peer (pings with a key: test_ping_replay.py)
 real, other = ("10.0.0.1", 5000), ("10.0.0.9", 6000)
 old_key = C.KEY
 try:
-    C.KEY = b"k" * 16
-    S.peer = None; N._times.peer = float("-inf")
-    t = time.monotonic()
-    N._adopt_peer(real, t)
-    N._adopt_peer(other, t + 0.1, from_ping=True)
-    check(S.peer == real, "key: a ping from a foreign address does not move the peer")
-    N._adopt_peer(other, t + S.SENDER_TIMEOUT + 0.5, from_ping=True)
-    check(S.peer == other, "key: after the sender went quiet a ping may move the peer")
     C.KEY = None
     S.peer = real; N._times.peer = time.monotonic()
-    N._adopt_peer(other, time.monotonic() + 0.1, from_ping=True)
-    check(S.peer == real, "no key: a ping from another address does not move a live peer either")
+    N._adopt_peer(other, time.monotonic() + 0.1)
+    check(S.peer == real, "no key: a packet from another address does not move a live peer")
 finally:
     C.KEY = old_key
     S.peer = None

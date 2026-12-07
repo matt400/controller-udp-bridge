@@ -42,7 +42,7 @@ rx_net._adopt_peer(SENDER, now)
 rx_net._adopt_peer(ATTACKER, now + 0.1)
 check(S.peer == SENDER, "no key: an unsigned packet from another host does not take the live sender's address")
 rx_net._adopt_peer(SENDER, now + 1.0)
-rx_net._adopt_peer(ATTACKER, now + 1.0 + S.SENDER_TIMEOUT - 0.1, from_ping=True)
+rx_net._adopt_peer(ATTACKER, now + 1.0 + S.SENDER_TIMEOUT - 0.1)
 check(S.peer == SENDER, "no key: nor does a ping")
 NEW = (SENDER[0], 40001)
 rx_net._adopt_peer(NEW, now + 1.0 + S.SENDER_TIMEOUT + 0.1)
@@ -52,7 +52,5 @@ C.KEY = b"k"
 S.peer, rx_net._times.peer = SENDER, now
 rx_net._adopt_peer(KEYED, now + 0.1)
 check(S.peer == KEYED, "with a key an authenticated, fresh packet moves the address at once")
-rx_net._adopt_peer(ATTACKER, now + 0.2, from_ping=True)
-check(S.peer == KEYED, "with a key a replayed ping does not")
 C.KEY = b""
 sys.exit(1 if fails else 0)

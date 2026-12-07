@@ -127,9 +127,11 @@ Format v3 (every packet when an HMAC key is set; without a key: v2, no trailer) 
   is at most FRESH_PAST_MS in the past and FRESH_FUTURE_MS in the future, and exactly the same packet (the same HMAC)
   did not arrive within that window - a recording from a few seconds ago or from another session is rejected. The clocks of both sides
   have a random offset per process (EpochClock), so a token from a previous run (or from before a system restart)
-  does not fall into the window. A ping (FRESH_EXEMPT) is not checked - it is how the other side learns the sender's
-  clock; a replayed ping yields at most a pong, which the sender rejects (RTT > 1 s). A signed v2 packet (a version from
-  before v3, or a recording of one) is always rejected.
+  does not fall into the window. A ping (FRESH_EXEMPT) is accepted without a fresh token - it is how the other side learns
+  the sender's clock (a sender that does not know the PC clock yet stamps it 0) - but Codec.exempt_fresh says whether its
+  token was fresh: only such a ping may count as a sign of life or move the sender's address (rx_net); a replayed one
+  yields at most a pong to its source, which the sender rejects (RTT > 1 s). A signed v2 packet (a version from before
+  v3, or a recording of one) is always rejected.
 """
 import hmac
 import itertools
@@ -681,6 +683,9 @@ class Codec:
         legacy_t: Time of the last correctly signed v2 packet: the other side runs a version from before protocol v3.
         stale_t: Time of the last v3 packet with an expired token (a recording / the clock).
         stale: How many v3 packets with an expired token were rejected.
+        exempt_fresh: Whether the last accepted v3 FRESH_EXEMPT packet (a ping) carried a fresh token. A ping is accepted
+            without one (a restarted side learns the clock from it), so it proves nothing about the sender being alive or
+            where it is unless this is True (always True without ``now_ms``, like every other freshness check).
     """
 
     def __init__(
@@ -701,6 +706,7 @@ class Codec:
         self.stale_t = float("-inf")
         self.stale = 0
         self._seen: dict[bytes, float] = {}     # the HMAC of accepted v3 packets -> until when it is remembered (exact replays)
+        self.exempt_fresh = True                # the last accepted FRESH_EXEMPT packet (a ping) carried a fresh token
 
     def pack(self, ptype: int, idx: int, *vals: Field) -> bytes | None:
         """Build a packet.
@@ -765,9 +771,11 @@ class Codec:
         mac = bytes(packet[n - MAC_LEN:])
         if self._is_replay(mac, now):
             return None                                 # a recording or a deliberate copy of the packet
-        if ptype not in FRESH_EXEMPT and self.now_ms is not None:
-            token = TOKEN.unpack_from(packet, n - TRAILER3)[0]
-            if not token_fresh(token, self.now_ms()):
+        if self.now_ms is not None:
+            fresh = token_fresh(TOKEN.unpack_from(packet, n - TRAILER3)[0], self.now_ms())
+            if ptype in FRESH_EXEMPT:
+                self.exempt_fresh = fresh               # accepted either way; the caller decides what a stale one may do
+            elif not fresh:
                 self.stale += 1
                 self.stale_t = now
                 return None
