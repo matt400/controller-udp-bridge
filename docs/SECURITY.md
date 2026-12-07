@@ -111,8 +111,10 @@ older version is no longer used and can be deleted.
   next start as administrator; a receiver started by hand as administrator without them is reported in Settings →
   Security. `update.bat` starts Python with the same flags, so running it as administrator does not load modules from
   your `PYTHONPATH` either. System tools (schtasks, icacls, shutdown, DisplaySwitch) are run from System32 by full path, and the
-  updater running as administrator uses only Git installed for all users (Program Files), never one from `PATH` or your
-  profile. Steam Big Picture (the long-PS action, minimizing to Steam) is opened through Explorer, so Steam starts with
+  updater running as administrator uses only Git installed for all users, never one from `PATH` or your profile: from
+  `C:\Program Files`, or from the folder Git for Windows recorded in the registry (e.g. on another drive) when neither
+  it nor any folder above it can be changed by an ordinary user. A folder on another drive often inherits "Authenticated
+  Users: Modify" from the drive root; such an install is refused and named in Settings → Security. Steam Big Picture (the long-PS action, minimizing to Steam) is opened through Explorer, so Steam starts with
   your rights, not as administrator: the `steam://` handler is read from a part of the registry your programs can
   write. .NET 10 is not installed by the receiver (winget sits in a folder your programs can write to): Settings →
   Pads copies the install command for an ordinary terminal, then **Check now** finds it.

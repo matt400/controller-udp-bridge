@@ -150,16 +150,17 @@ available: Available | None = None               # the Available from the last s
 _git_lock = threading.Lock()
 
 
-def _find_git() -> str | None:
-    """Git for this process: as administrator only a machine-wide install (Program Files), never PATH or a per-user one.
+def _find_git() -> tuple[str | None, str]:
+    """Git for this process, and the folder that blocks a registered install ("" = nothing blocks it).
 
-    Both of those are folders an ordinary program of the user can write to, and this git runs elevated.
+    As administrator only a machine-wide install no ordinary user can change (rx_security.trusted_git): Program Files on
+    C:, or the install the registry names; never PATH or a per-user one, folders any program of the user can write to.
     """
-    trusted = False
     if os.name == "nt":
         import rx_winapi
-        trusted = rx_winapi.is_admin()
-    return gitupdate.find_git(trusted_only=trusted)
+        if rx_winapi.is_admin():
+            return rx_security.trusted_git()
+    return gitupdate.find_git(), ""
 
 
 def check_available(root: str = ROOT, git: str | None = None) -> Available | None:
@@ -167,7 +168,7 @@ def check_available(root: str = ROOT, git: str | None = None) -> Available | Non
 
     Returns Available, or None (no git / network / tracking branch - the window then simply shows nothing).
     """
-    git = git or _find_git()
+    git = git or _find_git()[0]
     if git is None or not os.path.isdir(os.path.join(root, ".git")):
         return None
     if rx_security.code_exposed():
@@ -237,7 +238,11 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
     if not os.path.isdir(os.path.join(root, ".git")):
         return Result(False, False, _("Folder nie jest repozytorium git (pobrany jako ZIP?) - sklonuj: "
                                       "git clone https://github.com/matt400/controller-udp-bridge"))
-    git = git or _find_git()
+    blocked = ""
+    if git is None:
+        git, blocked = _find_git()
+    if blocked:
+        return Result(False, False, rx_security.git_exposed_text(blocked))
     if git is None:
         return Result(False, False, _("Nie znaleziono git w Program Files - zainstaluj Git for Windows dla wszystkich "
                                       "użytkowników (git-scm.com)"))

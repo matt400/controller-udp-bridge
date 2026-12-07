@@ -4,7 +4,9 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.wintypes as wt
+import functools
 import ntpath
+import operator
 import os
 import socket
 import struct
@@ -676,6 +678,9 @@ LOW_PRIV_SIDS: Final = ("S-1-1-0", "S-1-5-11", "S-1-5-4", USERS)
 # Rights that let a holder replace code in a folder: add a file / subfolder (FILE_WRITE_DATA / FILE_APPEND_DATA on a
 # directory), delete children, delete, rewrite the permissions or take ownership, and the generic write / all.
 WRITE_RIGHTS: Final = 0x2 | 0x4 | 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x40000000 | 0x10000000
+# Rights on a drive root that would let ordinary users move or replace a folder right under it (delete a child, rewrite the
+# permissions, take ownership, generic write / all). Adding a folder (FILE_ADD_SUBDIRECTORY) is not one: every root grants it.
+ROOT_SWAP_RIGHTS: Final = 0x40 | 0x40000 | 0x80000 | 0x40000000 | 0x10000000
 
 
 class _Trustee(ctypes.Structure):
@@ -700,15 +705,11 @@ def _low_priv_rights(adv: Any, dacl: ctypes.c_void_p, sid_text: str) -> int | No
         k32.LocalFree(sid)
 
 
-def user_writable(path: str) -> bool | None:
-    r"""Tell whether ordinary users may change the path through its permissions (not its owner - see admin_owned).
-
-    An owner check alone misses the common case of a folder an administrator created under C:\: its owner is
-    Administrators, but it inherits "Authenticated Users: Modify" from the drive root, so any program can still replace the
-    code. The DACL is evaluated for the groups every account is in (LOW_PRIV_SIDS).
+def low_priv_rights(path: str) -> int | None:
+    """Return the rights the DACL of the path grants to the groups every account is in (LOW_PRIV_SIDS), OR-ed together.
 
     Returns:
-        True = one of those groups may write, False = none may, None = unknown (an error, not Windows).
+        The access mask (a NULL DACL = every right), or None when it is unknown (an error, not Windows).
     """
     try:
         adv = ctypes.windll.advapi32
@@ -723,15 +724,29 @@ def user_writable(path: str) -> bool | None:
             return None
         try:
             if not dacl.value:
-                return True                     # a NULL DACL grants everyone full access
+                return 0xFFFFFFFF               # a NULL DACL grants everyone full access
             masks = [_low_priv_rights(adv, dacl, s) for s in LOW_PRIV_SIDS]
         finally:
             k32.LocalFree(sd)
     except _WINAPI_ERRORS:
         return None
-    if any(m is not None and m & WRITE_RIGHTS for m in masks):
-        return True
-    return None if None in masks else False
+    known = functools.reduce(operator.or_, (m for m in masks if m is not None), 0)
+    # a known write right is an answer even when another group could not be read; without one, an unread group = unknown
+    return None if None in masks and not known & WRITE_RIGHTS else known
+
+
+def user_writable(path: str) -> bool | None:
+    r"""Tell whether ordinary users may change the path through its permissions (not its owner - see admin_owned).
+
+    An owner check alone misses the common case of a folder an administrator created under C:\: its owner is
+    Administrators, but it inherits "Authenticated Users: Modify" from the drive root, so any program can still replace the
+    code. The DACL is evaluated for the groups every account is in (LOW_PRIV_SIDS).
+
+    Returns:
+        True = one of those groups may write, False = none may, None = unknown (an error, not Windows).
+    """
+    mask = low_priv_rights(path)
+    return None if mask is None else bool(mask & WRITE_RIGHTS)
 
 
 def code_exposed(path: str) -> bool | None:
