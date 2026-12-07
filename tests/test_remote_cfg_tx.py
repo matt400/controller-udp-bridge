@@ -82,10 +82,11 @@ def saved():
 check(len({s.key for s in cfgspec.SPECS}) == N and N < CFG_ALL, "setting ids unique and fit in a byte (255 = all)")
 check(all(s.key in sender_config.DEFAULTS for s in cfgspec.SPECS), "every setting from cfgspec exists in the sender's DEFAULTS")
 for name in ("host", "port", "key", "stats", "bt_adapter", "slots_file", "wol_file", "gyro_cal_file", "bt_file", "remote_cfg_file",
-             "pair_file"):
+             "pair_file", "update_channel"):
     check(name not in ID, f"{name} cannot be changed from the receiver")
 check(set(sender_config.DEFAULTS) - set(ID) == {"host", "port", "key", "stats", "bt_adapter", "slots_file", "wol_file", "gyro_cal_file",
-                                                "bt_file", "remote_cfg_file", "pair_file"}, "outside the list only the connection, the key, paths, bt_adapter and stats")
+                                                "bt_file", "remote_cfg_file", "pair_file", "update_channel"},
+      "outside the list only the connection, the key, paths, bt_adapter, stats and the update channel (where code comes from)")
 from sender_opus import OPUS_BYTES_MAX, OPUS_BYTES_MIN
 from sender_config import HAPTICS_BUFFER_MAX_MS, HAPTICS_BUFFER_MIN_MS, SPEAKER_BUFFER_MAX_MS, SPEAKER_BUFFER_MIN_MS, RT_PRIORITY_MAX
 for name, lo, hi in (("haptics_buffer_ms", HAPTICS_BUFFER_MIN_MS, HAPTICS_BUFFER_MAX_MS), ("speaker_buffer_ms", SPEAKER_BUFFER_MIN_MS, SPEAKER_BUFFER_MAX_MS),

@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+import gitupdate
 import rx_bt
 import rx_diag
 import rx_events as ev
@@ -412,6 +413,14 @@ def on_build(data: bytes, now: float) -> None:
     S.sender_batt = None if v[5] == BATT_UNKNOWN else (min(v[5] & ~BATT_CHARGING, 100), bool(v[5] & BATT_CHARGING))
 
 
+def on_update_msg(msg: str) -> None:
+    """Keep the sender's update failure reason; a rollback of its update goes to the event log once (not per copy)."""
+    if msg != S.sender_update_msg and msg.startswith(gitupdate.ROLLBACK_PREFIX):
+        print(f"Sender update {msg}")
+        ev.warn(_("nadajnik: aktualizacja wycofana, powód: {reason}").format(reason=msg[len(gitupdate.ROLLBACK_PREFIX):]))
+    S.sender_update_msg = msg
+
+
 def on_event(i: int, data: bytes) -> ev.Event | None:
     """Log an event packet when sender events are on in the panel (repeats are rejected by the event number)."""
     if rx_settings.cur.log.sender:
@@ -570,7 +579,7 @@ def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now
     """Handle the packets about the sender itself (update, build, Bluetooth, events, ping); False = a per-pad packet."""
     if t == T_UPDMSG:  # the reason for a sender update failure (arrives before the build packet with the result)
         _adopt_peer(addr, now)
-        S.sender_update_msg = cstr(BODY[T_UPDMSG].unpack_from(data, HEADER_LEN)[0])
+        on_update_msg(cstr(BODY[T_UPDMSG].unpack_from(data, HEADER_LEN)[0]))
     elif t == T_BUILD3:  # the sender's code version and its update state (the whole sender, idx 255)
         _adopt_peer(addr, now)
         on_build(data, now)

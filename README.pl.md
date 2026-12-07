@@ -134,8 +134,11 @@ Kolejność graczy jest stała: pad 2 nie zostanie graczem 1, nawet gdy włączy
 
 ## Aktualizacja
 
-Przycisk **Aktualizuj** w oknie pobiera nową wersję na PC i na nadajniku (`git pull`) i uruchamia obie strony od nowa.
-Ustawienia i profile zostają, a receiver robi ich kopię (Ustawienia → Kopie).
+Przycisk **Aktualizuj** w oknie pobiera nową wersję na PC i na nadajniku i uruchamia obie strony od nowa. Ustawienia i
+profile zostają, a receiver robi ich kopię (Ustawienia → Kopie). Domyślnie instalowane są tylko podpisane tagi wydań
+(`update_channel = "stable"`); dopóki repozytorium nie ma klucza podpisującego w `common/allowed_signers`, ustaw
+`update_channel = "main"` w `receiver.toml` i `sender.toml`, żeby śledzić gałąź main (bez weryfikacji). Nowa wersja,
+która nie wystartuje, sama się wycofuje (zob. [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md#aktualizacje)).
 
 ## Problemy
 

@@ -11,6 +11,7 @@ sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
 TX = os.path.abspath(sys.argv[1])
 import sender_config; sender_config.init(["127.0.0.1"])
+sender_config.C.UPDATE_CHANNEL = "main"      # these tests pull the branch (the signed channel: test_update_signed)
 import gitupdate
 import sender_net as net, sender_state as state, sender_update as U
 from proto import BODY, T_BUILD3, T_UPDMSG, UPD_DONE, UPD_FAILED

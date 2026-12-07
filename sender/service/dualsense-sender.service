@@ -4,6 +4,11 @@
 Description=DualSense bridge sender
 After=bluetooth.target network-online.target
 Wants=network-online.target
+# A failure runs the rollback unit: it undoes an update on probation (common/gitupdate.py) and does nothing otherwise.
+# Five failed starts within a minute stop the restarts (the unit is then "failed" until the rollback or a fix starts it).
+OnFailure=dualsense-sender-rollback.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
 WorkingDirectory=@DIR@

@@ -135,8 +135,11 @@ turn it on first.
 
 ## Updating
 
-The **Update** button in the window gets the new version on both the PC and the sender (`git pull`) and restarts
-both sides. Settings and profiles are kept, and the receiver makes a backup of them (Settings → Backups).
+The **Update** button in the window gets the new version on both the PC and the sender and restarts both sides.
+Settings and profiles are kept, and the receiver makes a backup of them (Settings → Backups). By default only signed
+release tags are installed (`update_channel = "stable"`); until the repository ships a signing key in
+`common/allowed_signers`, set `update_channel = "main"` in `receiver.toml` and `sender.toml` to follow the main branch
+(unverified). A new version that fails to start is rolled back by itself (see [docs/SECURITY.md](docs/SECURITY.md#updates)).
 
 ## Problems
 

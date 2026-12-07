@@ -44,6 +44,7 @@ DEFAULTS: dict[str, Any] = {
     "unplug_s": 10.0,        # silence longer than this -> remove the virtual pad
     "allow": "",             # e.g. "192.168.1.50" - only packets from this IP
     "key": "",               # shared HMAC key (or the PADKEY environment variable)
+    "update_channel": "stable",   # the Update button: stable (signed release tags v*) | main (the main branch, unverified)
     "pair_file": "paired.json",  # the key agreed by pairing with the pad (Settings -> Security); used only without key; "" = no pairing
     "stats": False,          # print packet statistics every 1 s
     "log_file": "",          # e.g. "receiver.log"; "" without a console (pythonw / autostart) = receiver.log anyway
@@ -65,7 +66,8 @@ DEFAULTS: dict[str, Any] = {
     "game_ignore": [],       # extra programs skipped in the "recent games" list in the editor (e.g. "obs64.exe")
 }
 
-CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share_action": ("screenshot", "capture", "none")}
+CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share_action": ("screenshot", "capture", "none"),
+                  "update_channel": ("stable", "main")}
 
 # Every Python the receiver starts (itself after a restart / elevation, the autostart tasks, pip) gets these: -E ignores
 # PYTHON* variables (PYTHONPATH, PYTHONSTARTUP...), -s skips the user's site-packages in %APPDATA% (with its .pth files,
@@ -401,6 +403,7 @@ def _apply_shortcuts(cfg: dict[str, Any]) -> None:
     C.PS_MODIFIER = bool(cfg["ps_modifier"])
     C.PS_HOLD_S = max(MIN_PS_HOLD_S, float(cfg["ps_hold_s"]))
     C.PS_HOLD_ACTION, C.PS_SHARE_ACTION = cfg["ps_hold_action"], cfg["ps_share_action"]
+    C.UPDATE_CHANNEL = cfg["update_channel"]
     C.CONFIRM = bool(cfg["confirm"])
     C.IDLE_RGB = tuple(max(0, min(COLOR_MAX, int(v))) for v in ([*list(cfg["idle_lightbar"]), 0, 0, 0])[:RGB_LEN])
     C.GAME_PROFILES = bool(cfg["game_profiles"])

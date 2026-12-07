@@ -3,10 +3,11 @@ r"""Receiver: update from GitHub (git pull) - the "Update" button in the window,
 update() -> Result:
   1. the repository folder (the parent of receiver/) must be a git clone - a downloaded ZIP has no history; an elevated
      receiver refuses git while a regular user can change the folder or its .git (rx_security.code_exposed)
-  2. git pull --ff-only: only a fast-forward to the GitHub version; local changes in code files or own commits
-     -> git's message, nothing is overwritten or merged. Without login windows (QUIET_ENV) and with a time limit - a pull
-     from a background process could otherwise wait for an invisible Git Credential Manager window, the button stuck on
-     "Updating..."
+  2. gitupdate.git_update by update_channel: "stable" (the default) = a fast-forward to the newest release tag v* signed
+     with a key from common/allowed_signers (nothing signed = refused, with the reason); "main" = git pull --ff-only of the
+     main branch, unverified. Only a fast-forward: local changes in code files or own commits -> git's message, nothing is
+     overwritten or merged. Without login windows (QUIET_ENV) and with a time limit - a pull from a background process
+     could otherwise wait for an invisible Git Credential Manager window, the button stuck on "Updating..."
   2a. code downloaded earlier but not started (a failed restart, a git pull from the console): the pull finds nothing new, but
      the running receiver is older than HEAD -> a restart as well (not "You have the latest version" with the old code running on)
   3. receiver/requirements.txt changed -> pip install -r (new libraries; the file is a lock with hashes generated from
@@ -14,7 +15,11 @@ update() -> Result:
 The user's settings (console.json, settings.json, remap.json, receiver_ui.ini) are in .gitignore - a pull does not touch them.
 After the new code is downloaded (before the restart) a copy of the settings files (rx_backup.files) is made in receiver/backups/
 (rx_backup, the last 5, restore in the window: Settings -> Backups) - the new version may fix them at startup.
-After a successful update the window restarts the receiver (the new code only runs in a new process).
+After a successful update the window restarts the receiver (the new code only runs in a new process). The new code is on
+probation (gitupdate.begin_probation): startup_check() at the next start counts the start and watches it - the network
+thread (and the window, unless it waits for a pad) must be up for gitupdate.HEALTHY_S within gitupdate.PROBATION_S, and a
+start that finds an earlier start of the new code never became healthy rolls back at once. A rollback resets the
+repository to the previous commit and starts the receiver again; that start reports "update rolled back" in the window.
 
 Running without a window: python receiver\rx_update.py
 """
@@ -25,7 +30,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -36,6 +41,7 @@ import rx_backup
 import rx_events as ev
 import rx_security
 from proto import UPD_DONE, UPD_FAILED, UPD_NO_CHANGE, UPD_NO_GIT, UPD_NONE, UPD_NOT_GIT, UPD_RUNNING
+from rx_config import C
 from rx_i18n import _
 
 ROOT: Final = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -118,6 +124,8 @@ def sender_text(build: Sequence[Any] | None, msg: str = "", old_commit: str = ""
     if build is None:
         return _("nadajnik w starej wersji - zaktualizuj go raz ręcznie (git pull na urządzeniu nadajnika)")
     state = _state_of(build, old_commit)
+    if state == UPD_FAILED and msg.startswith(gitupdate.ROLLBACK_PREFIX):
+        return _("nadajnik: aktualizacja wycofana, powód: {reason}").format(reason=msg[len(gitupdate.ROLLBACK_PREFIX):])
     if state == UPD_FAILED and msg:
         text = _("nadajnik: git pull nie powiódł się: {msg}").format(msg=msg)
         if gitupdate.is_auth_error(msg):
@@ -163,6 +171,11 @@ def _find_git() -> tuple[str | None, str]:
     return gitupdate.find_git(), ""
 
 
+def channel() -> str:
+    """The update channel from the configuration (update_channel; stable when the configuration is not loaded)."""
+    return str(getattr(C, "UPDATE_CHANNEL", gitupdate.CHANNEL_STABLE))
+
+
 def check_available(root: str = ROOT, git: str | None = None) -> Available | None:
     """Run git fetch (no file changes) and compare with the branch on GitHub.
 
@@ -181,22 +194,42 @@ def check_available(root: str = ROOT, git: str | None = None) -> Available | Non
         _git_lock.release()
 
 
+def _target(root: str, git: str) -> str | None:
+    """What an update would move to: the newest signed release (stable) or the upstream branch (main); None = nothing valid.
+
+    Fetches first (no file changes). A release whose signature does not check out is not offered.
+    """
+    if channel() == gitupdate.CHANNEL_MAIN:
+        if gitupdate.git(root, "fetch", "--quiet", git_exe=git, timeout=FETCH_TIMEOUT_S, env=QUIET_ENV).returncode:
+            return None
+        return "@{u}"
+    if not gitupdate.has_signers():
+        return None
+    if gitupdate.git(root, "fetch", "--quiet", "--tags", "origin", git_exe=git, timeout=FETCH_TIMEOUT_S, env=QUIET_ENV).returncode:
+        return None
+    tag = gitupdate.latest_release(root, git)
+    if not tag or gitupdate.verify_release(root, tag, git):
+        return None
+    return f"refs/tags/{tag}^{{commit}}"
+
+
 def _check(root: str, git: str) -> Available | None:
-    """Fetch the upstream and count the commits between the running version and the upstream tip.
+    """Fetch the upstream and count the commits between the running version and the target (see _target).
 
     Available(0) when up to date, None on any failure.
     """
     try:
-        if gitupdate.git(root, "fetch", "--quiet", git_exe=git, timeout=FETCH_TIMEOUT_S, env=QUIET_ENV).returncode:
+        target = _target(root, git)
+        if target is None:
             return None
         # from the RUNNING version, not from HEAD: code downloaded but not started is still an update to do
-        p = gitupdate.git(root, "rev-list", "--count", f"{running(root) or 'HEAD'}..@{{u}}", git_exe=git)
+        p = gitupdate.git(root, "rev-list", "--count", f"{running(root) or 'HEAD'}..{target}", git_exe=git)
         if p.returncode:
             return None
         behind = int(p.stdout.strip() or 0)
         if not behind:
             return Available(0)
-        head = gitupdate.git(root, "log", "-1", "--format=%h%x00%s", f"--abbrev={SHORT_HASH}", "@{u}", git_exe=git).stdout.strip()
+        head = gitupdate.git(root, "log", "-1", "--format=%h%x00%s", f"--abbrev={SHORT_HASH}", target, git_exe=git).stdout.strip()
         commit, _sep, subject = head.partition("\0")
         return Available(behind, subject, commit[:SHORT_HASH])
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -228,7 +261,7 @@ def start_checker(stop: threading.Event) -> None:
 
 
 def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress: Callable[[int], None] | None = None) -> Result:
-    """Update the code: git pull --ff-only, then a settings backup and (when requirements changed) pip install.
+    """Update the code by the channel (see the module docstring), then a settings backup and (when requirements changed) pip.
 
     Also covers code that is already on disk but not yet running (see the module docstring, 2a). The git lock keeps the pull from
     colliding with the background check. progress(percent) is called at the stages (pull, backup, pip) from this thread -
@@ -253,10 +286,10 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
                                       "jako administrator. Użyj Ustawienia → Bezpieczeństwo → „Zabezpiecz folder”."))
     report(PCT_PULL)
     with _git_lock:                            # not during a background check of GitHub
-        state, msg, old, new, files = gitupdate.git_pull(root, git, env=QUIET_ENV, timeout=PULL_TIMEOUT_S)
+        state, msg, old, new, files = gitupdate.git_update(root, channel(), git, env=QUIET_ENV, timeout=PULL_TIMEOUT_S)
     report(PCT_PULLED)
     if state == UPD_FAILED:
-        return Result(False, False, _("git pull nie powiódł się: {msg}").format(msg=msg), old, old)
+        return Result(False, False, _("Aktualizacja nie powiodła się: {msg}").format(msg=msg), old, old)
     cur = running(root)
     if state != UPD_DONE:
         if not (cur and new and not new.startswith(cur)):
@@ -273,7 +306,87 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
         print("Update: requirements.txt changed - pip install -r (can take a few minutes)")
         text += " · " + install_requirements(root)
     report(PCT_INSTALLED)
+    try:
+        gitupdate.begin_probation(root, old, new)      # the next start watches the new code (startup_check)
+    except OSError as e:
+        print(f"Update: cannot note the probation ({e}) - no automatic rollback for this update")
     return Result(True, True, text, old, new)
+
+
+# ---------------- probation after an update: the new code must come up, or it is rolled back ----------------
+rolled_back = ""                 # a rollback the start found (gitupdate.rollback_text), shown in the window; "" = none
+_up: set[str] = set()            # the parts that came up in this process (mark_up): "net", "gui"
+
+
+def mark_up(part: str) -> None:
+    """A part of the receiver came up (receiver_controller: "net"; rx_qt: "gui")."""
+    _up.add(part)
+
+
+def _relaunch() -> None:
+    """Start the receiver again (the rolled-back code) and end this process at once (nothing of it is trusted to clean up)."""
+    import rx_winapi
+    rx_winapi.release_single_instance()
+    try:
+        rx_winapi.relaunch({}, admin=rx_winapi.is_admin())
+    except OSError as e:
+        print(f"Update: restart after the rollback failed: {e!r} - start the receiver again")
+    os._exit(0)
+
+
+restart_after_rollback: Callable[[], None] = _relaunch       # tests replace it
+
+
+def startup_check(needed: Collection[str], stop: threading.Event, root: str = ROOT) -> None:
+    """At startup: report a rollback, or watch the new code on probation (see the module docstring).
+
+    Args:
+        needed: The parts that must come up (mark_up) for the new code to count as healthy.
+        stop: Set when the receiver stops (a stop of a healthy start clears the note: a quick restart is no failure).
+        root: The repository.
+    """
+    global rolled_back
+    st = gitupdate.note_boot(root)
+    kind = st.get("state")
+    if kind == gitupdate.ROLLED_BACK:
+        rolled_back = gitupdate.rollback_text(st)
+        gitupdate.clear_update_state(root)
+        print(f"Update rolled back: {rolled_back}")
+        ev.warn(_("Aktualizacja wycofana, powód: {reason}").format(reason=rolled_back))
+    elif kind == gitupdate.PROBATION:
+        if st.get("boots", 1) > 1:
+            _roll_back(root, "the new version stopped before it was healthy")
+            return
+        print(f"Update: the new version is on probation - rolled back unless it is up within {gitupdate.PROBATION_S:g} s")
+        threading.Thread(target=_watch, args=(root, frozenset(needed), stop), name="update probation", daemon=True).start()
+
+
+def _watch(root: str, needed: frozenset[str], stop: threading.Event) -> None:
+    """The probation watchdog: healthy = every needed part up for HEALTHY_S; nothing by PROBATION_S = roll back."""
+    start = time.monotonic()
+    while True:
+        elapsed = time.monotonic() - start
+        if needed <= _up and elapsed >= gitupdate.HEALTHY_S:
+            gitupdate.clear_update_state(root)
+            print("Update: the new version is healthy")
+            return
+        if elapsed >= gitupdate.PROBATION_S:
+            _roll_back(root, f"not up within {gitupdate.PROBATION_S:g} s (missing: {', '.join(sorted(needed - _up))})")
+            return
+        if stop.wait(0.5):
+            if needed <= _up:                   # stopped on purpose after it came up: not a failed update
+                gitupdate.clear_update_state(root)
+            return
+
+
+def _roll_back(root: str, reason: str) -> None:
+    """Reset to the commit before the update and start that version (restart_after_rollback)."""
+    err = gitupdate.rollback(root, reason)
+    if err:
+        print(f"Update: cannot roll back ({reason}): {err}")
+        return
+    print(f"Update: rolled back ({reason}) - restarting with the previous version")
+    restart_after_rollback()
 
 
 def _backup(old: str, new: str) -> str:

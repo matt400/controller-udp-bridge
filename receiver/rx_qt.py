@@ -1195,6 +1195,7 @@ def run_gui() -> None:
         if S.stop.is_set():
             return
     win = create_window()
+    rx_update.mark_up("gui")                 # the probation after an update: the window came up
     rx_update.start_checker(S.stop)          # in the background: whether GitHub has a newer version (the header text)
     app = QApplication.instance()
     try:

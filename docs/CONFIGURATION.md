@@ -32,6 +32,7 @@ Most often changed:
 | `haptics_motors` | sender | haptics | when a game rumbles during haptics: `haptics` (motors ignored, logged once) or `rumble` (motors pause the haptics) |
 | `key` | both | "" | shared HMAC key: signed packets and replay protection ([SECURITY.md](SECURITY.md)) |
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
+| `update_channel` | both | stable | the **Update** button: `stable` = only release tags `v*` signed with a key from `common/allowed_signers`; `main` = the main branch, unverified ([SECURITY.md](SECURITY.md#updates)) |
 | `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
 | `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |
@@ -90,9 +91,13 @@ Changes need the HMAC key on both sides and protocol v3; without them the sender
 ## Updating
 
 The **Update** button in the window (or in the tray icon menu) updates **both sides**:
-- receiver: `git pull` in the repository folder, plus `pip install` when `requirements.txt` changed;
-- sender: gets a command, runs `git pull` on the sender (as the folder owner, also from the root service)
-  and restarts itself;
+- receiver: by `update_channel` - `stable` (the default) moves to the newest release tag `v*` signed with a key from
+  `common/allowed_signers` (nothing signed = refused with the reason), `main` runs `git pull` of the main branch without
+  verification - plus `pip install` when `requirements.txt` changed;
+- sender: gets a command, does the same on the sender (its own `update_channel`; as the folder owner, also from the root
+  service) and restarts itself;
+- new code that does not come up within 30 s (or dies first) is rolled back to the previous version automatically and
+  the window says "update rolled back, reason: ..." ([SECURITY.md](SECURITY.md#updates));
 - the window waits for the sender's result (up to 20 s, with a countdown), shows both results and restarts the receiver;
   a sender that is still pulling after that does not hold the restart - its version shows next to "Sender online" when it is done.
 

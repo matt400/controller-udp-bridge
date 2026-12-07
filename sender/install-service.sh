@@ -27,6 +27,8 @@ NAME=dualsense-sender
 DIR=$(cd "$(dirname "$0")" && pwd -P)    # -P: no symbolic link in the path that ends up in the unit
 ROOT=${ROOT:-}
 UNIT="$ROOT/etc/systemd/system/$NAME.service"
+RB_UNIT="$ROOT/etc/systemd/system/$NAME-rollback.service"    # OnFailure= of the service: undoes an update that keeps failing
+RB_DIR="$ROOT/usr/local/lib/$NAME"                            # the rollback script: a root copy outside the repository
 ENVF="$ROOT/etc/$NAME.env"
 REPO=$(cd "$DIR/.." && pwd -P)
 
@@ -64,7 +66,8 @@ fi
 
 if [ "${1:-}" = "--remove" ]; then
 	live && { systemctl disable --now "$NAME" || true; }
-	rm -f "$UNIT" "$ENVF"
+	rm -f "$UNIT" "$RB_UNIT" "$ENVF" "$RB_DIR/rollback.py"
+	rmdir "$RB_DIR" 2>/dev/null || true
 	live && systemctl daemon-reload
 	echo "Removed the $NAME service"
 	exit 0
@@ -169,15 +172,25 @@ else
 	rm -f "$ENVF"
 fi
 # substitution without sed: the arguments may contain |, & and \ (special characters for sed)
-U_DIR=$DIR U_REPO=$REPO U_ARGS=$ARGS awk '
-	function rep(s, a, b,   out, i) {
-		out = ""
-		while ((i = index(s, a)) > 0) { out = out substr(s, 1, i - 1) b; s = substr(s, i + length(a)) }
-		return out s
-	}
-	{ print rep(rep(rep($0, "@ARGS@", ENVIRON["U_ARGS"]), "@DIR@", ENVIRON["U_DIR"]), "@REPO@", ENVIRON["U_REPO"]) }
-' "$DIR/service/$NAME.service" > "$UNIT"
+render() {
+	U_DIR=$DIR U_REPO=$REPO U_ARGS=$ARGS awk '
+		function rep(s, a, b,   out, i) {
+			out = ""
+			while ((i = index(s, a)) > 0) { out = out substr(s, 1, i - 1) b; s = substr(s, i + length(a)) }
+			return out s
+		}
+		{ print rep(rep(rep($0, "@ARGS@", ENVIRON["U_ARGS"]), "@DIR@", ENVIRON["U_DIR"]), "@REPO@", ENVIRON["U_REPO"]) }
+	' "$1" > "$2"
+}
+render "$DIR/service/$NAME.service" "$UNIT"
 chmod 600 "$UNIT"
+# the rollback: a copy of the script that an update cannot change (the repository's one may be the broken new version)
+mkdir -p "$RB_DIR"
+cp "$DIR/service/rollback.py" "$RB_DIR/rollback.py"
+chmod 644 "$RB_DIR/rollback.py"
+live && chown 0:0 "$RB_DIR/rollback.py"
+render "$DIR/service/$NAME-rollback.service" "$RB_UNIT"
+chmod 644 "$RB_UNIT"
 # the configuration file may contain the HMAC key - owner only (the service reads it as root); never through a symbolic
 # link, which would let the folder's owner change the mode of any file
 [ -f "$DIR/sender.toml" ] && [ ! -L "$DIR/sender.toml" ] && chmod go-rwx "$DIR/sender.toml"
@@ -197,5 +210,5 @@ if live; then
 	systemctl restart "$NAME"
 fi
 echo "Service $NAME (systemd) runs as root: $DIR/sender_controller.py $*"
-echo "Log: journalctl -u $NAME -f"
+echo "Log: journalctl -u $NAME -f (a rolled-back update: journalctl -u $NAME-rollback)"
 echo "Disable any previous sender autostart - two senders at once fight over the pads."

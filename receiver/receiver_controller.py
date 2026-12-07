@@ -292,11 +292,14 @@ def _run(use_gui: bool) -> None:
     """Block until the receiver is told to stop: the network loop runs in a thread next to the window, or alone without one."""
     import rx_net
     import rx_state as S
+    import rx_update
     if not use_gui:
+        rx_update.mark_up("net")                # the probation after an update (rx_update.startup_check)
         S.run_forever("net", rx_net.net_loop)
         return
     import rx_qt
     net_thread = S.start_thread("net", rx_net.net_loop)
+    rx_update.mark_up("net")
     try:
         rx_qt.run_gui()
     except Exception as e:     # noqa: BLE001 - e.g. no display - carry on without the window
@@ -358,6 +361,18 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
             pass
 
 
+def _probation(use_gui: bool) -> None:
+    """After an update: report a rollback, or watch the new code until it is up (rx_update.startup_check).
+
+    The network thread must come up, and the window too unless it waits for the first pad (gui_wait_pad: it may wait longer
+    than the probation lasts).
+    """
+    import rx_state as S
+    import rx_update
+    needed = {"net"} | ({"gui"} if use_gui and not C.cfg["gui_wait_pad"] else set())
+    rx_update.startup_check(needed, S.stop)
+
+
 def main() -> None:
     """Start the receiver.
 
@@ -378,11 +393,13 @@ def main() -> None:
     if rx_winapi.is_admin():
         rx_config.record_interpreter()   # update.bat run as administrator starts this Python, never "python" from PATH
 
+    use_gui = _gui_available()
+    _probation(use_gui)
     _init_modules()
     slot_threads, fb_thread = _start_workers()
     _announce_listening()
     try:
-        _run(_gui_available())
+        _run(use_gui)
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:

@@ -133,6 +133,9 @@ EN: Final[dict[str, str]] = {
         "Wrong button of the receiver's sequence - the key was rejected. Pair again (if you pressed nothing, someone on the "
         "network was posing as the sender).",
     "Nadajnik: {ip}": "Sender: {ip}",
+    "nadajnik: aktualizacja wycofana, powód: {reason}": "sender: update rolled back, reason: {reason}",
+    "Aktualizacja wycofana, powód: {reason}": "Update rolled back, reason: {reason}",
+    "Aktualizacja nie powiodła się: {msg}": "Update failed: {msg}",
     "Uwaga: wcześniej sparowany nadajnik miał adres {old}. Jeśli to nie Twój telefon, anuluj.":
         "Note: the sender paired before had the address {old}. If this is not your phone, cancel.",
     "Ostatni krok: nadajnik przyjął klucz. Teraz wciśnij na padzie tę sekwencję receivera ({n} z {total}) - potwierdza, "
@@ -629,7 +632,6 @@ EN: Final[dict[str, str]] = {
     "folderze tylko administratorom.":
         "Git for Windows is installed in a folder an ordinary user can change ({dir}): the receiver running as administrator "
         "will not run it. Install Git in C:\\Program Files or leave write access to that folder to administrators only.",
-    "git pull nie powiódł się: {msg}": "git pull failed: {msg}",
     "Masz najnowszą wersję": "You have the latest version",
     "Zaktualizowano ({n} zmian): {old} → {new}": "Updated ({n} changes): {old} → {new}",
     "pip nie zadziałał ({msg}) - uruchom jako administrator: {cmd}": "pip failed ({msg}) - run as administrator: {cmd}",

@@ -532,8 +532,9 @@ class Net:
         tx_prev = 0
         while True:
             self._send_pings()
+            import sender_update                    # sender_update imports sender_net
+            sender_update.note_alive()              # the probation after an update: the loop runs
             if self.pings_sent % round(BUILD_S / PING_S) == 1:
-                import sender_update                # sender_update imports sender_net
                 sender_update.send_build()
             await asyncio.sleep(PING_S)
             now = time.monotonic()

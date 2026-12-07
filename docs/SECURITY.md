@@ -170,7 +170,8 @@ older version is no longer used and can be deleted.
   ...` from `/opt/controller-udp-bridge/sender` (gives the repository to root; the Update button keeps working, run
   `setup-update-key.sh` with `sudo`/`doas` afterwards). `--allow-insecure` installs anyway, with a warning. The service
   starts Python with `-E -s` (no `PYTHON*` variables, no packages from root's home).
-- **systemd.** The service runs with `NoNewPrivileges`, a read-only file system outside the repository
+- **systemd.** A failure of the service runs `dualsense-sender-rollback.service` (see [Updates](#updates)); it acts only
+  while an update is on probation. The service runs with `NoNewPrivileges`, a read-only file system outside the repository
   (`ProtectSystem=strict`), read-only `/home`, private `/tmp`, only the capabilities it needs (raw Bluetooth sockets,
   real-time scheduling, `mknod`, running git as the repository owner, writing in that folder), the network families it uses
   and no namespaces, mounts, kernel modules or debugging calls (`systemd-analyze security dualsense-sender` shows the rest). If something stops working on your system:
@@ -205,6 +206,30 @@ sender groups a pad's devices (pad, motion sensors, touchpad) by the HID device 
 a connected pad's MAC cannot attach itself to that pad; while two devices claim one id, the first one keeps it and the
 other is ignored with a line in the log.
 
+## Updates
+
+The receiver runs as administrator and the sender as root, so the **Update** button decides whose code gets those rights.
+
+- **Signed releases only (`update_channel = "stable"`, the default).** An update moves only to the newest release tag
+  `v*` that carries a valid SSH signature by a key listed in `common/allowed_signers` (checked with `git verify-tag`; a
+  valid signature by any other key fails). The signers file is read from the version already installed, never from the
+  one just downloaded, so a release cannot vouch for itself. Only a fast-forward is taken (no downgrade, nothing
+  rewritten), and a release tag that was moved on GitHub is refused. A taken-over GitHub account or a bad merge on
+  `main` therefore reaches nobody until someone with the signing key tags it.
+- **No key in `common/allowed_signers` yet** (the file ships with comments only): the stable channel refuses to update
+  and the window says so. Set `update_channel = "main"` in both `receiver.toml` and `sender.toml` to follow the main
+  branch as before (`git pull --ff-only`, **unverified**) - an explicit choice.
+- **Publishing a signed release** (maintainer): add your public key to `common/allowed_signers`
+  (`you@example.com namespaces="git" ssh-ed25519 AAAA...`) in a commit that users install once by hand or through the
+  `main` channel; then `git tag -s v1.2.3 -m v1.2.3` with `gpg.format = ssh` and `user.signingkey` set, and push the tag.
+- **Rollback.** Before restarting into new code the updater notes the previous commit in `.git/dualsense-update.json`.
+  The new code is on probation: the sender must run its ping loop for 10 s, the receiver its network thread and window,
+  within 30 s. Otherwise - or if an earlier start of the new code died - the repository is reset to the previous commit
+  and the old version starts again; the window shows "update rolled back, reason: ...". On the sender a systemd
+  `OnFailure=` unit (`dualsense-sender-rollback.service`, a root-owned copy of `sender/service/rollback.py` in
+  `/usr/local/lib/dualsense-sender/` that updates cannot change) also rolls back new code that cannot even start, and
+  `StartLimitIntervalSec` / `StartLimitBurst` stop an endless restart loop.
+
 ## Threat model
 
 Who the protections above are for, and what each one stops. "Attacker" is a host on the same network (or on any
@@ -217,6 +242,8 @@ network `in_bind` lets in) that can send any UDP packet with any source address 
 | Passive listener during pairing | Diffie-Hellman: the key never travels |
 | Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |
 | A host posing as the sender during pairing (the phone off, its address taken over) | the receiver's own button sequence: the key stays pending (nothing saved, no features beyond the game) until it is pressed in packets signed with that key; pairing refused for 10 s after the sender's address changes and before any pad; pairing packets only from the session's address; the sender's IP pinned and shown |
+| A taken-over GitHub account or a bad merge reaching root / administrator through **Update** | the stable channel installs only release tags signed with a key from `common/allowed_signers` (read from the installed version), fast-forward only, moved tags refused; `main` is an explicit opt-in |
+| An update that breaks the start (and with it the Update button) | probation with automatic rollback to the previous commit (in-process watchdog, a check at the next start, the sender's systemd `OnFailure=` unit outside the repository), a start limit |
 
 ## Reporting a problem
 

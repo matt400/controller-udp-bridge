@@ -177,7 +177,8 @@ wersji nie jest już używany i można go usunąć.
   --own-root ...` z `/opt/controller-udp-bridge/sender` (oddaje repozytorium rootowi; przycisk Aktualizuj dalej działa,
   `setup-update-key.sh` uruchamiaj potem przez `sudo`/`doas`). `--allow-insecure` instaluje mimo to, z ostrzeżeniem. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
   katalogu domowego roota).
-- **systemd.** Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
+- **systemd.** Awaria usługi uruchamia `dualsense-sender-rollback.service` (zob. [Aktualizacje](#aktualizacje)); działa
+  tylko wtedy, gdy aktualizacja jest na okresie próbnym. Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
   (`ProtectSystem=strict`), `/home` tylko do odczytu, prywatnym `/tmp`, tylko z potrzebnymi uprawnieniami (surowe
   gniazda Bluetooth, szeregowanie czasu rzeczywistego, `mknod`, git jako właściciel repozytorium, zapis w tym folderze),
   tylko z używanymi rodzinami adresów sieci i bez przestrzeni nazw, montowania, modułów jądra i wywołań debugujących
@@ -213,6 +214,31 @@ urządzenia pada (pad, czujniki ruchu, touchpad) po urządzeniu HID, do którego
 połączonego pada nie podepnie się do niego; gdy dwa urządzenia podają to samo id, zostaje pierwsze, a drugie jest
 pomijane z wpisem w logu.
 
+## Aktualizacje
+
+Receiver działa jako administrator, a nadajnik jako root, więc przycisk **Aktualizuj** decyduje, czyj kod dostaje te
+uprawnienia.
+
+- **Tylko podpisane wydania (`update_channel = "stable"`, domyślnie).** Aktualizacja przechodzi tylko na najnowszy tag
+  wydania `v*` z poprawnym podpisem SSH klucza wymienionego w `common/allowed_signers` (sprawdzane przez
+  `git verify-tag`; poprawny podpis innym kluczem nie przechodzi). Plik z kluczami jest czytany z już zainstalowanej
+  wersji, nigdy z właśnie pobranej, więc wydanie nie może poręczyć samo za siebie. Tylko przewinięcie do przodu (bez
+  cofania wersji, nic nie jest przepisywane), a tag wydania przesunięty na GitHubie jest odrzucany. Przejęte konto GitHub
+  albo zły merge na `main` nie trafia więc do nikogo, dopóki ktoś z kluczem podpisującym go nie otaguje.
+- **Brak klucza w `common/allowed_signers`** (plik ma na razie tylko komentarze): kanał stable odmawia aktualizacji, a
+  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml`, żeby śledzić gałąź main jak
+  dotąd (`git pull --ff-only`, **bez weryfikacji**) - świadomy wybór.
+- **Publikacja podpisanego wydania** (opiekun): dodaj swój klucz publiczny do `common/allowed_signers`
+  (`ty@example.com namespaces="git" ssh-ed25519 AAAA...`) w commicie, który użytkownicy zainstalują raz ręcznie albo przez
+  kanał `main`; potem `git tag -s v1.2.3 -m v1.2.3` z ustawionymi `gpg.format = ssh` i `user.signingkey` i wypchnij tag.
+- **Wycofanie.** Przed restartem do nowego kodu aktualizacja zapisuje poprzedni commit w `.git/dualsense-update.json`.
+  Nowy kod jest na okresie próbnym: nadajnik musi przez 10 s wykonywać pętlę pingów, receiver mieć wątek sieci i okno, w
+  ciągu 30 s. W przeciwnym razie - albo gdy wcześniejszy start nowego kodu padł - repozytorium wraca do poprzedniego
+  commita i startuje stara wersja; okno pokazuje „aktualizacja wycofana, powód: …”. Na nadajniku jednostka systemd z
+  `OnFailure=` (`dualsense-sender-rollback.service`, należąca do roota kopia `sender/service/rollback.py` w
+  `/usr/local/lib/dualsense-sender/`, której aktualizacja nie zmieni) cofa też nowy kod, który w ogóle nie startuje, a
+  `StartLimitIntervalSec` / `StartLimitBurst` zatrzymują niekończącą się pętlę restartów.
+
 ## Model zagrożeń
 
 Przed kim chronią zabezpieczenia opisane wyżej i co każde z nich zatrzymuje. „Atakujący” to host w tej samej sieci (albo w
@@ -226,6 +252,8 @@ widzi w sieci.
 | Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
 | Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |
 | Host podszywający się pod nadajnik w trakcie parowania (telefon wyłączony, jego adres przejęty) | własna sekwencja przycisków receivera: klucz czeka (nic nie zapisane, nic poza grą) aż zostanie wciśnięta w pakietach podpisanych tym kluczem; parowanie odmawiane przez 10 s po zmianie adresu nadajnika i bez żadnego pada; pakiety parowania tylko z adresu sesji; IP nadajnika przypięte i pokazane |
+| Przejęte konto GitHub albo zły merge docierający przez **Aktualizuj** do roota / administratora | kanał stable instaluje tylko tagi wydań podpisane kluczem z `common/allowed_signers` (czytanym z zainstalowanej wersji), tylko przewinięcie do przodu, przesunięte tagi odrzucane; `main` to świadomy wybór |
+| Aktualizacja, która psuje start (a z nim przycisk Aktualizuj) | okres próbny z automatycznym wycofaniem do poprzedniego commita (strażnik w procesie, sprawdzenie przy następnym starcie, jednostka systemd `OnFailure=` nadajnika spoza repozytorium), limit startów |
 
 ## Zgłaszanie problemu
 

@@ -1,16 +1,28 @@
 """Sender: update on a command from the receiver (the "Update" button in the PC window).
 
-CMD_UPDATE -> git pull --ff-only in the repository folder (the parent of sender/), as the repository owner when the
-sender runs as root (the service) -> build packet carrying the state (UPD_*) -> once new code is pulled the sender
-restarts (os.execv: same PID, so systemd notices nothing; a manually started sender comes back too).
-Only the default branch is pulled: a side branch or a detached HEAD is reported as a failure with the fix.
+CMD_UPDATE -> gitupdate.git_update in the repository folder (the parent of sender/), as the repository owner when the
+sender runs as root (the service): update_channel "stable" = the newest release tag signed with a key from
+common/allowed_signers, "main" = git pull --ff-only of the default branch, unverified -> build packet carrying the state
+(UPD_*) -> once new code is in place the sender notes the probation (gitupdate.begin_probation) and restarts (os.execv:
+same PID, so systemd notices nothing; a manually started sender comes back too).
+Only the default branch is updated: a side branch or a detached HEAD is reported as a failure with the fix.
 The build packet (commit, commit time, state) is sent every 5 s - the receiver window shows the sender's version.
+
+Probation (init / note_alive): the new code counts as healthy once its ping loop has run for gitupdate.HEALTHY_S. A
+watchdog thread (independent of the event loop) rolls the repository back to the previous commit and re-executes the
+sender if that has not happened within gitupdate.PROBATION_S; a start that finds the probation note from an earlier start
+of the new code (it died before it was healthy) rolls back at once. New code that cannot even import is rolled back by
+the service's OnFailure unit (sender/service/rollback.py). After a rollback the next start reports it to the window
+("rolled back: ...", the updmsg packet with UPD_FAILED).
 """
 import asyncio
 import contextlib
 import os
 import socket
+import sys
+import threading
 import time
+from collections.abc import Callable
 
 import gitupdate
 import proto
@@ -18,6 +30,7 @@ import sender_batt
 import sender_net as net
 import sender_state as state
 from proto import BATT_UNKNOWN, T_BUILD3, T_UPDMSG, UPD_DONE, UPD_NONE, UPD_RUNNING, utf8_field
+from sender_config import C
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQUIREMENTS = "sender/requirements.txt"
@@ -26,20 +39,98 @@ INTERRUPTED = "update interrupted by an error"
 REPEAT_GUARD_S = 30.0          # the command arrives 3x (UDP) - further ones within this time are ignored
 TEXT = {proto.UPD_NO_CHANGE: "already up to date", UPD_DONE: "updated - restarting",
         proto.UPD_NOT_GIT: "folder is not a git clone (git clone https://github.com/matt400/controller-udp-bridge)",
-        proto.UPD_NO_GIT: "git not installed (doas apk add git)", proto.UPD_FAILED: "git pull failed"}
+        proto.UPD_NO_GIT: "git not installed (doas apk add git)", proto.UPD_FAILED: "update failed"}
 
 version = ("", 0, "")          # (commit, commit time, title) - set in init()
 status = UPD_NONE
 fail_msg = ""                  # reason of the last git pull failure - sent with every build packet while the state is a failure
 _last = float("-inf")           # time of the last update; -inf = never (monotonic() can be below the guard time after boot)
+_probation_t: float | None = None    # monotonic start of this process while its code is on probation, else None
+_pinged = False                      # the ping loop ran at least once during the probation
+_probation_lock = threading.Lock()
+_watchdog: threading.Timer | None = None
+_exec: Callable[[str, list[str]], object] = os.execv     # tests replace it
 
 
 def init() -> None:
-    """Read the current git version of the sender's checkout once at startup and log it."""
+    """Read the current git version of the sender's checkout once at startup and log it; then the probation note."""
     global version
     version = gitupdate.git_version(ROOT)
     if version[0]:
         print(f"Sender version {version[0]} ({time.strftime('%Y-%m-%d', time.localtime(version[1]))}): {version[2]}")
+    check_probation()
+
+
+def check_probation() -> None:
+    """Act on the note an update left (gitupdate.UPDATE_STATE).
+
+    A rollback note: report it to the window from now on and drop it. A probation note: the first start of the new code
+    starts the watchdog; a later one means the new code died before it was healthy - roll back at once.
+    """
+    global status, fail_msg, _probation_t, _watchdog
+    st = gitupdate.note_boot(ROOT)
+    kind = st.get("state")
+    if kind == gitupdate.ROLLED_BACK:
+        status, fail_msg = proto.UPD_FAILED, gitupdate.ROLLBACK_PREFIX + gitupdate.rollback_text(st)
+        print(f"Update: {fail_msg}")
+        gitupdate.clear_update_state(ROOT)
+    elif kind == gitupdate.PROBATION:
+        if st.get("boots", 1) > 1:
+            roll_back("the new version stopped before it was healthy")
+            return
+        _probation_t = time.monotonic()
+        _watchdog = threading.Timer(gitupdate.PROBATION_S, _probation_expired)
+        _watchdog.daemon = True
+        _watchdog.start()
+        print(f"Update: the new version is on probation - rolled back unless healthy within {gitupdate.PROBATION_S:g} s")
+
+
+def note_alive() -> None:
+    """The ping loop ran once more (sender_net.pinger): after HEALTHY_S of that the new code is healthy, the note goes."""
+    global _probation_t, _pinged
+    if _probation_t is None:
+        return
+    _pinged = True
+    with _probation_lock:
+        if _probation_t is None or time.monotonic() - _probation_t < gitupdate.HEALTHY_S:
+            return
+        _probation_t = None
+        if _watchdog is not None:
+            _watchdog.cancel()
+    gitupdate.clear_update_state(ROOT)
+    print("Update: the new version is healthy")
+
+
+def on_exit() -> None:
+    """The sender stops on purpose (SIGTERM, a restart): a new version whose ping loop already ran is not a failed update.
+
+    Without this a quick service restart during the probation would look, at the next start, like new code that died.
+    """
+    global _probation_t
+    if _probation_t is not None and _pinged and not state.restart:
+        _probation_t = None
+        gitupdate.clear_update_state(ROOT)
+
+
+def _probation_expired() -> None:
+    """The watchdog: the ping loop never ran long enough (a hang, a stuck start) - roll back."""
+    with _probation_lock:
+        if _probation_t is None:
+            return
+    roll_back(f"no ping loop within {gitupdate.PROBATION_S:g} s of the start")
+
+
+def roll_back(reason: str) -> None:
+    """Reset the repository to the commit before the update and run the previous version in this process (os.execv)."""
+    global _probation_t
+    err = gitupdate.rollback(ROOT, reason)
+    if err:
+        print(f"Update: cannot roll back ({reason}): {err}")
+        return
+    _probation_t = None
+    print(f"Update: rolled back ({reason}) - restarting with the previous version")
+    sys.stdout.flush()
+    _exec(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 
 def send_build() -> None:
@@ -87,9 +178,9 @@ async def run() -> None:
 async def _pull_and_report() -> None:
     """The body of run(): git pull in a worker thread, log the outcome, send the final state, restart after new code."""
     global status, fail_msg
-    print("Update requested from PC - git pull")
+    print(f"Update requested from PC - channel {C.UPDATE_CHANNEL}")
     send_build()
-    st, msg, old, new, files = await asyncio.to_thread(gitupdate.git_pull, ROOT, default_branch_only=True)
+    st, msg, old, new, files = await asyncio.to_thread(gitupdate.git_update, ROOT, C.UPDATE_CHANNEL, default_branch_only=True)
     status, fail_msg = st, msg if st == proto.UPD_FAILED else ""
     detail = msg or (f"{old[:7]} -> {new[:7]}" if st == UPD_DONE else ROOT if st == proto.UPD_NOT_GIT else "")
     print(f"Update: {TEXT.get(st, st)}" + (f" ({detail})" if detail else ""))
@@ -102,6 +193,10 @@ async def _pull_and_report() -> None:
         send_build()
         await asyncio.sleep(0.05)
     if st == UPD_DONE:
+        try:
+            gitupdate.begin_probation(ROOT, old, new)
+        except OSError as e:
+            print(f"Update: cannot note the probation ({e}) - no automatic rollback for this update")
         restart()
 
 

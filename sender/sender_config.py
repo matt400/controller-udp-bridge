@@ -14,6 +14,7 @@ from typing import Any, Final
 from evdev import ecodes as ec
 
 import cfgspec
+import gitupdate
 import pairing
 import sender_migrate
 import proto
@@ -74,6 +75,7 @@ DEFAULTS: dict[str, Any] = {
     "rt_priority": 10,             # SCHED_FIFO with this priority (1-99); 0 = normal scheduler; needs doas
     "low_latency": True,           # CPU without deep sleep + the fastest cores (sender_rt); needs doas
     "cpu_latency_us": 50,          # low_latency: max CPU wake-up time [µs] (deep states sleep up to ~6.5 ms)
+    "update_channel": "stable",    # the Update button: stable (signed release tags v*) | main (the main branch, unverified)
     "key": "",
     "stats": False,
 }
@@ -274,6 +276,11 @@ def _apply_runtime(cfg: dict[str, Any]) -> None:
     C.RT_PRIORITY = max(0, min(RT_PRIORITY_MAX, int(cfg["rt_priority"])))
     C.LOW_LATENCY, C.CPU_LATENCY_US = bool(cfg["low_latency"]), max(0, int(cfg["cpu_latency_us"]))
     C.STATS = bool(cfg["stats"])
+    channel = str(cfg["update_channel"]).strip().lower()
+    if channel not in gitupdate.CHANNELS:
+        print(f"WARNING: update_channel = {cfg['update_channel']!r} is not one of {gitupdate.CHANNELS} - using \"stable\"")
+        channel = gitupdate.CHANNEL_STABLE
+    C.UPDATE_CHANNEL = channel
 
 
 def load_changes(path: str) -> dict[str, Any]:
