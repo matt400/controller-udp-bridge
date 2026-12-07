@@ -98,6 +98,13 @@ nowy klucz.
    klucz do `/etc/dualsense-sender.env` (prawa 0600), a nie do polecenia usługi, które każdy użytkownik widzi w `ps`.
 4. Uruchom oba ponownie. Inny klucz po obu stronach okno zgłasza w dzienniku zdarzeń.
 
+Klucz wpisany ręcznie musi być losowy i długi: każdy podpisany pakiet to HMAC treści, którą widzi każdy w sieci, więc
+jeden podsłuchany pakiet wystarczy, żeby zgadywać offline tak szybko, jak pozwala sprzęt atakującego. Obie strony
+szacują przy starcie siłę ręcznego klucza i ostrzegają (log oraz Ustawienia → Bezpieczeństwo w oknie) poniżej około 128
+bitów - 32 cyfr szesnastkowych albo 22 znaków base64 URL-safe - albo przy mniej niż 8 różnych znakach. Klucz nadal
+działa; zmień go. Rozciąganie słabego klucza funkcją wyprowadzania klucza by tu nie pomogło (klucz z 4 cyfr to wciąż
+10 000 prób), więc rozwiązaniem jest losowy klucz albo parowanie, którego klucz ma 256 losowych bitów.
+
 Obie strony muszą mieć tę samą wersję (aktualizuj je razem przyciskiem Aktualizuj). Plik `auth.json` po starszej
 wersji nie jest już używany i można go usunąć.
 
@@ -249,6 +256,7 @@ widzi w sieci.
 |---|---|
 | Podrobione wejście pada / polecenia bez klucza | fail-closed: działa tylko wejście do gry (zob. [Co działa bez klucza](#co-działa-bez-klucza)) |
 | Podrobione albo powtórzone pakiety z kluczem | HMAC-SHA256 każdego pakietu, znacznik świeżości protokołu v3, filtr dokładnych powtórzeń |
+| Słaby ręczny klucz odgadnięty offline z jednego podsłuchanego pakietu | sprawdzenie siły przy starcie po obu stronach (~128 bitów), w logu i w Ustawienia → Bezpieczeństwo; parowanie daje 256 losowych bitów |
 | Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
 | Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |
 | Host podszywający się pod nadajnik w trakcie parowania (telefon wyłączony, jego adres przejęty) | własna sekwencja przycisków receivera: klucz czeka (nic nie zapisane, nic poza grą) aż zostanie wciśnięta w pakietach podpisanych tym kluczem; parowanie odmawiane przez 10 s po zmianie adresu nadajnika i bez żadnego pada; pakiety parowania tylko z adresu sesji; IP nadajnika przypięte i pokazane |

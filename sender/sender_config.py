@@ -219,6 +219,10 @@ def _apply_network(cfg: dict[str, Any]) -> None:
     C.MAX_PADS = _in_range("max_pads", cfg["max_pads"], 1)
     C.KEY = str(cfg["key"]).encode() if cfg["key"] else b""
     C.KEY_FIXED = bool(C.KEY)           # a key from the configuration / --key / PADKEY: pairing does not replace it
+    if C.KEY_FIXED and proto.key_is_weak(C.KEY):
+        print(f"WARNING: the HMAC key (key / --key / PADKEY) is weak (~{proto.key_bits(C.KEY):.0f} bits, at least "
+              f"{proto.KEY_MIN_BITS} wanted): one captured packet lets anyone on the network guess it offline. Pair from "
+              f"the receiver window instead, or set a random key on both sides: {proto.KEY_HINT}")
 
 
 def _apply_files(cfg: dict[str, Any]) -> None:

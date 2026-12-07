@@ -133,6 +133,12 @@ EN: Final[dict[str, str]] = {
         "Wrong button of the receiver's sequence - the key was rejected. Pair again (if you pressed nothing, someone on the "
         "network was posing as the sender).",
     "Nadajnik: {ip}": "Sender: {ip}",
+    "Klucz HMAC z konfiguracji (key / --key / PADKEY) jest za słaby (~{bits} bitów, potrzeba co najmniej {min}): z jednego "
+    "podsłuchanego pakietu da się go odgadnąć. Usuń go z obu stron i sparuj nadajnik poniżej albo wygeneruj losowy: "
+    "„Kopiuj nowy klucz”.":
+        "The HMAC key from the configuration (key / --key / PADKEY) is too weak (~{bits} bits, at least {min} needed): it can "
+        "be guessed from one captured packet. Remove it on both sides and pair the sender below, or generate a random one: "
+        "\"Copy a new key\".",
     "nadajnik: aktualizacja wycofana, powód: {reason}": "sender: update rolled back, reason: {reason}",
     "Aktualizacja wycofana, powód: {reason}": "Update rolled back, reason: {reason}",
     "Aktualizacja nie powiodła się: {msg}": "Update failed: {msg}",

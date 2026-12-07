@@ -613,6 +613,46 @@ def generate_key() -> str:
     return secrets.token_urlsafe(24)
 
 
+KEY_MIN_BITS: Final = 128                               # a hand-set key weaker than this is reported (key_is_weak)
+KEY_MIN_DISTINCT: Final = 8                             # ... and so is one built from fewer different characters
+KEY_HINT: Final = 'python3 -c "import secrets; print(secrets.token_urlsafe(24))"'
+_HEX: Final = frozenset(b"0123456789abcdefABCDEF")
+_B64URL: Final = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+_LOWER, _UPPER, _DIGITS = frozenset(range(97, 123)), frozenset(range(65, 91)), frozenset(range(48, 58))
+_OTHER_PRINTABLE: Final = 33                            # printable ASCII that is neither a letter nor a digit
+_BYTE_ALPHABET: Final = 256
+
+
+def key_bits(key: bytes) -> float:
+    """Estimate the strength of a hand-set key in bits, generously: its length times log2 of the alphabet it seems drawn from.
+
+    All hex digits -> 16 symbols (32 of them = 128 bits); all URL-safe base64 -> 64 (22 = 132 bits, generate_key gives 192);
+    otherwise the union of the classes present (lower case, upper case, digits, other printable, any other byte). It is an
+    upper bound - a word or a pattern is far weaker - so it only catches keys that are clearly too short.
+    """
+    chars = set(key)
+    if not chars:
+        return 0.0
+    if chars <= _HEX:
+        alphabet = 16
+    elif chars <= _B64URL:
+        alphabet = 64
+    elif any(c >= 0x80 or c < 0x20 for c in chars):  # noqa: PLR2004 - outside printable ASCII: count whole bytes
+        alphabet = _BYTE_ALPHABET
+    else:
+        alphabet = (26 * bool(chars & _LOWER) + 26 * bool(chars & _UPPER) + 10 * bool(chars & _DIGITS)
+                    + _OTHER_PRINTABLE * bool(chars - _LOWER - _UPPER - _DIGITS))
+    return len(key) * math.log2(alphabet)
+
+
+def key_is_weak(key: bytes) -> bool:
+    """Tell whether a hand-set key is too weak for a key that one captured packet lets anyone attack offline.
+
+    Every signed packet is an HMAC of known content, so a short or simple key can be guessed offline from a single packet.
+    """
+    return key_bits(key) < KEY_MIN_BITS or len(set(key)) < KEY_MIN_DISTINCT
+
+
 def _identify(packet: Packet, ptype: int) -> tuple[int, int, int]:
     """Return ``(type, controller idx, sequence number)`` of a packet whose type has been resolved."""
     return ptype, packet[IDX_OFFSET], (packet[SEQ_OFFSET] << 8) | packet[SEQ_OFFSET + 1]

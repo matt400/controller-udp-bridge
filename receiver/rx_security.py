@@ -5,10 +5,11 @@
                  receiver as administrator without a UAC prompt (rx_autostart.demote)
   trusted_git()  the git an elevated receiver may run: Program Files on C:, or the Git for Windows install the registry
                  names (e.g. on another drive) when no ordinary user can change it or any folder above it
-  issues()       list of problems (Issue): no HMAC key, the paired key file readable without elevation (rx_keyfile), DSU
-                 server reachable from the network, receiver or Python folder or an own HIDMaestro.Core.dll (Settings ->
-                 Pads) writable without administrator rights (the receiver runs as administrator - an ordinary program
-                 could replace code that the autostart task launches with the highest privileges)
+  issues()       list of problems (Issue): no HMAC key, a weak key from the configuration, the paired key file readable
+                 without elevation (rx_keyfile), DSU server reachable from the network, receiver or Python folder or an own
+                 HIDMaestro.Core.dll (Settings -> Pads) writable without administrator rights (the receiver runs as
+                 administrator - an ordinary program could replace code that the autostart task launches with the highest
+                 privileges)
   log_issues()   warnings in the event log (receiver startup)
   clean_environment()  drop the variables of the user's environment that make an administrator process load or run code
                  chosen by the user (git / pip / .NET / OpenSSL settings) - called once at startup when elevated
@@ -30,6 +31,7 @@ from types import ModuleType
 from typing import Final
 
 import gitupdate
+import proto
 import rx_keyfile
 from rx_config import HERE, C
 from rx_i18n import _
@@ -233,6 +235,11 @@ def issues() -> list[Issue]:
         out.append(Issue("key", _("Brak klucza HMAC: mysz z touchpada, akcje systemowe padów, tryb konsoli i dźwięk do pada są "
                                   "wyłączone, a nadajnik odrzuca z sieci aktualizację, wyłączanie padów i ustawienia "
                                   "Wake-on-LAN. Sparuj nadajnik poniżej albo ustaw ten sam klucz (key) w receiverze i w nadajniku.")))
+    if C.KEY_FIXED and proto.key_is_weak(C.KEY):
+        out.append(Issue("weak_key", _("Klucz HMAC z konfiguracji (key / --key / PADKEY) jest za słaby (~{bits} bitów, "
+                                       "potrzeba co najmniej {min}): z jednego podsłuchanego pakietu da się go odgadnąć. "
+                                       "Usuń go z obu stron i sparuj nadajnik poniżej albo wygeneruj losowy: „Kopiuj nowy "
+                                       "klucz”.").format(bits=f"{proto.key_bits(C.KEY):.0f}", min=proto.KEY_MIN_BITS)))
     if C.DSU_BIND not in LOCAL_HOSTS and not C.DSU_ALLOW:
         out.append(Issue("dsu", _("Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy "
                                   "i przyciski padów, a podrobiony adres zamienia serwer w źródło ruchu do dowolnego "

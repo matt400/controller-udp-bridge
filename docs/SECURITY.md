@@ -96,6 +96,13 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
    `ps`.
 4. Restart both. The window warns about a mismatched key in the event log.
 
+A key typed by hand must be random and long: every signed packet is an HMAC of content anyone on the network can see, so
+one captured packet is enough to try guesses offline, as fast as the attacker's hardware allows. Both sides estimate the
+strength of a hand-set key at startup and warn (the log, and Settings → Security in the window) below about 128 bits
+- 32 hex digits or 22 URL-safe base64 characters - or with fewer than 8 different characters. The key still works; replace
+it. Stretching a weak key with a key-derivation function would not help here (a 4-digit key stays 10 000 guesses), so
+the fix is a random key or pairing, whose key is 256 random bits.
+
 Both sides must run the same version (update them together with the Update button). A leftover `auth.json` from an
 older version is no longer used and can be deleted.
 
@@ -239,6 +246,7 @@ network `in_bind` lets in) that can send any UDP packet with any source address 
 |---|---|
 | Forged pad input / commands without a key | fail-closed: only game input works (see [What works without a key](#what-works-without-a-key)) |
 | Forged or replayed packets with a key | HMAC-SHA256 on every packet, protocol v3 freshness token, exact-replay filter |
+| A weak hand-set key guessed offline from one captured packet | a strength check at startup on both sides (~128 bits), shown in the log and in Settings → Security; pairing gives 256 random bits |
 | Passive listener during pairing | Diffie-Hellman: the key never travels |
 | Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |
 | A host posing as the sender during pairing (the phone off, its address taken over) | the receiver's own button sequence: the key stays pending (nothing saved, no features beyond the game) until it is pressed in packets signed with that key; pairing refused for 10 s after the sender's address changes and before any pad; pairing packets only from the session's address; the sender's IP pinned and shown |

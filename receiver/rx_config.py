@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Final, TextIO
 
 import pairing
+import proto
 import rx_keyfile
 from fileio import load_config
 
@@ -377,6 +378,10 @@ def _apply_paths_and_ui(cfg: dict[str, Any], script_dir: str) -> None:
     C.ALLOWED_IP = cfg["allow"]
     C.KEY = str(cfg["key"]).encode() if cfg["key"] else b""     # key = 1234 (a number in .toml) - same as in the sender
     C.KEY_FIXED = bool(C.KEY)                                    # from the configuration / --key / PADKEY: pairing does not replace it
+    if C.KEY_FIXED and proto.key_is_weak(C.KEY):
+        print(f"WARNING: the HMAC key (key / --key / PADKEY) is weak (~{proto.key_bits(C.KEY):.0f} bits, at least "
+              f"{proto.KEY_MIN_BITS} wanted): one captured packet lets anyone on the network guess it offline. Pair from "
+              f"the window instead, or set a random key on both sides: {proto.KEY_HINT}")
     pair_file = str(cfg["pair_file"] or "")
     C.PAIR_FILE = os.path.join(script_dir, pair_file) if pair_file else ""
     C.KEY_PENDING = False                                        # rx_pairing: a new key waiting for the pad's confirmation
