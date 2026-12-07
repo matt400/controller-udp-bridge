@@ -1138,6 +1138,9 @@ EN: Final[dict[str, str]] = {
     # ---------- pad shortcuts panel ----------
     '2 palce': '2 fingers',
     'Brak przypisanych akcji (Ustawienia → Master).': 'No actions assigned (Settings → Master).',
+    'Minimalizuj grę / wróć do gry (tylko w trybie konsoli)': 'Minimise the game / return to it (console mode only)',
+    'To samo na padach bez touchpada (Xbox, Switch)': 'The same on pads without a touchpad (Xbox, Switch)',
+    'Obudź komputer (gdy jest wyłączony i receiver nie odpowiada)': 'Wake the PC (when it is off and the receiver does not answer)',
     'Czułość myszy touchpada +15 %': 'Touchpad mouse sensitivity +15 %',
     'Czułość myszy touchpada −15 %': 'Touchpad mouse sensitivity −15 %',
     'Działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze.':

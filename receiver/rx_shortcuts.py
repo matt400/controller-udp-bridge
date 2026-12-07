@@ -102,13 +102,28 @@ def _master() -> Group:
 
 
 def _console() -> Group:
-    """The console-mode group: the toggle button pressed twice within double_click_ms."""
+    """The console-mode group: the toggle button and the game minimise, each pressed twice within double_click_ms."""
     cfg = rx_console.ctl.cfg if rx_console.ctl is not None else rx_console.ConsoleConfig()
-    return Group(_("Tryb konsoli"), (
-        Shortcut((cfg.toggle_button, "×2"),
-                 _("Włącz / wyłącz: ekran i dźwięk na TV (dwa naciśnięcia w {ms} ms)").format(ms=cfg.double_click_ms),
-                 "console"),
-    ), _("Działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze."))
+    items = [Shortcut((cfg.toggle_button, "×2"),
+                      _("Włącz / wyłącz: ekran i dźwięk na TV (dwa naciśnięcia w {ms} ms)").format(ms=cfg.double_click_ms),
+                      "console")]
+    if cfg.minimize:
+        items += [
+            Shortcut(("touchpad", "×2"), _("Minimalizuj grę / wróć do gry (tylko w trybie konsoli)"), "minimize"),
+            Shortcut(("share", "×2"), _("To samo na padach bez touchpada (Xbox, Switch)"), "minimize"),
+        ]
+    return Group(_("Tryb konsoli"), tuple(items),
+                 _("Działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze."))
+
+
+def _wol() -> Group:
+    """The Wake-on-LAN group: PS + the chosen button held while the receiver does not answer (only when it is enabled)."""
+    w = rx_settings.cur.wol
+    if not w.enabled:
+        return Group(_("Wake-on-LAN"), ())
+    return Group(_("Wake-on-LAN"), (
+        Shortcut(("ps", "+", w.button, _s(w.hold_ms / 1000)), _("Obudź komputer (gdy jest wyłączony i receiver nie odpowiada)")),
+    ))
 
 
 def _tv() -> Group:
@@ -133,4 +148,4 @@ def _test() -> Group:
 
 def groups() -> list[Group]:
     """Return all groups in panel order; empty groups (no shortcuts and no note) are skipped."""
-    return [g for g in (_ps(), _touchpad(), _master(), _console(), _tv(), _test()) if g.items or g.note]
+    return [g for g in (_ps(), _touchpad(), _master(), _console(), _wol(), _tv(), _test()) if g.items or g.note]

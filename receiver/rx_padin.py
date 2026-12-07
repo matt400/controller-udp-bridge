@@ -303,7 +303,9 @@ def _on_click(i: int, data: bytes) -> None:
     shortcuts = testmode.shortcuts_on()           # the Test view: a click stays a click, no shortcuts
     if down and shortcuts:
         rx_console.on_touch_click(i)
-        rx_minimize.on_touch_click(i)   # a double click with the console mode on = minimise / restore the game
+        if rx_minimize.on_touch_click(i) and S.mouse_mode[i]:   # a double click with the console mode on = minimise the game
+            S.swallow[i] = True         # the click that fired it is not a mouse press (its release is swallowed too)
+            return
         if S.states[i].raw[0] & PS_BIT:     # PS + touchpad click = a mode change (raw PS)
             _toggle_mouse_mode(i)
             return

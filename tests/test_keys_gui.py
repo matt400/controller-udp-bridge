@@ -43,6 +43,8 @@ C.PS_HOLD_ACTION, C.PS_SHARE_ACTION = "bigpicture", "none"
 f = flat()
 keys = {k for _t, k in f}
 assert ("options", "×2") in keys and "500 ms" in f["Tryb konsoli", ("options", "×2")].text, "console mode button from the settings"
+assert ("touchpad", "×2") in keys and ("share", "×2") in keys, "minimise the game (console mode)"
+assert ("ps", "+", "options", "1 s") in keys, "Wake-on-LAN from the pad (default button, hold 1 s)"
 assert ("ps", "+", "options") in keys and ("ps", "+", "square", "1,2 s") in keys, "master actions (dangerous ones with a hold time)"
 assert not any("r3" in k for k in keys), "master takeover off - not shown"
 assert ("ps", "+", "share") not in keys, "PS + Share = none - not shown"
@@ -62,7 +64,7 @@ assert not d.is_open() and not d.isVisible()
 win.keys_btn.click(); settle_drawers(win)
 assert d.is_open() and d.isVisible() and d.rows
 crowned = {r.shortcut.feature for r in d.rows if r.crown is not None}
-assert crowned == {"console", "actions", "ps_hold"}, crowned
+assert crowned == {"console", "minimize", "actions", "ps_hold"}, crowned
 assert "Korona" in d.legend.text()
 d.grab().save(os.path.join(SHOTS, "keys_drawer.png"))
 win.bt_btn.click(); settle_drawers(win)

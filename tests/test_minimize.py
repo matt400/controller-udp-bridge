@@ -115,7 +115,16 @@ feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0); time.sleep(0.05)
 check(not fired, "two slow clicks are not a double click")
 S.mouse_mode[0] = True
 MZ.reset(0); dbl_click(0); time.sleep(0.05)
-check(not fired, "the touchpad in the mouse mode: a double click is a mouse double click, not the shortcut")
+check(not fired, "the touchpad in the mouse mode, no game in front: a double click is a mouse double click, not the shortcut")
+S.game = "game.exe"                                       # a game in the foreground (the poller's last reading)
+MZ.reset(0); dbl_click(0)
+check(wait_for(lambda: fired == [(0, "receiver")]), f"the touchpad in the mouse mode, a game in front -> toggle: {fired}")
+check(S.swallow[0] is False and S.tp_down[0] == 0, "the click that fired it, and its release, are consumed")
+fired.clear(); MZ._busy.acquire(blocking=False) and MZ._busy.release()
+S.game = "explorer.exe"
+MZ.reset(0); dbl_click(0); time.sleep(0.05)
+check(not fired, "the mouse mode, the desktop in front (not a game) -> a mouse double click again")
+S.game = None
 S.mouse_mode[0] = False
 rx_console.ctl = replace_ctl = Console(replace(ConsoleConfig(), minimize=False)); replace_ctl.on = True
 MZ.reset(0); dbl_click(0); time.sleep(0.05)
