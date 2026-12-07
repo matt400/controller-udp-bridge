@@ -50,7 +50,7 @@ def front(h):
     return True
 W.force_foreground = front
 W.shell_window = lambda: 2
-MZ.SETTLE_S = MZ.RETAKE_S = 0
+MZ.SETTLE_S = 0
 shown = []
 MZ.on_show_receiver = lambda: (shown.append(1), front(3))
 WIN.update({1: ["game.exe", False], 2: ["explorer.exe", False], 3: ["python.exe", False]})
@@ -82,17 +82,6 @@ def no_steam(url):
 MZ.W.open_as_user = no_steam
 fg[0] = 3; MZ.toggle(0, "receiver"); fg[0] = 1; log.clear()
 check(MZ.toggle(0, "steam") == "minimized" and ("front", 2) in log, "no Steam -> the desktop instead")
-# Big Picture running behind the game takes the foreground back after the minimise -> the target is shown again
-WIN[5] = ["steamwebhelper.exe", False]
-real_show = MZ.W.show_window
-def steam_grabs(h, cmd):
-    r = real_show(h, cmd)
-    fg[0] = 5
-    return r
-MZ.W.show_window = steam_grabs
-WIN[1] = ["game.exe", False]; fg[0] = 1; shown.clear()
-check(MZ.toggle(0, "receiver") == "minimized" and len(shown) == 2 and fg[0] == 3, "Steam grabs the foreground back -> the receiver window again")
-MZ.W.show_window = real_show
 ok("toggle")
 
 # ---------- detection: double touchpad click, console mode, master ----------

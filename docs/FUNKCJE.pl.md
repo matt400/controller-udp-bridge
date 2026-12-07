@@ -224,8 +224,7 @@
   minimalizuje się sama po utracie fokusu, każda inna jest minimalizowana wprost. W trybie myszy touchpada minimalizuje
   tylko wtedy, gdy na pierwszym planie jest gra (drugie kliknięcie jest połykane); na pulpicie podwójne kliknięcie
   zostaje kliknięciem myszy, więc powrót do gry stamtąd to pasek zadań / Alt+Tab. Domyślnie tylko pad master (Ustawienia → Master → "Minimalizacja
-  gry"); jeśli Steam Big Picture przejmie pierwszy plan po minimalizacji (gra uruchomiona z niego), cel jest pokazywany
-  ponownie; jeśli gra wysypuje się po utracie fokusu, uruchom ją w oknie bez ramki.
+  gry"); jeśli gra wysypuje się po utracie fokusu, uruchom ją w oknie bez ramki.
 - **Pad master** (np. gdy grają dzieci): wybrane funkcje działają tylko na jednym padzie - tryb konsoli, akcje
   systemowe, długie PS, PS w grze / Steam, zrzut ekranu, zmiana profilu, mysz, czułość. Inny pad dostaje czerwone
   mignięcie lightbara. Master jest przypisany do pada (MAC), nie do slotu. Szybka zmiana: korona na karcie pada albo
