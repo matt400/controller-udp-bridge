@@ -139,6 +139,7 @@ import secrets
 import struct
 import time
 import zlib
+from collections import OrderedDict
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol, TypeAlias, TypeVar
@@ -796,14 +797,27 @@ class SeqFilter:
     After ``window`` seconds of silence it accepts any number (the other side may have restarted and begun from a random
     sequence number).
 
+    The table of streams is capped at ``max_keys``: the keys come from packet fields (slot, type, a command byte), and without
+    an HMAC key any host on the LAN can send packets, so an uncapped table grew by one entry per forged key and never shrank.
+    The entries are kept in the order of their last accepted packet, so the stale ones (silent for the whole window, which
+    would accept any number anyway) sit at the front and go first, in O(1) each. When every entry is still within the window
+    (a flood), the oldest one is dropped: that stream then accepts its next packet whatever its number - a lost duplicate
+    check for one stream, never an unbounded table and never a refused new stream.
+
     Attributes:
         window: The silence, in seconds, after which any sequence number is accepted again.
+        max_keys: The most streams remembered at once.
     """
 
-    def __init__(self, window: float = 1.0) -> None:
-        """Create a filter with the given silence window in seconds."""
+    MAX_KEYS: Final = 4096          # far above the real streams (a few per pad slot, one per sender setting / command)
+
+    def __init__(self, window: float = 1.0, max_keys: int = MAX_KEYS) -> None:
+        """Create a filter with the given silence window in seconds and a cap on the remembered streams."""
+        if max_keys < 1:
+            raise ValueError("max_keys must be at least 1")
         self.window = window
-        self._seen: dict[Hashable, tuple[int, float]] = {}
+        self.max_keys = max_keys
+        self._seen: OrderedDict[Hashable, tuple[int, float]] = OrderedDict()
 
     def fresh(self, key: Hashable, seq: int, now: float) -> bool:
         """Tell whether packet number ``seq`` of stream ``key`` is new.
@@ -816,11 +830,29 @@ class SeqFilter:
         Returns:
             True if ``seq`` is ahead of the last one (modulo 2**16) or the stream was silent for the whole window.
         """
-        last = self._seen.get(key)
-        if last is not None and now - last[1] < self.window and not 0 < ((seq - last[0]) & SEQ_MASK) < SEQ_HALF_RANGE:
-            return False
-        self._seen[key] = (seq, now)
+        seen = self._seen
+        last = seen.get(key)
+        if last is not None:
+            if now - last[1] < self.window and not 0 < ((seq - last[0]) & SEQ_MASK) < SEQ_HALF_RANGE:
+                return False
+            seen[key] = (seq, now)
+            seen.move_to_end(key)          # the order of the last accepted packet: the stale ones stay at the front
+            return True
+        if len(seen) >= self.max_keys:
+            self._make_room(now)
+        seen[key] = (seq, now)
         return True
+
+    def _make_room(self, now: float) -> None:
+        """Drop the streams silent for the whole window (front of the table), then the oldest one if still full."""
+        seen = self._seen
+        while seen:
+            _key, (_seq, t) = next(iter(seen.items()))
+            if now - t < self.window:
+                break
+            seen.popitem(last=False)
+        while len(seen) >= self.max_keys:
+            seen.popitem(last=False)
 
     def forget(self, match: Callable[[Any], bool]) -> None:
         """Forget every stream whose key satisfies ``match(key)`` (e.g. when a pad disconnects).

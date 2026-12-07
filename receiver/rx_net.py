@@ -512,8 +512,24 @@ def _receive() -> tuple[bytes | None, tuple[str, int], int] | None:
         return (None, ("", 0), 0) if _recv_failed(e) else None
 
 
+def _slot_ok(i: int) -> bool:
+    """Whether a per-pad slot is one this receiver has (C.NUM_PADS); the rest never reach a handler or a SeqFilter."""
+    if i < C.NUM_PADS:
+        return True
+    if i not in _warned_idx:
+        _warned_idx.add(i)
+        print(f"Ignoring controller index {i}: receiver has only {C.NUM_PADS} slot(s) (--pads)")
+    return False
+
+
 def _on_selftest_record(i: int, sq: int, data: bytes, addr: tuple[str, int], now: float) -> None:
-    """A stres packet: hand the record to the running self-test (a repeated one is dropped by the freshness check)."""
+    """A stres packet: hand the record to the running self-test (a repeated one is dropped by the freshness check).
+
+    A slot outside NUM_PADS is dropped before the freshness filter: the key carries the slot, the record kind and its flags,
+    so forged records for slots the receiver does not have would only fill S.seen.
+    """
+    if not _slot_ok(i):
+        return
     _adopt_peer(addr, now)
     if S.seen.fresh((WIRE[T_STRES], i, data[HEADER_LEN], data[HEADER_LEN + 1]), sq, now):
         rx_selftest.on_stres(i, data)
@@ -556,12 +572,7 @@ def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now
 
 def _accepted(t: int, i: int, sq: int, now: float) -> bool:
     """Whether a per-pad packet should be handled: a known type, a valid slot, not just unplugged, not a replay."""
-    if t not in RX_TYPES:
-        return False
-    if i >= C.NUM_PADS:
-        if i not in _warned_idx:
-            _warned_idx.add(i)
-            print(f"Ignoring controller index {i}: receiver has only {C.NUM_PADS} slot(s) (--pads)")
+    if t not in RX_TYPES or not _slot_ok(i):
         return False
     if now < S.ignore_until[i] and t != T_BYE:
         return False

@@ -21,6 +21,9 @@ remap profile. Everything that reaches beyond the game is off:
 - the receiver keeps the sender's address while the sender is alive: an unsigned packet from another host does not
   redirect rumble, triggers or settings to itself (a restarted sender is taken over once the old address has been
   silent for 3 s). `in_bind` (the PC's address on the sender's network) keeps packets from other networks out.
+- forged packets cannot exhaust memory: packets for a pad slot the receiver does not have are dropped before any
+  further handling, and the duplicate filters on both sides remember a bounded number of streams (the ones silent for a
+  second go first), however many distinct packets arrive.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
 carries a freshness token, so a recorded packet sent again later is rejected (replay protection).

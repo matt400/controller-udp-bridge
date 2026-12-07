@@ -21,6 +21,9 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - receiver trzyma adres nadajnika, dopóki nadajnik działa: niepodpisany pakiet z innego hosta nie przekieruje do siebie
   wibracji, spustów ani ustawień (nadajnik po restarcie jest przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
   PC w sieci nadajnika) odcina pakiety z innych sieci.
+- sfałszowane pakiety nie wyczerpią pamięci: pakiety dla slotu pada, którego receiver nie ma, są odrzucane przed dalszą
+  obsługą, a filtry duplikatów po obu stronach pamiętają ograniczoną liczbę strumieni (najpierw znikają te, które milczą
+  od sekundy), niezależnie od tego, ile różnych pakietów przyjdzie.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
 pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).
