@@ -188,7 +188,7 @@ async def _pull_and_report() -> None:
         print("Update: no access to the private repository from the service - run once on the phone: "
               f"{os.path.join(ROOT, 'sender', 'setup-update-key.sh')}")
     if st == UPD_DONE and REQUIREMENTS in files:
-        print(f"Update: {REQUIREMENTS} changed - install new packages (doas apk add ... / pip install -r)")
+        print(f"Update: {REQUIREMENTS} changed - install new packages (doas apk add ... / pip install --require-hashes -r)")
     for _ in range(3):                       # the result must reach the receiver before the restart (failure reason: send_build)
         send_build()
         await asyncio.sleep(0.05)

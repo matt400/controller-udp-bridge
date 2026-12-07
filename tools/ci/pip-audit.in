@@ -1,0 +1,3 @@
+# pip-audit for the dependency audit job (.github/workflows/audit.yml). The job installs pip-audit.txt, generated from this
+# file with exact versions and SHA-256 hashes (the command is in its header), so CI never runs a swapped upload.
+pip-audit>=2.7

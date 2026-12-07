@@ -130,7 +130,7 @@ sprawdzić ręcznie.
 
 ## Zależności receivera
 
-`receiver/requirements.in` wymienia pakiety z luźnymi wersjami; `receiver/requirements.txt` to wygenerowany z niego plik blokady: dokładne wersje i SHA-256 każdego pliku. Aktualizacja instaluje go jako administrator z `--require-hashes --only-binary :all:`, więc podmieniony lub nowszy plik na PyPI albo sdist ze skryptem budowania zostanie odrzucony. Żeby dodać lub podnieść pakiet, zmień `requirements.in` i uruchom polecenie `uv pip compile ...` z nagłówka blokady (w `receiver/`, `pip install uv`); `test_dependency_lock.py` sprawdza, że każdy pakiet ma wersję i hashe.
+`receiver/requirements.in` wymienia pakiety z luźnymi wersjami; `receiver/requirements.txt` to wygenerowany z niego plik blokady: dokładne wersje i SHA-256 każdego pliku. Aktualizacja instaluje go jako administrator z `--require-hashes --only-binary :all:`, więc podmieniony lub nowszy plik na PyPI albo sdist ze skryptem budowania zostanie odrzucony. Żeby dodać lub podnieść pakiet, zmień `requirements.in` i uruchom polecenie `uv pip compile ...` z nagłówka blokady (w `receiver/`, `pip install uv`); `test_dependency_lock.py` sprawdza, że każdy pakiet ma wersję i hashe. `sender/requirements.in` / `.txt` działają tak samo dla `evdev` nadajnika (dla instalacji przez pip; telefon zwykle bierze pakiet dystrybucji), a `tools/ci/pip-audit.txt` przypina `pip-audit`, który workflow **dependency audit** uruchamia na obu blokadach (na PR tylko raportuje, na `main` i w cotygodniowym przebiegu kończy się błędem). Dependabot proponuje nowsze wersje wszystkich trzech.
 
 ## Przesuwanie przypięcia HIDMaestro
 
