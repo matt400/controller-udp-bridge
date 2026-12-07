@@ -203,20 +203,39 @@ def request_ok(data: bytes, addr: tuple[str, int]) -> bool:
     return zlib.crc32(view[CRC_AT + 4:end], zlib.crc32(CRC_ZERO, zlib.crc32(view[:CRC_AT]))) == crc
 
 
+REQ_ERR_LOG_S: Final = 5.0         # a request handler error is logged at most this often (each client request may hit it)
+_req_err = [float("-inf"), 0]      # [when the last one was logged, how many were not logged since]
+
+
 def rx_thread(sock: socket.socket) -> None:
     """Receive thread: answer the protocol-version and slot-info requests and register data subscriptions.
 
-    A subscription is just the client address with the time of its last request (clients must renew it).
+    A subscription is just the client address with the time of its last request (clients must renew it). A bug in the
+    handling of one request costs that request only: anything but OSError escaping here would end the thread, and
+    run_forever's restart pause (up to RESTART_PAUSE_MAX_S) would stall the emulator's data that long.
     """
     while not S.stop.is_set():
         got = _recv(sock)
         if got is None:
             continue
         data, addr = got
-        if not request_ok(data, addr):
-            continue
-        with contextlib.suppress(OSError):         # a client that vanished mid-answer
-            _handle_request(sock, data, addr)
+        try:
+            if request_ok(data, addr):
+                with contextlib.suppress(OSError):     # a client that vanished mid-answer
+                    _handle_request(sock, data, addr)
+        except Exception as e:  # noqa: BLE001 - one malformed request must not stop the DSU server
+            _request_error(e, data, addr)
+
+
+def _request_error(e: Exception, data: bytes, addr: tuple[str, int]) -> None:
+    """Log a request handler's exception: the first at once, then at most every REQ_ERR_LOG_S with a count."""
+    now = time.monotonic()
+    if now - _req_err[0] < REQ_ERR_LOG_S:
+        _req_err[1] += 1
+        return
+    more = _req_err[1]
+    _req_err[0], _req_err[1] = now, 0
+    print(f"DSU request error ({len(data)} B from {addr[0]}:{addr[1]}): {e!r}" + (f" (+{more} more)" if more else ""))
 
 
 class _TxState:
