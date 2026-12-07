@@ -231,7 +231,8 @@
   exclusive fullscreen minimises itself on losing focus, any other one is minimised explicitly. In the touchpad mouse
   mode it minimises only while a game is in the foreground (the second click is swallowed); on the desktop a double
   click stays a mouse double click, so returning to the game there is up to the taskbar / Alt+Tab. Master only by default (Settings → Master → "Minimise the game");
-  if a game crashes when it loses focus, run it borderless.
+  if Steam Big Picture takes the foreground back after the minimise (a game started from it), the target is shown
+  again; if a game crashes when it loses focus, run it borderless.
 - **Master pad** (e.g. when kids are playing): selected features work on one pad only - console mode, system
   actions, long PS, PS in a game / Steam, screenshot, profile change, mouse, sensitivity. Another pad gets a red
   lightbar flash. The master is assigned to the pad (MAC), not to the slot. Quick change: the crown on the pad card or

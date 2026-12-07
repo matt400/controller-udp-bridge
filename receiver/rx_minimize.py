@@ -39,6 +39,8 @@ from rx_i18n import _
 
 NO_TOUCHPAD_BUTTON: Final = "share"   # pads without a touchpad: Share = Xbox View / Back, Switch Minus (sender_padtype)
 SETTLE_S: Final = 0.25                # after the target took the foreground: the game still not minimised -> SW_MINIMIZE
+RETAKE_S: Final = 0.35                # after the minimise: Steam (Big Picture) took the foreground back -> show the target again
+STEAM_EXES: Final = frozenset({"steam.exe", "steamwebhelper.exe"})
 STEAM_BP: Final = "steam://open/bigpicture"
 
 # the window: bring the receiver window to the front (a Qt signal's emit - safe from any thread)
@@ -154,7 +156,24 @@ def toggle(i: int, target: str) -> str:
 
 
 def _minimize(game: int, target: str) -> None:
-    """Hand the foreground to the target, then make sure the game window is minimised."""
+    """Hand the foreground to the target, then make sure the game window is minimised.
+
+    A game started from Steam Big Picture leaves Big Picture running behind it, and Big Picture grabs the foreground when
+    the game loses it, so for the other targets the foreground is checked once more and the target shown again.
+    """
+    _show_target(target)
+    time.sleep(SETTLE_S)                            # an exclusive-fullscreen game minimises itself on losing focus
+    if W.is_window(game) and not W.is_minimized(game):
+        W.show_window(game, W.SW_MINIMIZE)
+    if target != "steam":
+        time.sleep(RETAKE_S)
+        if W.foreground_window()[1] in STEAM_EXES:
+            print(f"Minimize: Steam took the foreground back - {target} in front again")
+            _show_target(target)
+
+
+def _show_target(target: str) -> None:
+    """Bring the target (Steam Big Picture, the receiver window or the desktop) to the foreground."""
     if target == "steam":
         try:
             W.open_as_user(STEAM_BP)                # never as administrator; Steam takes the foreground itself
@@ -165,6 +184,3 @@ def _minimize(game: int, target: str) -> None:
         cb()                                        # the window's bring_to_front (force_foreground) on the Qt thread
     else:                                           # desktop, or no window to show
         W.force_foreground(W.shell_window())
-    time.sleep(SETTLE_S)                            # an exclusive-fullscreen game minimises itself on losing focus
-    if W.is_window(game) and not W.is_minimized(game):
-        W.show_window(game, W.SW_MINIMIZE)
