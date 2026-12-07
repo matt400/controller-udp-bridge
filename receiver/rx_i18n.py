@@ -608,6 +608,11 @@ EN: Final[dict[str, str]] = {
         "The folder is not a git repository (downloaded as ZIP?) - clone it: git clone https://github.com/matt400/controller-udp-bridge",
     "Nie znaleziono git w Program Files - zainstaluj Git for Windows dla wszystkich użytkowników (git-scm.com)":
         "git not found in Program Files - install Git for Windows for all users (git-scm.com)",
+    "Git for Windows jest zainstalowany w folderze, który może zmienić zwykły użytkownik ({dir}): receiver "
+    "działający jako administrator go nie uruchomi. Zainstaluj Git w C:\\Program Files albo zostaw zapis w tym "
+    "folderze tylko administratorom.":
+        "Git for Windows is installed in a folder an ordinary user can change ({dir}): the receiver running as administrator "
+        "will not run it. Install Git in C:\\Program Files or leave write access to that folder to administrators only.",
     "git pull nie powiódł się: {msg}": "git pull failed: {msg}",
     "Masz najnowszą wersję": "You have the latest version",
     "Zaktualizowano ({n} zmian): {old} → {new}": "Updated ({n} changes): {old} → {new}",

@@ -113,8 +113,11 @@ wersji nie jest już używany i można go usunąć.
   przy następnym starcie jako administrator; receiver uruchomiony ręcznie jako administrator bez nich jest zgłaszany w
   Ustawienia → Bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
   administrator też nie wczytuje modułów z Twojego `PYTHONPATH`. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
-  pełną ścieżką, a aktualizacja jako administrator używa tylko Gita zainstalowanego dla wszystkich użytkowników (Program
-  Files), nigdy z `PATH` ani z Twojego profilu. Steam Big Picture (długie PS, minimalizacja do Steam) jest otwierany
+  pełną ścieżką, a aktualizacja jako administrator używa tylko Gita zainstalowanego dla wszystkich użytkowników, nigdy
+  z `PATH` ani z Twojego profilu: z `C:\Program Files` albo z folderu zapisanego przez Git for Windows w rejestrze (np. na
+  innym dysku), jeśli ani on, ani żaden folder nad nim nie może zmienić zwykły użytkownik. Folder na innym dysku często
+  dziedziczy z katalogu głównego „Użytkownicy uwierzytelnieni: Modyfikacja”; taka instalacja jest odrzucana i pokazana
+  w Ustawienia → Bezpieczeństwo. Steam Big Picture (długie PS, minimalizacja do Steam) jest otwierany
   przez Eksplorator, więc Steam startuje z Twoimi uprawnieniami, a nie jako administrator: obsługa `steam://` jest
   czytana z części rejestru, do której Twoje programy mogą pisać. .NET 10 nie jest instalowany przez receiver (winget leży w folderze, do
   którego Twoje programy mogą pisać): Ustawienia → Pady kopiują polecenie instalacji do zwykłego terminala, potem

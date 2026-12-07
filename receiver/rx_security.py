@@ -3,6 +3,8 @@
   code_exposed() an elevated receiver whose code (or .git) a regular user can change - the updater refuses git then
   elevation_exposed()  code_exposed() or a Python / own HIDMaestro DLL a regular user can change - then no task may start the
                  receiver as administrator without a UAC prompt (rx_autostart.demote)
+  trusted_git()  the git an elevated receiver may run: Program Files on C:, or the Git for Windows install the registry
+                 names (e.g. on another drive) when no ordinary user can change it or any folder above it
   issues()       list of problems (Issue): no HMAC key, the paired key file readable without elevation (rx_keyfile), DSU
                  server reachable from the network, receiver or Python folder or an own HIDMaestro.Core.dll (Settings ->
                  Pads) writable without administrator rights (the receiver runs as administrator - an ordinary program
@@ -70,7 +72,7 @@ SAFE_ENV: Final = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSH_COMMAND": pinned_s
 class Issue:
     """One security problem: a stable code for tests and the log, and the text shown in the window."""
 
-    code: str        # key / keyfile / dsu / folder / python / dll / flags
+    code: str        # key / keyfile / dsu / folder / python / dll / git / flags
     text: str        # user-facing description (translated)
 
 
@@ -148,6 +150,78 @@ def elevation_exposed() -> bool:
     return code_exposed() or w.code_exposed(python_dir()) is True or any(w.code_exposed(p) is True for p in own_dll_paths())
 
 
+# Git for Windows records its install folder here (machine-wide installs only; HKLM is writable by administrators only)
+GIT_FOR_WINDOWS_KEY: Final = r"SOFTWARE\GitForWindows"
+GIT_EXE_IN_INSTALL: Final = ("cmd", "git.exe")
+
+
+def _registry_install_path() -> str | None:
+    """Return InstallPath of the machine-wide Git for Windows (64-bit registry view), or None (none, not Windows, an error)."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, GIT_FOR_WINDOWS_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            value, kind = winreg.QueryValueEx(k, "InstallPath")
+    except (ImportError, OSError):
+        return None
+    return value if kind == winreg.REG_SZ and isinstance(value, str) and value else None
+
+
+def registered_git() -> str | None:
+    """Return git.exe of the Git for Windows install the registry names, or None when there is none or the file is missing."""
+    if not (install := _registry_install_path()):
+        return None
+    exe = os.path.join(install, *GIT_EXE_IN_INSTALL)
+    return exe if os.path.isfile(exe) else None
+
+
+def exposed_link(path: str) -> str | None:
+    """Return the first item on the way from ``path`` up to its drive root that an ordinary user could change, or None.
+
+    Checking the git folder alone is not enough: with the right to rename a folder above it, a user could move the real one
+    aside and put their own git.exe at the same path. So the file and every folder above it must be admin-owned and not
+    writable by ordinary users (rx_winapi.code_exposed). The drive root is special: every root lets users create folders, so
+    only the rights that would move or replace a folder under it count (rx_winapi.ROOT_SWAP_RIGHTS). An unknown answer
+    counts as exposed: this decides what runs as administrator.
+    """
+    w = _winapi()
+    if w is None:
+        return None
+    p = os.path.abspath(path)
+    while (parent := os.path.dirname(p)) != p:
+        if w.code_exposed(p) is not False:
+            return p
+        p = parent
+    rights = w.low_priv_rights(p)
+    if w.admin_owned(p) is not True or rights is None or rights & w.ROOT_SWAP_RIGHTS:
+        return p
+    return None
+
+
+def trusted_git() -> tuple[str | None, str]:
+    """Find the git an elevated receiver may run.
+
+    Program Files on the system drive comes first (gitupdate.GIT_PATHS - Windows protects it). Otherwise the install the
+    registry names is used if no ordinary user can change it (exposed_link); git from PATH or a per-user install never is.
+
+    Returns:
+        (git.exe or None, the folder that blocks the registered install - "" when nothing blocks it).
+    """
+    if found := gitupdate.find_git(trusted_only=True):
+        return found, ""
+    if (git := registered_git()) is None:
+        return None, ""
+    if (bad := exposed_link(git)) is not None:
+        return None, bad
+    return git, ""
+
+
+def git_exposed_text(bad: str) -> str:
+    """The message shown when the registered git cannot be used because ``bad`` is writable by ordinary users."""
+    return _("Git for Windows jest zainstalowany w folderze, który może zmienić zwykły użytkownik ({dir}): receiver "
+             "działający jako administrator go nie uruchomi. Zainstaluj Git w C:\\Program Files albo zostaw zapis w tym "
+             "folderze tylko administratorom.").format(dir=bad)
+
+
 def issues() -> list[Issue]:
     """Collect the current security problems.
 
@@ -184,6 +258,8 @@ def issues() -> list[Issue]:
                                       "użytkownik: dowolny program może go podmienić, a receiver wczytuje go jako "
                                       "administrator. Przenieś go do folderu receivera albo wyczyść ścieżkę (wersja "
                                       "pobierana automatycznie jest sprawdzana sumą SHA-256).")))
+        if bad := trusted_git()[1]:
+            out.append(Issue("git", git_exposed_text(bad)))
         if not w.started_safely():
             out.append(Issue("flags", _("Receiver działa jako administrator, ale bez -E -s: Python wczytał pakiety z profilu "
                                         "użytkownika i zmienne PYTHON*, które może zmienić każdy program. Uruchom go "
