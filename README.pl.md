@@ -140,6 +140,9 @@ profile zostają, a receiver robi ich kopię (Ustawienia → Kopie). Domyślnie 
 `update_channel = "main"` w `receiver.toml` i `sender.toml`, żeby śledzić gałąź main (bez weryfikacji). Nowa wersja,
 która nie wystartuje, sama się wycofuje (zob. [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md#aktualizacje)).
 
+Do codziennego użytku zobacz zalecaną konfigurację w [docs/KONFIGURACJA.pl.md](docs/KONFIGURACJA.pl.md#zalecana-konfiguracja-na-co-dzień)
+(sparowany klucz, `in_bind`, reguła zapory tylko dla sieci prywatnej, kanał aktualizacji).
+
 ## Problemy
 
 Najczęstsze:

@@ -269,6 +269,9 @@ widzi w sieci.
 | Przejęte konto GitHub albo zły merge docierający przez **Aktualizuj** do roota / administratora | kanał stable instaluje tylko tagi wydań podpisane kluczem z `common/allowed_signers` (czytanym z zainstalowanej wersji), tylko przewinięcie do przodu, przesunięte tagi odrzucane; `main` to świadomy wybór |
 | Aktualizacja, która psuje start (a z nim przycisk Aktualizuj) | okres próbny z automatycznym wycofaniem do poprzedniego commita (strażnik w procesie, sprawdzenie przy następnym starcie, jednostka systemd `OnFailure=` nadajnika spoza repozytorium), limit startów |
 
+Jeszcze nieobjęte: ilość kodu działającego z uprawnieniami (cały receiver jako administrator, nadajnik jako root) - zob.
+plan w [UPRAWNIENIA.pl.md](UPRAWNIENIA.pl.md).
+
 ## Zgłaszanie problemu
 
 Załóż zgłoszenie (issue) na GitHubie. Coś, co nie powinno być publiczne: prywatne zgłoszenie podatności na GitHubie

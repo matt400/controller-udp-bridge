@@ -89,6 +89,20 @@ changeable from the window: `host`, `port`, `key`, the `*_file` paths, `bt_adapt
 in `settings.json` (`sender.values`: only what differs from `sender.toml`) and sends it again when the sender comes online.
 Changes need the HMAC key on both sides and protocol v3; without them the sender refuses and the window says why.
 
+## Recommended setup (daily driver)
+
+What a PC you play on every day should run with:
+- **A paired key**, `key` empty on both sides (Settings → Security → Pair with the sender). A hand-typed key only if it is
+  random (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); a weak one is reported at startup.
+- **`in_bind` = the PC's address on the sender's network** (Settings → Security names it once the sender is connected),
+  not `0.0.0.0`: packets from a VPN or public Wi-Fi never reach the receiver.
+- **Windows firewall rule for UDP `in_port` on the Private profile only** (and the network set to Private), instead of
+  allowing the program everywhere when Windows asks.
+- **`update_channel = "stable"`** on both sides once the repository publishes signed releases; until then `main` is the
+  conscious choice ([SECURITY.md](SECURITY.md#updates)).
+- `dsu_bind = "127.0.0.1"` (the default) unless an emulator runs on another device; then `dsu_allow` with its address.
+- `stale_s` at the default 1.0 on Wi-Fi.
+
 ## Updating
 
 The **Update** button in the window (or in the tray icon menu) updates **both sides**:

@@ -141,6 +141,9 @@ release tags are installed (`update_channel = "stable"`); until the repository s
 `common/allowed_signers`, set `update_channel = "main"` in `receiver.toml` and `sender.toml` to follow the main branch
 (unverified). A new version that fails to start is rolled back by itself (see [docs/SECURITY.md](docs/SECURITY.md#updates)).
 
+For everyday use see the recommended setup in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#recommended-setup-daily-driver)
+(paired key, `in_bind`, a firewall rule for the private network only, the update channel).
+
 ## Problems
 
 Most common:

@@ -88,6 +88,20 @@ Nie da się zmienić z okna: `host`, `port`, `key`, ścieżek `*_file`, `bt_adap
 `settings.json` (`sender.values`: tylko to, co różni się od `sender.toml`) i wysyła go ponownie, gdy nadajnik wraca online.
 Zmiany wymagają klucza HMAC po obu stronach i protokołu v3; bez nich nadajnik odmawia, a okno podaje powód.
 
+## Zalecana konfiguracja (na co dzień)
+
+Z czym powinien działać PC, na którym grasz codziennie:
+- **Sparowany klucz**, `key` puste po obu stronach (Ustawienia → Bezpieczeństwo → Sparuj z nadajnikiem). Ręczny klucz
+  tylko losowy (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); słaby jest zgłaszany przy starcie.
+- **`in_bind` = adres PC w sieci nadajnika** (Ustawienia → Bezpieczeństwo podają go, gdy nadajnik się połączy), a nie
+  `0.0.0.0`: pakiety z VPN albo publicznego Wi-Fi nie dotrą do receivera.
+- **Reguła zapory Windows dla UDP `in_port` tylko w profilu prywatnym** (i sieć ustawiona jako prywatna), zamiast
+  zezwalania programowi wszędzie, gdy Windows zapyta.
+- **`update_channel = "stable"`** po obu stronach, gdy repozytorium publikuje podpisane wydania; do tego czasu `main` to
+  świadomy wybór ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)).
+- `dsu_bind = "127.0.0.1"` (domyślnie), chyba że emulator działa na innym urządzeniu; wtedy `dsu_allow` z jego adresem.
+- `stale_s` domyślne 1.0 przy Wi-Fi.
+
 ## Aktualizacja
 
 Aktualizacja: przycisk **Aktualizuj** w oknie (albo w menu ikony w zasobniku) aktualizuje **obie strony**:
