@@ -15,12 +15,20 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - okno receivera w trybie TV: pad steruje tylko paskiem parowania i blokiem parowania w Ustawienia → Bezpieczeństwo;
 - nadajnik: aktualizacja, wyłączanie padów i ustawienia Wake-on-LAN / zdarzeń do dziennika z sieci są odrzucane
   (Wake-on-LAN z pada działa z ostatnio zapisanymi ustawieniami); z operacji Bluetooth działają tylko lista, skan,
-  parowanie i łączenie (żeby pierwszy pad dało się sparować z nadajnikiem bez ekranu) - rozłączanie, usuwanie,
-  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”. Haptyka HD, dźwięk do głośnika i self-test pada z sieci
-  są odrzucane (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
-- receiver trzyma adres nadajnika, dopóki nadajnik działa: niepodpisany pakiet z innego hosta nie przekieruje do siebie
-  wibracji, spustów ani ustawień (nadajnik po restarcie jest przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
+  parowanie i łączenie - rozłączanie, usuwanie, zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”.
+  Parowanie nowego urządzenia Bluetooth wymaga kogoś przy padach: działa tylko przez 2 minuty po przytrzymaniu
+  **Create + Options** na padzie już połączonym z nadajnikiem przy otwartym panelu Bluetooth w oknie (pad mignie na
+  niebiesko) albo gdy z nadajnikiem nie jest jeszcze sparowany żaden pad (pierwszy pad nadajnika bez ekranu); w innym
+  wypadku okno każe przytrzymać Create + Options. Haptyka HD, dźwięk do głośnika i self-test pada z sieci są odrzucane
+  (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
+- receiver trzyma adres nadajnika, dopóki nadajnik działa, i odrzuca każdy pakiet z innego hosta: taki pakiet nie
+  przekieruje do siebie wibracji, spustów ani ustawień i nie trafi do padów, dziennika zdarzeń, listy Bluetooth,
+  wersji / komunikatów aktualizacji nadajnika, jego ustawień ani self-testu pada (nadajnik po restarcie jest
+  przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
   PC w sieci nadajnika) odcina pakiety z innych sieci.
+- sfałszowane pakiety nie wyczerpią pamięci: pakiety dla slotu pada, którego receiver nie ma, są odrzucane przed dalszą
+  obsługą, a filtry duplikatów po obu stronach pamiętają ograniczoną liczbę strumieni (najpierw znikają te, które milczą
+  od sekundy), niezależnie od tego, ile różnych pakietów przyjdzie.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
 pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).
@@ -112,7 +120,10 @@ wersji nie jest już używany i można go usunąć.
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
   przy następnym starcie jako administrator; receiver uruchomiony ręcznie jako administrator bez nich jest zgłaszany w
   Ustawienia → Bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
-  administrator też nie wczytuje modułów z Twojego `PYTHONPATH`. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
+  administrator też nie wczytuje modułów z Twojego `PYTHONPATH`, i pełną ścieżką, nigdy `python` z `PATH` ani z
+  bieżącego folderu: interpreter zapisany przez receiver przy ostatnim starcie jako administrator
+  (`receiver\interpreter.txt`, ten sam, którego używa każdy start z uprawnieniami), a bez niego `py.exe` z folderu
+  Windows - przed użyciem `update.bat` uruchom raz receiver jako administrator. Narzędzia systemowe (schtasks, icacls, shutdown, DisplaySwitch) są uruchamiane z System32
   pełną ścieżką, a aktualizacja jako administrator używa tylko Gita zainstalowanego dla wszystkich użytkowników, nigdy
   z `PATH` ani z Twojego profilu: z `C:\Program Files` albo z folderu zapisanego przez Git for Windows w rejestrze (np. na
   innym dysku), jeśli ani on, ani żaden folder nad nim nie może zmienić zwykły użytkownik. Folder na innym dysku często
@@ -166,7 +177,9 @@ nadajnik sprawdza pod kątem zakresu; adresu, portu, klucza i ścieżek plików 
 
 Parowanie z okna działa tylko dla padów do gier; tylko pady dostają flagę „zaufany” (zaufane urządzenie może łączyć
 się samo). Po parowaniu adapter przestaje przyjmować parowanie. Urządzenie wciąż może udawać pada - paruj tylko,
-patrząc na listę.
+patrząc na listę. Bez klucza nadajnik paruje nowe urządzenie tylko zaraz po przytrzymaniu Create + Options na
+połączonym padzie albo przed pierwszym padem (zob. „Co działa bez klucza”), więc host w sieci sam nie dołoży
+fałszywego pada.
 
 ## Tekst z sieci w oknie
 

@@ -1108,6 +1108,8 @@ EN: Final[dict[str, str]] = {
     "Bluetooth nadajnika wyłączony": "the sender's Bluetooth is off",
     "trwa inna operacja - spróbuj za chwilę": "another operation is running - try again in a moment",
     "wymaga sparowania z nadajnikiem": "needs pairing with the sender",
+    "przytrzymaj Create + Options na połączonym padzie i spróbuj ponownie (albo sparuj z nadajnikiem)":
+        "hold Create + Options on a connected pad and try again (or pair with the sender)",
     "BLUETOOTH NADAJNIKA": "SENDER BLUETOOTH",
     "Bluetooth nadajnika": "Sender Bluetooth",
     "Brak urządzeń - uruchom skanowanie i włącz tryb parowania na padzie.":

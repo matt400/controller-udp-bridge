@@ -14,13 +14,20 @@ remap profile. Everything that reaches beyond the game is off:
   close the game, swap players), taking the master over with PS + R3, the console mode and minimizing the game, the game's sound and HD haptics sent to the pad;
 - receiver window in TV mode: the pad reaches only the pairing bar and the pairing block in Settings → Security;
 - sender: update, pad power-off and the Wake-on-LAN / event log settings from the network are refused (Wake-on-LAN
-  from the pad keeps its last saved settings); of the Bluetooth operations only list, scan, pair and
-  connect run (so a first pad can still be paired to a sender without a screen) - disconnect, forget, power and the
-  adapter choice answer "needs pairing". HD haptics, speaker audio and the pad self-test from the network are dropped
-  (the window's self-test asks for pairing); the game's rumble, lightbar, player LEDs and trigger effects still work;
-- the receiver keeps the sender's address while the sender is alive: an unsigned packet from another host does not
-  redirect rumble, triggers or settings to itself (a restarted sender is taken over once the old address has been
-  silent for 3 s). `in_bind` (the PC's address on the sender's network) keeps packets from other networks out.
+  from the pad keeps its last saved settings); of the Bluetooth operations only list, scan, pair and connect run -
+  disconnect, forget, power and the adapter choice answer "needs pairing". Pairing a new Bluetooth device needs
+  someone at the pads: it runs only within 2 minutes after **Create + Options** were held on a pad already connected
+  to the sender while the Bluetooth panel is open in the window (the pad flashes blue), or while no pad is paired with
+  the sender yet (the first pad of a sender without a screen); otherwise the window says to hold Create + Options. HD
+  haptics, speaker audio and the pad self-test from the network are dropped (the window's self-test asks for pairing);
+  the game's rumble, lightbar, player LEDs and trigger effects still work;
+- the receiver keeps the sender's address while the sender is alive and drops every packet from another host: such a
+  packet neither redirects rumble, triggers or settings to itself nor reaches the pads, the event log, the Bluetooth
+  list, the sender's version / update messages, its settings or the pad self-test (a restarted sender is taken over once
+  the old address has been silent for 3 s). `in_bind` (the PC's address on the sender's network) keeps packets from other networks out.
+- forged packets cannot exhaust memory: packets for a pad slot the receiver does not have are dropped before any
+  further handling, and the duplicate filters on both sides remember a bounded number of streams (the ones silent for a
+  second go first), however many distinct packets arrive.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
 carries a freshness token, so a recorded packet sent again later is rejected (replay protection).
@@ -110,7 +117,10 @@ older version is no longer used and can be deleted.
   (`%APPDATA%\Python`), which any of your programs could change. A task made by an older version gets the flags at the
   next start as administrator; a receiver started by hand as administrator without them is reported in Settings →
   Security. `update.bat` starts Python with the same flags, so running it as administrator does not load modules from
-  your `PYTHONPATH` either. System tools (schtasks, icacls, shutdown, DisplaySwitch) are run from System32 by full path, and the
+  your `PYTHONPATH` either, and by full path, never `python` from `PATH` or the current folder: the interpreter the
+  receiver recorded when it last ran as administrator (`receiver\interpreter.txt`, the same one every elevated start
+  uses), or without it `py.exe` from the Windows folder - start the receiver as administrator once before using
+  `update.bat`. System tools (schtasks, icacls, shutdown, DisplaySwitch) are run from System32 by full path, and the
   updater running as administrator uses only Git installed for all users, never one from `PATH` or your profile: from
   `C:\Program Files`, or from the folder Git for Windows recorded in the registry (e.g. on another drive) when neither
   it nor any folder above it can be changed by an ordinary user. A folder on another drive often inherits "Authenticated
@@ -159,7 +169,9 @@ in `sender.toml` switches the feature off.
 
 Pairing from the window works only for game controllers; only pads get the "trusted" flag (a trusted device can
 connect by itself). After pairing the adapter is no longer pairable. A device can still pretend to be a pad - pair
-only while you are watching the list.
+only while you are watching the list. Without a key the sender pairs a new device only right after Create + Options
+held on a connected pad, or before its first pad (see "What works without a key"), so a host on the network cannot
+add a fake pad by itself.
 
 ## Text from the network in the window
 

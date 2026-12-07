@@ -19,6 +19,7 @@ net.handlers.scfg = lambda *values: scfgs.append(values)
 net.handlers.command = lambda idx, cmd, arg: cmds.append(cmd)
 net.handlers.bt = lambda op, arg, mac: bts.append(op)
 net.handlers.bt_refused = lambda op, mac: refused.append((op, mac))
+net.handlers.bt_pair_ok = lambda now: True       # the keyless pairing gate open (its own test: test_bt_pair_gate_tx.py)
 
 
 def deliver(pc, sender_codec, packets):

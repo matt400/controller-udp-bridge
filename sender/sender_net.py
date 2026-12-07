@@ -23,7 +23,7 @@ from pairing import PAIR_VER
 import sender_events as events
 import sender_selftest as selftest
 import sender_state as state
-from proto import (BODY, E_NET_DOWN, E_NO_RECEIVER, HAPT_CHUNK, HAPT_DATA_AT, HEADER_LEN, NO_KEY_BT_OPS, NO_KEY_CMDS,
+from proto import (BODY, BT_PAIR, E_NET_DOWN, E_NO_RECEIVER, HAPT_CHUNK, HAPT_DATA_AT, HEADER_LEN, NO_KEY_BT_OPS, NO_KEY_CMDS,
                    NS_PER_MS, RTT_NONE, SPK_BYTES, SPK_DATA_AT, T_BTCMD, T_CFGSET, T_CMD, T_FB, T_HAPT, T_LEDS, T_PING, T_PONG2,
                    T_SCFG, T_SPK, T_STCMD, T_TRIG3, UINT32_MASK, VER3, VER_SHIFT, Codec, EpochClock, Field, SeqFilter)
 from sender_config import C
@@ -132,6 +132,7 @@ class Handlers:
     scfg: ScfgFn | None = None
     bt: BtFn | None = None
     bt_refused: Callable[[int, bytes], None] | None = None   # a btcmd outside NO_KEY_BT_OPS without a key: (op, MAC) -> BTR_NO_KEY
+    bt_pair_ok: Callable[[float], bool] | None = None        # without a key: may BT_PAIR run now (gesture / first pad); None = never
     cfg: CfgFn | None = None
     selftest: SelftestFn | None = None
     pairing: Callable[[bytes], None] | None = None      # a pairing packet (common/pairing.py): not a protocol packet, no codec
@@ -420,7 +421,10 @@ class Net:
             self._on_audio(t, idx, sq, data, now)
 
     def _on_request(self, t: int, idx: int, sq: int, data: bytes, now: float) -> None:
-        """A command (cmd) or a phone Bluetooth operation (btcmd); without a key only NO_KEY_CMDS / NO_KEY_BT_OPS run (fail-closed)."""
+        """A command (cmd) or a phone Bluetooth operation (btcmd); without a key only NO_KEY_CMDS / NO_KEY_BT_OPS run (fail-closed).
+
+        Of those, BT_PAIR runs without a key only when bt_pair_ok allows it (a gesture on a connected pad, or no pad paired yet).
+        """
         h, fresh = self.handlers, self.fb_filter.fresh
         if t == T_CMD:
             if fresh(("cmd", idx, data[HEADER_LEN]), sq, now) and h.command is not None:
@@ -431,10 +435,11 @@ class Net:
                     self._refused(f"command {cmd}", now)
         elif fresh(("bt", data[HEADER_LEN]), sq, now) and h.bt is not None:
             op, arg, mac = BODY[T_BTCMD].unpack_from(data, HEADER_LEN)
-            if self.keyed() or op in NO_KEY_BT_OPS:
+            if self.keyed() or (op in NO_KEY_BT_OPS and (op != BT_PAIR or (h.bt_pair_ok is not None and h.bt_pair_ok(now)))):
                 h.bt(op, arg, mac)
             else:
-                self._refused(f"Bluetooth operation {op}", now)
+                self._refused("Bluetooth pairing (hold Create + Options on a connected pad first)" if op == BT_PAIR
+                              else f"Bluetooth operation {op}", now)
                 if h.bt_refused is not None:
                     h.bt_refused(op, mac)
 

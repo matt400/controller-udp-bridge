@@ -13,6 +13,11 @@ The protocol and the crypto are in common/pairing.py; this module is the sender'
                     pad; after the reveal every new press of a sequence button on it is checked at once - the first wrong
                     one ends the attempt (one guess per session)
 
+  bt_pair_open(now) without an HMAC key and while the window's Bluetooth panel is open (bt_panel_open), the same
+                    Create + Options hold on a connected pad also opens BT_PAIR_OPEN_S in which the window may pair a new
+                    Bluetooth pad (sender_bt.pair_allowed_keyless): a request from the LAN alone must not add a trusted
+                    device to the sender, and in a game (no panel open) the hold does nothing
+
 Nothing happens before the gesture on a pad here, and the exchange runs only for the ticket that the gesture sent to the
 PC: a hello from someone else (UDP from the PC's address is trivial to spoof on the LAN) cannot start an exchange, spend the
 MAX_REVEALS budget or end the user's pairing, because he never sees the ticket nor the window's session id. The commitment
@@ -41,6 +46,7 @@ from sender_config import C
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Callable
 
     from sender_ctrl import Ctrl
 
@@ -99,6 +105,11 @@ current: _Session | None = None
 _request: _Request | None = None
 _ticket: _Ticket | None = None
 _hold: tuple[Ctrl, asyncio.TimerHandle] | None = None     # the pad holding Create + Options and its ARM_HOLD_S timer
+BT_PAIR_OPEN_S: Final = 120.0     # without a key: how long after the gesture the window may pair a new Bluetooth pad
+_bt_hold: tuple[Ctrl, asyncio.TimerHandle] | None = None  # the pad holding Create + Options for the Bluetooth pairing window
+_bt_open_until = float("-inf")      # monotonic end of that window
+# whether the window's Bluetooth panel is open now (sender_bt.Bluetooth.active, wired by sender_controller); None = never
+bt_panel_open: Callable[[float], bool] | None = None
 _other_replied = float("-inf")      # monotonic time of the last answer to any other hello without the ticket
 _reveals: deque[float] = deque()    # monotonic times of the completed exchanges (sequences derived), for MAX_REVEALS
 
@@ -385,6 +396,33 @@ def _armed(s: _Session, c: Ctrl) -> None:
         _send_status(s)
 
 
+def bt_pair_open(now: float) -> bool:
+    """Whether Create + Options were held on a connected pad within the last BT_PAIR_OPEN_S (keyless Bluetooth pairing)."""
+    return now < _bt_open_until
+
+
+def _bt_opened(c: Ctrl) -> None:
+    """The hold lasted ARM_HOLD_S: open the Bluetooth pairing window (a pulse unless the receiver pairing just pulsed)."""
+    global _bt_hold, _bt_open_until
+    _bt_hold = None
+    _bt_open_until = time.monotonic() + BT_PAIR_OPEN_S
+    if _ticket is None and current is None:
+        c.local_pulse("pair_armed")
+    print(f"Bluetooth: Create + Options held - the window may pair a new pad for {BT_PAIR_OPEN_S:g} s")
+
+
+def _watch_bt_hold(c: Ctrl) -> None:
+    """Without a key: start the Bluetooth window's hold timer when Create + Options are both down, cancel it on release."""
+    global _bt_hold
+    held = c.mask & ARM_BITS == ARM_BITS
+    if held and _bt_hold is None:
+        if (h := state.call_later_if_running(ARM_HOLD_S, _bt_opened, c)) is not None:
+            _bt_hold = (c, h)
+    elif not held and _bt_hold is not None and _bt_hold[0] is c:
+        _bt_hold[1].cancel()
+        _bt_hold = None
+
+
 def on_mask(c: Ctrl) -> None:
     """A button change of pad c (called after every button change; returns at once when nothing is pairing)."""
     s = current
@@ -392,14 +430,19 @@ def on_mask(c: Ctrl) -> None:
         _armed(s, c)
     elif _request is not None and _ticket is None and request_alive(time.monotonic()):
         _watch_hold(c)
+    if not net.link.keyed() and (_bt_hold is not None or ((p := bt_panel_open) is not None and p(time.monotonic()))):
+        _watch_bt_hold(c)             # after the receiver pairing's own timer: one pulse when both fire together
 
 
 def reset() -> None:
-    """Forget any request, ticket and session, and the budget (tests, shutdown)."""
-    global current, _request, _other_replied
+    """Forget any request, ticket and session, the budget and the Bluetooth pairing window (tests, shutdown)."""
+    global current, _request, _other_replied, _bt_hold, _bt_open_until
     if current is not None:
         _cancel_timers(current)
     _drop_ticket()
     _drop_hold()
+    if _bt_hold is not None:
+        _bt_hold[1].cancel()
+    _bt_hold, _bt_open_until = None, float("-inf")
     current, _request, _other_replied = None, None, float("-inf")
     _reveals.clear()

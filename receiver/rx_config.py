@@ -88,6 +88,52 @@ def keyless() -> bool:
     return not getattr(C, "KEY", b"")
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = "receiver.toml"     # loaded without --config when it lies next to the receiver
+# The interpreter of the elevated receiver, written by it at startup for update.bat: run as administrator, the batch file
+# must not start "python" from PATH or the current folder (a user's folder could come first) - it starts this one, with
+# PY_FLAGS. Inside the receiver folder: when the folder is secured only administrators can change it.
+INTERPRETER_FILE: Final = os.path.join(HERE, "interpreter.txt")
+
+
+def interpreter(windowed: bool | None = None) -> str:
+    """The full path of the Python the receiver starts itself and its helpers with (one place for every elevated start).
+
+    Args:
+        windowed: None = the kind running now (sys.executable: a restart keeps python / pythonw); True = pythonw.exe next
+            to it (autostart: no console); False = python.exe next to it (update.bat: a console for git / pip output).
+            The other kind is used only when it exists in the same folder.
+    """
+    exe = os.path.abspath(sys.executable)
+    if windowed is None:
+        return exe
+    alt = os.path.join(os.path.dirname(exe), "pythonw.exe" if windowed else "python.exe")
+    return alt if os.path.isfile(alt) else exe
+
+
+def elevated_command(script: str, *args: str) -> list[str]:
+    """The command that runs ``script`` (made absolute) with :func:`interpreter` and PY_FLAGS (restart, elevation)."""
+    return [interpreter(), *PY_FLAGS, os.path.abspath(script), *args]
+
+
+def record_interpreter(path: str = INTERPRETER_FILE) -> bool:
+    """Write the console interpreter for update.bat when it changed; True when written.
+
+    Called only by a receiver running as administrator, so the file names the same Python every elevated start uses. A
+    failed write (a folder the process cannot write to) is not an error: update.bat then falls back to the py launcher.
+    """
+    exe = interpreter(windowed=False)
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read().strip() == exe:
+                return False
+    except OSError:
+        pass
+    from fileio import write_file
+    try:
+        write_file(path, exe + "\r\n")
+    except OSError as e:
+        print(f"Cannot record the interpreter for update.bat in {path}: {e}")
+        return False
+    return True
 
 
 LOG_ROTATE_BYTES: Final = 1_000_000   # a log larger than this is moved to <log>.1 (at startup and while running)
@@ -118,10 +164,7 @@ def autostart_command(argv: Sequence[str] | None = None) -> tuple[str, str]:
     """
     import subprocess
 
-    exe = sys.executable
-    pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    if os.path.exists(pyw):
-        exe = pyw
+    exe = interpreter(windowed=True)
     args = list(sys.argv[1:] if argv is None else argv)
     extra: list[str] = []
     i = 0

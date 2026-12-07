@@ -279,3 +279,5 @@ receiver/reports/
 receiver/hidmaestro/
 # start jako administrator przez zadanie (receiver_controller.elevate)
 receiver/.elevate_try
+# the elevated receiver's interpreter for update.bat (rx_config.INTERPRETER_FILE)
+receiver/interpreter.txt

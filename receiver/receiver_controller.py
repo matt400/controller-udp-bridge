@@ -375,6 +375,8 @@ def main() -> None:
     import rx_winapi
     rx_winapi.init_process()
     rx_winapi.ensure_single_instance()
+    if rx_winapi.is_admin():
+        rx_config.record_interpreter()   # update.bat run as administrator starts this Python, never "python" from PATH
 
     _init_modules()
     slot_threads, fb_thread = _start_workers()

@@ -89,7 +89,8 @@ packet (idx 255) to the receiver from which scfg arrived; the receiver sends btc
   btcmd   (type 10) "BB6s"      PC -> sender (idx 255): operation BT_*, argument (BT_SCAN_START: seconds, at most
                                BT_SCAN_MAX_S; BT_POWER: 1 / 0; BT_ADAPTER: mode BTA_AUTO / BTA_MANUAL;
                                BT_ADAPTER_USE: the number N of the hciN controller from the btctrl list), the device's MAC (zeros = none).
-                               Without an HMAC key the sender runs only NO_KEY_BT_OPS and answers the rest with BTR_NO_KEY.
+                               Without an HMAC key the sender runs only NO_KEY_BT_OPS and answers the rest with BTR_NO_KEY
+                               (BT_PAIR only after Create + Options held on a connected pad, or before the first pad is paired).
                                BT_ADAPTER* only to a sender that reports the mode in btstate. BT_LIST = "panel open":
                                for BT_ACTIVE_S the sender sends the state and the device list every second, afterwards only the state
                                every 5 s
@@ -139,6 +140,7 @@ import secrets
 import struct
 import time
 import zlib
+from collections import OrderedDict
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol, TypeAlias, TypeVar
@@ -328,7 +330,8 @@ MAC_TEXT_DIGITS: Final = 2 * MAC_BYTES
 (BT_LIST, BT_SCAN_START, BT_SCAN_STOP, BT_PAIR, BT_CONNECT, BT_DISCONNECT, BT_REMOVE, BT_POWER, BT_ADAPTER,
  BT_ADAPTER_USE) = range(10)
 # Without an HMAC key: only what the first pad's setup on a sender without a screen needs (list, scan, pair, connect);
-# disconnect, forget, power and the adapter choice need a key (fail-closed, see NO_KEY_CMDS)
+# disconnect, forget, power and the adapter choice need a key (fail-closed, see NO_KEY_CMDS). BT_PAIR without a key runs
+# only right after Create + Options held on a connected pad, or while no pad is paired yet (the sender decides; else BTR_NO_KEY)
 NO_KEY_BT_OPS: Final = frozenset({BT_LIST, BT_SCAN_START, BT_SCAN_STOP, BT_PAIR, BT_CONNECT})
 # choice of the sender's Bluetooth controller: the best (a USB dongle before the built-in one), chosen in the window, unchanged (manual)
 BTA_AUTO, BTA_PICK, BTA_MANUAL = 1, 2, 3
@@ -796,14 +799,27 @@ class SeqFilter:
     After ``window`` seconds of silence it accepts any number (the other side may have restarted and begun from a random
     sequence number).
 
+    The table of streams is capped at ``max_keys``: the keys come from packet fields (slot, type, a command byte), and without
+    an HMAC key any host on the LAN can send packets, so an uncapped table grew by one entry per forged key and never shrank.
+    The entries are kept in the order of their last accepted packet, so the stale ones (silent for the whole window, which
+    would accept any number anyway) sit at the front and go first, in O(1) each. When every entry is still within the window
+    (a flood), the oldest one is dropped: that stream then accepts its next packet whatever its number - a lost duplicate
+    check for one stream, never an unbounded table and never a refused new stream.
+
     Attributes:
         window: The silence, in seconds, after which any sequence number is accepted again.
+        max_keys: The most streams remembered at once.
     """
 
-    def __init__(self, window: float = 1.0) -> None:
-        """Create a filter with the given silence window in seconds."""
+    MAX_KEYS: Final = 4096          # far above the real streams (a few per pad slot, one per sender setting / command)
+
+    def __init__(self, window: float = 1.0, max_keys: int = MAX_KEYS) -> None:
+        """Create a filter with the given silence window in seconds and a cap on the remembered streams."""
+        if max_keys < 1:
+            raise ValueError("max_keys must be at least 1")
         self.window = window
-        self._seen: dict[Hashable, tuple[int, float]] = {}
+        self.max_keys = max_keys
+        self._seen: OrderedDict[Hashable, tuple[int, float]] = OrderedDict()
 
     def fresh(self, key: Hashable, seq: int, now: float) -> bool:
         """Tell whether packet number ``seq`` of stream ``key`` is new.
@@ -816,11 +832,29 @@ class SeqFilter:
         Returns:
             True if ``seq`` is ahead of the last one (modulo 2**16) or the stream was silent for the whole window.
         """
-        last = self._seen.get(key)
-        if last is not None and now - last[1] < self.window and not 0 < ((seq - last[0]) & SEQ_MASK) < SEQ_HALF_RANGE:
-            return False
-        self._seen[key] = (seq, now)
+        seen = self._seen
+        last = seen.get(key)
+        if last is not None:
+            if now - last[1] < self.window and not 0 < ((seq - last[0]) & SEQ_MASK) < SEQ_HALF_RANGE:
+                return False
+            seen[key] = (seq, now)
+            seen.move_to_end(key)          # the order of the last accepted packet: the stale ones stay at the front
+            return True
+        if len(seen) >= self.max_keys:
+            self._make_room(now)
+        seen[key] = (seq, now)
         return True
+
+    def _make_room(self, now: float) -> None:
+        """Drop the streams silent for the whole window (front of the table), then the oldest one if still full."""
+        seen = self._seen
+        while seen:
+            _key, (_seq, t) = next(iter(seen.items()))
+            if now - t < self.window:
+                break
+            seen.popitem(last=False)
+        while len(seen) >= self.max_keys:
+            seen.popitem(last=False)
 
     def forget(self, match: Callable[[Any], bool]) -> None:
         """Forget every stream whose key satisfies ``match(key)`` (e.g. when a pad disconnects).
