@@ -221,8 +221,9 @@
   i inne: podwójne Share / View) minimalizuje grę na pierwszym planie i pokazuje zamiast niej wybrany ekran
   (`minimize_target`: domyślnie okno receivera, pulpit albo Steam Big Picture); to samo podwójne kliknięcie ponownie
   wraca do gry. Działa jak Alt+Tab, ale do znanego okna: cel przejmuje pierwszy plan, gra w pełnym ekranie (exclusive)
-  minimalizuje się sama po utracie fokusu, każda inna jest minimalizowana wprost. W trybie myszy touchpada podwójne
-  kliknięcie zostaje podwójnym kliknięciem myszy. Domyślnie tylko pad master (Ustawienia → Master → "Minimalizacja
+  minimalizuje się sama po utracie fokusu, każda inna jest minimalizowana wprost. W trybie myszy touchpada minimalizuje
+  tylko wtedy, gdy na pierwszym planie jest gra (drugie kliknięcie jest połykane); na pulpicie podwójne kliknięcie
+  zostaje kliknięciem myszy, więc powrót do gry stamtąd to pasek zadań / Alt+Tab. Domyślnie tylko pad master (Ustawienia → Master → "Minimalizacja
   gry"); jeśli gra wysypuje się po utracie fokusu, uruchom ją w oknie bez ramki.
 - **Pad master** (np. gdy grają dzieci): wybrane funkcje działają tylko na jednym padzie - tryb konsoli, akcje
   systemowe, długie PS, PS w grze / Steam, zrzut ekranu, zmiana profilu, mysz, czułość. Inny pad dostaje czerwone

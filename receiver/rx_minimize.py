@@ -13,9 +13,11 @@ desktop or Steam Big Picture. The same double press with no game in the foregrou
   a game    the console mode's rule (rx_games.in_game): a program outside the allowed list and outside NOT_GAMES;
             a game in the foreground is always minimised (even when another one is remembered - the new one replaces it)
 
-The pad's input still reaches the game (detection only observes it). A touchpad double click in the mouse mode is two
-mouse clicks, not this shortcut. The network thread only compares times; the window commands run on a short-lived
-worker thread, one at a time (a press during a running switch is dropped).
+The pad's input still reaches the game (detection only observes it). In the touchpad mouse mode the shortcut works only
+while a game is in the foreground (the first click is an ordinary mouse click, the second one is swallowed and minimises);
+with no game in front a double click stays a mouse double click, so restoring is a DS4-touch mode feature. The network
+thread only compares times; the window commands run on a short-lived worker thread, one at a time (a press during a
+running switch is dropped).
 """
 from __future__ import annotations
 
@@ -56,13 +58,21 @@ def has_touchpad(i: int) -> bool:
 
 
 # ---------------- network thread ----------------
-def on_touch_click(i: int) -> None:
+def on_touch_click(i: int) -> bool:
     """A touchpad click going down - one press of the series.
 
-    Not with PS held (PS + click toggles the mouse mode) and not in the mouse mode (there it is a mouse click).
+    Not with PS held (PS + click toggles the mouse mode). In the mouse mode only while a game is in the foreground
+    (S.game, no WinAPI call on the network thread): on the desktop it is a mouse click.
+
+    Returns:
+        True when this click started the toggle (the caller does not pass it on as a mouse click).
     """
-    if has_touchpad(i) and not S.mouse_mode[i] and not S.states[i].raw[0] & PS_BIT:
-        _press(i)
+    if not has_touchpad(i) or S.states[i].raw[0] & PS_BIT:
+        return False
+    if S.mouse_mode[i] and not rx_games.in_game():
+        _last.pop(i, None)            # a desktop series must not pair with a click made later in a game
+        return False
+    return _press(i)
 
 
 def on_state(i: int, mask: int, hx: int, hy: int, lt: int, rt: int) -> None:
@@ -84,24 +94,25 @@ def reset(i: int) -> None:
     _share.pop(i, None)
 
 
-def _press(i: int) -> None:
-    """Count one press; the second within the console mode's double-click window fires the toggle."""
+def _press(i: int) -> bool:
+    """Count one press; the second within the console mode's double-click window fires the toggle (True)."""
     ctl = rx_console.ctl
     if ctl is None:
-        return
+        return False
     now = time.monotonic()
     if now - _last.get(i, 0.0) > ctl.cfg.double_click_ms / 1000:
         _last[i] = now
-        return
+        return False
     _last[i] = 0.0                    # a third press starts a new series
     if not ctl.cfg.minimize or not rx_console.is_on():
-        return                        # outside the console mode a double click is just play - silently
+        return False                  # outside the console mode a double click is just play - silently
     if not master.check(i, "minimize"):
-        return
+        return False
     if not _busy.acquire(blocking=False):
         print(f"Minimize: controller {i} - previous switch still running, ignored")
-        return
+        return False
     threading.Thread(target=_run, args=(i, ctl.cfg.minimize_target), name="minimize", daemon=True).start()
+    return True
 
 
 # ---------------- worker ----------------
