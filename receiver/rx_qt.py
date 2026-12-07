@@ -595,7 +595,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         """A newly connected pad -> the window to the front, but not during a game (the same program list as the console mode).
 
         A connection = S.want (like the "connected" log entry and the console mode auto-ON), not S.alive: alive fades after
-        stale_s (0.5 s) of silence - a momentary signal gap pulled the window to the front, e.g. over Steam Big Picture.
+        stale_s (1 s by default) of silence - a momentary signal gap pulled the window to the front, e.g. over Steam Big Picture.
         """
         conn = tuple(w.is_set() for w in S.want)
         new = [i for i, (now, before) in enumerate(zip(conn, self._connected, strict=False)) if now and not before]

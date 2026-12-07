@@ -33,6 +33,7 @@ Najczęściej zmieniane:
 | `key` | oba | "" | wspólny klucz HMAC: podpisane pakiety i ochrona przed replay ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md)) |
 | `pair_file` | oba | `paired.json` | klucz z parowania w oknie (używany tylko, gdy `key` jest puste); "" = bez parowania |
 | `update_channel` | oba | stable | przycisk **Aktualizuj**: `stable` = tylko tagi wydań `v*` podpisane kluczem z `common/allowed_signers`; `main` = gałąź main, bez weryfikacji ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)) |
+| `stale_s` | receiver | 1.0 | cisza od pada dłuższa niż tyle [s] zeruje jego stan (przyciski, gałki, spusty puszczone); pad zostaje podłączony do `unplug_s`. Nadajnik wysyła heartbeat co 50 ms, więc nawet 1 s to 20 zgubionych pakietów: niższa wartość szybciej puszcza trzymane przyciski po prawdziwym zerwaniu, ale krótka czkawka Wi-Fi puszcza wtedy gaz albo hamulec w trakcie gry |
 | `in_bind` | receiver | 0.0.0.0 | adres, na którym słucha gniazdo padów; adres PC w sieci nadajnika = pakiety z innych sieci do niego nie docierają |
 | `dsu_bind` | receiver | 127.0.0.1 | adres serwera DSU; `0.0.0.0` = emulator na innym urządzeniu |
 | `dsu_allow` | receiver | [] | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów (np. `["192.168.1.30"]`); `[]` = dowolny |

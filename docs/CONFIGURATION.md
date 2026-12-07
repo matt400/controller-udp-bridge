@@ -33,6 +33,7 @@ Most often changed:
 | `key` | both | "" | shared HMAC key: signed packets and replay protection ([SECURITY.md](SECURITY.md)) |
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
 | `update_channel` | both | stable | the **Update** button: `stable` = only release tags `v*` signed with a key from `common/allowed_signers`; `main` = the main branch, unverified ([SECURITY.md](SECURITY.md#updates)) |
+| `stale_s` | receiver | 1.0 | silence from a pad longer than this [s] resets its state (buttons, sticks, triggers released); the pad stays plugged in until `unplug_s`. The sender sends a heartbeat every 50 ms, so even 1 s is 20 missed packets: lower values let go of held buttons sooner after a real drop, but a short Wi-Fi hiccup then releases the throttle or brake in the middle of a game |
 | `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
 | `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |

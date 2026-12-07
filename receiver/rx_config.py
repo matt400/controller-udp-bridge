@@ -41,7 +41,7 @@ DEFAULTS: dict[str, Any] = {
     "mouse_sens": 0.5,       # initial value 0.05-5 (too fast -> 0.35, too slow -> 0.8); later Settings -> Mouse
     "scroll_sens": 0.6,      # two-finger scrolling (wheel units per touchpad unit); 120 = 1 notch
     "scroll_natural": False, # True = the content follows the fingers (like on a phone)
-    "stale_s": 0.5,          # silence longer than this -> reset the state (anti "stuck buttons")
+    "stale_s": 1.0,          # silence longer than this -> reset the state (anti "stuck buttons"); 1 s rides out a Wi-Fi hiccup
     "unplug_s": 10.0,        # silence longer than this -> remove the virtual pad
     "allow": "",             # e.g. "192.168.1.50" - only packets from this IP
     "key": "",               # shared HMAC key (or the PADKEY environment variable)

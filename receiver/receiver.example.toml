@@ -22,7 +22,8 @@
 # mouse_sens = 0.5   # the starting value 0.05-5 (too fast -> 0.35, too slow -> 0.8); afterwards Settings -> Mouse (settings.json)
 # scroll_sens = 0.6   # two-finger scrolling (wheel units per touchpad unit); 120 = 1 notch
 # scroll_natural = false   # True = the content follows the fingers (like on a phone)
-# stale_s = 0.5   # silence longer than this -> reset the state (against "stuck buttons")
+# stale_s = 1.0   # silence longer than this -> reset the state (against "stuck buttons"); lower = held buttons let go
+#   sooner after a real drop, but a short Wi-Fi hiccup then releases the throttle / brake mid-game (docs/CONFIGURATION.md)
 # unplug_s = 10.0   # silence longer than this -> unplug the virtual DS4
 # allow = ""   # e.g. "192.168.1.50" - only packets from this IP
 # key = ""   # a shared HMAC key (or the PADKEY environment variable) - the same in the sender. Without it anyone on the
