@@ -32,7 +32,9 @@ Most often changed:
 | `haptics_motors` | sender | haptics | when a game rumbles during haptics: `haptics` (motors ignored, logged once) or `rumble` (motors pause the haptics) |
 | `key` | both | "" | shared HMAC key: signed packets and replay protection ([SECURITY.md](SECURITY.md)) |
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
+| `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
+| `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | touchpad mouse and scroll sensitivity |
 | `ps_modifier` | receiver | true | PS as the shortcut key (PS goes to the game on release) |
 | `ps_hold_action` | receiver | gamebar | long PS: `gamebar`, `bigpicture`, `none` |
@@ -102,8 +104,8 @@ online". A bar with a notice appears below the header (the **Update** button is 
   background 20 s after start and every 30 min, without downloading code and without a login prompt; also a one-time
   tray notification);
 - the sender has a different version than the receiver - "The sender has a different version (…) than the receiver
-  (…)". This requires git clones on both sides (`git clone https://github.com/matt400/controller-udp-bridge`, then on the
-  sender `install-service.sh` from that folder) and Git for Windows.
+  (…)". This requires git clones on both sides (on the sender the README's clone in `/opt` and
+  `install-service.sh` from that folder) and Git for Windows.
 Settings and profiles (`console.json`, `settings.json`, `remap.json`, `sender.toml`, `slots.json`) are left untouched,
 and after downloading a new version the receiver still makes a backup of them (Settings → Backups) - in case the new
 version changes something in them at startup.

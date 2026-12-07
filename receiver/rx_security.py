@@ -1,6 +1,8 @@
 """Receiver: security settings check - warnings in the log at startup and the Settings -> Security card.
 
   code_exposed() an elevated receiver whose code (or .git) a regular user can change - the updater refuses git then
+  elevation_exposed()  code_exposed() or a Python / own HIDMaestro DLL a regular user can change - then no task may start the
+                 receiver as administrator without a UAC prompt (rx_autostart.demote)
   issues()       list of problems (Issue): no HMAC key, the paired key file readable without elevation (rx_keyfile), DSU
                  server reachable from the network, receiver or Python folder or an own HIDMaestro.Core.dll (Settings ->
                  Pads) writable without administrator rights (the receiver runs as administrator - an ordinary program
@@ -25,6 +27,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Final
 
+import gitupdate
 import rx_keyfile
 from rx_config import HERE, C
 from rx_i18n import _
@@ -43,10 +46,10 @@ UNSAFE_ENV_NAMES: Final = frozenset({"SSH_ASKPASS", "CURL_CA_BUNDLE", "REQUESTS_
 # maps it to NUL, and a path it cannot find is skipped as well); the system file (Program Files)
 # stays. ssh (a git remote over SSH) would read ~/.ssh/config (ProxyCommand) - "-F none" reads no config file. It would also
 # trust the host keys in ~/.ssh/known_hosts, which any program of the user can rewrite: with a spoofed github.com in the LAN
-# the update would then pull someone else's code as administrator. The host keys come from github_known_hosts next to this
-# module instead (GitHub's published keys; the folder is writable by administrators only once secured), nothing is added to
+# the update would then pull someone else's code as administrator. The host keys come from common/github_known_hosts
+# instead (GitHub's published keys; the folder is writable by administrators only once secured), nothing is added to
 # it, and any other key is refused. A remote on another SSH host fails the check: such a remote needs https.
-KNOWN_HOSTS_FILE: Final = os.path.join(HERE, "github_known_hosts")
+KNOWN_HOSTS_FILE: Final = gitupdate.GITHUB_KNOWN_HOSTS
 
 
 def pinned_ssh_command(known_hosts: str) -> str:
@@ -133,6 +136,18 @@ def code_exposed() -> bool:
     return any(w.code_exposed(path) is True for path in protected_paths())
 
 
+def elevation_exposed() -> bool:
+    """Tell whether an elevated receiver loads anything a regular user can change: its code, its Python or an own DLL.
+
+    Such a receiver must not keep a task that starts it with the highest privileges (no UAC prompt): any program of the
+    user could change one of these files and get administrator rights at the next start. Not elevated / not Windows -> False.
+    """
+    w = _winapi()
+    if w is None or not w.is_admin():
+        return False
+    return code_exposed() or w.code_exposed(python_dir()) is True or any(w.code_exposed(p) is True for p in own_dll_paths())
+
+
 def issues() -> list[Issue]:
     """Collect the current security problems.
 
@@ -144,10 +159,11 @@ def issues() -> list[Issue]:
         out.append(Issue("key", _("Brak klucza HMAC: mysz z touchpada, akcje systemowe padów, tryb konsoli i dźwięk do pada są "
                                   "wyłączone, a nadajnik odrzuca z sieci aktualizację, wyłączanie padów i ustawienia "
                                   "Wake-on-LAN. Sparuj nadajnik poniżej albo ustaw ten sam klucz (key) w receiverze i w nadajniku.")))
-    if C.DSU_BIND not in LOCAL_HOSTS:
+    if C.DSU_BIND not in LOCAL_HOSTS and not C.DSU_ALLOW:
         out.append(Issue("dsu", _("Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy "
-                                  "i przyciski padów. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa na tym "
-                                  "komputerze.")))
+                                  "i przyciski padów, a podrobiony adres zamienia serwer w źródło ruchu do dowolnego "
+                                  "hosta. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa na tym komputerze, "
+                                  "albo dsu_allow na adres urządzenia z emulatorem.")))
     w = _winapi()
     if w is not None and rx_keyfile.exposed(C.PAIR_FILE) is True:     # not elevated too: that is when it stays readable
         out.append(Issue("keyfile", _("Plik klucza parowania ({file}) mogą odczytać programy uruchomione bez uprawnień "

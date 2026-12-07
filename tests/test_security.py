@@ -19,6 +19,13 @@ from chk import check, fails
 
 ST = (128, 128, 0, 128, 128, 0, 0, 0, 0, 80, 0, 0, 0, 8192, 0, 0, 0)
 
+
+def dsu_request(body):
+    """A DSU client packet with a correct CRC32 (computed with the CRC field zeroed, as clients do)."""
+    import zlib
+    raw = struct.pack("<4sHHII", b"DSUC", 1001, len(body), 0, 1) + body
+    return raw[:8] + struct.pack("<I", zlib.crc32(raw)) + raw[12:]
+
 # ---------- protocol v3 on the receiver side ----------
 C.KEY = b"sekret"
 rx_net._sender_clock = None
@@ -77,7 +84,7 @@ clients = []
 for _ in range(6):
     cli = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); cli.bind(("127.0.0.1", 0))
     body = struct.pack("<I", 0x100002) + bytes(8)
-    cli.sendto(struct.pack("<4sHHII", b"DSUC", 1001, len(body), 0, 1) + body, ("127.0.0.1", C.DSU_PORT))
+    cli.sendto(dsu_request(body), ("127.0.0.1", C.DSU_PORT))
     clients.append(cli)
 time.sleep(0.5)
 check(len(rx_dsu.dsu_clients) == 4, f"DSU client limit (spoofed addresses): {len(rx_dsu.dsu_clients)}")
@@ -112,6 +119,19 @@ check("key" in codes and "dsu" not in codes, f"no key: problem 'key'; DSU local 
 C.KEY, C.DSU_BIND = b"x", "0.0.0.0"
 codes = {i.code for i in rx_security.issues()}
 check(codes == {"dsu"}, f"DSU on the network: problem 'dsu': {codes}")
+C.DSU_ALLOW = frozenset({"192.168.1.30"})
+check("dsu" not in {i.code for i in rx_security.issues()}, "DSU on the network limited by dsu_allow: no problem")
+
+# DSU requests: magic, length, CRC32 and dsu_allow decide whether the server answers at all
+body = struct.pack("<I", 0x100002) + bytes(8)
+good = dsu_request(body)
+EMU, OTHER = ("192.168.1.30", 26761), ("192.168.1.66", 26761)
+check(rx_dsu.request_ok(good, EMU) and not rx_dsu.request_ok(good, OTHER), "dsu_allow: only the listed client gets an answer")
+C.DSU_ALLOW = frozenset()
+bad_crc = good[:8] + bytes(4) + good[12:]
+check(rx_dsu.request_ok(good, OTHER) and not rx_dsu.request_ok(bad_crc, OTHER), "a request with a wrong CRC32 is ignored")
+check(not rx_dsu.request_ok(good[:-1], OTHER), "a length that claims more than the datagram holds is ignored")
+check(not rx_dsu.request_ok(b"DSUC" + bytes(12), OTHER), "no event number: ignored")
 C.KEY, C.DSU_BIND = b"", "127.0.0.1"
 check(rx_security.harden()[0] is False, "folder hardening outside Windows / without administrator: refusal, no exception")
 

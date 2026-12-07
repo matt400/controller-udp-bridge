@@ -12,7 +12,7 @@
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 KEY="$REPO/.git/dualsense-deploy-key"
-KNOWN="$REPO/.git/dualsense-known-hosts"
+KNOWN="$REPO/common/github_known_hosts"     # GitHub's published host keys (gitupdate.GITHUB_KNOWN_HOSTS)
 
 if [ ! -d "$REPO/.git" ]; then
 	echo "$REPO is not a git clone - clone the repository first: git clone git@github.com:matt400/controller-udp-bridge.git" >&2
@@ -59,8 +59,8 @@ quote() {
 }
 
 # the same ssh command the sender uses when updating (gitupdate.ssh_command)
-SSH_CMD="ssh -o BatchMode=yes -o ConnectTimeout=15 -i $(quote "$KEY") -o IdentitiesOnly=yes \
--o UserKnownHostsFile=$(quote "$KNOWN") -o StrictHostKeyChecking=accept-new"
+SSH_CMD="ssh -o BatchMode=yes -o ConnectTimeout=15 -o UserKnownHostsFile=$(quote "$KNOWN") -o GlobalKnownHostsFile=none \
+-o StrictHostKeyChecking=yes -i $(quote "$KEY") -o IdentitiesOnly=yes"
 if ERR=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$SSH_CMD" git -C "$REPO" ls-remote origin HEAD 2>&1 >/dev/null); then
 	echo "OK - the sender can reach $SLUG. The Update button in the PC window will now update the sender too."
 	exit 0

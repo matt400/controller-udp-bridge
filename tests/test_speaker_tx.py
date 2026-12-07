@@ -93,6 +93,7 @@ assert Codec(KEY, now_ms=lambda: 1234).parse(v3[:-1]) is None and Codec(b"anothe
 ok("spk packet: 965 B body, plain / v3 round trip, fits the receive buffer")
 
 got = []
+net.link.keyed = lambda: True     # audio and self-test packets need a paired PC (fail-closed); this test is about the stream
 net.handlers.speaker = lambda idx, frame, flags, view: got.append((idx, frame, flags, bytes(view)))
 net.link.fb_filter = SeqFilter(1.0)
 

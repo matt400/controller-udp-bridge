@@ -13,6 +13,13 @@ from rx_console import ConsoleConfig
 from chk import check, fails, raises
 
 
+
+def dsu_request(body):
+    """A DSU client packet with a correct CRC32 (computed with the CRC field zeroed, as clients do)."""
+    import zlib
+    raw = struct.pack("<4sHHII", b"DSUC", 1001, len(body), 0, 1) + body
+    return raw[:8] + struct.pack("<I", zlib.crc32(raw)) + raw[12:]
+
 # ---------- DSU: a new subscriber gets the pad state at once, even when it does not change ----------
 probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); probe.bind(("127.0.0.1", 0))
 C.DSU_PORT = probe.getsockname()[1]; probe.close()
@@ -24,7 +31,7 @@ rx_dsu.start()
 
 def subscribe(cli):
     body = struct.pack("<I", 0x100002) + bytes(8)
-    cli.sendto(struct.pack("<4sHHII", b"DSUC", 1001, len(body), 0, 1) + body, ("127.0.0.1", C.DSU_PORT))
+    cli.sendto(dsu_request(body), ("127.0.0.1", C.DSU_PORT))
 
 
 def data_packets(cli, wait):

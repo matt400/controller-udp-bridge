@@ -19,9 +19,12 @@ from fileio import load_config
 
 DEFAULTS: dict[str, Any] = {
     "in_port": 5005,
+    "in_bind": "0.0.0.0",    # address the pad socket listens on: "0.0.0.0" = every network; the PC's address on the sender's
+                             # network (e.g. "192.168.1.10") = packets from other networks / adapters never reach it
     "dsu_port": 26760,
     "dsu_bind": "127.0.0.1", # DSU server address: this computer only; "0.0.0.0" = the emulator runs on another device in the network
     "dsu_max_clients": 4,    # the most DSU subscribers at once (each gets a stream of up to dsu_hz packets/s)
+    "dsu_allow": [],         # with dsu_bind open to the network: only these client IPs (e.g. ["192.168.1.30"]); [] = any
     "pads": 4,               # number of slots (max 4); virtual pads are created only for connected pads (which cards the
                              # window shows: Settings -> Pads - only connected ones, or a fixed number)
     "mouse_pads": [0],       # which controllers start in mouse mode (when there is a master pad: the master has the mouse)
@@ -147,9 +150,12 @@ def set_autostart(on: bool) -> None:
     """Enable or disable autostart with Windows: a Task Scheduler task at logon (no delay - rx_autostart)."""
     import rx_autostart
     if on:
+        import rx_security
         import rx_winapi
         exe, args = autostart_command()
-        print(rx_autostart.enable(exe, args, elevated=rx_winapi.is_admin()))   # as administrator = HIDMaestro at startup
+        # as administrator = HIDMaestro at startup; never while a regular user can change what that start would load
+        elevated = rx_winapi.is_admin() and not rx_security.elevation_exposed()
+        print(rx_autostart.enable(exe, args, elevated=elevated))
     else:
         print(rx_autostart.disable())
 
@@ -275,9 +281,11 @@ def _open_log(log_file: str, script_dir: str) -> None:
 def _apply_network(cfg: dict[str, Any]) -> None:
     """Fill C with the network, DSU and report-rate settings."""
     C.IN_PORT = int(cfg["in_port"])
+    C.IN_BIND = str(cfg["in_bind"] or "0.0.0.0")
     C.DSU_PORT = int(cfg["dsu_port"])
     C.DSU_BIND = str(cfg["dsu_bind"] or DEFAULT_DSU_BIND)
     C.DSU_MAX_CLIENTS = max(1, int(cfg["dsu_max_clients"]))
+    C.DSU_ALLOW = frozenset(str(a) for a in cfg["dsu_allow"])
     C.NUM_PADS = max(1, min(MAX_PADS, int(cfg["pads"])))
     given = list(cfg["mouse_pads"])
     C.MOUSE_PADS = {p for p in given if isinstance(p, int) and not isinstance(p, bool) and 0 <= p < C.NUM_PADS}    # a text is no slot

@@ -96,4 +96,18 @@ with mock.patch("os.geteuid", return_value=1000):
     kw = gitupdate._git_process_kwargs(work)
 assert "user" not in kw and kw["env"]["GIT_TERMINAL_PROMPT"] == "0" and "BatchMode=yes" in kw["env"]["GIT_SSH_COMMAND"], kw
 ok("service (root): git as the repository owner (without root's groups); git never waits for a password")
+
+# GitHub's host keys are pinned (never accepted on first use); git trusts only this repository despite its owner
+import shlex
+os.environ.pop("GIT_SSH_COMMAND", None)
+with mock.patch("os.name", "posix"):
+    cmd = shlex.split(gitupdate.ssh_command(work) or "")
+opts = dict(cmd[i + 1].split("=", 1) for i, a in enumerate(cmd) if a == "-o")
+assert opts.get("StrictHostKeyChecking") == "yes" and opts.get("UserKnownHostsFile") == gitupdate.GITHUB_KNOWN_HOSTS \
+    and opts.get("GlobalKnownHostsFile") == "none" and os.path.isfile(gitupdate.GITHUB_KNOWN_HOSTS), opts
+with mock.patch("subprocess.run") as run:
+    gitupdate.git(work, "status")
+argv = run.call_args.args[0]
+assert f"safe.directory={os.path.realpath(work)}" in argv and "safe.directory=*" not in argv, argv[:4]
+ok("sender ssh: only GitHub's pinned host keys; git: safe.directory names this repository only")
 print("UPDATE TX OK")

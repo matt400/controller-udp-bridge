@@ -47,6 +47,8 @@ EN: Final[dict[str, str]] = {
     "Haptyka gry (HD haptics) na tym padzie": "Game haptics (HD haptics) on this pad",
     "Pad nie jest podłączony.": "The pad is not connected.",
     "Wątek {name} uległ awarii i startuje ponownie: {err}": "The {name} thread failed and is restarting: {err}",
+    "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
+        "The self-test needs pairing with the sender (Settings \u2192 Security).",
     "Próba": "Test",
     "Test haptyki": "Test haptics",
     "Ton próbny wysłany do pada.": "Test tone sent to the pad.",
@@ -185,11 +187,17 @@ EN: Final[dict[str, str]] = {
         "The receiver runs as administrator and accepts commands from the network. The HMAC key (key, the same on both "
         "sides) signs packets and blocks replayed recordings; without it the mouse, the pads' system actions, the console "
         "mode and the pad audio are off (games work). Details: docs/SECURITY.md.",
-    "Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy i przyciski padów. Ustaw "
-    "dsu_bind = \"127.0.0.1\", jeśli emulator działa na tym komputerze.":
+    "Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy i przyciski padów, a podrobiony "
+    "adres zamienia serwer w źródło ruchu do dowolnego hosta. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa "
+    "na tym komputerze, albo dsu_allow na adres urządzenia z emulatorem.":
         "The DSU server is reachable from the network (dsu_bind): anyone on the local network sees pad motion and "
-        "buttons. Set dsu_bind = \"127.0.0.1\" if the emulator runs on this PC.",
+        "buttons, and a forged address turns the server into a traffic source aimed at any host. Set dsu_bind = "
+        "\"127.0.0.1\" if the emulator runs on this PC, or dsu_allow to the address of the device with the emulator.",
     "Zabezpiecz folder": "Secure folder",
+    "Autostart bez uprawnień administratora: folder receivera (albo Python lub własny DLL) może zmienić "
+    "zwykły użytkownik, więc start pyta przez UAC. Użyj Ustawienia → Bezpieczeństwo → „Zabezpiecz folder”.":
+        "Autostart without administrator rights: a regular user can change the receiver folder (or Python, or an own DLL), "
+        "so the start asks through UAC. Use Settings \u2192 Security \u2192 \u201cSecure folder\u201d.",
     "Zapis w folderze receivera tylko dla administratorów (receiver dalej zapisuje ustawienia i się aktualizuje)":
         "Only administrators can write to the receiver folder (the receiver still saves settings and updates itself)",
     "✓ Nie wykryto problemów.": "✓ No problems found.",

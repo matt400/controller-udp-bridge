@@ -16,7 +16,11 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - nadajnik: aktualizacja, wyłączanie padów i ustawienia Wake-on-LAN / zdarzeń do dziennika z sieci są odrzucane
   (Wake-on-LAN z pada działa z ostatnio zapisanymi ustawieniami); z operacji Bluetooth działają tylko lista, skan,
   parowanie i łączenie (żeby pierwszy pad dało się sparować z nadajnikiem bez ekranu) - rozłączanie, usuwanie,
-  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”.
+  zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”. Haptyka HD, dźwięk do głośnika i self-test pada z sieci
+  są odrzucane (self-test w oknie prosi o sparowanie); wibracje gry, lightbar, diody gracza i efekty spustów działają;
+- receiver trzyma adres nadajnika, dopóki nadajnik działa: niepodpisany pakiet z innego hosta nie przekieruje do siebie
+  wibracji, spustów ani ustawień (nadajnik po restarcie jest przejmowany, gdy stary adres milczy 3 s). `in_bind` (adres
+  PC w sieci nadajnika) odcina pakiety z innych sieci.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
 pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).
@@ -78,6 +82,7 @@ wersji nie jest już używany i można go usunąć.
 | `allow` | receiver | "" | przyjmuj pakiety tylko z tego IP (nadajnika); to filtr, nie ochrona: adres nadawcy UDP łatwo podrobić w sieci lokalnej, uwierzytelnia tylko klucz |
 | `dsu_bind` | receiver | `127.0.0.1` | serwer DSU (żyroskop dla emulatorów) tylko dla tego komputera; `0.0.0.0` = emulator na innym urządzeniu, ale wtedy każdy w sieci widzi ruchy i przyciski padów, a zapytanie z podrobionym adresem każe receiverowi wysyłać strumień komuś innemu (najwyżej `dsu_max_clients`) |
 | `dsu_max_clients` | receiver | 4 | najwyżej tylu subskrybentów DSU (każdy dostaje strumień do `dsu_hz` pakietów/s) |
+| `dsu_allow` | receiver | `[]` | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów dostają odpowiedzi i strumień (np. urządzenie z emulatorem); zapytania ze złym CRC32 są zawsze ignorowane |
 
 ## Pliki i uprawnienia
 
@@ -97,8 +102,11 @@ wersji nie jest już używany i można go usunąć.
   Ciebie (hooki, konfiguracja) uruchomiłby kod jako administrator przy następnym sprawdzeniu aktualizacji. Sprawdzany jest
   właściciel **i** uprawnienia: folder utworzony przez administratora w `C:\` należy do Administratorów, ale dziedziczy z
   dysku „Użytkownicy uwierzytelnieni: Modyfikacja”, więc też jest narażony. Dopóki folder jest narażony, receiver w ogóle
-  nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Python
-  zainstalowany „tylko dla tego użytkownika” ma ten sam problem - zainstaluj go dla wszystkich użytkowników.
+  nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Nie
+  zostawia też żadnego zadania, które uruchamia go jako administrator bez okna UAC: zadanie autostartu wraca do zwykłych
+  uprawnień, a zadanie startu na żądanie jest usuwane, więc każdy start pyta przez UAC; po **Zabezpiecz folder** zadania
+  odzyskują uprawnienia. Python zainstalowany „tylko dla tego użytkownika” i własny DLL HIDMaestro w folderze, w którym
+  możesz pisać, mają ten sam problem (i ten sam skutek) - zainstaluj Pythona dla wszystkich użytkowników.
 - **Co działa jako administrator.** Każdy Python uruchamiany przez receiver (restart, podniesienie uprawnień, zadania
   autostartu i DualSenseBridgeAdmin, pip) dostaje `-E -s`: bez zmiennych `PYTHON*` i bez pakietów z Twojego profilu
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
@@ -119,8 +127,10 @@ wersji nie jest już używany i można go usunąć.
   pomija `pip.ini` i `PIP_*`. .NET zainstalowany tylko w Twoim profilu (`DOTNET_ROOT`) nie jest używany - zainstaluj go
   dla wszystkich użytkowników.
   Po SSH nie ufa też `.ssh\known_hosts` z Twojego profilu (Twoje programy mogłyby dopisać tam fałszywy github.com):
-  klucze hostów pochodzą tylko z `receiver/github_known_hosts` (opublikowane klucze GitHuba), więc zdalne repozytorium na
-  innym hoście SSH nie przejdzie aktualizacji - użyj tam adresu https.
+  klucze hostów pochodzą tylko z `common/github_known_hosts` (opublikowane klucze GitHuba), więc zdalne repozytorium na
+  innym hoście SSH nie przejdzie aktualizacji - użyj tam adresu https. Aktualizacja nadajnika po SSH używa tych samych
+  przypiętych kluczy (żaden klucz nie jest akceptowany przy pierwszym połączeniu), a obie strony każą gitowi ufać mimo
+  właściciela tylko własnemu repozytorium (nie każdemu).
 - **Kopie ustawień.** `remap_file` może wskazywać folder, do którego możesz pisać, a `backups/` leży obok
   `settings.json`. Kopia bierze stamtąd tylko zwykłe pliki: link (symboliczny albo twardy) w miejscu pliku ustawień jest
   pomijany, więc nie każe receiverowi skopiować do kopii pliku, który mogą czytać tylko administratorzy.
@@ -128,12 +138,12 @@ wersji nie jest już używany i można go usunąć.
   pliku, zanim cokolwiek pobierze lub zapisze: podmienione wydanie nie zapełni dysku przed sprawdzeniem skrótu.
 - **Narzędzia nadajnika.** Nadajnik (root) uruchamia busctl, bluetoothctl, hciconfig i ip pełną ścieżką tylko z
   `/usr/sbin`, `/usr/bin`, `/sbin` i `/bin`, nigdy z `PATH`.
-- **Folder nadajnika.** Usługa działa jako root, a kod leży w folderze użytkownika. `sudo ./install-service.sh
-  --own-root ...` oddaje repozytorium rootowi (przycisk Aktualizuj dalej działa; `setup-update-key.sh` uruchamiaj
-  potem przez `sudo`/`doas`). To pomaga tylko wtedy, gdy każdy folder nad repozytorium też należy do roota: w
-  `/home/UŻYTKOWNIK` Twój użytkownik mógłby zmienić nazwę repozytorium i podłożyć własne, więc `--own-root` tam odmawia.
-  Najpierw je przenieś, np. `sudo mv ~/controller-udp-bridge /opt/`, i uruchom instalator z
-  `/opt/controller-udp-bridge/sender`. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
+- **Folder nadajnika.** Usługa działa jako root, więc nikt inny nie może móc zmienić jej kodu. README klonuje go jako
+  root do `/opt`. Instalator odmawia, gdy repozytorium należy do innego użytkownika albo leży pod folderem, który mogą
+  zmienić inni (w `/home/UŻYTKOWNIK` Twój użytkownik mógłby zmienić nazwę repozytorium i podłożyć własne). Istniejący klon
+  w katalogu domowym: przenieś go, np. `sudo mv ~/controller-udp-bridge /opt/`, i uruchom `sudo ./install-service.sh
+  --own-root ...` z `/opt/controller-udp-bridge/sender` (oddaje repozytorium rootowi; przycisk Aktualizuj dalej działa,
+  `setup-update-key.sh` uruchamiaj potem przez `sudo`/`doas`). `--allow-insecure` instaluje mimo to, z ostrzeżeniem. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
   katalogu domowego roota).
 - **systemd.** Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
   (`ProtectSystem=strict`), `/home` tylko do odczytu, prywatnym `/tmp`, tylko z potrzebnymi uprawnieniami (surowe

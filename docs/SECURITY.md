@@ -16,7 +16,11 @@ remap profile. Everything that reaches beyond the game is off:
 - sender: update, pad power-off and the Wake-on-LAN / event log settings from the network are refused (Wake-on-LAN
   from the pad keeps its last saved settings); of the Bluetooth operations only list, scan, pair and
   connect run (so a first pad can still be paired to a sender without a screen) - disconnect, forget, power and the
-  adapter choice answer "needs pairing".
+  adapter choice answer "needs pairing". HD haptics, speaker audio and the pad self-test from the network are dropped
+  (the window's self-test asks for pairing); the game's rumble, lightbar, player LEDs and trigger effects still work;
+- the receiver keeps the sender's address while the sender is alive: an unsigned packet from another host does not
+  redirect rumble, triggers or settings to itself (a restarted sender is taken over once the old address has been
+  silent for 3 s). `in_bind` (the PC's address on the sender's network) keeps packets from other networks out.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
 carries a freshness token, so a recorded packet sent again later is rejected (replay protection).
@@ -77,6 +81,7 @@ older version is no longer used and can be deleted.
 | `allow` | receiver | "" | accept packets only from this IP (the sender); a filter, not protection: a UDP source address is easy to fake on the local network, only the key authenticates |
 | `dsu_bind` | receiver | `127.0.0.1` | the DSU server (gyro for emulators) only for this PC; `0.0.0.0` = an emulator on another device, but then anyone on the network sees the pads' motion and buttons, and a request with a faked address makes the receiver stream to someone else (capped by `dsu_max_clients`) |
 | `dsu_max_clients` | receiver | 4 | at most this many DSU subscribers (each gets a stream of up to `dsu_hz` packets/s) |
+| `dsu_allow` | receiver | `[]` | with `dsu_bind` open to the network: only these client IPs get answers and streams (e.g. the emulator device); requests with a wrong CRC32 are ignored either way |
 
 ## Files and permissions
 
@@ -95,8 +100,11 @@ older version is no longer used and can be deleted.
   run code as administrator at the next update check. The check looks at the owner **and** the permissions: a folder an
   administrator created under `C:\` belongs to Administrators but inherits "Authenticated Users: Modify" from the drive,
   so it counts as exposed too. While the folder is exposed the receiver does not run git at all (no update check, the
-  Update button explains why) until you secure it. Python installed "for this user only" has the same problem - install
-  it for all users.
+  Update button explains why) until you secure it. It also keeps no task that starts it as administrator without a UAC
+  prompt: the autostart task drops to normal privileges and the start-on-demand admin task is removed, so every start
+  asks through UAC; after **Secure folder** the tasks get their privileges back. Python installed "for this user only"
+  and an own HIDMaestro DLL in a folder you can write to have the same problem (and the same effect) - install Python for
+  all users.
 - **What runs as administrator.** Every Python the receiver starts (restart, elevation, the autostart and
   DualSenseBridgeAdmin tasks, pip) gets `-E -s`: no `PYTHON*` variables and no packages from your user profile
   (`%APPDATA%\Python`), which any of your programs could change. A task made by an older version gets the flags at the
@@ -115,8 +123,9 @@ older version is no longer used and can be deleted.
   credential helpers there ran as administrator) and, for an SSH remote, your `.ssh\config`; pip ignores `pip.ini` and
   `PIP_*`. .NET installed only in your profile (`DOTNET_ROOT`) is not used - install it for all users.
   Over SSH it also does not trust `.ssh\known_hosts` from your profile (your programs could add a fake github.com there):
-  host keys come only from `receiver/github_known_hosts` (GitHub's published keys), so a remote on another SSH host fails
-  the update - use an https remote there.
+  host keys come only from `common/github_known_hosts` (GitHub's published keys), so a remote on another SSH host fails
+  the update - use an https remote there. The sender's update over SSH uses the same pinned keys (no key is accepted on
+  first use), and both sides tell git to trust only their own repository despite its owner (not every repository).
 - **Settings backups.** `remap_file` can point to a folder you may write to, while `backups/` sits next to
   `settings.json`. A backup copies only plain files there: a link (symbolic or hard) in place of a settings file is
   skipped, so it cannot make the receiver copy a file only administrators can read into a backup.
@@ -124,11 +133,12 @@ older version is no longer used and can be deleted.
   directory before anything is downloaded or written: a tampered release cannot fill the disk before the hash check.
 - **Sender tools.** The sender (root) starts busctl, bluetoothctl, hciconfig and ip by full path from `/usr/sbin`,
   `/usr/bin`, `/sbin` and `/bin` only, never from `PATH`.
-- **Sender folder.** The service runs as root, the code is in your user's folder. `sudo ./install-service.sh --own-root
-  ...` gives the repository to root (the Update button keeps working; run `setup-update-key.sh` with `sudo`/`doas`
-  afterwards). That only helps when every folder above the repository is root's too: in `/home/USER` your user could
-  rename the repository and put their own in its place, so `--own-root` refuses there. Move it first, e.g.
-  `sudo mv ~/controller-udp-bridge /opt/`, and run the installer from `/opt/controller-udp-bridge/sender`. The service
+- **Sender folder.** The service runs as root, so the code must not be changeable by anyone else. The README clones it
+  as root into `/opt`. The installer refuses a repository that another user owns or that sits under a folder others can
+  change (in `/home/USER` your user could rename the repository and put their own in its place). An existing clone in
+  your home folder: move it, e.g. `sudo mv ~/controller-udp-bridge /opt/`, and run `sudo ./install-service.sh --own-root
+  ...` from `/opt/controller-udp-bridge/sender` (gives the repository to root; the Update button keeps working, run
+  `setup-update-key.sh` with `sudo`/`doas` afterwards). `--allow-insecure` installs anyway, with a warning. The service
   starts Python with `-E -s` (no `PYTHON*` variables, no packages from root's home).
 - **systemd.** The service runs with `NoNewPrivileges`, a read-only file system outside the repository
   (`ProtectSystem=strict`), read-only `/home`, private `/tmp`, only the capabilities it needs (raw Bluetooth sockets,
