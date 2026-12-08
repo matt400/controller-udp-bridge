@@ -2,35 +2,42 @@
 
 **English** | [Polski](UPRAWNIENIA.pl.md)
 
-Status: a plan (security audit item M3), not implemented yet. Both programs run fully privileged today: the sender as
-root under systemd (with the restrictions in [SECURITY.md](SECURITY.md#files-and-permissions)), the receiver as
-administrator (GUI, network parser, pythonnet and HIDMaestro in one process). A bug reachable from the network therefore
-runs with those rights. The steps below shrink that, smallest risk first; each one needs testing on real hardware (a
-phone with a pad, a Windows PC with HIDMaestro), which CI cannot do.
+Security audit item M3. The sender can run without root (opt-in, below); the receiver is still a plan. By default both
+programs run fully privileged: the sender as root under systemd (with the restrictions in
+[SECURITY.md](SECURITY.md#files-and-permissions)), the receiver as administrator (GUI, network parser, pythonnet and
+HIDMaestro in one process), so a bug reachable from the network runs with those rights.
 
-## Sender: a dedicated user instead of root
+## Sender: the user "dualsense" instead of root (opt-in)
 
-What root is used for now, and what can replace it:
+```
+cd /opt/controller-udp-bridge/sender
+sudo ./install-service.sh --user          # plus your usual arguments, e.g. --key
+```
 
-| Needs | Why | Without root |
+**Not tested on real hardware yet** - CI checks the installed files only. If something stops working, install again
+without `--user` (run `sudo ./install-service.sh --own-root` to hand the repository back to root).
+
+| Needs | Why | How the user gets it |
 |---|---|---|
-| `/dev/input/event*`, `/dev/hidraw*` | pad input, rumble and the HID output report | udev rule: the pad's nodes to group `dualsense` (`SUBSYSTEM=="hidraw"`, `SUBSYSTEM=="input"` matched by the Sony / Microsoft / Nintendo USB and Bluetooth ids) |
-| `/dev/uinput` (if used) | virtual devices | udev rule: group `dualsense`, mode 0660 |
-| `CAP_MKNOD` | a missing `/dev/hidrawN` node is created by hand | drop: with udev creating the node it is never missing |
-| `/sys/class/leds/*`, `rfkill*/soft` | lightbar / player LEDs, Bluetooth adapter choice | udev rule: `RUN+="/bin/chgrp dualsense ..."` + `chmod g+w` on those attributes |
-| `CAP_NET_RAW`, `CAP_NET_ADMIN` | raw HCI sockets (RSSI, link policy) | `AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN` |
-| `CAP_SYS_NICE`, `/dev/cpu_dma_latency` | SCHED_FIFO, fast cores, CPU latency | `AmbientCapabilities=CAP_SYS_NICE`; `cpu_dma_latency` via udev group |
-| BlueZ over D-Bus (busctl) | scan, pair, trust, connect from the window | a D-Bus policy file allowing group `dualsense` the `org.bluez` interfaces the sender calls |
-| `CAP_SETUID`, `CAP_SETGID`, `CAP_KILL`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER` | git as the repository's owner, writing state files in a repository root does not own | drop: the service user owns the repository (or a state directory `StateDirectory=dualsense-sender`) and runs git as itself |
+| `/dev/input/event*`, `/dev/hidraw*` | pad input, rumble, the HID output report | udev: Sony HID devices and joysticks to group `dualsense` |
+| `/sys/class/leds/*`, `rfkill*/soft` | lightbar, Bluetooth adapter choice | udev: group write on those attributes |
+| `/dev/cpu_dma_latency` | CPU wake-up latency | udev: group `dualsense` |
+| raw HCI sockets, SCHED_FIFO, fast cores | RSSI, link policy, low latency | `CAP_NET_RAW`, `CAP_NET_ADMIN`, `CAP_SYS_NICE` (the only capabilities left) |
+| BlueZ over D-Bus | scan, pair, connect from the window | a D-Bus policy for the user `dualsense` |
+| git, state files | the Update button | the repository belongs to `dualsense` |
 
-Steps:
-1. `install-service.sh --user` (opt-in): create the system user `dualsense`, install `99-dualsense-sender.rules`
-   (udev) and `dualsense-sender.conf` (D-Bus policy), set `User=dualsense`, `AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
-   CAP_SYS_NICE` and the same three in `CapabilityBoundingSet`. Root stays the default until this is proven on real
-   phones (postmarketOS, Debian-based, musl).
-2. Move the state files (`slots.json`, `wol.json`, `remote_cfg.json`, `paired.json`, ...) to `StateDirectory=` so the code
-   folder can be read-only for the service; the updater then needs the repository owned by `dualsense`.
-3. Make the user mode the default; keep `--root` as the fallback.
+The installer creates the system user, copies `99-dualsense-sender.rules`, the D-Bus policy and a systemd drop-in, and
+gives the repository to that user. `--remove` (or an install without `--user`) takes the three files away.
+
+Limits:
+- The repository belongs to the service user, so a compromised sender could change `install-service.sh`. Before running
+  the installer again as root, check `git status` (or clone afresh).
+- A missing `/dev/hidrawN` is no longer created by hand: udev has to create it.
+- The rollback unit still runs as root (it restarts the service); its git runs as the repository owner.
+- A deploy key for the updates: `sudo -u dualsense ./setup-update-key.sh`.
+
+Left to do: keep state files in `StateDirectory=` so the code can be read-only for the service; make this the default once
+proven on real phones (postmarketOS, Debian-based).
 
 ## Receiver: a small elevated broker, an unprivileged GUI and network
 
@@ -48,6 +55,15 @@ Steps:
 3. The hot path (state -> report at up to 1 kHz) crosses the pipe as one write per report; measure the added latency
    (target: < 0.2 ms median) before switching over.
 4. The updater, `pip` and the folder hardening stay in the elevated part, triggered by an explicit window action.
+
+To be decided before the split (found while preparing it):
+- **Pairing key.** `paired.json` is readable by administrators only; the unprivileged network process needs the key. Either
+  the file becomes readable by the user, or the broker verifies and signs every packet.
+- **Settings and code in one folder.** The split protects only if the user cannot change the broker's code, but then the
+  unprivileged process cannot save `settings.json`, `remap.json` and the rest next to it: they have to move to
+  `%LOCALAPPDATA%`, with a migration.
+- **Game haptics and the speaker.** The composite pad's audio arrives in the process that owns HIDMaestro, so it has to
+  cross the pipe too (as do rumble, lightbar and triggers on the way back).
 
 A first step needs no architecture change: keep the network parser free of anything privileged (it already only fills
 `rx_state` and calls `rx_padin`), which is what the broker split builds on.

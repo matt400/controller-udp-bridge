@@ -175,6 +175,37 @@ run_copy(script, tempfile.mkdtemp(), "--allow-insecure", "192.168.1.4")
 assert os.stat(victim).st_mode & 0o777 == 0o644, "chmod went through the symbolic link"
 ok("sender.toml as a symbolic link: its target keeps its mode")
 
+# ---------- --user ----------
+USER_FILES = ("etc/systemd/system/dualsense-sender.service.d/10-user.conf", "etc/udev/rules.d/99-dualsense-sender.rules",
+              "etc/dbus-1/system.d/dualsense-sender.conf")
+root = tempfile.mkdtemp()
+r = run(root, "--user", "192.168.1.4")
+assert r.returncode == 0 and "runs as the user dualsense" in r.stdout, r.stderr
+dropin, rules, dbus = (open(os.path.join(root, f)).read() for f in USER_FILES)
+assert "User=dualsense" in dropin and "\nCapabilityBoundingSet=\n" in dropin, "the root set is cleared first"
+for line in ("CapabilityBoundingSet=CAP_", "AmbientCapabilities=CAP_"):
+    caps = next(l for l in dropin.splitlines() if l.startswith(line)).split("=", 1)[1].split()
+    assert caps == ["CAP_NET_RAW", "CAP_NET_ADMIN", "CAP_SYS_NICE"], caps
+assert 'GROUP="input"' not in rules and "cpu_dma_latency" in rules and 'KERNELS=="*:045E:*"' not in rules
+import xml.dom.minidom
+policy = xml.dom.minidom.parseString(dbus).getElementsByTagName("policy")[0]
+assert policy.getAttribute("user") == "dualsense"
+ok("--user: a drop-in with the service user and three capabilities, udev rules, a D-Bus policy for BlueZ")
+override = os.path.join(root, "etc/systemd/system/dualsense-sender.service.d/override.conf")
+open(override, "w").close()
+r = run(root, "192.168.1.4")
+assert r.returncode == 0 and not any(os.path.exists(os.path.join(root, f)) for f in USER_FILES) and os.path.exists(override), r.stderr
+os.remove(override)
+run(root, "--user", "192.168.1.4")
+r = run(root, "--remove")
+assert r.returncode == 0 and not any(os.path.exists(os.path.join(root, f)) for f in USER_FILES), r.stderr
+ok("back to root, or --remove: the user-mode files go, your own overrides stay")
+r = run(tempfile.mkdtemp(), "--user", "--own-root", "192.168.1.4")
+assert r.returncode == 1 and "exclude each other" in r.stderr, r.stderr
+r = run_copy(copy_sender(tempfile.mkdtemp()), tempfile.mkdtemp(), "--user", "192.168.1.4")
+assert r.returncode == 1 and "Refusing to install" in r.stderr, "a folder others can change is refused with --user too"
+ok("--user: not together with --own-root, and only in a folder chain only root can change")
+
 # ---------- no sender.toml and no arguments ----------
 if not os.path.exists(os.path.join(TX, "sender.toml")):
     r = run(tempfile.mkdtemp())

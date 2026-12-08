@@ -22,7 +22,12 @@ if [ "$(id -u)" -ne "$(stat -c %u "$REPO")" ]; then
 	if [ "$(stat -c %u "$REPO")" -eq 0 ]; then       # install-service.sh --own-root: root-owned repository
 		echo "Repository $REPO is owned by root (install-service.sh --own-root) - run: doas $0" >&2
 	else
-		echo "Run as the owner of $REPO (user $(stat -c %U "$REPO")), without doas." >&2
+		owner=$(stat -c %U "$REPO")
+		if [ "$owner" = dualsense ]; then            # install-service.sh --user: a system user without a login
+			echo "Repository $REPO is owned by dualsense (install-service.sh --user) - run: doas -u dualsense $0" >&2
+		else
+			echo "Run as the owner of $REPO (user $owner), without doas." >&2
+		fi
 	fi
 	exit 1
 fi

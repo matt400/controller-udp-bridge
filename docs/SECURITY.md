@@ -259,8 +259,8 @@ network `in_bind` lets in) that can send any UDP packet with any source address 
 | A taken-over GitHub account or a bad merge reaching root / administrator through **Update** | the stable channel installs only release tags signed with a key from `common/allowed_signers` (read from the installed version), fast-forward only, moved tags refused; `main` is an explicit opt-in |
 | An update that breaks the start (and with it the Update button) | probation with automatic rollback to the previous commit (in-process watchdog, a check at the next start, the sender's systemd `OnFailure=` unit outside the repository), a start limit |
 
-Not covered yet: the amount of code that runs privileged (the whole receiver as administrator, the sender as root) - see
-the plan in [PRIVILEGES.md](PRIVILEGES.md).
+Not covered yet: the amount of code that runs privileged (the whole receiver as administrator; the sender as root unless
+installed with `--user`) - see [PRIVILEGES.md](PRIVILEGES.md).
 
 ## Reporting a problem
 

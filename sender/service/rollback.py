@@ -15,6 +15,7 @@ turns the note into a "rolled back" note (the sender reports it to the receiver 
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -60,9 +61,15 @@ def _read(path: str) -> dict[str, Any]:
 
 
 def _write(path: str, obj: dict[str, Any]) -> None:
-    """Replace the note atomically (a temporary file next to it, fsync, rename)."""
+    """Replace the note atomically (a temporary file next to it, fsync, rename).
+
+    This runs as root in a folder the service user may own (install-service.sh --user): the temporary file is created
+    anew ("x"), so a symbolic link planted under that name is never written through.
+    """
     tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(tmp)
+    with open(tmp, "x", encoding="utf-8") as f:
         json.dump(obj, f, indent=2)
         f.write("\n")
         f.flush()
