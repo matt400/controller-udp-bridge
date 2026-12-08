@@ -57,6 +57,9 @@ Steps:
 4. The updater, `pip` and the folder hardening stay in the elevated part, triggered by an explicit window action.
 
 To be decided before the split (found while preparing it):
+- **The HID mouse defeats the split.** It reaches the UAC prompt, so whoever may talk to the broker (a compromised
+  network process, any program of the user) can click "Yes" and become administrator. Either the split mode drops the HID
+  mouse (no cursor on UAC prompts or in programs that ignore injected input) or the split protects very little.
 - **Pairing key.** `paired.json` is readable by administrators only; the unprivileged network process needs the key. Either
   the file becomes readable by the user, or the broker verifies and signs every packet.
 - **Settings and code in one folder.** The split protects only if the user cannot change the broker's code, but then the

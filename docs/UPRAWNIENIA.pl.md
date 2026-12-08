@@ -58,6 +58,9 @@ Kroki:
 4. Aktualizacja, `pip` i zabezpieczanie folderu zostają w części podwyższonej, wywoływane jawną akcją w oknie.
 
 Do rozstrzygnięcia przed podziałem (wyszło przy przygotowaniach):
+- **Mysz HID niweczy podział.** Sięga okna UAC, więc każdy, kto może rozmawiać z pośrednikiem (przejęty proces sieciowy,
+  dowolny program użytkownika), może kliknąć "Tak" i zostać administratorem. Albo tryb z podziałem rezygnuje z myszy HID
+  (brak kursora na oknie UAC i w programach odrzucających wstrzyknięte wejście), albo podział chroni bardzo niewiele.
 - **Klucz parowania.** `paired.json` czytają tylko administratorzy, a proces sieciowy bez uprawnień potrzebuje klucza.
   Albo plik staje się czytelny dla użytkownika, albo pośrednik sprawdza i podpisuje każdy pakiet.
 - **Ustawienia i kod w jednym folderze.** Podział chroni tylko wtedy, gdy użytkownik nie może zmienić kodu pośrednika,
