@@ -280,9 +280,9 @@
   - potwierdzenia skrótów (złoty błysk mastera, profil, mysz) zawsze na wierzchu;
   - **próg niskiej baterii** jest wspólny z ostrzeżeniem na karcie pada i powiadomieniem (`low_batt` z toml to tylko
     wartość startowa).
-- **Intensywność** (Ustawienia → Haptyka i głośnik, per pad albo domyślnie): moc silników samego pada, jak w ustawieniach PS5 -
-  **intensywność wibracji** (rumble i haptyka gry) i **intensywność efektów spustów** (efekty z profilu i z gry), od 100 % do
-  12,5 % w 8 krokach albo wyłączone. Te wartości oraz siła haptyki, głośność głośnika i wibracja z gry na spustach to ustawienia
+- **Intensywność** (Ustawienia → Haptyka i głośnik, per pad albo domyślnie): na 100 % pad dostaje to, co wysyła gra.
+  **Intensywność wibracji** (rumble i haptyka gry) skaluje sygnał na PC, a **intensywność efektów spustów** (efekty z profilu
+  i z gry) zmniejsza moc w samym padzie; od 100 % do 12,5 % w 8 krokach albo wyłączone. Te wartości oraz siła haptyki, głośność głośnika i wibracja z gry na spustach to ustawienia
   główne: zakładka **Rumble** profilu pada lub gry może dać każdej z nich „własną wartość”, która działa, gdy ten profil jest
   w użyciu (profil gry najpierw dziedziczy z profilu pada). Po wyjściu z gry wracają wartości główne.
 - **Haptyka gry (HD haptics)** (Ustawienia → Haptyka), opcja do włączenia, osobno dla każdego pada (MAC) albo domyślnie;

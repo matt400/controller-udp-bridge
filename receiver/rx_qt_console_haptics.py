@@ -49,8 +49,8 @@ class HapticsTab(TabBase):
         self.rv_on.toggled.connect(self._haptics_edited)
         self.hap_on = QCheckBox(_("Haptyka gry (HD haptics) na tym padzie"))
         self.hap_on.toggled.connect(self._haptics_edited)
-        self.hap_gain = spinbox(*HAPTICS_GAIN, 5, " %")
-        self.hap_gain.valueChanged.connect(self._haptics_edited)
+        self.hap_gain = SliderRow(_("Siła"), *HAPTICS_GAIN, 5, "%")
+        self.hap_gain.changed.connect(self._haptics_edited)
         self.hap_test = button(_("Test haptyki"))
         self.hap_test.clicked.connect(self._test_haptics)
         self.hap_note = label("", "dim", wrap=True)
@@ -71,9 +71,8 @@ class HapticsTab(TabBase):
         for row in self.eq_rows:
             row.changed.connect(self._eq_moved)
         power = group(_("INTENSYWNOŚĆ"),
-                      label(_("Moc silników pada, jak w ustawieniach PS5: 100% to pełna moc, każdy krok to 12,5% mniej. "
-                              "Działa na rumble, haptykę gry i efekty spustów (także te ustawione przez grę). Profile gier "
-                              "mogą to zmienić na czas gry (edytor profilu -> Wibracje)."), "dim", wrap=True),
+                      label(_("100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
+                              "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje)."), "dim", wrap=True),
                       self.vib_level, self.trig_level,
                       self.rv_on, self.rv_gain, self.rv_freq,
                       label(_("Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry "
@@ -84,7 +83,8 @@ class HapticsTab(TabBase):
                             "pierwsze włączenie instaluje sterownik jądra (usbip-win2), a Windows dodaje urządzenie dźwiękowe "
                             "„Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian)."), "dim", wrap=True),
                     self.hap_on,
-                    pair(field(_("Siła"), self.hap_gain), field(_("Próba"), self.hap_test)),
+                    self.hap_gain,
+                    field(_("Próba"), self.hap_test),
                     self.hap_note,
                     label(_("Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu."), "dim", wrap=True))
         speaker = group(_("GŁOŚNIK PADA"),
@@ -122,7 +122,7 @@ class HapticsTab(TabBase):
         spk = self._speaker.get(key) or self._speaker.get(DEFAULT_PAD) or PadSpeaker()
         self._haptics_loading = True
         self.hap_on.setChecked(cfg.enabled)
-        self.hap_gain.setValue(cfg.gain)
+        self.hap_gain.set(cfg.gain)
         self.vib_level.set(cfg.vib)
         self.trig_level.set(cfg.trig)
         self.rv_on.setChecked(cfg.rv_on)
@@ -186,7 +186,7 @@ class HapticsTab(TabBase):
         if self._haptics_loading:
             return
         key = self._haptics_key
-        self._haptics[key] = PadHaptics(enabled=self.hap_on.isChecked(), gain=self.hap_gain.value(),
+        self._haptics[key] = PadHaptics(enabled=self.hap_on.isChecked(), gain=round(self.hap_gain.value()),
                                         vib=round(self.vib_level.value()), trig=round(self.trig_level.value()),
                                         rv_on=self.rv_on.isChecked(), rv_gain=round(self.rv_gain.value()),
                                         rv_freq=round(self.rv_freq.value()))

@@ -27,8 +27,10 @@ def main(**kw):
 
 
 # ---------- the power byte ----------
-assert FB.power_byte(8, 8) == 0 and FB.power_byte(1, 1) == 0x77 and FB.power_byte(0, 0) == 0x77
-assert FB.power_byte(4, 8) == 0x40 and FB.power_byte(8, 6) == 0x02, "rumble in the high nibble, triggers in the low one"
+assert FB.power_byte(None, 8) == 0 and FB.power_byte(0x35, 8) == 0x35, "at the maximum the game's byte passes unchanged"
+assert FB.power_byte(0x35, 6) == 0x32 and FB.power_byte(None, 0) == 0x07, "a lowered trigger level replaces only its nibble"
+assert FB.scale_motor(200, 8) == 200 and FB.scale_motor(200, 4) == 100 and FB.scale_motor(200, 0) == 0
+assert FB.scale_motor(1, 1) == 1 and FB.scale_motor(0, 8) == 0, "a running motor does not round down to off"
 assert level_text(8) == "100 %" and level_text(1) == "12,5 %" and level_text(0) == "wył."
 ok("intensity levels -> the pad's reduce-motor-power byte; level texts")
 
@@ -40,7 +42,7 @@ assert FB.vib(0) == FB.trig(0) == 8 and FB.power(0) == 0 and FB.rumble(0)["on"] 
 assert F.trigger_target(0) == (TFX_OFF, 0, 0, 0, TFX_RES, 2, 5, 0, 0, 0, 0, 0, Z, Z, 0), "defaults: full power, no game rumble"
 main(vib=5, trig=3, rv_on=True, rv_gain=70, rv_freq=60, gain=40)
 v = F.trigger_target(0)
-assert v[8:12] == (RFX_ON, 70, 60, 0x35), ("main game rumble on the triggers and the power byte", v)
+assert v[8:12] == (RFX_ON, 70, 60, 0x05), ("main game rumble on the triggers and the power byte", v)
 assert FB.haptics_gain(0) == 40
 ok("main settings: intensity -> power byte, game rumble on the triggers from Settings when the profile has none")
 
@@ -50,13 +52,13 @@ store.save(A, normalize_profile({"triggers": {"r2": {"mode": "res", "start": 2, 
                                  "feedback": {"vib": 7, "haptics": 90}}))
 S.reload_profile(0)
 assert FB.vib(0) == 7 and FB.trig(0) == 3 and FB.haptics_gain(0) == 90 and FB.rumble(0)["on"] is False
-assert F.trigger_target(0)[8:12] == (0, 0, 0, 0x15), "explicit off in the pad profile wins over the main 'on'"
+assert F.trigger_target(0)[8:12] == (0, 0, 0, 0x05), "explicit off in the pad profile wins over the main 'on'"
 store.save(f"{A}@forza.exe", normalize_profile({"feedback": {"trig": 8, "speaker": 30}}))
 S.game = "forza.exe"
 S.reload_profile(0)
 assert S.active[0] == f"{A}@forza.exe"
 assert FB.vib(0) == 7 and FB.trig(0) == 8 and FB.haptics_gain(0) == 90 and FB.speaker_gain(0, 100) == 30
-assert FB.power(0) == 0x10 and F.trigger_target(0)[4:8] == (TFX_RES, 2, 5, 0), "the game inherits the pad profile's effects"
+assert FB.power(0) == 0 and F.trigger_target(0)[4:8] == (TFX_RES, 2, 5, 0), "the game inherits the pad profile's effects"
 assert FB.inherited(0, "vib", game=True) == 7 and FB.inherited(0, "vib", game=False) == 5 and FB.inherited(0, "speaker", True) == 100
 S.game = "explorer.exe"
 S.reload_profile(0)
@@ -82,6 +84,13 @@ F.pulses[0] = None
 main()
 val, _o, _b = F._target(0, 1.0)
 assert val[:2] == (100, 200)
+main(vib=4)
+assert F._target(0, 1.0)[0][:2] == (50, 100), "half intensity halves the game's motors"
+main()
+F.game(0, power=0x35)
+assert FB.power(0) == 0x35 and F.trigger_target(0)[11] == 0x35, "at the maximum the game's power setting reaches the pad"
+F.reset(0)
+assert FB.power(0) == 0, "a new virtual pad forgets it"
 ok("off: trigger intensity 0 = no effects at all, vibration intensity 0 = no game motors (own pulses stay)")
 
 # ---------- settings file and profile normalisation ----------

@@ -120,7 +120,8 @@ def _merge_rgb(f: FeedbackState, rgb: Sequence[int]) -> bool:
 
 
 def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequence[int] | None = None,
-         trig: Sequence[bytes | None] | None = None, leds: Sequence[int | None] | None = None) -> None:
+         trig: Sequence[bytes | None] | None = None, leds: Sequence[int | None] | None = None,
+         power: int | None = None) -> None:
     """Record rumble / lightbar colour / trigger effects / LEDs from the game for slot i (on the virtual pad backend thread).
 
     None = leave that part unchanged. A DualSense output report carries the motors, the colour, each trigger and each LED
@@ -132,6 +133,8 @@ def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequen
     except IndexError:
         return
     changed = not f.seen                      # only a real change wakes the feedback thread (games repeat reports every frame)
+    if power is not None and power != f.power:
+        f.power, changed = power, True
     if leds is not None:
         changed = _merge_leds(f, leds) or changed
     if trig is not None and any(t is not None for t in trig):
@@ -284,14 +287,15 @@ def _target(i: int, now: float) -> tuple[tuple[int, ...], bool, bool]:
     f = fb[i]
     cfg = rx_settings.cur.lightbar
     light = cfg.get(S.profile_key(i))
-    # vibration intensity "off" (rx_fbcfg): the game's motors are not passed on; our own pulses (confirmations) still are
-    motors = (clamp(f.small, 0, BYTE_MAX), clamp(f.large, 0, BYTE_MAX)) if f.seen and rx_fbcfg.vib(i) else (0, 0)
+    # the vibration intensity (rx_fbcfg) scales the game's motors here; our own pulses (confirmations) are not scaled
+    motors = (clamp(f.small, 0, BYTE_MAX), clamp(f.large, 0, BYTE_MAX)) if f.seen else (0, 0)
     if f.seen and f.has_rgb and light.game and in_game():   # the game takes precedence (the colour only when we know it), unless
                                                              # the pad has "always my colour" or this is not a game (Steam)
         rgb = _game_rgb(f)
     else:
         rgb, _custom = L.own_color(light, S.batt_info[i][0], cfg.low_pct, C.IDLE_RGB)
-    base = (*motors, *rgb)
+    level = rx_fbcfg.vib(i)
+    base = (rx_fbcfg.scale_motor(motors[0], level), rx_fbcfg.scale_motor(motors[1], level), *rgb)
     blink = L.blinking(light, is_low(i, cfg.low_pct))
     if blink:
         base = (*base[:2], *L.blink_rgb(base[2:], now))
@@ -327,6 +331,10 @@ def _tick_pad(i: int, now: float, send: SendFeedback, send_trig: SendTriggers | 
         _note_game_color(i)
     if fb[i].trig_note:
         _note_game_triggers(i)
+    if fb[i].rumbling and not fb[i].motor_noted:     # which way the game vibrates (HD haptics has its own line, rx_haptics)
+        fb[i].motor_noted = True
+        print(f"Controller {i}: game rumble (motors), vibration level {rx_fbcfg.vib(i)}/8")
+        ev.info(_("{pad}: gra używa zwykłych wibracji (rumble)").format(pad=ev.pad_name(i)))
     if why := fb[i].expire(now):
         print(f"Controller {i}: {why} - rumble stopped")
     if (p := pulses[i]) is not None and now >= p[0]:

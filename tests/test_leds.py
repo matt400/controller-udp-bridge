@@ -22,6 +22,10 @@ check(rx_hm_output.parse_leds(0x02, data) == (None, 0x15), "flag 0x10 = player L
 data[1] = 0x11 | 0x04
 check(rx_hm_output.parse_leds(0x02, data) == (2, 0x15), "both flags (together with the lightbar colour)")
 check(rx_hm_output.parse_leds(0x05, data) is None and rx_hm_output.parse_leds(0x02, data[:46]) is None, "another report / too short: ignored")
+pw = bytearray(47); pw[36] = 0xB5
+check(rx_hm_output.parse_power(0x02, pw) is None, "without its flag the game sets no motor power")
+pw[1] = 0x40
+check(rx_hm_output.parse_power(0x02, pw) == 0x35, "flag 0x40 = the motor power byte (byte 36), the two 3-bit levels")
 check(rx_hm_output.parse_output(0x02, bytearray([0, 0x11]) + bytearray(45)) == (None, None, None), "the LEDs do not pose as motors, colour or triggers")
 
 # ---------- F.game: LEDs are stored, merged, wake the thread only on a change ----------

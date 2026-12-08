@@ -67,6 +67,8 @@ class FeedbackState:
         trig_owner: The program that set them (the foreground game at that moment), or None.
         trig_note: The first game trigger effects are still to be logged.
         leds: The game's (mute LED, player LEDs), None = not set.
+        power: The game's "reduce motor power" byte, None = not set.
+        motor_noted: The game's first motor rumble was logged.
     """
 
     small: int = 0
@@ -84,6 +86,8 @@ class FeedbackState:
     trig_owner: str | None = None
     trig_note: bool = False
     leds: Leds = NO_LEDS
+    power: int | None = None
+    motor_noted: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def clear(self) -> None:
@@ -92,8 +96,8 @@ class FeedbackState:
             self.small = self.large = 0
             self.t = self.dt = self.t_other = 0.0
             self.trig, self.trig_owner = NO_GAME_TRIG, None
-        self.seen = self.has_rgb = self.note = self.trig_note = False
-        self.leds = NO_LEDS
+        self.seen = self.has_rgb = self.note = self.trig_note = self.motor_noted = False
+        self.leds, self.power = NO_LEDS, None
 
     @property
     def rumbling(self) -> bool:
