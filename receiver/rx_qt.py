@@ -1091,7 +1091,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
     def _warn_low_battery(self, i: int, pct: int) -> None:
         """The first low reading of a discharge: a log line and (if enabled) a tray notification."""
         ev.warn(_("{pad}: niska bateria ({pct}%)").format(pad=ev.pad_name(i), pct=pct))
-        if self.tray and C.cfg["low_batt_notify"]:
+        if self.tray and C.LOW_BATT_NOTIFY:
             self.tray.showMessage(_("Niska bateria"), _("Pad {n}").format(n=i + 1) + f": {pct}%",
                                   QSystemTrayIcon.MessageIcon.Warning, 8000)
 

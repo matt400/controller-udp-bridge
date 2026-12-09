@@ -1496,6 +1496,65 @@ EN: Final[dict[str, str]] = {
     "wibracja ma pierwszeństwo": "rumble wins",
     "hybrid (czysty głos)": "hybrid (clean voice)",
     "celt (stary tryb)": "celt (old mode)",
+    "stable: tylko podpisane wydania": "stable: signed releases only",
+    "main: gałąź main, bez weryfikacji": "main: the main branch, unverified",
+    "Kanał aktualizacji nadajnika": "Sender update channel",
+    "AKTUALIZACJE": "UPDATES",
+    "Dokąd prowadzi przycisk Aktualizuj na nadajniku (działa jako root): stable = tylko najnowsze wydanie v* podpisane kluczem z "
+    "common/allowed_signers, main = gałąź main bez weryfikacji podpisu. Dotyczy następnej aktualizacji.":
+        "Where the Update button on the sender (it runs as root) leads: stable = only the newest release v* signed with a key from "
+        "common/allowed_signers, main = the main branch with no signature check. Applies to the next update.",
+    "Ogólne": "General",
+    "stable: tylko podpisane wydania (zalecane)": "stable: signed releases only (recommended)",
+    "main: gałąź main, bez weryfikacji podpisu": "main: the main branch, signature not checked",
+    "nic": "nothing",
+    "Zrzut ekranu (Win + PrtScr)": "Screenshot (Win + PrtScr)",
+    "Nagrywanie Game Bar": "Game Bar capture",
+    "Profil wybierany automatycznie według gry na pierwszym planie": "Pick the profile automatically by the game in the foreground",
+    "Potwierdzenia na padzie (krótka wibracja i błysk lightbara przy skrótach)":
+        "Confirmations on the pad (a short rumble and lightbar flash on shortcuts)",
+    "Powiadomienie w zasobniku o niskiej baterii": "Tray notification on low battery",
+    "PS jako klawisz skrótów (krótkie PS trafia do gry dopiero po puszczeniu)":
+        "PS as the shortcut key (a short PS reaches the game on release)",
+    "Przytrzymanie PS robi": "Holding PS does",
+    "Czas przytrzymania PS": "PS hold time",
+    "PS + Share robi": "PS + Share does",
+    "Reset stanu pada (przyciski „zawieszone”) po ciszy dłuższej niż": "Reset the pad state (stuck buttons) after silence longer than",
+    "Usunięcie wirtualnego pada po ciszy dłuższej niż": "Remove the virtual pad after silence longer than",
+    "Wi-Fi potrafi zająć sekundę - krótsza cisza niż reset stanu nic nie zmienia.":
+        "Wi-Fi can stall for a second - silence shorter than the state reset changes nothing.",
+    "Szybkość przewijania dwoma palcami": "Two-finger scroll speed",
+    "Przewijanie naturalne (treść idzie za palcami)": "Natural scrolling (the content follows the fingers)",
+    "Port pada (UDP)": "Pad port (UDP)",
+    "Adres, na którym receiver słucha pada (0.0.0.0 = każda sieć)": "Address the receiver listens for the pad on (0.0.0.0 = every network)",
+    "Port serwera DSU (UDP)": "DSU server port (UDP)",
+    "Adres serwera DSU (127.0.0.1 = tylko ten komputer)": "DSU server address (127.0.0.1 = this computer only)",
+    "Najwięcej klientów DSU naraz": "Most DSU clients at once",
+    "Dozwolone adresy klientów DSU (po przecinku)": "Allowed DSU client addresses (comma separated)",
+    "puste = każdy": "empty = any",
+    "Okno zawsze na wierzchu": "Keep the window always on top",
+    "Minimalizuj do zasobnika systemowego": "Minimise to the system tray",
+    "Pokaż okno od razu po starcie": "Show the window right after the start",
+    "Nie twórz okna ani ikony, dopóki nie połączy się pad": "Do not create the window or icon until a pad connects",
+    "Zmiana działa po restarcie receivera.": "The change counts after a receiver restart.",
+    "Kanał aktualizacji receivera": "Receiver update channel",
+    "Dokąd prowadzi przycisk Aktualizuj na tym komputerze: stable przechodzi tylko na najnowsze wydanie v* podpisane kluczem z "
+    "common/allowed_signers, main na gałąź main bez weryfikacji podpisu. Kanał nadajnika ustawia się osobno, w zakładce Nadajnik. "
+    "Działa od następnego sprawdzenia.":
+        "Where the Update button on this computer leads: stable moves only to the newest release v* signed with a key from "
+        "common/allowed_signers, main to the main branch with no signature check. The sender's channel is set separately, in the "
+        "Sender tab. Applies from the next check.",
+    "SKRÓTY I POTWIERDZENIA": "SHORTCUTS AND CONFIRMATIONS",
+    "BRAK SYGNAŁU": "NO SIGNAL",
+    "PRZEWIJANIE PANELEM DOTYKOWYM": "TOUCHPAD SCROLLING",
+    "SIEĆ I SERWER DSU": "NETWORK AND DSU SERVER",
+    "OKNO PRZY STARCIE": "WINDOW AT START",
+    "Adres i port, na których receiver słucha pada, oraz serwer DSU dla emulatorów. Port pada musi być taki sam w nadajniku (port w "
+    "sender.toml). Zmiany adresów i portów działają po restarcie receivera; limit klientów i lista dozwolonych adresów DSU - od razu.":
+        "The address and port the receiver listens for the pad on, and the DSU server for emulators. The pad port must be the same "
+        "on the sender (port in sender.toml). Address and port changes count after a receiver restart; the client limit and the list "
+        "of allowed DSU addresses apply at once.",
+    "Adres IPv4 w zakładce Ogólne jest nieprawidłowy ({err}).": "An IPv4 address in the General tab is not valid ({err}).",
     "USTAWIENIA NADAJNIKA": "SENDER SETTINGS",
     "Odczytaj z nadajnika": "Read from the sender",
     "Wszystko z pliku konfiguracji": "Everything back to the config file",

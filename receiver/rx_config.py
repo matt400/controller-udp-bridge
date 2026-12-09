@@ -410,9 +410,22 @@ def _apply_shortcuts(cfg: dict[str, Any]) -> None:
     C.PS_HOLD_ACTION, C.PS_SHARE_ACTION = cfg["ps_hold_action"], cfg["ps_share_action"]
     C.UPDATE_CHANNEL = cfg["update_channel"]
     C.CONFIRM = bool(cfg["confirm"])
+    C.LOW_BATT_NOTIFY = bool(cfg["low_batt_notify"])
     C.IDLE_RGB = tuple(max(0, min(COLOR_MAX, int(v))) for v in ([*list(cfg["idle_lightbar"]), 0, 0, 0])[:RGB_LEN])
     C.GAME_PROFILES = bool(cfg["game_profiles"])
     C.GAME_IGNORE = {str(x).lower() for x in cfg["game_ignore"]}
+
+
+def refresh(overrides: dict[str, Any]) -> None:
+    """Take new values for toml options while the receiver runs (the window's General tab, rx_general).
+
+    The same functions as at the start recompute C.*, so a value is coerced and clamped in one place only. The key, the pairing
+    and the file paths are not touched: they are not on the list of options that the window changes.
+    """
+    C.cfg.update(overrides)
+    _apply_network(C.cfg)
+    _apply_motion(C.cfg)
+    _apply_shortcuts(C.cfg)
 
 
 def init(argv: Sequence[str] | None = None) -> SimpleNamespace:

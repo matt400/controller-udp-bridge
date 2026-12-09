@@ -12,6 +12,10 @@ whatever the setting is, and a new setting does not change the packet format.
 
 Not on the list on purpose: host, port and key (a wrong value would cut the link or lock the receiver out), the paths of the
 state files (a file name chosen over the network), bt_adapter (the Bluetooth panel already has it) and stats (a log switch).
+
+update_channel is on the list (the receiver's Sender tab): it only chooses which of the two update rules the Update button follows
+(signed release tags or the main branch); the code still comes from the sender's own git remote, and the change needs the HMAC key
+like every other setting here.
 """
 from __future__ import annotations
 
@@ -39,6 +43,7 @@ class Spec(NamedTuple):
 RUMBLE_CHOICES: Final = ("auto", "evdev", "hidraw", "off")
 MOTORS_CHOICES: Final = ("haptics", "rumble")
 OPUS_MODE_CHOICES: Final = ("hybrid", "celt")
+UPDATE_CHANNEL_CHOICES: Final = ("stable", "main")      # = gitupdate.CHANNELS (tests/test_sender_cfg.py checks it)
 
 SPECS: Final[tuple[Spec, ...]] = (
     Spec("max_pads", KIND_INT, 1, 8),
@@ -76,6 +81,7 @@ SPECS: Final[tuple[Spec, ...]] = (
     Spec("rt_priority", KIND_INT, 0, 99),
     Spec("low_latency", KIND_BOOL),
     Spec("cpu_latency_us", KIND_INT, 0, 10000),
+    Spec("update_channel", KIND_CHOICE, choices=UPDATE_CHANNEL_CHOICES),
 )
 BY_KEY: Final[dict[str, int]] = {spec.key: i for i, spec in enumerate(SPECS)}   # name -> id on the wire
 

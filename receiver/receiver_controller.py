@@ -14,7 +14,8 @@ Files: proto.py (shared), rx_config.py, rx_state.py, rx_buttons.py (remap + rema
        rx_speaker.py (pad speaker),
        rx_console.py + rx_audio.py (console mode: monitor / TV, console.json),
        rx_minimize.py (console mode: a double touchpad click minimises / restores the game),
-       rx_settings.py (settings.json: mouse, master pad), rx_master.py (master pad: permissions, PS + button),
+       rx_settings.py (settings.json: mouse, master pad), rx_general.py (toml options changed in the window),
+       rx_master.py (master pad: permissions, PS + button),
        window: rx_qt.py (window, tray), rx_qt_sidebar.py (the side menu), rx_qt_diag.py + rx_diag.py (the Diagnostics tab and its data),
        rx_qt_screens.py (screen, full screen, placement), rx_qt_pad.py (pad drawing),
        rx_qt_panels.py, rx_qt_widgets.py, rx_qt_style.py,
@@ -198,6 +199,7 @@ def _init_modules() -> None:
     import rx_diag
     import rx_vpad
     import rx_dsu
+    import rx_general
     import rx_gstick_io
     import rx_haptics
     import rx_hotkeys
@@ -212,7 +214,8 @@ def _init_modules() -> None:
     import rx_winapi
 
     S.init(rx_buttons.RemapStore(C.REMAP_PATH))
-    rx_settings.apply(rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT)))
+    rx_settings.on_change(rx_general.on_change)      # before the first apply: the saved options reach C.* before sockets and window
+    rx_settings.apply(rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT, rx_general.from_cfg(C.cfg))))
     rx_i18n.set_lang(rx_settings.cur.ui.lang)     # window and notification language (Settings -> Window)
     rx_diag.init(C.NUM_PADS)
     rx_mouse.init(C.NUM_PADS)

@@ -12,6 +12,13 @@ domyślnymi** (np. `pad_min_dt = 0.004` -> `0.001`); własne ustawienia, komenta
 `sender.toml.bak`. Każdy klucz jest migrowany tylko raz (lista w `sender.toml.migrated`), więc wartość ustawiona później
 nigdy nie jest nadpisywana. Ręcznie: `python3 sender/sender_migrate.py sender/sender.toml`.
 
+Większość opcji odbiornika można też zmienić w oknie, bez edycji pliku: **Ustawienia → Ogólne** (kanał aktualizacji, skróty
+PS i potwierdzenia, profile gier, limity ciszy, przewijanie, porty i adresy pada oraz DSU, opcje startu okna). Własne ustawienia
+nadajnika, razem z jego kanałem aktualizacji, są w **Ustawienia → Nadajnik**. Co okno zapisze, trafia do `settings.json` i ma
+pierwszeństwo przed `receiver.toml` (do pierwszego zapisu okno pokazuje wartości z tomla). Porty, adresy i opcje startu okna
+działają po restarcie odbiornika (Zapisz restartuje go za Ciebie), reszta od razu. `key` i `allow` nie ma w oknie (klucz
+paruje się w Ustawienia → Bezpieczeństwo).
+
 Najczęściej zmieniane:
 
 | Ustawienie | Gdzie | Domyślnie | Co robi |
@@ -97,7 +104,8 @@ Z czym powinien działać PC, na którym grasz codziennie:
   `0.0.0.0`: pakiety z VPN albo publicznego Wi-Fi nie dotrą do receivera.
 - **Reguła zapory Windows dla UDP `in_port` tylko w profilu prywatnym** (i sieć ustawiona jako prywatna), zamiast
   zezwalania programowi wszędzie, gdy Windows zapyta.
-- **`update_channel = "stable"`** po obu stronach, gdy repozytorium publikuje podpisane wydania; do tego czasu `main` to
+- **`update_channel = "stable"`** po obu stronach (odbiornika w Ustawienia → Ogólne, nadajnika w Ustawienia → Nadajnik), gdy
+  repozytorium publikuje podpisane wydania; do tego czasu `main` to
   świadomy wybór ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)).
 - `dsu_bind = "127.0.0.1"` (domyślnie), chyba że emulator działa na innym urządzeniu; wtedy `dsu_allow` z jego adresem.
 - `stale_s` domyślne 1.0 przy Wi-Fi.

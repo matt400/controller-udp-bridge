@@ -27,7 +27,7 @@ sys.argv = ["receiver_controller.py", "--no-gui", "--pads", "2", "--remap-file",
 import rx_config
 _init = rx_config.init
 def init(argv=None):
-    C = _init(argv); C.IN_PORT = 25105; C.DSU_PORT = 26899; C.CONSOLE_PATH = os.path.join(tmp, "console.json")
+    C = _init(argv); C.cfg.update(in_port=25105, dsu_port=26899); C.IN_PORT = 25105; C.DSU_PORT = 26899; C.CONSOLE_PATH = os.path.join(tmp, "console.json")
     return C
 rx_config.init = init
 import rx_net

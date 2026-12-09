@@ -1,6 +1,6 @@
 """Receiver: the settings window (tray -> Settings, or a button in the window header).
 
-Nine tabs, in a column on the left (horizontal text, one under another):
+Twelve tabs, in a column on the left (horizontal text, one under another):
 
   Console mode  the pad button is chosen by pressing it on the pad (rx_console.arm_capture), the audio devices are a list of
                 active Windows outputs (rx_audio, Refresh); "Test" switches the console mode on for a few seconds
@@ -14,17 +14,21 @@ Nine tabs, in a column on the left (horizontal text, one under another):
   Pads          which pad cards the window shows (only connected / a fixed number, rx_settings.UiConfig); virtual pads:
                 HIDMaestro (download, the path to HIDMaestro.Core.dll, .NET 10, state), the kind of pad, the fixed order of players
                 (rx_settings.VpadConfig, rx_vpad); without administrator rights - a restart as administrator
+  Sender        the sender's own settings, changed over the network (rx_qt_sendercfg), including its update channel
+  General       the receiver.toml options: update channel, PS shortcuts, confirmations, game profiles, silence timeouts, scrolling,
+                the pad / DSU ports and addresses, window start options (rx_settings.GeneralConfig, rx_general)
   Window        the screen the window appears on (receiver_ui.ini, MainWindow.place_on_screen)
   Backups       copies of settings.json / console.json / remap.json from updates (rx_backup): restore (two clicks,
                 then a receiver restart) or make a copy now
   Security      the HMAC key and the hardening of the receiver folder (rx_security)
 
-"Save": mouse, master, lightbar, Wake-on-LAN and pads take effect at once (settings.json, no restart). A console mode change
-saves console.json and asks the window owner to restart the receiver (the saved signal) - after the restart
+"Save": mouse, master, lightbar, Wake-on-LAN, pads and most General options take effect at once (settings.json, no restart). A console
+mode change, a new language or a General option that needs a restart (ports, addresses, window start) saves console.json and asks
+the window owner to restart the receiver (the saved signal) - after the restart
 startup_mode applies as with autostart.
 
 ConsoleSettings itself holds the dialog, the Console / Mouse / Master / Window tabs and Save; the other tabs are mixins in their own
-modules (rx_qt_console_vpad, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
+modules (rx_qt_console_vpad, _general, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
 """
 import threading
 from collections.abc import Iterable
@@ -58,6 +62,7 @@ from rx_qt_widgets import (Combo, SideTabs, SliderRow, button, field, group, ico
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
                          MasterConfig, MouseConfig, SpeakerConfig)
+from rx_qt_console_general import GeneralTab
 from rx_qt_console_haptics import HapticsTab
 from rx_qt_console_light import LightWolTabs
 from rx_qt_console_safety import SafetyTabs
@@ -75,7 +80,7 @@ PREF_SIZE = QSize(1060, 780)  # the settings window size on a big screen (a smal
 FRAME_GUESS = QSize(16, 40)   # the Windows frame and title bar, before the window is shown
 
 
-class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
+class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs, QDialog):
     """The settings dialog: tabs built by the _*_tab methods, the Test / Cancel / Save row and the status line."""
     saved = Signal()            # console.json saved - the window owner restarts the receiver
     elevate = Signal()          # Pads: restart the receiver as administrator (HIDMaestro)
@@ -118,6 +123,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
         self.tabs.addTab(page(self._vpad_tab()), icon("ps"), _("Pady"))
         self.sender_cfg = SenderCfgPanel()
         self.tabs.addTab(page(self.sender_cfg.sections()), icon("phone"), _("Nadajnik"))
+        self.general_page = page(self._general_tab())
+        self.tabs.addTab(self.general_page, icon("gear"), _("Ogólne"))
         self.tabs.addTab(page(self._window_tab()), icon("window"), _("Okno"))
         self.tabs.addTab(page(self._backup_tab()), icon("backup"), _("Kopie"))
         self.tabs.addTab(page(self._security_tab()), icon("shield"), _("Bezpieczeństwo"))
@@ -411,6 +418,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
         self._load_haptics(rx_settings.cur.haptics, rx_settings.cur.speaker)
         self._load_wol(rx_settings.cur.wol)
         self._load_vpad(rx_settings.cur.vpad)
+        self._load_general(rx_settings.cur.general)
         self.sender_cfg.load(rx_settings.cur.sender)
         cfg = rx_console.ctl.cfg if rx_console.ctl else ConsoleConfig()
         self.set_button(cfg.toggle_button)
@@ -540,7 +548,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
                                     LightbarConfig(low_pct=self.low_pct.value(), pads=dict(self._lights)),
                                     self._collect_wol(), rx_settings.cur.log, self._collect_vpad(),
                                     HapticsConfig(pads=dict(self._haptics)), SpeakerConfig(pads=dict(self._speaker)),
-                                    self.sender_cfg.collect())
+                                    self.sender_cfg.collect(), self._collect_general())
 
     def collect(self) -> ConsoleConfig:
         """-> the ConsoleConfig described by the Console mode tab."""
@@ -606,6 +614,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
         request.
         """
         try:
+            self._collect_general()
+        except ValueError as e:
+            self.tabs.setCurrentIndex(self.tabs.indexOf(self.general_page))
+            self._status(str(e), "bad")
+            return
+        try:
             new = self.collect_settings()
         except ValueError as e:
             self.tabs.setCurrentIndex(self.tabs.indexOf(self.wol_page))
@@ -622,6 +636,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
             self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.SETTINGS_PATH, err=e), "bad")
             return
         lang_changed = new.ui.lang != rx_settings.cur.ui.lang
+        restart_changed = self._restart_changed(new.general)     # a socket address / port or a window start option
         rx_settings.apply(new)
         owner = self.parent()
         if hasattr(owner, "set_screen_choice"):
@@ -638,7 +653,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, HapticsTab, LightWolTabs, QDialog):
         self.applied.emit()
         cfg = self.collect()
         running = rx_console.ctl.cfg if rx_console.ctl else None
-        if cfg == running and not lang_changed:              # the console mode and language unchanged - no restart
+        if cfg == running and not lang_changed and not restart_changed:    # nothing that needs a restart changed
             self._stop_capture()
             self._status(_("✓ Zapisano - działa od razu."), "ok")
             return

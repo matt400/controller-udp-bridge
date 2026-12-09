@@ -65,7 +65,7 @@ ok("update: the bar 'Dostępna aktualizacja: N zmian - tytuł' and 'Nadajnik ma 
 # ---------- settings tabs ----------
 win.open_settings(); pump(100)
 dlg = win.settings_dlg
-assert [dlg.tabs.tabText(i) for i in range(dlg.tabs.count())] == ["Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka i głośnik", "Wake-on-LAN", "Pady", "Nadajnik", "Okno", "Kopie", "Bezpieczeństwo"]
+assert [dlg.tabs.tabText(i) for i in range(dlg.tabs.count())] == ["Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka i głośnik", "Wake-on-LAN", "Pady", "Nadajnik", "Ogólne", "Okno", "Kopie", "Bezpieczeństwo"]
 assert dlg.toggle_button == "r2" and "R2" in dlg.pick_name.text() and not dlg.pick_icon.pixmap().isNull()
 assert dlg.auto_on.isChecked(), "default: console mode when the master connects"
 assert not dlg.tabs.tabIcon(2).isNull(), "tabs with icons"
