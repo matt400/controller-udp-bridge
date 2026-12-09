@@ -238,8 +238,10 @@ uprawnienia.
   cofania wersji, nic nie jest przepisywane), a tag wydania przesunięty na GitHubie jest odrzucany. Przejęte konto GitHub
   albo zły merge na `main` nie trafia więc do nikogo, dopóki ktoś z kluczem podpisującym go nie otaguje.
 - **Brak klucza w `common/allowed_signers`** (plik ma na razie tylko komentarze): kanał stable odmawia aktualizacji, a
-  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml`, żeby śledzić gałąź main jak
-  dotąd (`git pull --ff-only`, **bez weryfikacji**) - świadomy wybór.
+  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml` (albo w Ustawienia → Ogólne dla odbiornika
+  i Ustawienia → Nadajnik dla nadajnika), żeby śledzić gałąź main jak dotąd (`git pull --ff-only`, **bez weryfikacji**) -
+  świadomy wybór. Kanał nadajnika zmienia się jak jego pozostałe ustawienia (tylko protokół v3 z poprawnym HMAC): wybiera
+  regułę aktualizacji, a kod nadal pochodzi z własnego zdalnego repozytorium git nadajnika.
 - **Publikacja podpisanego wydania** (opiekun): dodaj swój klucz publiczny do `common/allowed_signers`
   (`ty@example.com namespaces="git" ssh-ed25519 AAAA...`) w commicie, który użytkownicy zainstalują raz ręcznie albo przez
   kanał `main`; potem `git tag -s v1.2.3 -m v1.2.3` z ustawionymi `gpg.format = ssh` i `user.signingkey` i wypchnij tag.

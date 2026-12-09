@@ -45,6 +45,7 @@ def _choices() -> dict[str, dict[str, str]]:
                    "hidraw": _("tylko raport HID (hidraw)"), "off": _("wyłączone")},
         "haptics_motors": {"haptics": _("haptyka ma pierwszeństwo"), "rumble": _("wibracja ma pierwszeństwo")},
         "speaker_opus_mode": {"hybrid": _("hybrid (czysty głos)"), "celt": _("celt (stary tryb)")},
+        "update_channel": {"stable": _("stable: tylko podpisane wydania"), "main": _("main: gałąź main, bez weryfikacji")},
     }
 
 
@@ -60,6 +61,7 @@ def group_titles() -> list[tuple[str, tuple[str, ...]]]:
         (_("WIBRACJE, HAPTYKA I GŁOŚNIK"), ("rumble", "haptics_motors", "haptics_buffer_ms", "speaker_buffer_ms", "speaker_volume",
                                            "speaker_opus_bytes", "speaker_opus_mode", "speaker_opus_complexity")),
         (_("MAŁE OPÓŹNIENIA SYSTEMU (wymaga roota na nadajniku)"), ("rt_priority", "low_latency", "cpu_latency_us")),
+        (_("AKTUALIZACJE"), ("update_channel",)),
     ]
 
 
@@ -158,6 +160,10 @@ def infos() -> dict[str, Info]:
                            "na nadajniku; bez nich zmiana jest zapisana, ale nie działa.")),
         "low_latency": i(_("Tryb małego opóźnienia"), "", True, 0,
                          _("Bez głębokiego uśpienia procesora i na najszybszych rdzeniach (wymaga roota na nadajniku).")),
+        "update_channel": i(_("Kanał aktualizacji nadajnika"), "", "stable", 0,
+                            _("Dokąd prowadzi przycisk Aktualizuj na nadajniku (działa jako root): stable = tylko najnowsze wydanie "
+                              "v* podpisane kluczem z common/allowed_signers, main = gałąź main bez weryfikacji podpisu. Dotyczy "
+                              "następnej aktualizacji.")),
         "cpu_latency_us": i(_("Najdłuższe wybudzenie procesora"), " µs", 50, 0,
                             _("Dla trybu małego opóźnienia: ile najwyżej µs może trwać wybudzenie procesora (głębokie stany "
                               "uśpienia potrafią do ok. 6,5 ms).")),

@@ -3,6 +3,8 @@
   mouse     cursor sensitivity and stabilisation of the physical touchpad click (rx_mouse)
   master    which pad is the master, what only it may do, and the system actions "PS + button" (rx_master)
   ui        window language, which pad cards the left column shows (only connected / a fixed number)
+  general   the receiver.toml options that were only in the file (rx_general): update channel, PS shortcuts, confirmations,
+            game profiles, silence timeouts, scrolling, the pad / DSU ports and addresses, window start options
   lightbar lightbar colour when the game has set nothing (per pad, by MAC), low-battery blinking and its threshold
             (the same threshold drives the warning on the pad card) - rx_feedback, rx_lightbar
   wol       Wake-on-LAN from the pad (PS + button while the receiver is silent) - sent to the sender (the scfg packet)
@@ -27,6 +29,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Any, ClassVar, Final, TypeAlias
 
 import cfgspec
+import gitupdate
 import rx_eq
 from proto import INTENSITY_MAX, mac_bytes, mac_text
 from fileio import read_json_object, write_json
@@ -48,6 +51,17 @@ def _num(lo: float, hi: float, kind: Callable[[float], float] = int) -> Validato
             raise ValueError(f"expected a number {lo}..{hi}")
         return kind(v)
     return check
+
+
+def _whole(lo: int, hi: int) -> Validator:
+    """Build a validator: a whole number (a JSON integer, or a float without a fraction) within lo..hi - 5.5 is not a port."""
+    check = _num(lo, hi)
+
+    def whole(v: Any) -> int:
+        if isinstance(v, float) and v != int(v):
+            raise ValueError("expected a whole number")
+        return int(check(v))
+    return whole
 
 
 def _choice(options: Iterable[Any]) -> Validator:
@@ -278,6 +292,8 @@ def _ipv4(v: Any) -> str:
     if v == "":
         return ""
     try:
+        if not isinstance(v, str):          # IPv4Address(5) is 0.0.0.5: a number from a hand-edited file is not an address
+            raise TypeError(v)
         return str(ipaddress.IPv4Address(v))
     except (ValueError, TypeError):
         raise ValueError("expected an IPv4 address") from None
@@ -480,6 +496,75 @@ def _speaker_pads(v: Any) -> dict[str, PadSpeaker]:
 SpeakerConfig.V = {"pads": _speaker_pads}
 
 
+# ---------------- general (the options that used to live only in receiver.toml) ----------------
+PS_HOLD_ACTIONS: Final = ("gamebar", "bigpicture", "none")          # = rx_config.CHOICES (a test compares them)
+PS_SHARE_ACTIONS: Final = ("screenshot", "capture", "none")
+PS_HOLD_LIMITS: Final = (0.3, 5.0)          # [s] the lower limit is rx_config.MIN_PS_HOLD_S: a shorter hold would fire by accident
+SCROLL_LIMITS: Final = (0.05, 5.0)
+STALE_LIMITS: Final = (0.1, 30.0)           # [s] silence that resets a pad's state
+UNPLUG_LIMITS: Final = (1.0, 600.0)         # [s] silence that removes the virtual pad
+PORT_LIMITS: Final = (1, 65535)
+DSU_CLIENT_LIMITS: Final = (1, 32)
+
+
+def ip_list(v: Any) -> tuple[str, ...]:
+    """Accept a list of IPv4 addresses (no repeats, order kept); [] = any."""
+    if not isinstance(v, (list, tuple)):
+        raise ValueError("expected a list of IPv4 addresses")
+    out: list[str] = []
+    for item in v:
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError("expected an IPv4 address")
+        ip = _ipv4(item.strip())
+        if ip not in out:
+            out.append(ip)
+    return tuple(out)
+
+
+@dataclass(frozen=True, slots=True)
+class GeneralConfig:
+    """Options that receiver.toml (and the command line) set at the start; here the window changes them.
+
+    The names are the toml keys, and the defaults are rx_config.DEFAULTS (a test compares them): rx_general seeds this section
+    from the toml, so a receiver.toml that was never touched in the window keeps working, and settings.json wins once a value
+    is saved. ``RESTART_KEYS`` (rx_general) only count after a restart: a socket or a window is already open.
+    """
+
+    update_channel: str = gitupdate.CHANNEL_STABLE      # the Update button: stable (signed tags) | main (unverified)
+    ps_modifier: bool = True
+    ps_hold_s: float = 1.0
+    ps_hold_action: str = "gamebar"
+    ps_share_action: str = "screenshot"
+    confirm: bool = True
+    game_profiles: bool = True
+    low_batt_notify: bool = True
+    scroll_sens: float = 0.6
+    scroll_natural: bool = False
+    stale_s: float = 1.0
+    unplug_s: float = 10.0
+    in_port: int = 5005
+    in_bind: str = "0.0.0.0"
+    dsu_port: int = 26760
+    dsu_bind: str = "127.0.0.1"
+    dsu_max_clients: int = 4
+    dsu_allow: tuple[str, ...] = ()
+    gui_topmost: bool = False
+    tray: bool = True
+    gui_start_visible: bool = False
+    gui_wait_pad: bool = False
+
+    V: ClassVar[Validators]
+
+
+GeneralConfig.V = {
+    "update_channel": _choice(gitupdate.CHANNELS), "ps_modifier": _bool, "ps_hold_s": _num(*PS_HOLD_LIMITS, float),
+    "ps_hold_action": _choice(PS_HOLD_ACTIONS), "ps_share_action": _choice(PS_SHARE_ACTIONS), "confirm": _bool,
+    "game_profiles": _bool, "low_batt_notify": _bool, "scroll_sens": _num(*SCROLL_LIMITS, float), "scroll_natural": _bool,
+    "stale_s": _num(*STALE_LIMITS, float), "unplug_s": _num(*UNPLUG_LIMITS, float), "in_port": _whole(*PORT_LIMITS),
+    "in_bind": _ipv4, "dsu_port": _whole(*PORT_LIMITS), "dsu_bind": _ipv4, "dsu_max_clients": _whole(*DSU_CLIENT_LIMITS),
+    "dsu_allow": ip_list, "gui_topmost": _bool, "tray": _bool, "gui_start_visible": _bool, "gui_wait_pad": _bool}
+
+
 @dataclass(frozen=True, slots=True)
 class SenderConfig:
     """Sender settings chosen in the Sender tab (sent to the sender over the network, see rx_sender_cfg).
@@ -527,6 +612,7 @@ class Settings:
     haptics: HapticsConfig = field(default_factory=HapticsConfig)
     speaker: SpeakerConfig = field(default_factory=SpeakerConfig)
     sender: SenderConfig = field(default_factory=SenderConfig)
+    general: GeneralConfig = field(default_factory=GeneralConfig)
 
 
 def _section(cls: Any, raw: dict[str, Any] | None, base: Any, name: str) -> Any:
@@ -550,14 +636,15 @@ _listeners: list[Callable[[Settings, Settings], None]] = []
 _lock = threading.RLock()
 
 
-def defaults(mouse_sens: float = 0.5, low_batt: int = 15) -> Settings:
+def defaults(mouse_sens: float = 0.5, low_batt: int = 15, general: GeneralConfig | None = None) -> Settings:
     """Return the built-in Settings.
 
-    Seeded with the mouse sensitivity and low-battery threshold from receiver.toml (the threshold is clamped to
-    LOW_PCT).
+    Seeded with the mouse sensitivity, the low-battery threshold (clamped to LOW_PCT) and the general options from
+    receiver.toml (rx_general.from_cfg).
     """
     return Settings(MouseConfig(sens=mouse_sens), MasterConfig(),
-                    lightbar=LightbarConfig(low_pct=min(LOW_PCT[1], max(LOW_PCT[0], int(low_batt)))))
+                    lightbar=LightbarConfig(low_pct=min(LOW_PCT[1], max(LOW_PCT[0], int(low_batt)))),
+                    general=general or GeneralConfig())
 
 
 def load(path: str, base: Settings | None = None) -> Settings:
@@ -606,7 +693,7 @@ def save(s: Settings, path: str) -> None:
     data = {"version": FILE_VERSION, "mouse": asdict(s.mouse), "master": {**asdict(s.master), "only_master": list(s.master.only_master)},
             "ui": asdict(s.ui), "lightbar": asdict(s.lightbar), "wol": asdict(s.wol), "log": asdict(s.log),
             "vpad": asdict(s.vpad), "haptics": asdict(s.haptics), "speaker": asdict(s.speaker),
-            "sender": asdict(s.sender)}
+            "sender": asdict(s.sender), "general": {**asdict(s.general), "dsu_allow": list(s.general.dsu_allow)}}
     write_json(path, data, indent=2, ensure_ascii=False)
 
 

@@ -8,6 +8,7 @@ sys.path.insert(1, sys.argv[1] + "/../common")
 import sender_config; sender_config.init(["127.0.0.1", "--key", "sekret"])
 from sender_config import C
 import cfgspec
+import gitupdate
 import proto
 import sender_net as net
 import sender_remotecfg as R
@@ -82,11 +83,13 @@ def saved():
 check(len({s.key for s in cfgspec.SPECS}) == N and N < CFG_ALL, "setting ids unique and fit in a byte (255 = all)")
 check(all(s.key in sender_config.DEFAULTS for s in cfgspec.SPECS), "every setting from cfgspec exists in the sender's DEFAULTS")
 for name in ("host", "port", "key", "stats", "bt_adapter", "slots_file", "wol_file", "gyro_cal_file", "bt_file", "remote_cfg_file",
-             "pair_file", "update_channel"):
+             "pair_file"):
     check(name not in ID, f"{name} cannot be changed from the receiver")
+check("update_channel" in ID and cfgspec.SPECS[ID["update_channel"]].choices == gitupdate.CHANNELS,
+      "update_channel can be changed from the receiver and offers exactly the channels gitupdate knows")
 check(set(sender_config.DEFAULTS) - set(ID) == {"host", "port", "key", "stats", "bt_adapter", "slots_file", "wol_file", "gyro_cal_file",
-                                                "bt_file", "remote_cfg_file", "pair_file", "update_channel"},
-      "outside the list only the connection, the key, paths, bt_adapter, stats and the update channel (where code comes from)")
+                                                "bt_file", "remote_cfg_file", "pair_file"},
+      "outside the list only the connection, the key, paths, bt_adapter and stats")
 from sender_opus import OPUS_BYTES_MAX, OPUS_BYTES_MIN
 from sender_config import HAPTICS_BUFFER_MAX_MS, HAPTICS_BUFFER_MIN_MS, SPEAKER_BUFFER_MAX_MS, SPEAKER_BUFFER_MIN_MS, RT_PRIORITY_MAX
 for name, lo, hi in (("haptics_buffer_ms", HAPTICS_BUFFER_MIN_MS, HAPTICS_BUFFER_MAX_MS), ("speaker_buffer_ms", SPEAKER_BUFFER_MIN_MS, SPEAKER_BUFFER_MAX_MS),
@@ -267,6 +270,20 @@ for broken in ("{not json", "[1, 2]", '{"values": 5}', ""):
         f.write(broken)
     check(sender_config.load_changes(C.REMOTE_CFG_FILE) == {}, f"damaged file {broken!r}: ignored, the sender starts")
 check(sender_config.load_changes(os.path.join(TMP, "brak.json")) == {} and sender_config.load_changes("") == {}, "no file and \"\": nothing to load")
+
+# ---------- update_channel: a change from the receiver reaches the update code, an unknown channel never does ----------
+uc = cfgspec.SPECS[ID["update_channel"]]
+check(cfgspec.from_wire(uc, 0.0) == "stable" and cfgspec.from_wire(uc, 1.0) == "main", "update_channel: index 0 = stable, 1 = main")
+for bad in (2.0, -1.0, 0.5, math.nan):
+    raises(ValueError, lambda bad=bad: cfgspec.from_wire(uc, bad), f"update_channel accepted {bad}")
+raises(ValueError, lambda: cfgspec.check(uc, "dev"), "update_channel accepted an unknown channel name")
+sender_config.CHANGES.clear()
+sender_config.CHANGES["update_channel"] = "main"
+sender_config.refresh()
+check(C.UPDATE_CHANNEL == "main", "a remote update_channel = main is what the Update button follows")
+del sender_config.CHANGES["update_channel"]
+sender_config.refresh()
+check(sender_config.BASE["update_channel"] == C.UPDATE_CHANNEL, "reset: back to the channel from sender.toml")
 
 if fails:
     sys.exit(1)

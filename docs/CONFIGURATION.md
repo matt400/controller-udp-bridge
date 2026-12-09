@@ -12,6 +12,13 @@ When defaults change, the sender fixes lines with **old default values** in `sen
 `sender.toml.bak`. Each key is migrated only once (the list is kept in `sender.toml.migrated`), so a value you set later is never
 rewritten. Manually: `python3 sender/sender_migrate.py sender/sender.toml`.
 
+Most receiver options can also be changed in the window, without editing the file: **Settings → General** (update channel,
+PS shortcuts and confirmations, game profiles, silence timeouts, scrolling, the pad / DSU ports and addresses, window start
+options). The sender's own settings, including its update channel, are in **Settings → Sender**. What the window saves goes to
+`settings.json` and wins over `receiver.toml` (the toml values are what the window shows until the first save). Ports,
+addresses and window start options count after a receiver restart (Save restarts it for you); the rest applies at once.
+`key` and `allow` are not in the window (the key is paired in Settings → Security).
+
 Most often changed:
 
 | Setting | Where | Default | What it does |
@@ -98,8 +105,8 @@ What a PC you play on every day should run with:
   not `0.0.0.0`: packets from a VPN or public Wi-Fi never reach the receiver.
 - **Windows firewall rule for UDP `in_port` on the Private profile only** (and the network set to Private), instead of
   allowing the program everywhere when Windows asks.
-- **`update_channel = "stable"`** on both sides once the repository publishes signed releases; until then `main` is the
-  conscious choice ([SECURITY.md](SECURITY.md#updates)).
+- **`update_channel = "stable"`** on both sides (the receiver's in Settings → General, the sender's in Settings → Sender) once
+  the repository publishes signed releases; until then `main` is the conscious choice ([SECURITY.md](SECURITY.md#updates)).
 - `dsu_bind = "127.0.0.1"` (the default) unless an emulator runs on another device; then `dsu_allow` with its address.
 - `stale_s` at the default 1.0 on Wi-Fi.
 
