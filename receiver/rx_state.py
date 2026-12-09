@@ -130,6 +130,8 @@ probe: list[list[tuple[int, ...]] | None] = []           # drift measurement sam
 gyro_cal: list[tuple[Any, ...] | None] = []       # the last calres packet
 pad_kind: list[tuple[int, int] | None] = []   # (family PK_*, features PF_*) from the padkind packet; None = not known yet (a DualSense)
 pad_vendor: list[int] = []              # the pad's USB vendor id from the padkind packet (0 = not known): tells a Nintendo pad apart
+osk_until: list[float] = []             # the on-screen keyboard holds the slot until then (monotonic); rx_osk refreshes it on
+                                        # every tick, the network thread releases a slot whose time ran out (rx_padin)
 
 
 def new_state() -> PadState:
@@ -141,7 +143,7 @@ def init(store_: RemapStore) -> None:
     """Create the per-slot lists for C.NUM_PADS pads and bind the remap store."""
     global states, wake, want, plugged, last_seen, connected_at, alive, ignore_until, mouse_mode
     global tp_down, swallow, last_v, last_touch, batt_info, pad_id, remap_maps, store
-    global override, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral
+    global override, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral, osk_until
     n = C.NUM_PADS
     store = store_
     states = [new_state() for _ in range(n)]
@@ -170,6 +172,7 @@ def init(store_: RemapStore) -> None:
     gyro_cal = [None] * n                            # the last calres packet: (state, flags, saved, current, time, received)
     pad_kind = [None] * n                            # the padkind packet: (family, features); None = not known yet - a DualSense
     pad_vendor = [0] * n                             # the padkind packet: the USB vendor id (0 = not known)
+    osk_until = [0.0] * n                            # the on-screen keyboard's hold on the slot (rx_osk)
 
 
 RESTART_PAUSE_STEP_S: Final = 0.2            # the pause before restarting a failed thread grows by this much per error ...
@@ -250,7 +253,7 @@ def recompute(s: PadState, prof: Profile) -> None:
     lx, ly, rx, ry = apply_sticks(prof["sticks"], *st)
     lx, ly = shape_stick(lx, ly, tun.get("left"))
     rx, ry = shape_stick(rx, ry, tun.get("right"))
-    s.gyro_on = (bool(g) and g["mode"] != "off" and not s.blocked
+    s.gyro_on = (bool(g) and g["mode"] != "off" and not s.blocked and not s.osk
                     and (g["hold"] == "always" or input_pressed(g["hold"], *s.raw)))
     s.gyro_vel = None
     if s.gyro_on:
@@ -350,11 +353,12 @@ NEUTRAL_OUT: Final = PadState()   # a neutral state (the first report of a new v
 def output(i: int) -> PadState:
     """Return the state of a slot for the game (virtual pad report, DSU); call under lock and use it before releasing the lock.
 
-    A blocked slot (Test view) = a neutral state: released buttons, sticks centred, no motion and touch; battery and
-    sample time as they really are. It is a per-slot object that is reused (no allocation per report).
+    A blocked slot (Test view) or one the on-screen keyboard drives = a neutral state: released buttons, sticks centred, no
+    motion and touch; battery and sample time as they really are. It is a per-slot object that is reused (no allocation
+    per report).
     """
     s = states[i]
-    if not s.blocked:
+    if not (s.blocked or s.osk):
         return s
     return s.neutral_of(_neutral[i])
 
@@ -374,6 +378,30 @@ def set_blocked(i: int, on: bool) -> bool:
         s.lat = s.blat = None
         s.ver += 1
         gyro = bool(s.gyro_vel)             # read with the state it belongs to (see set_remap)
+    notify(i)
+    if gyro:
+        gyro_wake.set()
+    return True
+
+
+def set_osk(i: int, on: bool, until: float = 0.0) -> bool:
+    """The on-screen keyboard takes slot i (on, held until `until`) or gives it back to the game.
+
+    Like set_blocked, but its own flag: the Test view and pairing never lift the keyboard's hold, nor the keyboard theirs.
+
+    Returns:
+        True when it changed.
+    """
+    osk_until[i] = until
+    with lock:
+        s = states[i]
+        if s.osk == on:
+            return False
+        s.osk = on
+        recompute(s, remap_maps[i])
+        s.lat = s.blat = None
+        s.ver += 1
+        gyro = bool(s.gyro_vel)
     notify(i)
     if gyro:
         gyro_wake.set()
@@ -432,11 +460,11 @@ def set_game(exe: str | None) -> list[int]:
 
 
 def reset_state(i: int) -> None:
-    """A neutral pad state (released buttons, centred sticks); the version counter and the block flag are kept."""
+    """A neutral pad state (released buttons, centred sticks); the version counter and the block / keyboard flags are kept."""
     with lock:
         s = states[i]
-        ver, blocked = s.ver + 1, s.blocked
+        ver, blocked, osk = s.ver + 1, s.blocked, s.osk
         s.reset()
-        s.ver, s.blocked = ver, blocked
+        s.ver, s.blocked, s.osk = ver, blocked, osk
         s.ts = time.monotonic_ns() // 1000
     notify(i)

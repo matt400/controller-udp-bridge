@@ -65,6 +65,8 @@ DEFAULTS: dict[str, Any] = {
     "idle_lightbar": [0, 0, 128],     # lightbar colour after the flash, when the game does not set one itself
     "game_profiles": True,   # automatic profile by the foreground game
     "game_ignore": [],       # extra programs skipped in the "recent games" list in the editor (e.g. "obs64.exe")
+    "osk_debug": False,      # the on-screen keyboard: log the text-field verdict of every focused control (with its name),
+                             # also with the console mode off - for testing the detection (rx_osk_focus)
 }
 
 CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share_action": ("screenshot", "capture", "none"),
@@ -392,6 +394,7 @@ def _apply_paths_and_ui(cfg: dict[str, Any], script_dir: str) -> None:
         print(f"HMAC key from pairing ({C.PAIR_FILE}, {pairing.fingerprint(paired)}"
               + (f", sender {C.PEER_PIN})" if C.PEER_PIN else ")"))
     C.DEBUG = bool(cfg["stats"])
+    C.OSK_DEBUG = bool(cfg["osk_debug"])
     C.USE_GUI = bool(cfg["gui"])
     C.LOW_BATT = int(cfg["low_batt"])
     C.REMAP_PATH = os.path.join(script_dir, cfg["remap_file"])

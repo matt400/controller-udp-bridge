@@ -233,6 +233,22 @@
   click stays a mouse double click, so returning to the game there is up to the taskbar / Alt+Tab. Master only by default (Settings → Master → "Minimise the game");
   if Steam Big Picture takes the foreground back after the minimise (a game started from it), the target is shown
   again; if a game crashes when it loses focus, run it borderless.
+- **On-screen keyboard** (console mode only; desktop and browser): when the keyboard focus lands in a text field
+  (detected through Windows UI Automation: search boxes, the address bar, web forms; not terminals, games, UAC or the
+  login screen) a keyboard appears under the field (above it when there is no room) and disappears ~0.25 s after the
+  focus leaves. While it is shown it takes the pad (the game gets a neutral pad, shortcuts and the mouse stop); closing
+  it hands the pad back once its buttons are up. Controls, all at once:
+  - **D-pad + Cross**: a cursor over the whole keyboard, Cross types its key;
+  - **two sticks**: the left stick points at a key of the left half, the right stick at one of the right half (the key
+    stays chosen when the stick springs back); **L2 / R2** type it;
+  - **□** backspace, **△** space, **Options** Enter, **○** close (until the focus moves to another field), **PS** close,
+    **L1** shift (tap: the next letter; hold: while held), **R1** digits and symbols (with shift: a second page);
+  - **holding** Cross / L2 / R2 on a, c, e, l, n, o, s, z, x types ą, ć, ę, ł, ń, ó, ś, ż, ź.
+
+  Characters are sent as Unicode (Polish letters without changing the keyboard layout); nothing is sent when the focus
+  moved to another field or window in the meantime. Typed text is never logged or shown (password fields included).
+  Master only by default (Settings → Master → "On-screen keyboard"), never without pairing; off in Settings → Console
+  mode (`keyboard` in `console.json`). `osk_debug = true` in `receiver.toml` logs the verdict for every focused control.
 - **Master pad** (e.g. when kids are playing): selected features work on one pad only - console mode, system
   actions, long PS, PS in a game / Steam, screenshot, profile change, mouse, sensitivity. Another pad gets a red
   lightbar flash. The master is assigned to the pad (MAC), not to the slot. Quick change: the crown on the pad card or

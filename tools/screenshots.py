@@ -210,3 +210,11 @@ for tab, name in ((0, "settings_console"), (2, "settings_master"), (6, "settings
     dlg.tabs.setCurrentIndex(tab)
     pump()
     save(dlg, name)
+
+# ---------- the on-screen keyboard (console mode): the grid cursor, both stick cursors ----------
+import rx_osk, rx_qt_osk                                          # noqa: E402,E401
+kb = rx_osk.Keyboard(generation=lambda: 1, heartbeat=time.monotonic, dismiss=lambda: None)
+osk = rx_qt_osk.KeyboardWindow(kb)
+kb.on_focus((True, 1, None, False), time.monotonic())
+kb.input.grid, kb.input.left, kb.input.right = (1, 4), (0, 2), (1, 7)
+save(osk, "osk")

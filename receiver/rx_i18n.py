@@ -519,7 +519,16 @@ EN: Final[dict[str, str]] = {
     # ---------- master pad / mouse (rx_settings) ----------
     "Tryb konsoli (ekran i dźwięk)": "Console mode (screen and sound)",
     "Minimalizacja gry (tryb konsoli)": "Minimise the game (console mode)",
+    "Klawiatura ekranowa (tryb konsoli)": "On-screen keyboard (console mode)",
+    "□ usuń · △ spacja · Options Enter · ○ zamknij · L1 wielkie · R1 symbole · przytrzymaj literę: ą ę ś…":
+        "□ delete · △ space · Options Enter · ○ close · L1 shift · R1 symbols · hold a letter: ą ę ś…",
     "Minimalizacja gry z pada": "Minimise the game from the pad",
+    "Klawiatura ekranowa w polach tekstowych": "On-screen keyboard in text fields",
+    "KLAWIATURA EKRANOWA": "ON-SCREEN KEYBOARD",
+    "Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola tekstowego (pulpit, "
+    "przeglądarka), i znika, gdy je opuści.":
+        "With console mode on, a pad-driven keyboard appears when the focus enters a text field (desktop, browser) and "
+        "disappears when it leaves.",
     "MINIMALIZACJA GRY": "MINIMISE THE GAME",
     "Przy włączonym trybie konsoli podwójne kliknięcie touchpada (pady bez touchpada: Share / View) "
     "minimalizuje grę i pokazuje wybrany ekran; to samo ponownie wraca do gry. Kto może: Ustawienia → Master.":
@@ -857,6 +866,8 @@ EN: Final[dict[str, str]] = {
     "brak": "none",
     "Tryb konsoli: {what} - błąd: {err}": "Console mode: {what} - error: {err}",
     "Tryb konsoli: przełączenie pominięte - na pierwszym planie {exe}": "Console mode: switch skipped - {exe} in the foreground",
+    "Klawiatura ekranowa: brak UI Automation ({err}) - klawiatura wyłączona":
+        "On-screen keyboard: UI Automation unavailable ({err}) - keyboard off",
     "Dostępna aktualizacja - nowych zmian: {n}": "Update available - new changes: {n}",
     "Aktualizacja: {text}": "Update: {text}",
     "Nadajnik uruchomiony (wersja {arg})": "Sender started (version {arg})",

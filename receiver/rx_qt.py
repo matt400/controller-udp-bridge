@@ -1197,6 +1197,8 @@ def run_gui() -> None:
         if S.stop.is_set():
             return
     win = create_window()
+    import rx_qt_osk
+    rx_qt_osk.install()                      # the on-screen keyboard's window (console mode; Windows with UI Automation only)
     rx_update.mark_up("gui")                 # the probation after an update: the window came up
     rx_update.start_checker(S.stop)          # in the background: whether GitHub has a newer version (the header text)
     app = QApplication.instance()

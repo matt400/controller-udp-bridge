@@ -53,3 +53,5 @@
 # idle_lightbar = [0, 0, 128]   # the default lightbar colour when the game does not set one (Settings -> Lightbar changes it per pad)
 # game_profiles = true   # an automatic profile by the foreground game
 # game_ignore = []   # extra programs left out of the "recent games" list in the editor (e.g. "obs64.exe")
+# osk_debug = false   # the on-screen keyboard: log whether each focused control counts as a text field (its type, class and
+#   name - names can be page titles), also with the console mode off; for testing the detection

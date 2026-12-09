@@ -48,6 +48,7 @@ Najczęściej zmieniane:
 | `ps_modifier` | receiver | true | PS jako klawisz skrótów (PS idzie do gry po puszczeniu) |
 | `ps_hold_action` | receiver | gamebar | długie PS: `gamebar`, `bigpicture`, `none` |
 | `game_profiles` | receiver | true | automatyczny profil wg aktywnego okna |
+| `osk_debug` | receiver | false | klawiatura ekranowa: loguje, czy kontrolka z fokusem liczy się jako pole tekstowe (typ, klasa i nazwa; nazwy mogą być tytułami stron), także przy wyłączonym trybie konsoli - do testowania wykrywania |
 
 Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu.
 
@@ -67,6 +68,7 @@ Tryb konsoli ma własny plik `receiver/console.json` (obok skryptu). Brak pliku 
 | `allowed_apps` | pulpit, Steam, launchery | przełączanie trybu tylko przy tych programach na pierwszym planie; pusta lista = bez blokady |
 | `minimize` | true | przy włączonym trybie podwójne kliknięcie touchpada (bez touchpada: Share / View) minimalizuje / przywraca grę |
 | `minimize_target` | `receiver` | co zastępuje zminimalizowaną grę: `receiver` (okno), `desktop` (pulpit) lub `steam` (Big Picture) |
+| `keyboard` | true | przy włączonym trybie w polach tekstowych pojawia się klawiatura ekranowa sterowana padem ([FUNKCJE.pl.md](FUNKCJE.pl.md)) |
 | `tv_width`, `tv_height` | 2560, 1440 | rozdzielczość TV po włączeniu trybu (najwyższe odświeżanie dla niej; 0 = bez zmiany) |
 | `tv_scale` | 200 | skalowanie TV w %: 100, 125, 150, 175, 200, 225, 250, 300... (0 = bez zmiany) |
 

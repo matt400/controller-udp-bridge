@@ -24,9 +24,14 @@ check(cfg.minimize is False and cfg.minimize_target == "steam", "minimize settin
 check("minimize" in MasterConfig().only_master, "a new install: minimize restricted to the master")
 path = os.path.join(TMP, "s.json")
 json.dump({"master": {"pad": A, "only_master": ["console"]}}, open(path, "w"))
-check(rx_settings.load(path).master.only_master == ("console", "minimize"), "a file from before the feature: minimize joins only_master")
+check(rx_settings.load(path).master.only_master == ("console", "minimize", "keyboard"),
+      "a file from before the feature: minimize (and the later keyboard) join only_master")
 json.dump({"version": 2, "master": {"pad": A, "only_master": ["console"]}}, open(path, "w"))
-check(rx_settings.load(path).master.only_master == ("console",), "a current file without minimize: opened to all pads, stays so")
+check(rx_settings.load(path).master.only_master == ("console", "keyboard"),
+      "a v2 file without minimize: minimize stays open to all pads (only the later keyboard joins)")
+json.dump({"version": 3, "master": {"pad": A, "only_master": ["console"]}}, open(path, "w"))
+check(rx_settings.load(path).master.only_master == ("console",), "a current file without them: opened to all pads, stays so")
+check("keyboard" in MasterConfig().only_master, "a new install: the on-screen keyboard restricted to the master")
 rx_settings.save(rx_settings.load(path), path)
 check(json.load(open(path))["version"] == rx_settings.FILE_VERSION, "save writes the current file version")
 ok("settings")

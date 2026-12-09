@@ -202,6 +202,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                          self.minimize,
                          field(_("Zamiast gry pokaż"), self.min_target))
 
+        self.keyboard = QCheckBox(_("Klawiatura ekranowa w polach tekstowych"))
+        keyboard = group(_("KLAWIATURA EKRANOWA"),
+                         label(_("Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola "
+                                 "tekstowego (pulpit, przeglądarka), i znika, gdy je opuści."), "dim", wrap=True),
+                         self.keyboard)
+
         self.apps = QPlainTextEdit()
         self.apps.setFixedHeight(120)
         apps_reset = button(_("Przywróć domyślną listę"), small=True)
@@ -215,7 +221,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                       left(apps_reset))
         note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
                        "zmiany profilu (Zapisz w oknie głównym) zostaną utracone."), "dim", wrap=True)
-        return [switching, tv, minimize, games, note]
+        return [switching, tv, minimize, keyboard, games, note]
 
     def _mouse_tab(self) -> list[QWidget | QLayout]:
         """The Mouse tab: cursor sensitivity and the click stabilisation sliders (ranges shared with settings.json)."""
@@ -429,6 +435,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.minimize.setChecked(cfg.minimize)
         self.min_target.set_data(cfg.minimize_target)
         self.min_target.setEnabled(cfg.minimize)
+        self.keyboard.setChecked(cfg.keyboard)
         res = (cfg.tv_width, cfg.tv_height) if cfg.tv_width and cfg.tv_height else (0, 0)
         extra = () if res in TV_RESOLUTIONS else (res,)     # typed by hand in console.json - stays on the list
         self.tv_res.set_items(_res_items((*TV_RESOLUTIONS, *extra)))
@@ -558,6 +565,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                              **dict(zip(("tv_width", "tv_height"), map(int, self.tv_res.currentData().split("x")), strict=True)),
                              tv_scale=self.tv_scale.currentData(), auto_on_master=self.auto_on.isChecked(),
                              minimize=self.minimize.isChecked(), minimize_target=self.min_target.currentData(),
+                             keyboard=self.keyboard.isChecked(),
                              allowed_apps=tuple(dict.fromkeys(x.strip().lower() for x in self.apps.toPlainText().splitlines()
                                                               if x.strip())))
 

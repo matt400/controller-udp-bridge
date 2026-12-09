@@ -121,6 +121,7 @@ MouseConfig.V = {**{k: _num(lo, hi, float if k == "sens" else int) for k, (lo, h
 MASTER_FEATURES: Final = {
     "console": ("Tryb konsoli (ekran i dźwięk)", "tv"),   # labels are Polish i18n keys - shown in the window through rx_i18n._()
     "minimize": ("Minimalizacja gry (tryb konsoli)", "tv"),
+    "keyboard": ("Klawiatura ekranowa (tryb konsoli)", "tv"),
     "actions": ("Akcje systemowe (PS + przycisk)", "ps"),
     "ps_hold": ("Przytrzymanie PS: Game Bar / Big Picture", "ps"),
     "ps_game": ("PS w grze i w Steam (menu, nakładka)", "ps"),
@@ -176,7 +177,7 @@ class MasterConfig:
 
     pad: str = ""                   # pad id (a MAC as in remap.json or "slotN"); "" = no master
     when_absent: str = "all"        # the master is not connected: all | nobody
-    only_master: tuple[str, ...] = ("console", "minimize", "actions", "ps_hold")
+    only_master: tuple[str, ...] = ("console", "minimize", "keyboard", "actions", "ps_hold")
     actions: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_ACTIONS))
     claim_hold: bool = True         # PS + R3 held for CLAIM_S seconds on a pad = that pad becomes the master
 
@@ -683,9 +684,9 @@ def _migrate(raw: dict[str, Any]) -> None:
             master["only_master"].append(feature)
 
 
-FILE_VERSION: Final = 2
+FILE_VERSION: Final = 3
 # master features added later: (the settings.json version that knows them, feature) - restricted by default in older files
-FEATURES_ADDED: Final = ((2, "minimize"),)
+FEATURES_ADDED: Final = ((2, "minimize"), (3, "keyboard"))
 
 
 def save(s: Settings, path: str) -> None:
