@@ -229,7 +229,7 @@ class Rum:
     def __init__(self):
         self.calls = []
 
-    def set(self, small, large, rgb=None):
+    def set(self, small, large, rgb=None, legacy=None):
         self.calls.append((small, large, rgb))
 
 

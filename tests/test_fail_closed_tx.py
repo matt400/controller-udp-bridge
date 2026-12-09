@@ -61,7 +61,7 @@ net.handlers.triggers = lambda idx, vals: got.append(T_TRIG3)
 net.handlers.haptics = lambda idx, frame, flags, view: got.append(T_HAPT)
 net.handlers.speaker = lambda idx, frame, flags, view: got.append(T_SPK)
 net.handlers.selftest = lambda idx, *vals: got.append(T_STCMD)
-fb_packets = [(T_FB, 0, 0, 0, 0, 0, 0), (T_LEDS, 0, 0, 0, 0), (T_TRIG3, 0, *([0] * 12), b"", b"", 0),
+fb_packets = [(T_FB, 0, 0, 0, 0, 0, 0, 0), (T_LEDS, 0, 0, 0, 0), (T_TRIG3, 0, *([0] * 12), b"", b"", 0),
               (T_HAPT, 0, 1, 0, bytes(HAPT_CHUNK)), (T_SPK, 0, 1, 0, bytes(SPK_BYTES)), (T_STCMD, 0, 1, 0, 1, 0, 0)]
 deliver(plain, Codec(), fb_packets)
 check(got == [T_FB, T_LEDS, T_TRIG3], f"no key: rumble, LEDs and triggers reach the pad; haptics, speaker, self-test do not ({got})")

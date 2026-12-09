@@ -15,7 +15,7 @@ from evdev import InputDevice
 import sender_net as net
 import sender_padtype as padtype
 import sender_state as state
-from proto import (CAP_HAPTICS, CAP_SPEAKER, IDENT_LEN, KEY_BIT, LAT_NONE, LEDS_MUTE, LEDS_PLAYER, MOUSE_TAP_ID_MAX,
+from proto import (FB_LEGACY, CAP_HAPTICS, CAP_SPEAKER, IDENT_LEN, KEY_BIT, LAT_NONE, LEDS_MUTE, LEDS_PLAYER, MOUSE_TAP_ID_MAX,
                    MOUSE_TAP_ID_SHIFT, MUTE_BIT, RAW_STICKS_MAX_S, SENDER_VERSION, T_CLICK, T_IDENT, T_MOUSE, T_PADKIND, T_STATE, T_STATE2,
                    T_TOUCH, T_VERSION, TRIG2_OFF, WHY_OFF, clamp, pad_ident)
 from sender_config import (AXIS_MAX, BURST_DELAYS, C, DEVICE_READ_ERRORS, HAT_AXES, IDLE_TP, L2_AXIS, NEUTRAL_PAD, PAD_ABS,
@@ -495,7 +495,7 @@ class Ctrl:
         self._led_fails = 0
         self.led_color = rgb
 
-    def apply_feedback(self, small: int, large: int, r: int, g: int, b: int, remember: bool = True) -> None:
+    def apply_feedback(self, small: int, large: int, r: int, g: int, b: int, flags: int = 0, remember: bool = True) -> None:
         """Apply rumble (small and large motor) and the lightbar colour sent by the PC.
 
         When the HID rumble backend owns the lightbar, colour and rumble go out in one HID report; otherwise rumble goes
@@ -507,6 +507,7 @@ class Ctrl:
             r: Lightbar red.
             g: Lightbar green.
             b: Lightbar blue.
+            flags: FB_* flags of the feedback packet (FB_LEGACY = the game's rumble mode); local flashes send none.
             remember: Store the values as the "last PC state" (and cancel a running local flash, so the flash cannot
                 restore something stale).
         """
@@ -516,10 +517,10 @@ class Ctrl:
                 self._pulse_timer.cancel()
                 self._pulse_timer = None
         if self.rumble is not None and self.rumble.owns_lightbar:
-            self.rumble.set(small, large, (r, g, b))     # rumble and colour in one HID report
+            self.rumble.set(small, large, (r, g, b), bool(flags & FB_LEGACY))   # rumble and colour in one HID report
             return
         if self.rumble is not None:
-            self.rumble.set(small, large)
+            self.rumble.set(small, large, legacy=bool(flags & FB_LEGACY))
         # While a write runs, led_color is the previous colour; compare with the one on its way, or a return to the old
         # colour would be skipped and the pad would end up on the in-flight one.
         current = self._led_want if self._led_busy else self.led_color

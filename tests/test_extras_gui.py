@@ -112,11 +112,11 @@ dlg.tabs.setCurrentIndex(4); pump()
 hs = dlg.hap_scope
 assert [hs.pads.itemData(i) for i in range(hs.pads.count())] == [A], "list without a default entry"
 assert not dlg.hap_on.isChecked() and dlg.hap_gain.value() == 100 and hs.use_default.isChecked(), "off by default"
-dlg.hap_on.setChecked(True); dlg.hap_gain.setValue(60)
+dlg.hap_on.setChecked(True); dlg.hap_gain.slider.setValue((60 - dlg.hap_gain.lo) // dlg.hap_gain.step)
 hs.use_default.setChecked(False); pump()
 assert dlg._haptics_key == A and A not in dlg._haptics and dlg.hap_on.isEnabled(), "a pad without an entry: fields enabled, no entry"
 assert dlg.hap_on.isChecked() and dlg.hap_gain.value() == 60, "a pad without an entry shows the defaults"
-dlg.hap_on.setChecked(False); dlg.hap_gain.setValue(120)
+dlg.hap_on.setChecked(False); dlg.hap_gain.slider.setValue((120 - dlg.hap_gain.lo) // dlg.hap_gain.step)
 S.alive[0], S.pad_id[0], S.sender_info[0] = True, A, (12, 3, 0)
 dlg._haptics_enable()
 assert dlg.hap_test.isEnabled() and "raport HID" in dlg.hap_note.text(), "no CAP_HAPTICS: a note"

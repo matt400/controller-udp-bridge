@@ -58,7 +58,7 @@ RTT_HISTORY: Final = 64
 RTT_RECENT: Final = 8
 
 CLOCK: Final = EpochClock()           # the sender's clock in pings and v3 stamps (random offset per process)
-FbValues = tuple[int, int, int, int, int]    # feedback: small motor, large motor, r, g, b
+FbValues = tuple[int, int, int, int, int, int]    # feedback: small motor, large motor, r, g, b, FB_* flags
 
 
 # ---- the handlers of incoming packets: what sender_controller wires in (the packet's body fields, unpacked) ----

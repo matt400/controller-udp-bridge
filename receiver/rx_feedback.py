@@ -25,7 +25,7 @@ import rx_lightbar as L
 import rx_settings
 import rx_state as S
 import rx_swap
-from proto import STATE_CHARGING, clamp
+from proto import FB_LEGACY, STATE_CHARGING, clamp
 from rx_fbstate import (
     GAME_RUMBLE_DT_ALPHA, GAME_RUMBLE_GAP_S, GAME_RUMBLE_STALE_FRAMES, GAME_RUMBLE_STALE_MIN_S, GAME_RUMBLE_STALE_S,
     IDLE_REFRESH_S, FeedbackState, Leds, NO_GAME_TRIG, NO_LEDS,
@@ -120,7 +120,8 @@ def _merge_rgb(f: FeedbackState, rgb: Sequence[int]) -> bool:
 
 
 def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequence[int] | None = None,
-         trig: Sequence[bytes | None] | None = None, leds: Sequence[int | None] | None = None) -> None:
+         trig: Sequence[bytes | None] | None = None, leds: Sequence[int | None] | None = None,
+         power: int | None = None, legacy: bool = False) -> None:
     """Record rumble / lightbar colour / trigger effects / LEDs from the game for slot i (on the virtual pad backend thread).
 
     None = leave that part unchanged. A DualSense output report carries the motors, the colour, each trigger and each LED
@@ -132,10 +133,14 @@ def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequen
     except IndexError:
         return
     changed = not f.seen                      # only a real change wakes the feedback thread (games repeat reports every frame)
+    if power is not None and power != f.power:
+        f.power, changed = power, True
     if leds is not None:
         changed = _merge_leds(f, leds) or changed
     if trig is not None and any(t is not None for t in trig):
         changed = f.merge_trig(trig, S.game) or changed     # the foreground game owns them
+    if large is not None and legacy != f.legacy:
+        f.legacy, changed = legacy, True
     if large is not None:                     # the motors with their time (_wait_time derives the expiry deadline from it)
         changed = f.drive(int(large), int(small or 0), time.monotonic()) or changed
     elif rgb is not None or trig is not None:
@@ -284,14 +289,15 @@ def _target(i: int, now: float) -> tuple[tuple[int, ...], bool, bool]:
     f = fb[i]
     cfg = rx_settings.cur.lightbar
     light = cfg.get(S.profile_key(i))
-    # vibration intensity "off" (rx_fbcfg): the game's motors are not passed on; our own pulses (confirmations) still are
-    motors = (clamp(f.small, 0, BYTE_MAX), clamp(f.large, 0, BYTE_MAX)) if f.seen and rx_fbcfg.vib(i) else (0, 0)
+    # the vibration intensity (rx_fbcfg) scales the game's motors here; our own pulses (confirmations) are not scaled
+    motors = (clamp(f.small, 0, BYTE_MAX), clamp(f.large, 0, BYTE_MAX)) if f.seen else (0, 0)
     if f.seen and f.has_rgb and light.game and in_game():   # the game takes precedence (the colour only when we know it), unless
                                                              # the pad has "always my colour" or this is not a game (Steam)
         rgb = _game_rgb(f)
     else:
         rgb, _custom = L.own_color(light, S.batt_info[i][0], cfg.low_pct, C.IDLE_RGB)
-    base = (*motors, *rgb)
+    level = rx_fbcfg.vib(i)
+    base = (rx_fbcfg.scale_motor(motors[0], level), rx_fbcfg.scale_motor(motors[1], level), *rgb)
     blink = L.blinking(light, is_low(i, cfg.low_pct))
     if blink:
         base = (*base[:2], *L.blink_rgb(base[2:], now))
@@ -301,8 +307,8 @@ def _target(i: int, now: float) -> tuple[tuple[int, ...], bool, bool]:
     if p is None:
         # the default colour (idle_lightbar) is sent too: the sender and the pad keep the last colour, so sending nothing would
         # leave the old one (e.g. by battery) after switching to "default", a receiver restart or a reconnect
-        return base, True, blink
-    return (p[1], p[2], *(p[3] or base[2:])), True, blink
+        return (*base, FB_LEGACY if f.legacy else 0), True, blink
+    return (p[1], p[2], *(p[3] or base[2:]), 0), True, blink      # our own pulse: the pad's default rumble
 
 
 def _wait_time(now: float, blink: bool) -> float:
@@ -327,6 +333,10 @@ def _tick_pad(i: int, now: float, send: SendFeedback, send_trig: SendTriggers | 
         _note_game_color(i)
     if fb[i].trig_note:
         _note_game_triggers(i)
+    if fb[i].rumbling and not fb[i].motor_noted:     # which way the game vibrates (HD haptics has its own line, rx_haptics)
+        fb[i].motor_noted = True
+        print(f"Controller {i}: game rumble (motors), vibration level {rx_fbcfg.vib(i)}/8")
+        ev.info(_("{pad}: gra używa zwykłych wibracji (rumble)").format(pad=ev.pad_name(i)))
     if why := fb[i].expire(now):
         print(f"Controller {i}: {why} - rumble stopped")
     if (p := pulses[i]) is not None and now >= p[0]:
@@ -339,12 +349,12 @@ def _tick_pad(i: int, now: float, send: SendFeedback, send_trig: SendTriggers | 
     last = fb_sent[i]
     if last is None or last[0] != val or now - last[1] >= (RUMBLE_REFRESH_S if val[0] or val[1] else IDLE_REFRESH_S):
         fb_sent[i] = (val, now)
-        send(i, val)    # type: ignore[arg-type]  # val is always the 5 values (small, large, r, g, b)
+        send(i, val)
     return blink
 
 
 def feedback_thread(send: SendFeedback, send_trig: SendTriggers | None = None, send_leds: SendLeds | None = None) -> None:
-    """Run the feedback loop: send(slot, (small, large, r, g, b)) goes to the sender (rx_net.send_feedback).
+    """Run the feedback loop: send(slot, (small, large, r, g, b, flags)) goes to the sender (rx_net.send_feedback).
 
     send_trig(slot, trig3 values (15), trig2 (12) or trig (4), repeats) sends trigger effects (rx_net.send_triggers).
     send_leds(slot, (flags, mute LED, player LEDs), repeats) sends the LEDs the game set (rx_net.send_leds).

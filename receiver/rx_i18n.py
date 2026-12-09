@@ -1593,11 +1593,12 @@ EN: Final[dict[str, str]] = {
     "Intensywność efektów spustów": "Trigger effect intensity",
     "Intensywność wibracji: {v}": "Vibration intensity: {v}",
     "Intensywność efektów spustów: {v}": "Trigger effect intensity: {v}",
-    "Moc silników pada, jak w ustawieniach PS5: 100% to pełna moc, każdy krok to 12,5% mniej. Działa na rumble, haptykę gry "
-    "i efekty spustów (także te ustawione przez grę). Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).":
-        "The pad's motor power, like the PS5 settings: 100% is full power, each step is 12.5% less. It applies to rumble, game "
-        "haptics and trigger effects (the game's own too). Game profiles can change it while the game runs (profile editor -> "
-        "Vibration).",
+    "100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
+    "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).":
+        "100% = as the game sends it; each step down is 12.5% less. Vibration covers rumble and game haptics. "
+        "Game profiles can change it while the game runs (profile editor -> Rumble).",
+    "{pad}: gra używa haptyki HD": "{pad}: the game uses HD haptics",
+    "{pad}: gra używa zwykłych wibracji (rumble)": "{pad}: the game uses classic rumble",
     "Wibracja z gry na spustach": "Game rumble on the triggers",
     "Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry może ją włączyć albo wyłączyć "
     "po swojemu.":

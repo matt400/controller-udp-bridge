@@ -17,6 +17,8 @@ OUT_CAP: Final = 64                           # the copy buffer of one output pa
 R2_AT, L2_AT = 10, 21                         # trigger effects (TRIG_RAW_LEN B each) - only with flag 0 bit 2 / bit 3
 MUTE_LED_AT, PLAYER_LEDS_AT = 8, 43           # mute_button_led (only with flag 1 bit 0), player_leds (only with flag 1 bit 4)
 FLAG1_MUTE_LED, FLAG1_PLAYER_LEDS = 0x01, 0x10
+POWER_AT, FLAG1_MOTOR_POWER, POWER_MASK = 36, 0x40, 0x77   # "reduce motor power" (only with flag 1 bit 6)
+FLAG0_LEGACY_RUMBLE, FLAG2_AT, FLAG2_IMPROVED_RUMBLE = 0x01, 38, 0x04
 
 
 ParsedOutput: TypeAlias = tuple[
@@ -54,6 +56,23 @@ def parse_leds(report_id: int, data: Sequence[int]) -> tuple[int | None, int | N
     mute = data[MUTE_LED_AT] if f1 & FLAG1_MUTE_LED else None
     player = data[PLAYER_LEDS_AT] if f1 & FLAG1_PLAYER_LEDS else None
     return (mute, player) if mute is not None or player is not None else None
+
+
+def parse_power(report_id: int, data: Sequence[int]) -> int | None:
+    """A DualSense output report (without the ID byte) -> the game's "reduce motor power" byte, or None when it sets none."""
+    if report_id != OUT_REPORT or len(data) < OUT_LEN or not data[1] & FLAG1_MOTOR_POWER:
+        return None
+    return data[POWER_AT] & POWER_MASK
+
+
+def parse_legacy(report_id: int, data: Sequence[int]) -> bool:
+    """Tell whether a DualSense output report drives the motors with the legacy rumble emulation.
+
+    Flag 0 bit 0 asks for it; a report with the improved rumble of newer firmware (byte 38 bit 2) does not count.
+    """
+    if report_id != OUT_REPORT or len(data) < OUT_LEN:
+        return False
+    return bool(data[0] & FLAG0_LEGACY_RUMBLE and not data[FLAG2_AT] & FLAG2_IMPROVED_RUMBLE)
 
 
 DS4_OUT_REPORT: Final = 0x05                  # the DS4 USB output report: flags, motors, lightbar, flash

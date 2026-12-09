@@ -42,7 +42,7 @@ import rx_hm
 import rx_settings
 import rx_state as S
 import rx_swap
-from proto import CAP_HAPTICS, HAPT_CHUNK, HAPT_END, HAPT_FRAMES, HAPT_RATE, HAPT_START, UINT32_MASK
+from proto import INTENSITY_MAX, CAP_HAPTICS, HAPT_CHUNK, HAPT_END, HAPT_FRAMES, HAPT_RATE, HAPT_START, UINT32_MASK
 from rx_config import C
 from rx_i18n import _
 
@@ -504,7 +504,8 @@ class Link(PacedStream):
         if not rx_master.allowed(t, "haptics"):
             self._note("master", _("{pad}: gra daje haptykę - pominięta (haptyka gry tylko dla pada master)"))
             return None
-        return rx_fbcfg.haptics_gain(t) / 100            # the main strength or the profile's override
+        # the main strength or the profile's override, lowered by the vibration intensity
+        return rx_fbcfg.haptics_gain(t) / 100 * rx_fbcfg.vib(t) / INTENSITY_MAX
 
     def _read(self) -> bytes | None:
         """Take the unread audio out of the ring (whole frames); None when there is none. A writer that lapped us: skip ahead."""
@@ -536,6 +537,11 @@ class Link(PacedStream):
             chunk = make_chunk(self._pend[0][:HAPT_FRAMES], self._pend[1][:HAPT_FRAMES])
             del self._pend[0][:HAPT_FRAMES], self._pend[1][:HAPT_FRAMES]
             self._push(chunk, from_pcm=True)
+        if self._active and "used" not in self._noted:      # tells which way the game vibrates (rumble has its own line)
+            self._noted.add("used")
+            t = rx_swap.route(self.idx)
+            print(f"Controller {t}: game HD haptics playing at {gain:.0%}")
+            ev.info(_("{pad}: gra używa haptyki HD").format(pad=ev.pad_name(t)))
 
     def _take_injected(self) -> None:
         """Chunks from test() go through the same path as the game's - as fast as the queue drains (it would drop the rest)."""

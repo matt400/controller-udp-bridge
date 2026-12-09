@@ -5,9 +5,9 @@ the trigger effect intensity, the HD haptics strength, the speaker volume and th
 and then the game profile may override any of them (profile part "feedback", and "rumble" in "triggers"); a value a profile does
 not set comes from the main settings. Read on every feedback tick, so a change in either place applies at once.
 
-The intensities use the pad's own "reduce motor power" byte (like the PS5 settings): level 8 = full power, each step 12.5 % less,
-level 1 = 12.5 %. Level 0 = off, which the pad cannot do itself: the receiver then sends no game motors / haptics, or no trigger
-effects, and keeps the power at the lowest level.
+At the maximum (the default) the pad gets what the game sends. A lower vibration intensity scales the game's motors and HD
+haptics on the PC (the pad's own power setting had practically no effect on them). A lower trigger intensity uses the pad's
+"reduce motor power" byte, as trigger effects cannot be scaled here; level 0 sends no trigger effects.
 """
 from __future__ import annotations
 
@@ -15,8 +15,11 @@ from typing import Any
 
 import rx_settings
 import rx_state as S
-from proto import INTENSITY_MAX, POWER_RUMBLE_SHIFT, POWER_TRIG_SHIFT
+from proto import INTENSITY_MAX, POWER_TRIG_SHIFT
+from rx_fbstate import fb
 from rx_settings import PadHaptics
+
+POWER_LEVEL_MASK = 0x07     # one 3-bit level of the power byte
 
 
 def _main(i: int) -> PadHaptics:
@@ -68,16 +71,32 @@ def rumble(i: int) -> dict[str, Any]:
     return {"on": m.rv_on, "gain": m.rv_gain, "freq": m.rv_freq}
 
 
-def power_byte(vib_level: int, trig_level: int) -> int:
-    """The pad's "reduce motor power" byte for two intensity levels (0 is sent as the lowest power, 1)."""
-    def reduction(level: int) -> int:
-        return INTENSITY_MAX - min(max(level, 1), INTENSITY_MAX)
-    return (reduction(vib_level) << POWER_RUMBLE_SHIFT) | (reduction(trig_level) << POWER_TRIG_SHIFT)
+def scale_motor(value: int, level: int) -> int:
+    """A game motor strength 0-255 at vibration level 0-INTENSITY_MAX; the maximum passes it unchanged, 0 is off.
+
+    A running motor never rounds down to 0 at a level above off.
+    """
+    if not value or not level:
+        return 0
+    return max(1, (value * level + INTENSITY_MAX // 2) // INTENSITY_MAX)
+
+
+def power_byte(game: int | None, trig_level: int) -> int:
+    """The pad's "reduce motor power" byte: the game's own, except the triggers when the user lowered their intensity.
+
+    The vibration part is always the game's (the vibration intensity is applied to the signal on the PC, scale_motor).
+    A game that sets nothing means full power (0). Trigger level 0 is sent as the lowest power.
+    """
+    byte = game or 0
+    if trig_level >= INTENSITY_MAX:
+        return byte
+    reduction = INTENSITY_MAX - max(trig_level, 1)
+    return (byte & ~(POWER_LEVEL_MASK << POWER_TRIG_SHIFT)) | (reduction << POWER_TRIG_SHIFT)
 
 
 def power(i: int) -> int:
     """The "reduce motor power" byte for slot i."""
-    return power_byte(vib(i), trig(i))
+    return power_byte(fb[i].power if i < len(fb) else None, trig(i))
 
 
 def main_value(i: int, name: str) -> int:

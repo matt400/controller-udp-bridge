@@ -288,9 +288,9 @@
   - shortcut confirmations (master's gold flash, profile, mouse) are always on top;
   - the **low battery threshold** is shared with the warning on the pad card and the notification (`low_batt` from
     toml is only the initial value).
-- **Intensity** (Settings → Haptics and speaker, per pad or as the default): the pad's own motor power, like the PS5 settings -
-  **vibration intensity** (rumble and game haptics) and **trigger effect intensity** (profile and game effects), 100 % down to
-  12.5 % in 8 steps, or off. These and the haptics strength, the speaker volume and game rumble on the triggers are the main
+- **Intensity** (Settings → Haptics and speaker, per pad or as the default): at 100 % the pad gets what the game sends.
+  **Vibration intensity** (rumble and game haptics) scales the signal on the PC, **trigger effect intensity** (profile and game
+  effects) lowers the power in the pad itself; 100 % down to 12.5 % in 8 steps, or off. These and the haptics strength, the speaker volume and game rumble on the triggers are the main
   values: the **Rumble** tab of a pad or game profile can give any of them its own value ("own value"), which applies while
   that profile is in use (a game profile inherits from the pad profile first). Leaving the game restores the main values.
 - **Game haptics (HD haptics)** (Settings → Haptics), opt-in, separately for each pad (MAC) or as the default; needs

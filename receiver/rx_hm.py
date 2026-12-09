@@ -55,7 +55,7 @@ from rx_config import HERE, PIP_HINT
 import rx_xbox
 from rx_hm_il import (HMError, axis_keys, memcopy_delegate, mouse_delegate, state_delegates, submit_delegate,
                        touch_delegate)
-from rx_hm_output import OUT_CAP, parse_ds4_output, parse_leds, parse_output, parse_xinput
+from rx_hm_output import OUT_CAP, parse_ds4_output, parse_leds, parse_legacy, parse_output, parse_power, parse_xinput
 from rx_report import build_ds5_report, build_report
 from rx_state import NEUTRAL_OUT
 
@@ -669,7 +669,11 @@ class Pad(RawPad):
             report_id = int(pkt.ReportId)
             motors, rgb, trig = parse_output(report_id, data)
             leds = parse_leds(report_id, data)
-            if leds is not None:
+            power = parse_power(report_id, data)
+            legacy = motors is not None and parse_legacy(report_id, data)
+            if power is not None or legacy:
+                self.on_fb(motors, rgb, trig, leds, power, legacy)
+            elif leds is not None:
                 self.on_fb(motors, rgb, trig, leds)
             elif motors is not None or rgb is not None or trig is not None:
                 self.on_fb(motors, rgb, trig)

@@ -158,7 +158,7 @@ class OutEvent:
     def __isub__(self, h): return self
 got_fb, copy = [], mem_copy()
 hm_pad = rx_hm.Pad(types.SimpleNamespace(IntPtr=int, submit_fn=lambda c, p, n: None, mem_copy=lambda: copy),
-                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t: got_fb.append((m, c, t)))
+                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t, *_: got_fb.append((m, c, t)))
 hm_pad._on_output(None, OutPkt(list(data) + [0] * 16))
 check(got_fb == [((200, 40), (1, 2, 3), None)] and copy.calls == 1, f"HIDMaestro output: one copy call per packet - {got_fb}")
 got_fb.clear()
