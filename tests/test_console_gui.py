@@ -84,17 +84,19 @@ dlg.tv_res.set_data("3840x2160"); dlg.tv_scale.set_data(150)
 assert dlg.minimize.isChecked() and dlg.min_target.currentData() == "receiver" and dlg.min_target.isEnabled()
 dlg.min_target.set_data("desktop"); dlg.minimize.setChecked(False)
 assert not dlg.min_target.isEnabled(), "minimise off -> the target choice is disabled"
+assert dlg.keyboard.isChecked(), "the on-screen keyboard is on by default"
+dlg.keyboard.setChecked(False)
 dlg.save_btn.click(); pump()
 saved = json.load(open(C.CONSOLE_PATH))
 assert saved == {"toggle_button": "cross", "double_click_ms": 500, "audio_tv": "Speakers (Realtek)",
                  "audio_pc": "Headphones (USB)", "timeout_s": 120, "startup_mode": "extend", "tv_width": 3840,
                  "tv_height": 2160, "tv_scale": 150, "auto_on_master": True,
                  "allowed_apps": list(rx_console.DEFAULT_APPS), "minimize": False, "minimize_target": "desktop",
-                 "version": 3}, saved
+                 "keyboard": False, "version": 3}, saved
 assert S.restart is True and closed, "saving asks for a restart (window closed, S.restart)"
 assert rx_console.load(C.CONSOLE_PATH) == ConsoleConfig("cross", 500, "Speakers (Realtek)", "Headphones (USB)", 120, "extend",
                                                         3840, 2160, 150, True, minimize=False,
-                                                        minimize_target="desktop")
+                                                        minimize_target="desktop", keyboard=False)
 S.restart = False
 ok("Zapisz: console.json written, restart requested")
 

@@ -48,6 +48,7 @@ Most often changed:
 | `ps_modifier` | receiver | true | PS as the shortcut key (PS goes to the game on release) |
 | `ps_hold_action` | receiver | gamebar | long PS: `gamebar`, `bigpicture`, `none` |
 | `game_profiles` | receiver | true | automatic profile based on the active window |
+| `osk_debug` | receiver | false | on-screen keyboard: log whether each focused control counts as a text field (type, class and name; names can be page titles), also with console mode off - for testing the detection |
 
 Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot.
 
@@ -67,6 +68,7 @@ defaults (the file is created and fixed, a corrupted one is kept as `console.jso
 | `allowed_apps` | desktop, Steam, launchers | mode switching only with these programs in the foreground; empty list = no restriction |
 | `minimize` | true | with the mode on, a double touchpad click (no touchpad: Share / View) minimises / restores the game |
 | `minimize_target` | `receiver` | what replaces the minimised game: `receiver` (window), `desktop` or `steam` (Big Picture) |
+| `keyboard` | true | with the mode on, the pad-driven on-screen keyboard appears in text fields ([FEATURES.md](FEATURES.md)) |
 | `tv_width`, `tv_height` | 2560, 1440 | TV resolution after turning the mode on (highest refresh rate for it; 0 = unchanged) |
 | `tv_scale` | 200 | TV scaling in %: 100, 125, 150, 175, 200, 225, 250, 300... (0 = unchanged) |
 

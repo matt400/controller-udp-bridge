@@ -226,6 +226,24 @@
   zostaje kliknięciem myszy, więc powrót do gry stamtąd to pasek zadań / Alt+Tab. Domyślnie tylko pad master (Ustawienia → Master → "Minimalizacja
   gry"); jeśli Steam Big Picture przejmie pierwszy plan po minimalizacji (gra uruchomiona z niego), cel jest pokazywany
   ponownie; jeśli gra wysypuje się po utracie fokusu, uruchom ją w oknie bez ramki.
+- **Klawiatura ekranowa** (tylko w trybie konsoli; pulpit i przeglądarka): gdy fokus klawiatury trafi do pola
+  tekstowego (wykrywane przez Windows UI Automation: wyszukiwarki, pasek adresu, formularze na stronach; nie terminal,
+  gry, UAC ani ekran logowania), pod polem (nad nim, gdy brak miejsca) pojawia się klawiatura i znika ok. 0,25 s po
+  opuszczeniu pola. Gdy jest widoczna, przejmuje pad (gra dostaje neutralny pad, skróty i mysz nie działają); po
+  zamknięciu pad wraca, gdy jego przyciski są puszczone. Sterowanie, wszystko naraz:
+  - **D-pad + Krzyżyk**: kursor po całej klawiaturze, Krzyżyk wpisuje jego klawisz;
+  - **dwie gałki**: lewa wskazuje klawisz lewej połowy, prawa - prawej (klawisz zostaje wybrany, gdy gałka wróci do
+    środka); **L2 / R2** go wpisują;
+  - **□** backspace, **△** spacja, **Options** Enter, **○** zamknij (do przejścia fokusu do innego pola), **PS** zamknij,
+    **L1** shift (stuknięcie: następna litera; przytrzymanie: dopóki trzymasz), **R1** cyfry i symbole (z shiftem: druga
+    strona);
+  - **przytrzymanie** Krzyżyka / L2 / R2 na a, c, e, l, n, o, s, z, x wpisuje ą, ć, ę, ł, ń, ó, ś, ż, ź.
+
+  Znaki idą jako Unicode (polskie litery bez zmiany układu klawiatury); nic nie jest wysyłane, gdy fokus przeszedł
+  w międzyczasie do innego pola lub okna. Wpisany tekst nigdy nie trafia do logu ani na ekran (pola haseł też).
+  Domyślnie tylko pad master (Ustawienia → Master → "Klawiatura ekranowa"), nigdy bez sparowania; wyłączana w
+  Ustawienia → Tryb konsoli (`keyboard` w `console.json`). `osk_debug = true` w `receiver.toml` loguje werdykt dla
+  każdej kontrolki z fokusem.
 - **Pad master** (np. gdy grają dzieci): wybrane funkcje działają tylko na jednym padzie - tryb konsoli, akcje
   systemowe, długie PS, PS w grze / Steam, zrzut ekranu, zmiana profilu, mysz, czułość. Inny pad dostaje czerwone
   mignięcie lightbara. Master jest przypisany do pada (MAC), nie do slotu. Szybka zmiana: korona na karcie pada albo

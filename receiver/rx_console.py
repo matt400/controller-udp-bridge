@@ -116,6 +116,7 @@ class ConsoleConfig:
     allowed_apps: tuple[str, ...] = DEFAULT_APPS   # switching only when one of these programs is in the foreground
     minimize: bool = True           # with the mode on: a double touchpad click (pads without one: Share / View) minimises the game
     minimize_target: str = "receiver"   # what comes to the front instead of the game: receiver | desktop | steam (rx_minimize)
+    keyboard: bool = True           # with the mode on: the on-screen keyboard follows the focus into text fields (rx_osk_focus)
     version: int = CONFIG_VERSION   # the file version (migrations)
 
     @classmethod
@@ -157,6 +158,7 @@ _VALIDATORS: Final = {
     "allowed_apps": _apps,
     "minimize": _bool,
     "minimize_target": _choice(MINIMIZE_TARGETS),
+    "keyboard": _bool,
     "version": _num(1, CONFIG_VERSION),
 }
 

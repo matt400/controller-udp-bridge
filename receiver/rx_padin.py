@@ -55,6 +55,8 @@ STATE_GYRO: Final = slice(14, 17)
 _digital: list[tuple[int, ...] | None] = [None] * MAX_PADS
 # (mask, d-pad, L2 >= TRIG_ON, R2 >= TRIG_ON) per slot - a change = a "button -> game" sample
 _pressed: list[tuple[int, ...] | None] = [None] * MAX_PADS
+# the on-screen keyboard's hold as the shortcuts last saw it per slot - a change = the shortcuts start from a clean state
+_osk_seen: list[bool] = [False] * MAX_PADS
 
 U32_HALF: Final = 0x80000000
 U32_WRAP: Final = 1 << 32
@@ -124,6 +126,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
     S.info[i] = None
     S.seen.forget(lambda k: k[1] == i)
     _digital[i] = _pressed[i] = None
+    S.set_osk(i, False)                # the on-screen keyboard lets a leaving pad go (rx_osk forgets it on its next tick)
     hotkeys.reset(i)
     master.reset(i)
     rx_latency.clear(i)                # the previous pad's latency measurements do not mix with the next one's
@@ -218,6 +221,9 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     dig = (mask, hx, hy, lt >> 5, rt >> 5)   # triggers to 1/8 precision (the trigger hysteresis in the console mode)
     btn = (mask, hx, hy, lt >= TRIG_ON, rt >= TRIG_ON)
     blocked = S.states[i].blocked    # the Test view: the game gets a neutral state, shortcuts and the master do not work
+    if S.states[i].osk and now > S.osk_until[i]:     # the keyboard's window stopped refreshing its hold: the pad is free again
+        S.set_osk(i, False)
+        print(f"Controller {i}: on-screen keyboard did not renew its hold - controller released")
     measured = not blocked or testmode.latency_probe    # the self-test measures the path with the output still blocked
     pressed = (lat is not None and measured and _pressed[i] is not None   # the first state after connecting
                and btn != _pressed[i])                                       # is not a press
@@ -261,6 +267,15 @@ def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: 
     testmode.sync(i)                    # the Test view opened / closed - the slot's shortcuts start from a clean state
     if testmode.on_state(i, (mask, hx, hy, lt, rt)):
         return True
+    osk = S.states[i].osk
+    if osk != _osk_seen[i]:             # the keyboard took / gave back the pad: shortcuts start from what is held now
+        _osk_seen[i] = osk
+        hotkeys.reset(i, keep=True)
+        master.reset(i, keep=True)
+        rx_console.resync(i)
+        rx_minimize.reset(i)
+    if osk:                             # the keyboard owns the pad (rx_osk reads its raw state): no shortcuts, no console mode
+        return False
     if not blocked and testmode.shortcuts_on():        # the Test view: no pad's shortcuts work
         hotkeys.on_state(i, mask, hx, hy)          # PS shortcuts first (a new PS press), then the master,
         master.on_state(i, mask, hx, hy, lt, rt)   # which may mark that PS as used in a combination
@@ -285,7 +300,7 @@ def _on_touch(i: int, data: bytes) -> None:
             s.ver += 1
     if not S.mouse_mode[i]:
         S.notify(i)
-    elif testmode.capturing(i):
+    elif testmode.capturing(i) or S.states[i].osk:   # the on-screen keyboard has the pad: no cursor from the touchpad
         rx_ptp.release(i)               # the capture freezes the cursor: the driver's touchpad sees no finger
     else:
         rx_ptp.touch(i, touch)
@@ -300,6 +315,12 @@ def _on_click(i: int, data: bytes) -> None:
     S.tp_down[i] = down
     S.states[i].rtp = down          # the Test view: the click is visible in the mouse mode and under the lock too
     testmode.touched(i)
+    if S.states[i].osk:             # the on-screen keyboard has the pad: no mouse click, no shortcut; the game's state is kept
+        S.swallow[i] = False
+        mouse.release_own(i)        # a button held when the keyboard appeared must not stay down
+        with S.lock:
+            S.states[i].tp = bool(down)
+        return
     if S.states[i].blocked:
         _click_blocked(i, down)
         return
@@ -356,7 +377,7 @@ def _on_mouse(i: int, data: bytes) -> None:
     It works in the Test view too, so the window can be operated with the master's touchpad; only the Test panel's
     "Test touchpad" capture freezes the cursor (the activity still keeps that capture alive).
     """
-    if S.mouse_mode[i]:
+    if S.mouse_mode[i] and not S.states[i].osk:      # the on-screen keyboard has the pad: the cursor stays
         if testmode.capturing(i):
             testmode.touched(i)
             return

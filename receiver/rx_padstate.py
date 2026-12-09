@@ -39,6 +39,8 @@ class PadState:
         tp: The touchpad click for the game (not in the mouse mode).
         rtp: The live touchpad click (0 / 1 / 2), also in the mouse mode - the Test view.
         blocked: Test view: the game gets a neutral state, the mouse and shortcuts do not work.
+        osk: The on-screen keyboard drives with this pad (rx_osk): the game gets a neutral state, shortcuts, the touchpad
+            and gyro mouse do not work. Separate from blocked, which the Test view and pairing own.
         batt_dsu: The battery code of the DSU protocol; batt_ds4 / batt_ds5 the battery byte of the DS4 / DualSense report.
         ver: Grows with every change: the DSU thread and the slot thread send when it moved.
         ts: When (us, monotonic) the last state change arrived.
@@ -69,6 +71,7 @@ class PadState:
     tp: bool = False
     rtp: int = 0
     blocked: bool = False
+    osk: bool = False
     batt_dsu: int = 5
     batt_ds4: int = 0x1B
     batt_ds5: int = 0x2A

@@ -406,6 +406,62 @@ def send_keys(*vks: int) -> None:
     user32.SendInput(len(seq), (INPUT * len(seq))(*seq), INPUT_SIZE)
 
 
+KEYEVENTF_UNICODE: Final = 0x4
+VK_BACK: Final = 0x08
+VK_RETURN: Final = 0x0D
+VK_SPACE: Final = 0x20
+
+
+def send_text(text: str) -> None:
+    """Type text as Unicode key events (KEYEVENTF_UNICODE): any character, Polish ones too, whatever the keyboard layout.
+
+    Each UTF-16 unit is a press and a release of a "packet" key carrying it; one SendInput for the whole text keeps other
+    input from slipping in between. Nothing about the system (layouts, settings) changes.
+    """
+    units = struct.unpack(f"<{len(text.encode('utf-16-le')) // 2}H", text.encode("utf-16-le"))
+    seq = []
+    for u in units:
+        for up in (0, KEYEVENTF_KEYUP):
+            inp = INPUT(INPUT_KEYBOARD)
+            inp.ki = KEYBDINPUT(0, u, KEYEVENTF_UNICODE | up, 0, 0)
+            seq.append(inp)
+    if seq:
+        user32.SendInput(len(seq), (INPUT * len(seq))(*seq), INPUT_SIZE)
+
+
+class GUITHREADINFO(ctypes.Structure):
+    """GUITHREADINFO of GetGUIThreadInfo."""
+
+    _fields_ = [("cbSize", wt.DWORD), ("flags", wt.DWORD), ("hwndActive", wt.HWND), ("hwndFocus", wt.HWND),
+                ("hwndCapture", wt.HWND), ("hwndMenuOwner", wt.HWND), ("hwndMoveSize", wt.HWND), ("hwndCaret", wt.HWND),
+                ("rcCaret", wt.RECT)]
+
+
+def focus_window() -> int:
+    """The window with the keyboard focus in the foreground thread (its active window when none has it); 0 = unknown.
+
+    The on-screen keyboard compares it before typing: a different window = the focus moved, nothing is sent.
+    """
+    info = GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(GUITHREADINFO)
+    if not user32.GetGUIThreadInfo(0, ctypes.byref(info)):
+        return 0
+    return int(info.hwndFocus or info.hwndActive or 0)
+
+
+GWL_EXSTYLE: Final = -20
+WS_EX_TOPMOST: Final = 0x8
+WS_EX_TOOLWINDOW: Final = 0x80
+WS_EX_NOACTIVATE: Final = 0x08000000
+
+
+def set_no_activate(hwnd: int) -> None:
+    """Make a window one that never takes the focus or activates (clicks included), stays on top and has no taskbar button."""
+    get = getattr(user32, "GetWindowLongPtrW", None) or user32.GetWindowLongW
+    put = getattr(user32, "SetWindowLongPtrW", None) or user32.SetWindowLongW
+    put(hwnd, GWL_EXSTYLE, get(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+
+
 def foreground_window() -> tuple[int, str | None]:
     """Return (handle, lower-case program name) of the active window: (0, None) without a window, (hwnd, None) without access."""
     hwnd = user32.GetForegroundWindow()
@@ -547,6 +603,12 @@ def _declare_foreground_api() -> None:
         user32.ShowWindowAsync.argtypes = [wt.HWND, ctypes.c_int]
         user32.ShowWindowAsync.restype = wt.BOOL
         user32.GetShellWindow.restype = wt.HWND
+        user32.GetGUIThreadInfo.argtypes = [wt.DWORD, ctypes.POINTER(GUITHREADINFO)]
+        user32.GetGUIThreadInfo.restype = wt.BOOL
+        for name in ("GetWindowLongPtrW", "SetWindowLongPtrW"):     # 64-bit only; 32-bit Python has the plain ones
+            if fn := getattr(user32, name, None):
+                fn.argtypes = [wt.HWND, ctypes.c_int] + ([ctypes.c_ssize_t] if name.startswith("Set") else [])
+                fn.restype = ctypes.c_ssize_t
     except AttributeError:
         pass
 
