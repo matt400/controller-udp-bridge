@@ -38,6 +38,7 @@ Row: TypeAlias = tuple[int | None, int, int, int]       # (bt | None, phone, net
 
 WINDOW_S: Final = 5.0
 MIN_SAMPLES: Final = 10
+MIN_P95: Final = 50          # fewer samples: p95 is just the 2nd-3rd slowest one, the card shows the median instead
 BUTTON_KEEP: Final = 100
 SAMPLE_KEEP: Final = 8000
 MAX_PC_US: Final = 1_000_000
@@ -62,6 +63,7 @@ class Summary:
     net: float
     pc: float
     n: int                # number of samples
+    p50: float = 0.0      # median of the total [ms]
 
 
 def _row(lat: Lat, done_ns: int) -> Row | None:
@@ -118,7 +120,8 @@ def _summarize(rows: Sequence[Row]) -> Summary:
     totals = sorted((b or 0) + p + n + c for b, p, n, c in rows)
     n = len(totals)
     return Summary(avg=fmean(totals) / 1000, p95=totals[max(0, math.ceil(n * P95) - 1)] / 1000, max=totals[-1] / 1000,
-                   bt=_mean([b for b in bt if b is not None]), phone=_mean(phone) or 0.0, net=_mean(net) or 0.0, pc=_mean(pc) or 0.0, n=n)
+                   bt=_mean([b for b in bt if b is not None]), phone=_mean(phone) or 0.0, net=_mean(net) or 0.0, pc=_mean(pc) or 0.0, n=n,
+                   p50=nearest_rank(totals, 50) / 1000)
 
 
 def summary(i: int, now_ns: int | None = None) -> Summary | None:

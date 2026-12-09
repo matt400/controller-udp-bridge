@@ -119,7 +119,9 @@ parts = ST.latency_parts(sm)
 assert [k for k, *_ in parts] == ["bt", "phone", "net", "pc"]
 assert [k for k, *_ in ST.latency_parts(L.Summary(sm.avg, sm.p95, sm.max, None, sm.phone, sm.net, sm.pc, sm.n))] \
     == ["phone", "net", "pc"], "older sender without pad timestamps: no Bluetooth segment"
-assert ST.stats_text(sm) == "zwykle ≤ 2.7 · max 2.7"
+assert ST.stats_text(sm) == "mediana 2.7 · max 2.7", "few samples: the median, not a p95 made of the slowest ones"
+assert ST.stats_text(L._summarize([(None, 1000, 0, 0)] * (L.MIN_P95 - 1))) == "mediana 1.0 · max 1.0"
+assert ST.stats_text(L._summarize([(None, 1000, 0, 0)] * L.MIN_P95)) == "zwykle ≤ 1.0 · max 1.0"
 S.alive[0] = True; S.info[0] = None; S.link_loss = 0.0
 assert ST.latency_level(sm, 0, time.monotonic()) == "ok"
 assert ST.latency_level(L.Summary(20, 30, 40, None, 1, 1, 1, 50), 0, time.monotonic()) == "bad"

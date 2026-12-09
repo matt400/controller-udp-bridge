@@ -98,8 +98,11 @@ def stats_text(summary: rx_latency.Summary) -> str:
     """Format "usually <= 3.1 · max 4.0" - the second, small part of the latency label on the pad card.
 
     "usually" = the 95th percentile (95 of 100 measurements no slower) - "p95" meant nothing to the user; the
-    explanation is in the tooltip.
+    explanation is in the tooltip. Below MIN_P95 samples the p95 is only the 2nd-3rd slowest sample, so the median is
+    shown instead: "median 2.1 · max 4.0".
     """
+    if summary.n < rx_latency.MIN_P95:
+        return _("mediana {p50} · max {max}").format(p50=f"{summary.p50:.1f}", max=f"{summary.max:.1f}")
     return _("zwykle ≤ {p95} · max {max}").format(p95=f"{summary.p95:.1f}", max=f"{summary.max:.1f}")
 
 

@@ -38,7 +38,8 @@ def _profile_label(key: str) -> str:
     return _("domyślny") if label == "default" else label
 
 
-STATS_HELP = "zwykle = 95 na 100 pomiarów było tak szybkich albo szybszych, max = najwolniejszy pomiar"
+STATS_HELP = ("zwykle = 95 na 100 pomiarów było tak szybkich albo szybszych (od 50 próbek; wcześniej mediana), "
+              "max = najwolniejszy pomiar")
 
 
 class PadCard(QFrame):
