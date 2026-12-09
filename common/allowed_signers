@@ -5,3 +5,4 @@
 #
 # Empty (comments only) = no signed releases yet: the stable channel refuses to update and says so; update_channel =
 # "main" in receiver.toml / sender.toml follows the main branch without verification instead.
+frox674@gmail.com namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEtYSqx+idfW4rLpbzTl4bwWTKBs8haIzQNXBBzVKxoy
