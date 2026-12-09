@@ -26,8 +26,8 @@ class Dev:
 
 
 # ---------- the packet ----------
-assert proto.WIRE[T_LEDS] == T_FB and proto.BODY[T_LEDS].size == 3 and proto.BODY[proto.T_FB].size == 5
-assert proto.BY_SIZE[(T_FB, 3)] == T_LEDS and proto.BY_SIZE[(T_FB, 5)] == T_FB, "the leds packet is told apart from fb by its length"
+assert proto.WIRE[T_LEDS] == T_FB and proto.BODY[T_LEDS].size == 3 and proto.BODY[proto.T_FB].size == 6
+assert proto.BY_SIZE[(T_FB, 3)] == T_LEDS and proto.BY_SIZE[(T_FB, 6)] == T_FB, "the leds packet is told apart from fb by its length"
 assert 1 << len(proto.PAD_KEYS) == MUTE_BIT and MUTE_BIT not in proto.KEY_BIT.values()
 plain = Codec().pack(T_LEDS, 2, LEDS_MUTE | LEDS_PLAYER, MUTE_PULSE, 0x15)
 assert len(plain) == 4 + 3 and plain[0] == (2 << 4) | T_FB and plain[4:] == bytes([3, 2, 0x15])
@@ -51,7 +51,7 @@ b = tx.pack(T_LEDS, 1, 1, 2, 0)       # the next packet has the next sequence nu
 p = net.link.codec.parse(b)
 net.link._dispatch(p[0], p[1], p[2], b)
 assert got[-1] == (1, (1, 2, 0)) and len(got) == 2
-fb = tx.pack(T_FB, 1, 1, 2, 3, 4, 5)
+fb = tx.pack(T_FB, 1, 1, 2, 3, 4, 5, 0)
 net.link._dispatch(T_FB, 1, 9, fb)         # feedback is another packet type: the leds hook is not called for it
 assert len(got) == 2
 net.handlers.leds = None

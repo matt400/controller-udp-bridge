@@ -18,18 +18,18 @@ now = time.monotonic
 
 # ---------- game colour: wins by default, "always mine" skips it ----------
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {A: R.PadLight("solid", "#ff00ff", True)})))
-check(F._target(0, now())[0][2:] == (255, 0, 255), "no game colour - the colour from the settings")
+check(F._target(0, now())[0][2:5] == (255, 0, 255), "no game colour - the colour from the settings")
 S.game = "game.exe"
 F.game(0, rgb=(0, 0, 255))
-check(F._target(0, now())[0][2:] == (0, 0, 255), "the game set a colour - it wins by default")
+check(F._target(0, now())[0][2:5] == (0, 0, 255), "the game set a colour - it wins by default")
 S.game = "steam.exe"
-check(F._target(0, now())[0][2:] == (255, 0, 255), "Steam / desktop (outside a game) - the colour from the settings despite a PC colour")
+check(F._target(0, now())[0][2:5] == (255, 0, 255), "Steam / desktop (outside a game) - the colour from the settings despite a PC colour")
 S.game = "game.exe"
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {A: R.PadLight("solid", "#ff00ff", True, game=False)})))
 val, ours, _b = F._target(0, now())
-check(val[2:] == (255, 0, 255) and ours, "game = False - always the colour from the settings, despite the game colour")
+check(val[2:5] == (255, 0, 255) and ours, "game = False - always the colour from the settings, despite the game colour")
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {"*": R.PadLight("battery", "", True, game=False)})))
-check(F._target(0, now())[0][2:] == (0, 220, 60), "game = False from the default entry (*) - colour by battery")
+check(F._target(0, now())[0][2:5] == (0, 220, 60), "game = False from the default entry (*) - colour by battery")
 F.reset(0)
 
 # ---------- the first colour from the PC goes into the log (once per virtual pad) ----------

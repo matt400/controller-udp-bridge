@@ -235,11 +235,11 @@ async def main():
     check(len(got) == 2 and got[1][1][1] == ST_SPEAKER, "another argument is another request even right after the first")
     ST.begin(0, 21)
     ST._pending.clear()
-    feed(T_FB, 1, 2, 3, 4, 5)
+    feed(T_FB, 1, 2, 3, 4, 5, 0)
     check(ST._pending.get(0) is not None, "a feedback packet seen while armed is remembered with its sequence number")
     ST.disarm()
     ST._pending.clear()
-    feed(T_FB, 1, 2, 3, 4, 5)
+    feed(T_FB, 1, 2, 3, 4, 5, 0)
     check(not ST._pending, "... and not when nothing is armed")
 
     sender_rt.status = sender_rt_status

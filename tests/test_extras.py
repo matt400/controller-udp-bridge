@@ -222,34 +222,34 @@ S.alive[0] = True; S.pad_id[0] = "aa:bb:cc:dd:ee:ff"
 F.reset(0); F.pulses[0] = None; F.fb_sent[0] = None
 S.batt_info[0] = (50, 0)
 R.apply(R.defaults(0.5, 15))
-assert F._target(0, 10.1) == ((0, 0, *idle), True, False), "the default colour is sent too (the pad does not keep the old colour)"
+assert F._target(0, 10.1) == ((0, 0, *idle, 0), True, False), "the default colour is sent too (the pad does not keep the old colour)"
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {"aa:bb:cc:dd:ee:ff": R.PadLight("battery", "", True)})))
-assert F._target(0, 10.1)[0][2:] == LB.battery_rgb(50, 15)
+assert F._target(0, 10.1)[0][2:5] == LB.battery_rgb(50, 15)
 R.apply(R.defaults(0.5, 15))
-assert F._target(0, 10.1) == ((0, 0, *idle), True, False), "by battery -> default: the default colour comes back"
+assert F._target(0, 10.1) == ((0, 0, *idle, 0), True, False), "by battery -> default: the default colour comes back"
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {"aa:bb:cc:dd:ee:ff": R.PadLight("battery", "", True)})))
 val, ours, blink = F._target(0, 10.1)
-assert ours and not blink and val[2:] == LB.battery_rgb(50, 15), val
+assert ours and not blink and val[2:5] == LB.battery_rgb(50, 15), val
 F.fb[0].seen = True; F.fb[0].has_rgb = True; F.fb[0].small = 1; F.fb[0].large = 2; F.fb[0].r = 9; F.fb[0].g = 9; F.fb[0].b = 9
 S.game = "steam.exe"
-assert F._target(0, 10.1)[0][2:] == LB.battery_rgb(50, 15), "PC colour outside a game (Steam) - colour by battery"
+assert F._target(0, 10.1)[0][2:5] == LB.battery_rgb(50, 15), "PC colour outside a game (Steam) - colour by battery"
 S.game = "game.exe"
-assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9), "the game wins over the battery colour"
+assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9, 0), "the game wins over the battery colour"
 S.batt_info[0] = (10, 0)
-assert F._target(0, 10.1)[0] == (1, 2, 255, 0, 0) and F._target(0, 10.1)[2], "low battery blinks over the game colour"
-assert F._target(0, 10.6)[0] == (1, 2, 9, 9, 9), "second blink phase: game colour"
+assert F._target(0, 10.1)[0] == (1, 2, 255, 0, 0, 0) and F._target(0, 10.1)[2], "low battery blinks over the game colour"
+assert F._target(0, 10.6)[0] == (1, 2, 9, 9, 9, 0), "second blink phase: game colour"
 S.batt_info[0] = (10, 1)
-assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9) and not F._target(0, 10.1)[2], "charging - no blinking"
+assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9, 0) and not F._target(0, 10.1)[2], "charging - no blinking"
 S.batt_info[0] = (10, 0)
 F.pulses[0] = (time.monotonic() + 5, 0, 200, (255, 200, 0))
-assert F._target(0, 10.1)[0] == (0, 200, 255, 200, 0), "the master's gold flash over the blinking"
+assert F._target(0, 10.1)[0] == (0, 200, 255, 200, 0, 0), "the master's gold flash over the blinking"
 F.pulses[0] = None
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {"aa:bb:cc:dd:ee:ff": R.PadLight("battery", "", False)})))
-assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9), "blinking off for this pad"
+assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9, 0), "blinking off for this pad"
 F.fb[0].seen = False
 S.pad_id[0] = "11:11:11:11:11:11"
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {"*": R.PadLight("solid", "#ff8800", True)})))
-assert F._target(0, 10.6) == ((0, 0, 255, 136, 0), True, True), "a pad without an entry - the default setting"
+assert F._target(0, 10.6) == ((0, 0, 255, 136, 0, 0), True, True), "a pad without an entry - the default setting"
 ok("rx_feedback: the game wins, colour by battery / fixed, blinking over the game (not while charging), confirmations on top")
 
 fsent = []
@@ -259,10 +259,10 @@ import threading
 S.stop.clear()
 th = threading.Thread(target=F.feedback_thread, args=(lambda i, v: fsent.append((time.monotonic(), i, v)),), daemon=True)
 th.start(); time.sleep(0.1)
-assert fsent and fsent[-1][2][2:] == LB.battery_rgb(60, 15), fsent
+assert fsent and fsent[-1][2][2:5] == LB.battery_rgb(60, 15), fsent
 S.batt_info[0] = (10, 0); F.fb_event.set(); time.sleep(2.3)
-reds = [x for x in fsent if x[2][2:] == LB.LOW_RGB]
-offs = [x for x in fsent if x[2][2:] == (0, 0, 0)]
+reds = [x for x in fsent if x[2][2:5] == LB.LOW_RGB]
+offs = [x for x in fsent if x[2][2:5] == (0, 0, 0)]
 assert len(reds) >= 2 and len(offs) >= 1, ("blinking: the loop wakes up for the phase change", [(round(t, 2), v) for t, _i, v in fsent])
 S.stop.set(); th.join(2)
 ok("feedback loop: battery colour at once, blinking at the BLINK_PERIOD_S rhythm")

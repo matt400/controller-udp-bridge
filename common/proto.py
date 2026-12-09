@@ -18,7 +18,8 @@ optionally 8 B of HMAC-SHA256 (when a key is set).
                          of two fingers, not cursor movement), bit2 = two-finger tap (right button),
                          bits 4-7 = tap number 1..15 (a tap is sent with repeats, the receiver clicks once)
   5 ping    "Q"          the sender's clock [ns], for the round trip and the clock offset (idx = 255); answered by pong2
-  6 feedback (PC -> sender) "5B" small_rumble large_rumble R G B
+  6 feedback (PC -> sender) "6B" small_rumble large_rumble R G B flags (FB_LEGACY: the game drives the motors with the
+                         legacy rumble emulation, so the pad gets the same; clear = by the pad's firmware)
   8 bye     ""           sender: the pad disconnected -> remove the virtual DS4
   9 ident   "17s"        sender: a fixed pad identifier (MAC) - the key of the remap profile
  10 cmd     "BB"         PC -> sender: command, argument (CMD_POWER_OFF = switch the pad off; CMD_GYRO_CAL = calibrate
@@ -218,7 +219,8 @@ FRESH_EXEMPT = frozenset({T_PING})
 # ---------------------------------------------------------------------------------------------------------------------
 # Capabilities and limits announced in the version packet, trigger effects.
 # ---------------------------------------------------------------------------------------------------------------------
-SENDER_VERSION: Final = 25                              # 25: pairing gesture first, then a ticket (open, pairing v3)
+SENDER_VERSION: Final = 26                              # 26: feedback flags (the game's rumble mode)
+FB_LEGACY: Final = 1                                    # feedback flag: legacy ("compatible") rumble emulation
 TOUCH_MAX_X: Final = 1919                               # the touch packet's scale: the DualSense touchpad, 0-based
 TOUCH_MAX_Y: Final = 1079
 # bits of the version packet: what works for this pad. CAP_TRIGGERS: trigger effects (the HID report); CAP_HAPTICS / CAP_SPEAKER:
@@ -399,7 +401,7 @@ BODY: Final[dict[int, struct.Struct]] = {
     T_CLICK: struct.Struct("!B"),
     T_MOUSE: struct.Struct("!hhB"),
     T_PING: struct.Struct("!Q"),
-    T_FB: struct.Struct("!5B"),
+    T_FB: struct.Struct("!6B"),
     T_BYE: struct.Struct("!"),
     T_IDENT: struct.Struct("!17s"),
     T_CMD: struct.Struct("!BB"),

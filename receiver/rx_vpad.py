@@ -351,9 +351,9 @@ def wait_kind(idx: int, timeout: float = KIND_WAIT_S) -> None:
 def _hm_pad(hm: rx_hm.Backend, idx: int, family: int) -> tuple[Any, str]:
     """The HIDMaestro pad of a family: a DS4, an Xbox 360 pad (Xbox and other pads) or a DualSense (composite when wanted)."""
     def on_fb(motors: tuple[int, int] | None, rgb: Sequence[int] | None, trig: Any = None,
-              leds: tuple[int | None, int | None] | None = None, power: int | None = None) -> None:
+              leds: tuple[int | None, int | None] | None = None, power: int | None = None, legacy: bool = False) -> None:
         large, small = motors or (None, None)
-        F.game(idx, large, small, rgb=rgb, trig=trig, leds=leds, power=power)
+        F.game(idx, large, small, rgb=rgb, trig=trig, leds=leds, power=power, legacy=legacy)
     if family == PK_DS4:
         return hm.create_ds4(idx, on_fb), "ds4"
     if family in (PK_XBOX, PK_OTHER):

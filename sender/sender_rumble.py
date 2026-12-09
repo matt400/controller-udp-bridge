@@ -137,6 +137,7 @@ class Rumble(AudioMode):
         self.bt, self.seq = False, 0
         self.path: str | None = None
         self.v2: bool | None = None
+        self.legacy = False                          # the game uses the legacy rumble emulation (feedback flags)
         self.fw: int | None = None
         self.why = WHY_OFF if mode in (MODE_OFF, WAY_EVDEV) else WHY_OK
         self.fails: dict[str, int] = {}       # way -> number of consecutive write errors (FAIL_MAX)
@@ -243,7 +244,7 @@ class Rumble(AudioMode):
             self.methods += (way,)
 
     # ---------- control ----------
-    def set(self, small: int, large: int, rgb: Sequence[int] | None = None) -> None:
+    def set(self, small: int, large: int, rgb: Sequence[int] | None = None, legacy: bool | None = None) -> None:
         """Set the rumble (and the lightbar colour when ``owns_lightbar``).
 
         A change goes out at once and a second time after REPEAT_S (a lost / overwritten report does not leave the pad
@@ -253,12 +254,14 @@ class Rumble(AudioMode):
             small: The right (weak) motor, 0..255.
             large: The left (strong) motor, 0..255.
             rgb: The lightbar colour; None keeps the last one.
+            legacy: The game uses the legacy rumble emulation; None keeps the last mode (the watchdog's stop).
         """
         if not self.methods:
             return
         now = time.monotonic()
         rgb = rgb if rgb is not None else self.rgb
-        changed = (small, large) != self.cur or rgb != self.rgb
+        switched = self._use_mode(legacy)
+        changed = switched or (small, large) != self.cur or rgb != self.rgb
         if not changed and now - self.t_set < REFRESH_S:
             return                                   # no change and fresh - send nothing
         if self.logged < LOGGED_COMMANDS and (small or large):
@@ -273,6 +276,20 @@ class Rumble(AudioMode):
             self._watch.cancel()
         if changed:
             self._repeat.arm(REPEAT_S)
+
+    def _use_mode(self, legacy: bool | None) -> bool:
+        """Switch between the legacy rumble emulation and the firmware's default; True when it changed.
+
+        The kernel driver picks the mode by firmware alone and would override ours, so in the legacy mode only the HID report
+        drives the motors - the driver's effect is stopped first.
+        """
+        if legacy is None or legacy == self.legacy:
+            return False
+        self.legacy = legacy
+        if legacy and WAY_HIDRAW in self.methods and WAY_EVDEV in self.methods:
+            with contextlib.suppress(OSError):           # the HID report still plays; a dead driver way is noticed later
+                self._send_evdev(0, 0, None)
+        return True
 
     def set_triggers(self, vals: Sequence[Any]) -> bool:
         """Apply trigger effects from the PC.
@@ -385,7 +402,7 @@ class Rumble(AudioMode):
         audio = self._audio_for(small, large)
         wrote = False
         for way in self.methods:                       # a tuple: _failed replaces it, this loop keeps the old one
-            if (only and way != only) or (audio and way == WAY_EVDEV):
+            if (only and way != only) or (way == WAY_EVDEV and (audio or (self.legacy and WAY_HIDRAW in self.methods))):
                 continue
             # the self-test (armed only): one record per write; the check is one attribute read
             rec = probe.new_fb(self.idx, small, large, 2 if way == WAY_HIDRAW else 1, src,
@@ -413,7 +430,8 @@ class Rumble(AudioMode):
     def _report(self, small: int, large: int, trig: Effects | None, audio: bool) -> bytes:
         """Build the next output report with the stored colour, LEDs and motor power (advances the sequence number)."""
         self.seq = (self.seq + 1) & BT_SEQ_MASK
-        return output_report(self.bt, self.seq, small, large, self.v2, self.rgb, trig, audio, self.leds, self.power)
+        v2 = False if self.legacy else self.v2
+        return output_report(self.bt, self.seq, small, large, v2, self.rgb, trig, audio, self.leds, self.power)
 
     def _write_report(self, small: int, large: int, trig: Effects | None) -> bool:
         """Write one report outside the rumble path (triggers, LEDs) with the same error handling.

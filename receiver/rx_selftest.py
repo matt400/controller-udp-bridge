@@ -638,10 +638,10 @@ class SelfTest:
         F.hold(i, wait + 1.0)                       # our packet must not be refreshed by the feedback thread
         before = len(inbox.watchdog)
         try:
-            net.send_feedback(i, (0, 255, *rgb))
+            net.send_feedback(i, (0, 255, *rgb, 0))
             self._wait(wait)
         finally:
-            net.send_feedback(i, (0, 0, *rgb))      # whatever happened, the motors stop now
+            net.send_feedback(i, (0, 0, *rgb, 0))      # whatever happened, the motors stop now
             F.release(i)
         self._fetch_results()
         recs = inbox.watchdog[before:]

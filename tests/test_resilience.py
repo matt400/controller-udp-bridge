@@ -30,7 +30,7 @@ def send(i, v):
     sent.append(v)
 start("feedback", F.feedback_thread, send)
 F.pulse(0, "up"); time.sleep(0.8); F.pulse(0, "mouse"); time.sleep(0.4)
-res["feedback works after an error"] = any(v != "boom" and v[2:] == (0, 90, 255) for v in sent)
+res["feedback works after an error"] = any(v != "boom" and v[2:5] == (0, 90, 255) for v in sent)
 
 # gyro mouse: one SendInput error
 moves = []

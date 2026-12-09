@@ -232,7 +232,7 @@ def _remember_slot(key: str, slot: int, saved: dict[str, int]) -> None:
     _save_slots()
 
 
-def dispatch_feedback(idx: int, vals: tuple[int, int, int, int, int]) -> None:
+def dispatch_feedback(idx: int, vals: tuple[int, int, int, int, int, int]) -> None:
     """Route rumble / lightbar feedback from the PC to the pad in slot idx (ignored if no pad is there)."""
     if (c := state.ctrl_by_idx(idx)) is not None:
         c.apply_feedback(*vals)

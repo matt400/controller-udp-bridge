@@ -20,7 +20,7 @@ from typing import Any, Final, TypeAlias
 
 Trig: TypeAlias = tuple[bytes | None, bytes | None]   # the game's trigger effects (L2, R2); None = not set
 Pulse: TypeAlias = tuple[float, int, int, tuple[int, int, int] | None]   # (end, small, large, colour | None)
-SendFeedback: TypeAlias = Callable[[int, tuple[int, int, int, int, int]], None]
+SendFeedback: TypeAlias = Callable[[int, tuple[int, ...]], None]
 SendTriggers: TypeAlias = Callable[[int, Sequence[Any], int], None]
 SendLeds: TypeAlias = Callable[[int, tuple[int, int, int], int], None]
 Leds: TypeAlias = tuple[int | None, int | None]       # the game's (mute button LED, player LEDs); None = not set
@@ -68,6 +68,7 @@ class FeedbackState:
         trig_note: The first game trigger effects are still to be logged.
         leds: The game's (mute LED, player LEDs), None = not set.
         power: The game's "reduce motor power" byte, None = not set.
+        legacy: The game's last motor report used the legacy rumble emulation.
         motor_noted: The game's first motor rumble was logged.
     """
 
@@ -88,6 +89,7 @@ class FeedbackState:
     leds: Leds = NO_LEDS
     power: int | None = None
     motor_noted: bool = False
+    legacy: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def clear(self) -> None:
@@ -97,7 +99,7 @@ class FeedbackState:
             self.t = self.dt = self.t_other = 0.0
             self.trig, self.trig_owner = NO_GAME_TRIG, None
         self.seen = self.has_rgb = self.note = self.trig_note = self.motor_noted = False
-        self.leds, self.power = NO_LEDS, None
+        self.leds, self.power, self.legacy = NO_LEDS, None, False
 
     @property
     def rumbling(self) -> bool:

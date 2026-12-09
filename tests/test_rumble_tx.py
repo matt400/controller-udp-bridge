@@ -201,4 +201,26 @@ async def main():
     ok("evdev FF error switches to hidraw; off / evdev without FF = no rumble")
 
 asyncio.run(main())
+
+# ---------- the game's rumble mode (feedback flags) ----------
+node = os.path.join(TMP, "hidraw-mode")
+open(node, "wb").close()
+dev = FFDev()
+r = R.Rumble(7, dev, "auto", hidraw=(node, False))
+sent = []
+r._write = lambda data, *a, **kw: sent.append(data)
+r.v2 = True
+r.set(10, 20)
+assert sent[-1][1] == 0x02 and sent[-1][39] == 0x04, "default: by the pad's firmware"
+dev.log.clear()
+r.set(10, 20, legacy=True)
+assert sent[-1][1] == 0x03 and sent[-1][39] == 0, "the game's legacy emulation: sent at once, without the improved flag"
+assert dev.log, "the driver's effect (always the firmware's mode) is stopped"
+dev.log.clear()
+r.set(30, 40, legacy=True)
+assert not dev.log and sent[-1][1] == 0x03, "in the legacy mode only the HID report drives the motors"
+r.set(30, 40, legacy=False)
+assert sent[-1][1] == 0x02 and sent[-1][39] == 0x04 and dev.log, "back to the default, the driver plays again"
+r.close()
+ok("legacy rumble from the game reaches the pad as legacy rumble")
 print("RUMBLE OK")

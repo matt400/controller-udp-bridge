@@ -132,7 +132,7 @@ f = F.fb[0]
 check(kind == "ds4" and (f.large, f.small, f.r, f.g, f.b, f.has_rgb) == (200, 90, 255, 10, 0, True),
       f"game rumble and colour of the DS4 arrive in the slot's feedback: {f}")
 val, ours, _b = F._target(0, time.monotonic())
-check(val == (90, 200, 255, 10, 0) and ours, f"to the sender: game rumble and colour {val}")
+check(val == (90, 200, 255, 10, 0, 0) and ours, f"to the sender: game rumble and colour {val}")
 ds4.close()
 F.reset(0)
 S.alive[0], S.game = False, None

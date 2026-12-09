@@ -50,8 +50,8 @@ for c in (a, b):
     c.set_triggers = lambda v, c=c: setattr(c, "trig", v)
 state.active.clear(); state.active.update({"a": a, "b": b})
 check(state.ctrl_by_idx(1) is b and state.ctrl_by_idx(3) is None, "ctrl_by_idx")
-sup.dispatch_feedback(1, (1, 2, 3, 4, 5)); sup.dispatch_triggers(0, (1, 2, 3, 4)); sup.dispatch_feedback(7, (0,) * 5)
-check(b.fb == (1, 2, 3, 4, 5) and a.fb is None and a.trig == (1, 2, 3, 4), "feedback and triggers reach the pad in the slot")
+sup.dispatch_feedback(1, (1, 2, 3, 4, 5, 0)); sup.dispatch_triggers(0, (1, 2, 3, 4)); sup.dispatch_feedback(7, (0,) * 6)
+check(b.fb == (1, 2, 3, 4, 5, 0) and a.fb is None and a.trig == (1, 2, 3, 4), "feedback and triggers reach the pad in the slot")
 state.active.clear()
 
 async def main():
