@@ -32,6 +32,8 @@ Most often changed:
 | `haptics_motors` | sender | haptics | when a game rumbles during haptics: `haptics` (motors ignored, logged once) or `rumble` (motors pause the haptics) |
 | `key` | both | "" | shared HMAC key: signed packets and replay protection ([SECURITY.md](SECURITY.md)) |
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
+| `update_channel` | both | stable | the **Update** button: `stable` = only release tags `v*` signed with a key from `common/allowed_signers`; `main` = the main branch, unverified ([SECURITY.md](SECURITY.md#updates)) |
+| `stale_s` | receiver | 1.0 | silence from a pad longer than this [s] resets its state (buttons, sticks, triggers released); the pad stays plugged in until `unplug_s`. The sender sends a heartbeat every 50 ms, so even 1 s is 20 missed packets: lower values let go of held buttons sooner after a real drop, but a short Wi-Fi hiccup then releases the throttle or brake in the middle of a game |
 | `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
 | `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |
@@ -87,12 +89,30 @@ changeable from the window: `host`, `port`, `key`, the `*_file` paths, `bt_adapt
 in `settings.json` (`sender.values`: only what differs from `sender.toml`) and sends it again when the sender comes online.
 Changes need the HMAC key on both sides and protocol v3; without them the sender refuses and the window says why.
 
+## Recommended setup (daily driver)
+
+What a PC you play on every day should run with:
+- **A paired key**, `key` empty on both sides (Settings → Security → Pair with the sender). A hand-typed key only if it is
+  random (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); a weak one is reported at startup.
+- **`in_bind` = the PC's address on the sender's network** (Settings → Security names it once the sender is connected),
+  not `0.0.0.0`: packets from a VPN or public Wi-Fi never reach the receiver.
+- **Windows firewall rule for UDP `in_port` on the Private profile only** (and the network set to Private), instead of
+  allowing the program everywhere when Windows asks.
+- **`update_channel = "stable"`** on both sides once the repository publishes signed releases; until then `main` is the
+  conscious choice ([SECURITY.md](SECURITY.md#updates)).
+- `dsu_bind = "127.0.0.1"` (the default) unless an emulator runs on another device; then `dsu_allow` with its address.
+- `stale_s` at the default 1.0 on Wi-Fi.
+
 ## Updating
 
 The **Update** button in the window (or in the tray icon menu) updates **both sides**:
-- receiver: `git pull` in the repository folder, plus `pip install` when `requirements.txt` changed;
-- sender: gets a command, runs `git pull` on the sender (as the folder owner, also from the root service)
-  and restarts itself;
+- receiver: by `update_channel` - `stable` (the default) moves to the newest release tag `v*` signed with a key from
+  `common/allowed_signers` (nothing signed = refused with the reason), `main` runs `git pull` of the main branch without
+  verification - plus `pip install` when `requirements.txt` changed;
+- sender: gets a command, does the same on the sender (its own `update_channel`; as the folder owner, also from the root
+  service) and restarts itself;
+- new code that does not come up within 30 s (or dies first) is rolled back to the previous version automatically and
+  the window says "update rolled back, reason: ..." ([SECURITY.md](SECURITY.md#updates));
 - the window waits for the sender's result (up to 20 s, with a countdown), shows both results and restarts the receiver;
   a sender that is still pulling after that does not hold the restart - its version shows next to "Sender online" when it is done.
 

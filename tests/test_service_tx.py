@@ -61,6 +61,14 @@ assert "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_BLUETOOTH
 assert "\nRestrictRealtime" not in unit and "\nProtectKernelTunables" not in unit and "\nPrivateDevices" not in unit
 ok("systemd: restrictions (NoNewPrivileges, ProtectSystem=strict, writes only in the repository, a capability set without "
    "CAP_SYS_ADMIN, address families), no key - no file")
+assert "OnFailure=dualsense-sender-rollback.service" in unit and "StartLimitIntervalSec=60" in unit and "StartLimitBurst=5" in unit
+rb_unit_path = os.path.join(root, "etc/systemd/system/dualsense-sender-rollback.service")
+rb_unit = open(rb_unit_path).read()
+rb_py = os.path.join(root, "usr/local/lib/dualsense-sender/rollback.py")
+assert f"ExecStart=/usr/bin/python3 -E -s /usr/local/lib/dualsense-sender/rollback.py {REPO} --restart" in rb_unit, rb_unit
+assert f"ReadWritePaths={REPO}" in rb_unit and "@REPO@" not in rb_unit and "Type=oneshot" in rb_unit and "NoNewPrivileges=yes" in rb_unit
+assert open(rb_py).read() == open(os.path.join(TX, "service", "rollback.py")).read() and oct(os.stat(rb_py).st_mode & 0o777) == "0o644"
+ok("systemd: a failure runs the rollback unit (OnFailure, a start limit); the rollback script is a copy outside the repository")
 
 
 def env_value(path):
@@ -94,6 +102,7 @@ assert r.returncode == 0 and not os.path.exists(envf), "install without a key re
 run(root, "192.168.1.4", "--key", "x")
 r = run(root, "--remove")
 assert r.returncode == 0 and not os.listdir(os.path.join(root, "etc/systemd/system")) and not os.path.exists(envf), r.stderr
+assert not os.path.exists(os.path.join(root, "usr/local/lib/dualsense-sender")), "removal takes the rollback script along"
 assert run(tempfile.mkdtemp(), "192.168.1.4", "--key").returncode == 1, "--key without a value"
 ok("systemd: a key with a space, quote, $, %, ', \\, &, |, ; and ` in an 0600 environment file (not in ExecStart), "
    "--key=X, removal")
@@ -108,9 +117,10 @@ import shutil
 def copy_sender(base):
     """A copy of the installer and the unit template in base/repo/sender (the folder chain is what the check looks at)."""
     sender = os.path.join(base, "repo", "sender")
-    os.makedirs(os.path.join(sender, "service"))
+    os.makedirs(sender)
     shutil.copy(SCRIPT, sender)
-    shutil.copy(os.path.join(TX, "service", "dualsense-sender.service"), os.path.join(sender, "service"))
+    shutil.copytree(os.path.join(TX, "service"), os.path.join(sender, "service"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
     return os.path.join(sender, "install-service.sh")
 
 
@@ -164,6 +174,37 @@ os.symlink(victim, os.path.join(base, "repo", "sender", "sender.toml"))
 run_copy(script, tempfile.mkdtemp(), "--allow-insecure", "192.168.1.4")
 assert os.stat(victim).st_mode & 0o777 == 0o644, "chmod went through the symbolic link"
 ok("sender.toml as a symbolic link: its target keeps its mode")
+
+# ---------- --user ----------
+USER_FILES = ("etc/systemd/system/dualsense-sender.service.d/10-user.conf", "etc/udev/rules.d/99-dualsense-sender.rules",
+              "etc/dbus-1/system.d/dualsense-sender.conf")
+root = tempfile.mkdtemp()
+r = run(root, "--user", "192.168.1.4")
+assert r.returncode == 0 and "runs as the user dualsense" in r.stdout, r.stderr
+dropin, rules, dbus = (open(os.path.join(root, f)).read() for f in USER_FILES)
+assert "User=dualsense" in dropin and "\nCapabilityBoundingSet=\n" in dropin, "the root set is cleared first"
+for line in ("CapabilityBoundingSet=CAP_", "AmbientCapabilities=CAP_"):
+    caps = next(l for l in dropin.splitlines() if l.startswith(line)).split("=", 1)[1].split()
+    assert caps == ["CAP_NET_RAW", "CAP_NET_ADMIN", "CAP_SYS_NICE"], caps
+assert 'GROUP="input"' not in rules and "cpu_dma_latency" in rules and 'KERNELS=="*:045E:*"' not in rules
+import xml.dom.minidom
+policy = xml.dom.minidom.parseString(dbus).getElementsByTagName("policy")[0]
+assert policy.getAttribute("user") == "dualsense"
+ok("--user: a drop-in with the service user and three capabilities, udev rules, a D-Bus policy for BlueZ")
+override = os.path.join(root, "etc/systemd/system/dualsense-sender.service.d/override.conf")
+open(override, "w").close()
+r = run(root, "192.168.1.4")
+assert r.returncode == 0 and not any(os.path.exists(os.path.join(root, f)) for f in USER_FILES) and os.path.exists(override), r.stderr
+os.remove(override)
+run(root, "--user", "192.168.1.4")
+r = run(root, "--remove")
+assert r.returncode == 0 and not any(os.path.exists(os.path.join(root, f)) for f in USER_FILES), r.stderr
+ok("back to root, or --remove: the user-mode files go, your own overrides stay")
+r = run(tempfile.mkdtemp(), "--user", "--own-root", "192.168.1.4")
+assert r.returncode == 1 and "exclude each other" in r.stderr, r.stderr
+r = run_copy(copy_sender(tempfile.mkdtemp()), tempfile.mkdtemp(), "--user", "192.168.1.4")
+assert r.returncode == 1 and "Refusing to install" in r.stderr, "a folder others can change is refused with --user too"
+ok("--user: not together with --own-root, and only in a folder chain only root can change")
 
 # ---------- no sender.toml and no arguments ----------
 if not os.path.exists(os.path.join(TX, "sender.toml")):

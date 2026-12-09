@@ -4,6 +4,8 @@ confirmation, the key file, the pads blocked while pairing.
 import os, stat, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
+import rx_pairing
+rx_pairing.CONFIRM_GRACE_S = 0.0      # presses come right after PAIR_DONE here (the grace has its own check)
 import pairing as P
 import rx_pairing as RP
 from pairing import (OP_HELLO, OP_OPEN, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE, PAIR_FIXED_KEY, PAIR_NEED_ARM,
@@ -57,7 +59,9 @@ check(P.load_key(path) == "" and P.load_key("") == "" and P.load_key(os.path.joi
 # ---------- rx_pairing: the window's half, with a sender simulated here ----------
 sent = []
 N.send_peer = lambda pkt: sent.append(pkt)
+N.send_to = lambda pkt, addr: sent.append(pkt)
 S.peer, S.last_pkt = ("127.0.0.1", 5005), time.monotonic()
+S.alive[0] = True                                   # a pad sends through the sender (refusal "no_pad" otherwise)
 C.KEY, C.KEY_FIXED = b"", False
 N.codec = Codec()
 
@@ -75,6 +79,13 @@ def open_ticket():
     ticket = P.new_session()
     RP.on_packet(P.pack(OP_OPEN, 1, request, ticket))
     return ticket
+
+
+def press_challenge(seq, slot=0):
+    """Press the receiver's challenge on a pad: each button down, then up (as rx_padin reports button changes)."""
+    for bit in seq:
+        RP.on_buttons(slot, bit)
+        RP.on_buttons(slot, 0)
 
 
 def answer(code=PAIR_WAITING, party=None):
@@ -99,6 +110,12 @@ check(RP.refusal() == "fixed" and not RP.start(), "a key from the configuration:
 C.KEY_FIXED, S.last_pkt = False, 0.0
 check(RP.refusal() == "offline", "the sender offline: refused")
 S.last_pkt = time.monotonic()
+S.peer_since = time.monotonic()
+check(RP.refusal() == "recent" and not RP.start(), "the sender's address taken over just now: refused for PEER_SETTLE_S")
+S.peer_since -= RP.PEER_SETTLE_S + 1
+S.alive[0] = False
+check(RP.refusal() == "no_pad", "no pad sends through the sender yet: refused")
+S.alive[0] = True
 
 check(RP.start() and RP.status().phase == RP.HELLO and all(S.states[i].blocked for i in range(C.NUM_PADS)),
       "start: hello sent, every pad's game output blocked")
@@ -147,8 +164,27 @@ RP.on_packet(P.pack(OP_STATUS, 4, P.new_session(), PAIR_DONE, 6, P.confirmation(
 check(RP.active(), "a status of another session is ignored")
 RP.on_packet(P.pack(OP_STATUS, 5, session, PAIR_DONE, 6, P.confirmation(d.key, session)))
 st = RP.status()
-check(st.phase == RP.DONE and d.key.encode() == C.KEY and N.codec.key == C.KEY and P.load_key(C.PAIR_FILE) == d.key,
-      "confirmed: the key saved and the codec switched")
+check(st.phase == RP.CONFIRM and len(st.sequence) == RP.CHALLENGE_LEN and set(st.sequence) <= set(P.SAS_BITS)
+      and N.codec.key == d.key.encode() and C.KEY == b"" and C.KEY_PENDING and not os.path.exists(C.PAIR_FILE),
+      "PAIR_DONE: the key is only pending - the codec checks with it, nothing saved, the receiver's challenge shown")
+check(all(S.states[i].blocked for i in range(C.NUM_PADS)) and RP.active(), "the pads stay blocked during the challenge")
+RP.on_packet(P.pack(OP_STATUS, 6, session, PAIR_DONE, 6, P.confirmation(d.key, session)))
+check(RP.status().phase == RP.CONFIRM and RP.status().sequence == st.sequence, "PAIR_DONE's repeats change nothing")
+RP.CONFIRM_GRACE_S = 60.0
+RP.on_buttons(0, st.sequence[0]); RP.on_buttons(0, 0)
+check(RP.status().presses == 0 and RP.status().phase == RP.CONFIRM,
+      "right after PAIR_DONE a button is only noted (the sender's last press may arrive after the status)")
+RP.CONFIRM_GRACE_S = 0.0
+RP.on_buttons(0, st.sequence[0])
+check(RP.status().presses == 1, "the first button of the challenge counted")
+RP.on_buttons(0, st.sequence[0] | P.ARM_BITS)
+check(RP.status().presses == 1 and RP.status().phase == RP.CONFIRM, "a non-sequence button or one still held is not a press")
+RP.on_buttons(0, 0)
+press_challenge(st.sequence[1:])
+st = RP.status()
+check(st.phase == RP.DONE and d.key.encode() == C.KEY and N.codec.key == C.KEY and P.load_key(C.PAIR_FILE) == d.key
+      and not C.KEY_PENDING and P.load_peer(C.PAIR_FILE) == "127.0.0.1" == C.PEER_PIN and st.peer == "127.0.0.1",
+      "the challenge pressed: the key saved with the sender's address (pinned), the codec switched")
 check(not any(S.states[i].blocked for i in range(C.NUM_PADS)), "the pads go back to the game")
 
 # a wrong press on the sender, a refusal, a cancel, no reply

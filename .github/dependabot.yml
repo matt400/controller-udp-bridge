@@ -1,8 +1,21 @@
-# The workflow actions are pinned to commit SHAs (a moved tag cannot change what CI runs); Dependabot proposes the
-# newer SHA as a PR once a week, so the pins do not go stale.
+# The workflow actions are pinned to commit SHAs (a moved tag cannot change what CI runs) and the Python dependencies to
+# exact versions with hashes; Dependabot proposes the newer pin as a PR once a week (security updates at once), so the
+# pins do not go stale and an advisory for one of them is not missed.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /receiver
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /sender
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /tools/ci
     schedule:
       interval: weekly

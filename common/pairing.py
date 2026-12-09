@@ -48,7 +48,8 @@ idx = NO_PAD, sequence number); the bodies:
   cancel (op 4) "8s"           PC -> sender: the window closed the pairing (the request's session id, or the ticket).
 
   load_key() / save_key()   the paired key file (paired.json, 0600) - used only when no key is configured; on Windows the
-                  receiver stores it through rx_keyfile (DPAPI + a file only administrators can read)
+                  receiver stores it through rx_keyfile (DPAPI + a file only administrators can read); the receiver also
+                  keeps the sender's IP address there (load_peer), pinned at pairing
   commitment()    the hash the hello carries (checked by the sender when the reveal arrives)
   derive()        the key text and the button sequence from the DH secret and the transcript
   Party           one side of the exchange: private exponent, public value, shared secret
@@ -59,6 +60,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import re
 import secrets
 import struct
@@ -278,6 +280,8 @@ def fingerprint(key: str) -> str:
 
 _KEY_RE: Final = re.compile(r"[A-Za-z0-9_-]{43}")      # 32 bytes in URL-safe base64 without padding (derive)
 KEY_FILE_MODE: Final = 0o600
+PEER_FIELD: Final = "peer"                              # the sender's IP address pinned at pairing (receiver side)
+MAX_IP_LEN: Final = 45                                  # the longest textual IPv6 address
 
 
 def valid_key(key: object) -> TypeGuard[str]:
@@ -302,10 +306,40 @@ def load_key(path: str) -> str:
     return key
 
 
-def save_key(path: str, key: str) -> None:
+def save_key(path: str, key: str, peer: str = "") -> None:
     """Store the paired key in ``path`` atomically; a new file is readable by its owner only (POSIX 0600).
+
+    Args:
+        path: The key file.
+        key: The key text.
+        peer: The other side's IP address at pairing time (the receiver pins the sender's; "" = none). Not secret.
 
     Raises:
         OSError: The file could not be written.
     """
-    write_json(path, {"key": key, "paired": int(time.time())}, indent=2, new_mode=KEY_FILE_MODE)
+    data: dict[str, Any] = {"key": key, "paired": int(time.time())}
+    if peer:
+        data[PEER_FIELD] = peer
+    write_json(path, data, indent=2, new_mode=KEY_FILE_MODE)
+
+
+def load_peer(path: str) -> str:
+    """Return the IP address pinned in a key file (save_key's ``peer``), or "" when there is none or it is not an address."""
+    if not path:
+        return ""
+    try:
+        peer = read_json_object(path).get(PEER_FIELD)
+    except (OSError, ValueError, RecursionError):
+        return ""
+    return peer if valid_ip(peer) else ""
+
+
+def valid_ip(value: object) -> TypeGuard[str]:
+    """Tell whether a value is a textual IPv4 / IPv6 address (the pinned sender address)."""
+    if not isinstance(value, str) or len(value) > MAX_IP_LEN:
+        return False
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True

@@ -1,0 +1,32 @@
+name: dependency audit
+# Known vulnerabilities in the pinned dependencies (receiver/requirements.txt, sender/requirements.txt), checked against the
+# PyPI / OSV advisories. On a PR it only reports (a new advisory for PySide6 must not block unrelated work); the weekly run
+# and a push to main fail, so an advisory shows up as a red run and Dependabot's PR can bump the pin.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+
+# read-only token: the job only checks out and reads the advisories
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: pip-audit (pinned, hash-checked)
+        run: pip install --require-hashes -r tools/ci/pip-audit.txt
+      - name: Audit the locked requirements of both sides
+        # --disable-pip: audit the listed versions as they are (the receiver's are Windows wheels), no resolver run
+        run: pip-audit --disable-pip --require-hashes --progress-spinner off -r receiver/requirements.txt -r sender/requirements.txt

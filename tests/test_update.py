@@ -2,6 +2,7 @@
 import os, subprocess, sys, tempfile
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
+import rx_config; rx_config.C.UPDATE_CHANNEL = "main"      # these tests pull the branch (the signed channel: test_update_signed)
 import rx_update as U
 
 from chk import ok
@@ -65,7 +66,7 @@ with open(os.path.join(work, "remap.json"), "w") as f:
 commit(work, "receiver/rx_x.py", "lokalnie\n", "local")
 commit(origin, "receiver/rx_x.py", "a = 4\n", "upstream")
 r = U.update(work, pip=False)
-assert not r.ok and not r.changed and "git pull" in r.text, r
+assert not r.ok and not r.changed and "nie powiodła" in r.text, r
 assert open(os.path.join(work, "receiver/rx_x.py")).read() == "lokalnie\n", "nothing overwritten or merged"
 ok("local changes diverged from GitHub: git error, files untouched")
 

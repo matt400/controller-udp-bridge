@@ -1,0 +1,22 @@
+# Rolls back an update of the DualSense bridge sender whose new code keeps failing (OnFailure= of dualsense-sender).
+# Installation: doas ./install-service.sh (substitutes @REPO@; the script is a root-owned copy outside the repository,
+# so an update cannot change it). Log: journalctl -u dualsense-sender-rollback
+[Unit]
+Description=DualSense bridge sender: roll back a failed update
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -E -s /usr/local/lib/dualsense-sender/rollback.py @REPO@ --restart
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@REPO@
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+# git reset as the repository's owner (setuid / setgid), the note in its .git, systemctl over D-Bus
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_KILL
+RestrictAddressFamilies=AF_UNIX

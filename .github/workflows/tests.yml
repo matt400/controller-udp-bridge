@@ -27,7 +27,9 @@ jobs:
       - name: System libraries for Qt (offscreen)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libopus0
       - name: Python packages
-        run: pip install evdev ruff==0.16.8 mypy==2.3.1 PySide6-Essentials coverage==7.18.0
+        run: |
+          pip install --require-hashes -r sender/requirements.txt
+          pip install ruff==0.16.8 mypy==2.3.1 PySide6-Essentials coverage==7.18.0
       - name: Tests (sender, receiver with Windows stubs, GUI offscreen)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -71,3 +73,5 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/import_smoke.py
+      - name: Receiver network side on the real WinAPI (fake sender + DSU client on localhost, no window, no pads)
+        run: python tools/net_smoke.py

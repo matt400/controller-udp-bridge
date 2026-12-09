@@ -1,0 +1,11 @@
+# DualSense bridge sender without root (install-service.sh --user): give the service's group the devices of the pads.
+# Sony pads are matched by their HID device (pad, motion sensors, touchpad and hidraw); other makes only when udev calls
+# the device a joystick, so that e.g. a Microsoft keyboard is never handed to the service.
+SUBSYSTEM=="input|hidraw", KERNELS=="*:054C:*", GROUP="dualsense", MODE="0660"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_JOYSTICK}=="1", GROUP="dualsense", MODE="0660"
+# CPU wake-up latency (low_latency)
+KERNEL=="cpu_dma_latency", GROUP="dualsense", MODE="0660"
+# the pad's lightbar and the Bluetooth radio switch (choice of the adapter) are sysfs attributes: udev cannot set their
+# mode itself
+SUBSYSTEM=="leds", ACTION!="remove", KERNELS=="*:054C:*", RUN+="/bin/sh -c 'cd /sys%p && for f in brightness multi_intensity; do [ -e $$f ] && chgrp dualsense $$f && chmod g+w $$f; done'"
+SUBSYSTEM=="rfkill", ACTION!="remove", ATTR{type}=="bluetooth", RUN+="/bin/sh -c 'chgrp dualsense /sys%p/soft && chmod g+w /sys%p/soft'"

@@ -27,14 +27,17 @@ def names(path):
     return out
 
 
-lock = names(os.path.join(HERE, "requirements.txt"))
-wanted = names(os.path.join(HERE, "requirements.in"))
-check(lock, "requirements.txt is not empty")
-for name, line in lock.items():
-    check(re.search(r"==\S+", line) is not None, f"{name}: an exact version ({line[:60]})")
-    check("--hash=sha256:" in line, f"{name}: at least one SHA-256 hash")
-missing = set(wanted) - set(lock)
-check(not missing, f"every package from requirements.in is in the lock: missing {sorted(missing)}")
+ROOT = os.path.dirname(HERE)
+# the receiver's lock, the sender's (pip users; a phone usually takes the distribution's evdev) and CI's pip-audit
+for folder, lock_name in (("receiver", "requirements"), ("sender", "requirements"), ("tools/ci", "pip-audit")):
+    lock = names(os.path.join(ROOT, folder, f"{lock_name}.txt"))
+    wanted = names(os.path.join(ROOT, folder, f"{lock_name}.in"))
+    check(lock, f"{folder}/{lock_name}.txt is not empty")
+    for name, line in lock.items():
+        check(re.search(r"==\S+", line) is not None, f"{folder}: {name}: an exact version ({line[:60]})")
+        check("--hash=sha256:" in line, f"{folder}: {name}: at least one SHA-256 hash")
+    missing = set(wanted) - set(lock)
+    check(not missing, f"{folder}: every package from {lock_name}.in is in the lock: missing {sorted(missing)}")
 
 cmd = U.pip_install_cmd("/repo")
 check(cmd[1:6] == ["-E", "-s", "-m", "pip", "install"] and "--require-hashes" in cmd and cmd[cmd.index("--only-binary") + 1] == ":all:",

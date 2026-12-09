@@ -133,7 +133,7 @@ Windows notifications has to be checked manually.
 
 ## Receiver dependencies
 
-`receiver/requirements.in` lists the packages with loose versions; `receiver/requirements.txt` is the lock generated from it: exact versions and the SHA-256 of every file. The updater installs it as administrator with `--require-hashes --only-binary :all:`, so a swapped or newer upload on PyPI, or an sdist with a build script, is refused. To add or bump a package, edit `requirements.in` and run the `uv pip compile ...` command from the lock's header (in `receiver/`, `pip install uv`); `test_dependency_lock.py` checks that every package is pinned with hashes.
+`receiver/requirements.in` lists the packages with loose versions; `receiver/requirements.txt` is the lock generated from it: exact versions and the SHA-256 of every file. The updater installs it as administrator with `--require-hashes --only-binary :all:`, so a swapped or newer upload on PyPI, or an sdist with a build script, is refused. To add or bump a package, edit `requirements.in` and run the `uv pip compile ...` command from the lock's header (in `receiver/`, `pip install uv`); `test_dependency_lock.py` checks that every package is pinned with hashes. `sender/requirements.in` / `.txt` work the same way for the sender's `evdev` (for pip users; a phone usually installs the distribution's package), and `tools/ci/pip-audit.txt` pins the `pip-audit` that the **dependency audit** workflow runs against both locks (reports on PRs, fails on `main` and in the weekly run). Dependabot proposes newer pins for all three.
 
 ## Moving the HIDMaestro pin
 

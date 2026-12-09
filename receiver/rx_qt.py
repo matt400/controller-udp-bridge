@@ -348,8 +348,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         if kind == rx_pairing.MISMATCH:
             text = _("Receiver i nadajnik mają różne klucze - pady nie działają. Sparuj je ponownie.")
         else:
-            text = _("Wymagane sparowanie z nadajnikiem: do tego czasu mysz z touchpada, akcje systemowe padów i tryb "
-                     "konsoli są wyłączone.")
+            text = _("Bez klucza każdy w Twojej sieci może sterować padami w grach. Wymagane sparowanie z nadajnikiem: do "
+                     "tego czasu mysz z touchpada, akcje systemowe padów i tryb konsoli są wyłączone.")
         if kind is not None and not online:
             text += "  " + _("(Nadajnik offline - sparujesz, gdy się połączy.)")
         self.pair_text.setText("🔒  " + text)
@@ -595,7 +595,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         """A newly connected pad -> the window to the front, but not during a game (the same program list as the console mode).
 
         A connection = S.want (like the "connected" log entry and the console mode auto-ON), not S.alive: alive fades after
-        stale_s (0.5 s) of silence - a momentary signal gap pulled the window to the front, e.g. over Steam Big Picture.
+        stale_s (1 s by default) of silence - a momentary signal gap pulled the window to the front, e.g. over Steam Big Picture.
         """
         conn = tuple(w.is_set() for w in S.want)
         new = [i for i, (now, before) in enumerate(zip(conn, self._connected, strict=False)) if now and not before]
@@ -1109,6 +1109,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         """Update the tray tooltip and icon when they changed."""
         tip = (f"DualSense bridge\n{_('Nadajnik')}: " + ("online" if online else "offline") + "\n"
                + ("\n".join(tips) if tips else _("Brak podłączonych padów")))
+        if not C.KEY:                          # fail-closed, but game input is open to the whole network: say so
+            tip += "\n" + _("⚠ Bez klucza: każdy w sieci może sterować padami w grach - sparuj nadajnik")
         if self.tray and (tip != self.tip or low_any != self.low_any):
             self.tray.setToolTip(tip)
             self.tray.setIcon(self.icons[low_any])
@@ -1195,6 +1197,7 @@ def run_gui() -> None:
         if S.stop.is_set():
             return
     win = create_window()
+    rx_update.mark_up("gui")                 # the probation after an update: the window came up
     rx_update.start_checker(S.stop)          # in the background: whether GitHub has a newer version (the header text)
     app = QApplication.instance()
     try:

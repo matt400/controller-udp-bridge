@@ -118,13 +118,38 @@ EN: Final[dict[str, str]] = {
     "Na dowolnym padzie przytrzymaj {arm} - potem pojawi się tu sekwencja przycisków.":
         "On any pad hold {arm} - then the button sequence appears here.",
     "Na tym padzie wciśnij po kolei ({n} z {total}):": "On that pad press in this order ({n} of {total}):",
-    "✓ Sparowano - pakiety są podpisane kluczem {fp}.": "✓ Paired - packets are signed with key {fp}.",
     "Sparowano, ale receiver nie zapisał klucza ({err}) - po restarcie sparuj ponownie.":
         "Paired, but the receiver could not save the key ({err}) - pair again after a restart.",
     "Klucz jest ustawiony w konfiguracji receivera (key / --key / PADKEY) - parowanie go nie zastępuje.":
         "The key is set in the receiver configuration (key / --key / PADKEY) - pairing does not replace it.",
     "Parowanie jest wyłączone (pair_file = \"\" w receiver.toml).": "Pairing is switched off (pair_file = \"\" in receiver.toml).",
     "Nadajnik jest offline - parowanie zadziała, gdy się połączy.": "The sender is offline - pairing works once it connects.",
+    "Nadajnik dopiero się połączył - parowanie będzie możliwe za kilka sekund.":
+        "The sender has only just connected - pairing will be possible in a few seconds.",
+    "Najpierw połącz pad z nadajnikiem - sekwencję wciska się na padzie.":
+        "Connect a pad to the sender first - the sequence is pressed on a pad.",
+    "Zły przycisk sekwencji receivera - klucz odrzucony. Sparuj jeszcze raz (jeśli nic nie wciskałeś, ktoś w sieci "
+    "podszywał się pod nadajnik).":
+        "Wrong button of the receiver's sequence - the key was rejected. Pair again (if you pressed nothing, someone on the "
+        "network was posing as the sender).",
+    "Nadajnik: {ip}": "Sender: {ip}",
+    "Klucz HMAC z konfiguracji (key / --key / PADKEY) jest za słaby (~{bits} bitów, potrzeba co najmniej {min}): z jednego "
+    "podsłuchanego pakietu da się go odgadnąć. Usuń go z obu stron i sparuj nadajnik poniżej albo wygeneruj losowy: "
+    "„Kopiuj nowy klucz”.":
+        "The HMAC key from the configuration (key / --key / PADKEY) is too weak (~{bits} bits, at least {min} needed): it can "
+        "be guessed from one captured packet. Remove it on both sides and pair the sender below, or generate a random one: "
+        "\"Copy a new key\".",
+    "nadajnik: aktualizacja wycofana, powód: {reason}": "sender: update rolled back, reason: {reason}",
+    "Aktualizacja wycofana, powód: {reason}": "Update rolled back, reason: {reason}",
+    "Aktualizacja nie powiodła się: {msg}": "Update failed: {msg}",
+    "Uwaga: wcześniej sparowany nadajnik miał adres {old}. Jeśli to nie Twój telefon, anuluj.":
+        "Note: the sender paired before had the address {old}. If this is not your phone, cancel.",
+    "Ostatni krok: nadajnik przyjął klucz. Teraz wciśnij na padzie tę sekwencję receivera ({n} z {total}) - potwierdza, "
+    "że to Twój nadajnik:":
+        "Last step: the sender took the key. Now press this sequence of the receiver on the pad ({n} of {total}) - it "
+        "confirms this is your sender:",
+    "✓ Sparowano z nadajnikiem {ip} - pakiety są podpisane kluczem {fp}.":
+        "✓ Paired with the sender {ip} - packets are signed with the key {fp}.",
     "Nadajnik nie odpowiada na parowanie - zaktualizuj go (przycisk Aktualizuj) i spróbuj ponownie.":
         "The sender does not answer pairing - update it (the Update button) and try again.",
     "Zły przycisk - parowanie przerwane. Spróbuj jeszcze raz.": "Wrong button - pairing stopped. Try again.",
@@ -144,10 +169,17 @@ EN: Final[dict[str, str]] = {
     "Nadajnik paruje się już z innym oknem - spróbuj ponownie za chwilę.":
         "The sender is already pairing with another window - try again in a moment.",
     "Sparuj teraz": "Pair now",
-    "Wymagane sparowanie z nadajnikiem: do tego czasu mysz z touchpada, akcje systemowe padów i tryb konsoli są "
-    "wyłączone.":
-        "Pairing with the sender required: until then the touchpad mouse, the pads' system actions and the console mode "
-        "are off.",
+    "Bez klucza każdy w Twojej sieci może sterować padami w grach. Wymagane sparowanie z nadajnikiem: do tego czasu mysz "
+    "z touchpada, akcje systemowe padów i tryb konsoli są wyłączone.":
+        "Without a key anyone on your network can control the pads in games. Pairing with the sender required: until then "
+        "the touchpad mouse, the pads' system actions and the console mode are off.",
+    "⚠ Bez klucza: każdy w sieci może sterować padami w grach - sparuj nadajnik":
+        "⚠ No key: anyone on the network can control the pads in games - pair the sender",
+    "Receiver słucha na wszystkich kartach sieciowych (in_bind = 0.0.0.0), także w VPN i w publicznym Wi-Fi. Nadajnik "
+    "łączy się przez {ip}: ustaw in_bind = \"{ip}\" w receiver.toml, a pakiety z innych sieci nie dotrą do receivera.":
+        "The receiver listens on every network adapter (in_bind = 0.0.0.0), VPNs and public Wi-Fi included. The sender "
+        "comes in through {ip}: set in_bind = \"{ip}\" in receiver.toml and packets from other networks will not reach "
+        "the receiver.",
     "Receiver i nadajnik mają różne klucze - pady nie działają. Sparuj je ponownie.":
         "The receiver and the sender have different keys - the pads do not work. Pair them again.",
     "(Nadajnik offline - sparujesz, gdy się połączy.)": "(The sender is offline - you can pair once it connects.)",
@@ -613,7 +645,6 @@ EN: Final[dict[str, str]] = {
     "folderze tylko administratorom.":
         "Git for Windows is installed in a folder an ordinary user can change ({dir}): the receiver running as administrator "
         "will not run it. Install Git in C:\\Program Files or leave write access to that folder to administrators only.",
-    "git pull nie powiódł się: {msg}": "git pull failed: {msg}",
     "Masz najnowszą wersję": "You have the latest version",
     "Zaktualizowano ({n} zmian): {old} → {new}": "Updated ({n} changes): {old} → {new}",
     "pip nie zadziałał ({msg}) - uruchom jako administrator: {cmd}": "pip failed ({msg}) - run as administrator: {cmd}",

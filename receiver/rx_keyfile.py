@@ -15,7 +15,8 @@ whole repository) is rewritten the protected way by secure(): at startup and aft
 still saves the key (DPAPI, the folder's permissions) and Settings -> Security reports it (rx_security, "keyfile").
 
   load()          the key from the file: the DPAPI field or the plain one (older files, other systems)
-  save()          store the key; outside Windows pairing.save_key
+  save()          store the key (and the sender's pinned IP address); outside Windows pairing.save_key
+  load_peer()     the sender's IP address pinned at pairing
   secure()        rewrite a plain or readable file the protected way (elevated only)
   exposed()       whether the file is plain or readable without elevation
   private_sddl()  whether an owner + DACL in SDDL lets only SYSTEM / Administrators in
@@ -81,18 +82,31 @@ def load(path: str) -> str:
     return key
 
 
-def save(path: str, key: str) -> None:
+def load_peer(path: str) -> str:
+    """Return the sender's IP address pinned at pairing (stored next to the key, not encrypted: it is not secret), or ""."""
+    return pairing.load_peer(path)
+
+
+def save(path: str, key: str, peer: str = "") -> None:
     """Store the key in ``path`` (Windows: DPAPI, and a file only administrators can read when elevated).
+
+    Args:
+        path: The key file (paired.json).
+        key: The key text.
+        peer: The sender's IP address to pin ("" = none).
 
     Raises:
         OSError: The key could not be encrypted or written.
     """
     if not _windows():
-        pairing.save_key(path, key)
+        pairing.save_key(path, key, peer)
         return
     import rx_winapi
     blob = base64.b64encode(rx_winapi.dpapi_protect(key.encode("ascii"), ENTROPY)).decode("ascii")
-    data = json.dumps({FIELD: blob, "paired": int(time.time())}, indent=2) + "\n"
+    obj: dict[str, object] = {FIELD: blob, "paired": int(time.time())}
+    if peer:
+        obj[pairing.PEER_FIELD] = peer
+    data = json.dumps(obj, indent=2) + "\n"
     if rx_winapi.is_admin():
         rx_winapi.write_private(path, data.encode("utf-8"))
     else:       # the descriptor in PRIVATE_SDDL needs Administrators in the token: the folder's permissions, reported
@@ -150,7 +164,7 @@ def secure(path: str) -> bool:
     if not rx_winapi.is_admin() or exposed(path) is not True or not (key := load(path)):
         return False
     try:
-        save(path, key)
+        save(path, key, load_peer(path))
     except OSError as e:
         print(f"Security: cannot protect the paired key {path}: {e}")
         return False

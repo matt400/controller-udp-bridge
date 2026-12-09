@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, Final, TextIO
 
 import pairing
+import proto
 import rx_keyfile
 from fileio import load_config
 
@@ -40,10 +41,11 @@ DEFAULTS: dict[str, Any] = {
     "mouse_sens": 0.5,       # initial value 0.05-5 (too fast -> 0.35, too slow -> 0.8); later Settings -> Mouse
     "scroll_sens": 0.6,      # two-finger scrolling (wheel units per touchpad unit); 120 = 1 notch
     "scroll_natural": False, # True = the content follows the fingers (like on a phone)
-    "stale_s": 0.5,          # silence longer than this -> reset the state (anti "stuck buttons")
+    "stale_s": 1.0,          # silence longer than this -> reset the state (anti "stuck buttons"); 1 s rides out a Wi-Fi hiccup
     "unplug_s": 10.0,        # silence longer than this -> remove the virtual pad
     "allow": "",             # e.g. "192.168.1.50" - only packets from this IP
     "key": "",               # shared HMAC key (or the PADKEY environment variable)
+    "update_channel": "stable",   # the Update button: stable (signed release tags v*) | main (the main branch, unverified)
     "pair_file": "paired.json",  # the key agreed by pairing with the pad (Settings -> Security); used only without key; "" = no pairing
     "stats": False,          # print packet statistics every 1 s
     "log_file": "",          # e.g. "receiver.log"; "" without a console (pythonw / autostart) = receiver.log anyway
@@ -65,7 +67,8 @@ DEFAULTS: dict[str, Any] = {
     "game_ignore": [],       # extra programs skipped in the "recent games" list in the editor (e.g. "obs64.exe")
 }
 
-CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share_action": ("screenshot", "capture", "none")}
+CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share_action": ("screenshot", "capture", "none"),
+                  "update_channel": ("stable", "main")}
 
 # Every Python the receiver starts (itself after a restart / elevation, the autostart tasks, pip) gets these: -E ignores
 # PYTHON* variables (PYTHONPATH, PYTHONSTARTUP...), -s skips the user's site-packages in %APPDATA% (with its .pth files,
@@ -84,8 +87,13 @@ def keyless() -> bool:
     """Tell whether the receiver runs without an HMAC key (fail-closed: the features in rx_master.KEY_FEATURES are off).
 
     Read live: pairing sets C.KEY while the receiver runs, which lifts the restriction at once.
+
+    A key that pairing has agreed but the user has not yet confirmed on the pad (C.KEY_PENDING, rx_pairing's last step)
+    counts as no key: whoever holds it may still be someone on the network posing as the sender.
     """
-    return not getattr(C, "KEY", b"")
+    return not getattr(C, "KEY", b"") or getattr(C, "KEY_PENDING", False)
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CONFIG = "receiver.toml"     # loaded without --config when it lies next to the receiver
 # The interpreter of the elevated receiver, written by it at startup for update.bat: run as administrator, the batch file
@@ -370,11 +378,19 @@ def _apply_paths_and_ui(cfg: dict[str, Any], script_dir: str) -> None:
     C.ALLOWED_IP = cfg["allow"]
     C.KEY = str(cfg["key"]).encode() if cfg["key"] else b""     # key = 1234 (a number in .toml) - same as in the sender
     C.KEY_FIXED = bool(C.KEY)                                    # from the configuration / --key / PADKEY: pairing does not replace it
+    if C.KEY_FIXED and proto.key_is_weak(C.KEY):
+        print(f"WARNING: the HMAC key (key / --key / PADKEY) is weak (~{proto.key_bits(C.KEY):.0f} bits, at least "
+              f"{proto.KEY_MIN_BITS} wanted): one captured packet lets anyone on the network guess it offline. Pair from "
+              f"the window instead, or set a random key on both sides: {proto.KEY_HINT}")
     pair_file = str(cfg["pair_file"] or "")
     C.PAIR_FILE = os.path.join(script_dir, pair_file) if pair_file else ""
+    C.KEY_PENDING = False                                        # rx_pairing: a new key waiting for the pad's confirmation
+    C.PEER_PIN = ""                                              # the sender's IP address pinned at pairing (rx_pairing / rx_net)
     if not C.KEY_FIXED and (paired := rx_keyfile.load(C.PAIR_FILE)):
         C.KEY = paired.encode()
-        print(f"HMAC key from pairing ({C.PAIR_FILE}, {pairing.fingerprint(paired)})")
+        C.PEER_PIN = rx_keyfile.load_peer(C.PAIR_FILE)
+        print(f"HMAC key from pairing ({C.PAIR_FILE}, {pairing.fingerprint(paired)}"
+              + (f", sender {C.PEER_PIN})" if C.PEER_PIN else ")"))
     C.DEBUG = bool(cfg["stats"])
     C.USE_GUI = bool(cfg["gui"])
     C.LOW_BATT = int(cfg["low_batt"])
@@ -392,6 +408,7 @@ def _apply_shortcuts(cfg: dict[str, Any]) -> None:
     C.PS_MODIFIER = bool(cfg["ps_modifier"])
     C.PS_HOLD_S = max(MIN_PS_HOLD_S, float(cfg["ps_hold_s"]))
     C.PS_HOLD_ACTION, C.PS_SHARE_ACTION = cfg["ps_hold_action"], cfg["ps_share_action"]
+    C.UPDATE_CHANNEL = cfg["update_channel"]
     C.CONFIRM = bool(cfg["confirm"])
     C.IDLE_RGB = tuple(max(0, min(COLOR_MAX, int(v))) for v in ([*list(cfg["idle_lightbar"]), 0, 0, 0])[:RGB_LEN])
     C.GAME_PROFILES = bool(cfg["game_profiles"])

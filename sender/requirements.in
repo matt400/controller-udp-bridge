@@ -1,0 +1,4 @@
+# Sender dependencies (loose). The installed set is requirements.txt: exact versions with SHA-256 hashes, generated from
+# this file - regenerate it with the command in its header (uv), which keeps the hashes in sync. On a phone the distribution
+# package is the usual way (apt install python3-evdev / apk add py3-evdev, see the README); pip uses the lock.
+evdev>=1.6           # pad input, force feedback and uinput (Linux only; built from source: needs a C compiler + kernel headers)

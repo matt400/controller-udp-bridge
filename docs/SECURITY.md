@@ -4,7 +4,10 @@
 
 The receiver runs **as administrator** on the PC, the sender runs **as root**, and they talk over UDP on the local
 network. Without a key anyone on that network can send them packets, so both sides run **fail-closed** until they are
-paired (or share a `key`).
+paired (or share a `key`). Game input is the exception: without a key anyone on the network can steer the pads in a game,
+which the window's pairing bar and the tray tooltip say until you pair. With `in_bind = "0.0.0.0"` (the default) the
+receiver listens on every network adapter, VPNs and public Wi-Fi included; once the sender is connected, Settings →
+Security names the PC's address on the sender's network to put in `in_bind` instead.
 
 ## What works without a key
 
@@ -30,7 +33,9 @@ remap profile. Everything that reaches beyond the game is off:
   second go first), however many distinct packets arrive.
 
 With the same `key` on both sides every packet is signed (HMAC-SHA256) and sent in **protocol v3**: each packet also
-carries a freshness token, so a recorded packet sent again later is rejected (replay protection).
+carries a freshness token, so a recorded packet sent again later is rejected (replay protection). A ping is the one
+packet accepted with an old token (a restarted side learns the clock from it), so with a key a ping counts as the
+sender - its address, "online" in the window - only when its token is fresh; a replayed one only gets a pong back.
 
 ## Pairing (the easy way)
 
@@ -42,9 +47,14 @@ bar on the main screen says pairing is required (or that the keys differ); its *
    pads: an Xbox pad's are A / B / Y / X / LB / RB, a Switch Pro's B / A / X / Y / L / R, an unknown pad's the
    direction. The buttons count by position, the same way the sender maps them in a game. Press them in that order on
    the same pad. It flashes green when it is done, red after a wrong button (start again).
-3. Both sides now use the same key, stored in `paired.json` next to each program (on the sender with mode 0600, on
-   Windows encrypted and readable by administrators only - see [Files and permissions](#files-and-permissions)).
-   Nothing to restart.
+3. The window now shows four more buttons: the receiver's own sequence. Press them on the pad as well. The sender does
+   not know them (they are never sent), so this proves to the receiver that the sender it talks to is yours.
+4. Both sides now use the same key, stored in `paired.json` next to each program (on the sender with mode 0600, on
+   Windows encrypted and readable by administrators only - see [Files and permissions](#files-and-permissions)). The
+   receiver also stores the sender's IP address there. Nothing to restart.
+
+While pairing runs the window shows the sender's IP address; check that it is your phone. If an earlier pairing pinned
+another address, the window says so - cancel unless you know why the phone's address changed.
 
 How it works: the receiver and the sender agree on the key with a Diffie-Hellman exchange (2048-bit group, RFC 3526),
 which someone listening on the network cannot turn into the key. Someone who answers in place of either side ends up
@@ -55,6 +65,19 @@ make the two sequences equal: each exchange gives him a 1 in 46 656 chance. The 
 2 minutes ("too many pairing attempts" in the window after that), which caps his tries against the sequence on your
 screen. The sender proves it saved the key (an HMAC with it) before the receiver switches. While pairing, the pads
 do not control the game or the window.
+
+The sender's sequence proves to the **sender** that the user sees the window; on its own it proves nothing to the
+**receiver**. With the phone switched off, a host on the network could take the silent sender's address over, wait for
+**Pair now** and run the whole exchange itself - it holds the key it agreed with the receiver, so its confirmation is
+valid. That is what the receiver's own sequence (step 3) is for: it is drawn by the receiver, shown only in the window and
+checked in pad state packets signed with the new key, so only the holder of the new key who also sees your screen can
+press it. Until then the new key is only pending: nothing is saved, the receiver's earlier key (if any) stays in its
+file, and everything beyond the game stays off exactly as without a key (mouse, PS shortcuts, master actions, console
+mode, pad audio). The first wrong button, a cancel or 60 s without the sequence drop the pending key (1 in 1296 for a
+blind guess, and every new try needs you to click **Pair now** again). The receiver also refuses to start pairing
+while the sender's address is less than 10 s old or no pad has sent anything through it yet, takes pairing packets only
+from the address the pairing started with, and pins the paired sender's IP address: it moves only after a packet
+signed with the key, never after a ping or an unsigned packet.
 
 The sender takes part in an exchange only after Create + Options were held on one of its pads: until then a pairing
 request is only noted. The gesture makes the sender send a random ticket to the PC, and only a request that carries this
@@ -77,6 +100,13 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
    key into `/etc/dualsense-sender.env` (mode 0600), not into the service command line, which every user can see in
    `ps`.
 4. Restart both. The window warns about a mismatched key in the event log.
+
+A key typed by hand must be random and long: every signed packet is an HMAC of content anyone on the network can see, so
+one captured packet is enough to try guesses offline, as fast as the attacker's hardware allows. Both sides estimate the
+strength of a hand-set key at startup and warn (the log, and Settings → Security in the window) below about 128 bits
+- 32 hex digits or 22 URL-safe base64 characters - or with fewer than 8 different characters. The key still works; replace
+it. Stretching a weak key with a key-derivation function would not help here (a 4-digit key stays 10 000 guesses), so
+the fix is a random key or pairing, whose key is 256 random bits.
 
 Both sides must run the same version (update them together with the Update button). A leftover `auth.json` from an
 older version is no longer used and can be deleted.
@@ -152,7 +182,8 @@ older version is no longer used and can be deleted.
   ...` from `/opt/controller-udp-bridge/sender` (gives the repository to root; the Update button keeps working, run
   `setup-update-key.sh` with `sudo`/`doas` afterwards). `--allow-insecure` installs anyway, with a warning. The service
   starts Python with `-E -s` (no `PYTHON*` variables, no packages from root's home).
-- **systemd.** The service runs with `NoNewPrivileges`, a read-only file system outside the repository
+- **systemd.** A failure of the service runs `dualsense-sender-rollback.service` (see [Updates](#updates)); it acts only
+  while an update is on probation. The service runs with `NoNewPrivileges`, a read-only file system outside the repository
   (`ProtectSystem=strict`), read-only `/home`, private `/tmp`, only the capabilities it needs (raw Bluetooth sockets,
   real-time scheduling, `mknod`, running git as the repository owner, writing in that folder), the network families it uses
   and no namespaces, mounts, kernel modules or debugging calls (`systemd-analyze security dualsense-sender` shows the rest). If something stops working on your system:
@@ -186,6 +217,50 @@ a game profile of another pad. Device names and ids are written to the sender's 
 sender groups a pad's devices (pad, motion sensors, touchpad) by the HID device they belong to, so a device that reports
 a connected pad's MAC cannot attach itself to that pad; while two devices claim one id, the first one keeps it and the
 other is ignored with a line in the log.
+
+## Updates
+
+The receiver runs as administrator and the sender as root, so the **Update** button decides whose code gets those rights.
+
+- **Signed releases only (`update_channel = "stable"`, the default).** An update moves only to the newest release tag
+  `v*` that carries a valid SSH signature by a key listed in `common/allowed_signers` (checked with `git verify-tag`; a
+  valid signature by any other key fails). The signers file is read from the version already installed, never from the
+  one just downloaded, so a release cannot vouch for itself. Only a fast-forward is taken (no downgrade, nothing
+  rewritten), and a release tag that was moved on GitHub is refused. A taken-over GitHub account or a bad merge on
+  `main` therefore reaches nobody until someone with the signing key tags it.
+- **No key in `common/allowed_signers` yet** (the file ships with comments only): the stable channel refuses to update
+  and the window says so. Set `update_channel = "main"` in both `receiver.toml` and `sender.toml` to follow the main
+  branch as before (`git pull --ff-only`, **unverified**) - an explicit choice.
+- **Publishing a signed release** (maintainer): add your public key to `common/allowed_signers`
+  (`you@example.com namespaces="git" ssh-ed25519 AAAA...`) in a commit that users install once by hand or through the
+  `main` channel; then `git tag -s v1.2.3 -m v1.2.3` with `gpg.format = ssh` and `user.signingkey` set, and push the tag.
+- **Rollback.** Before restarting into new code the updater notes the previous commit in `.git/dualsense-update.json`.
+  The new code is on probation: the sender must run its ping loop for 10 s, the receiver its network thread and window,
+  within 30 s. Otherwise - or if an earlier start of the new code died - the repository is reset to the previous commit
+  and the old version starts again; the window shows "update rolled back, reason: ...". On the sender a systemd
+  `OnFailure=` unit (`dualsense-sender-rollback.service`, a root-owned copy of `sender/service/rollback.py` in
+  `/usr/local/lib/dualsense-sender/` that updates cannot change) also rolls back new code that cannot even start, and
+  `StartLimitIntervalSec` / `StartLimitBurst` stop an endless restart loop.
+
+## Threat model
+
+Who the protections above are for, and what each one stops. "Attacker" is a host on the same network (or on any
+network `in_bind` lets in) that can send any UDP packet with any source address and record what it sees on the air.
+
+| Threat | What stops it |
+|---|---|
+| Forged pad input / commands without a key | fail-closed: only game input works (see [What works without a key](#what-works-without-a-key)) |
+| Forged or replayed packets with a key | HMAC-SHA256 on every packet, protocol v3 freshness token, exact-replay filter |
+| A recorded ping replayed after the sender went quiet (to take its address: rumble, settings and the pairing hello would follow) | a ping counts as the sender (address, "online") only with a fresh token; a stale one gets just a pong to its own source |
+| A weak hand-set key guessed offline from one captured packet | a strength check at startup on both sides (~128 bits), shown in the log and in Settings → Security; pairing gives 256 random bits |
+| Passive listener during pairing | Diffie-Hellman: the key never travels |
+| Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |
+| A host posing as the sender during pairing (the phone off, its address taken over) | the receiver's own button sequence: the key stays pending (nothing saved, no features beyond the game) until it is pressed in packets signed with that key; pairing refused for 10 s after the sender's address changes and before any pad; pairing packets only from the session's address; the sender's IP pinned and shown |
+| A taken-over GitHub account or a bad merge reaching root / administrator through **Update** | the stable channel installs only release tags signed with a key from `common/allowed_signers` (read from the installed version), fast-forward only, moved tags refused; `main` is an explicit opt-in |
+| An update that breaks the start (and with it the Update button) | probation with automatic rollback to the previous commit (in-process watchdog, a check at the next start, the sender's systemd `OnFailure=` unit outside the repository), a start limit |
+
+Not covered yet: the amount of code that runs privileged (the whole receiver as administrator; the sender as root unless
+installed with `--user`) - see [PRIVILEGES.md](PRIVILEGES.md).
 
 ## Reporting a problem
 

@@ -4,6 +4,7 @@ from unittest import mock
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
 import sender_config; sender_config.init(["127.0.0.1"])
+sender_config.C.UPDATE_CHANNEL = "main"      # these tests pull the branch (the signed channel: test_update_signed)
 import gitupdate
 import sender_control, sender_net as net, sender_state as state, sender_update as U
 from proto import BODY, CMD_UPDATE, T_BUILD3, UPD_DONE, UPD_NO_CHANGE, UPD_NOT_GIT, UPD_RUNNING
@@ -64,15 +65,15 @@ async def main():
     # ---------- command repeats (UDP 3x) are ignored ----------
     state.restart = False
     calls = []
-    real = gitupdate.git_pull
-    U.gitupdate.git_pull = lambda root, **_k: calls.append(root) or (UPD_NO_CHANGE, "", "", "", [])
+    real = gitupdate.git_update
+    U.gitupdate.git_update = lambda root, *_a, **_k: calls.append(root) or (UPD_NO_CHANGE, "", "", "", [])
     await U.run()
     assert not calls, "a second command within 30 s - nothing"
     U._last = 0.0
     sender_control.on_command(255, CMD_UPDATE, 0); sender_control.on_command(255, CMD_UPDATE, 0)
     await asyncio.sleep(0.3)
     assert calls == [work], f"3 copies of the command = one update: {calls}"
-    U.gitupdate.git_pull = real
+    U.gitupdate.git_update = real
     ok("a command from the receiver (idx 255) runs one update despite the repeats")
 
     # ---------- folder without git ----------

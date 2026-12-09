@@ -127,9 +127,11 @@ Format v3 (every packet when an HMAC key is set; without a key: v2, no trailer) 
   is at most FRESH_PAST_MS in the past and FRESH_FUTURE_MS in the future, and exactly the same packet (the same HMAC)
   did not arrive within that window - a recording from a few seconds ago or from another session is rejected. The clocks of both sides
   have a random offset per process (EpochClock), so a token from a previous run (or from before a system restart)
-  does not fall into the window. A ping (FRESH_EXEMPT) is not checked - it is how the other side learns the sender's
-  clock; a replayed ping yields at most a pong, which the sender rejects (RTT > 1 s). A signed v2 packet (a version from
-  before v3, or a recording of one) is always rejected.
+  does not fall into the window. A ping (FRESH_EXEMPT) is accepted without a fresh token - it is how the other side learns
+  the sender's clock (a sender that does not know the PC clock yet stamps it 0) - but Codec.exempt_fresh says whether its
+  token was fresh: only such a ping may count as a sign of life or move the sender's address (rx_net); a replayed one
+  yields at most a pong to its source, which the sender rejects (RTT > 1 s). A signed v2 packet (a version from before
+  v3, or a recording of one) is always rejected.
 """
 import hmac
 import itertools
@@ -613,6 +615,46 @@ def generate_key() -> str:
     return secrets.token_urlsafe(24)
 
 
+KEY_MIN_BITS: Final = 128                               # a hand-set key weaker than this is reported (key_is_weak)
+KEY_MIN_DISTINCT: Final = 8                             # ... and so is one built from fewer different characters
+KEY_HINT: Final = 'python3 -c "import secrets; print(secrets.token_urlsafe(24))"'
+_HEX: Final = frozenset(b"0123456789abcdefABCDEF")
+_B64URL: Final = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+_LOWER, _UPPER, _DIGITS = frozenset(range(97, 123)), frozenset(range(65, 91)), frozenset(range(48, 58))
+_OTHER_PRINTABLE: Final = 33                            # printable ASCII that is neither a letter nor a digit
+_BYTE_ALPHABET: Final = 256
+
+
+def key_bits(key: bytes) -> float:
+    """Estimate the strength of a hand-set key in bits, generously: its length times log2 of the alphabet it seems drawn from.
+
+    All hex digits -> 16 symbols (32 of them = 128 bits); all URL-safe base64 -> 64 (22 = 132 bits, generate_key gives 192);
+    otherwise the union of the classes present (lower case, upper case, digits, other printable, any other byte). It is an
+    upper bound - a word or a pattern is far weaker - so it only catches keys that are clearly too short.
+    """
+    chars = set(key)
+    if not chars:
+        return 0.0
+    if chars <= _HEX:
+        alphabet = 16
+    elif chars <= _B64URL:
+        alphabet = 64
+    elif any(c >= 0x80 or c < 0x20 for c in chars):  # noqa: PLR2004 - outside printable ASCII: count whole bytes
+        alphabet = _BYTE_ALPHABET
+    else:
+        alphabet = (26 * bool(chars & _LOWER) + 26 * bool(chars & _UPPER) + 10 * bool(chars & _DIGITS)
+                    + _OTHER_PRINTABLE * bool(chars - _LOWER - _UPPER - _DIGITS))
+    return len(key) * math.log2(alphabet)
+
+
+def key_is_weak(key: bytes) -> bool:
+    """Tell whether a hand-set key is too weak for a key that one captured packet lets anyone attack offline.
+
+    Every signed packet is an HMAC of known content, so a short or simple key can be guessed offline from a single packet.
+    """
+    return key_bits(key) < KEY_MIN_BITS or len(set(key)) < KEY_MIN_DISTINCT
+
+
 def _identify(packet: Packet, ptype: int) -> tuple[int, int, int]:
     """Return ``(type, controller idx, sequence number)`` of a packet whose type has been resolved."""
     return ptype, packet[IDX_OFFSET], (packet[SEQ_OFFSET] << 8) | packet[SEQ_OFFSET + 1]
@@ -641,6 +683,9 @@ class Codec:
         legacy_t: Time of the last correctly signed v2 packet: the other side runs a version from before protocol v3.
         stale_t: Time of the last v3 packet with an expired token (a recording / the clock).
         stale: How many v3 packets with an expired token were rejected.
+        exempt_fresh: Whether the last accepted v3 FRESH_EXEMPT packet (a ping) carried a fresh token. A ping is accepted
+            without one (a restarted side learns the clock from it), so it proves nothing about the sender being alive or
+            where it is unless this is True (always True without ``now_ms``, like every other freshness check).
     """
 
     def __init__(
@@ -661,6 +706,7 @@ class Codec:
         self.stale_t = float("-inf")
         self.stale = 0
         self._seen: dict[bytes, float] = {}     # the HMAC of accepted v3 packets -> until when it is remembered (exact replays)
+        self.exempt_fresh = True                # the last accepted FRESH_EXEMPT packet (a ping) carried a fresh token
 
     def pack(self, ptype: int, idx: int, *vals: Field) -> bytes | None:
         """Build a packet.
@@ -725,9 +771,11 @@ class Codec:
         mac = bytes(packet[n - MAC_LEN:])
         if self._is_replay(mac, now):
             return None                                 # a recording or a deliberate copy of the packet
-        if ptype not in FRESH_EXEMPT and self.now_ms is not None:
-            token = TOKEN.unpack_from(packet, n - TRAILER3)[0]
-            if not token_fresh(token, self.now_ms()):
+        if self.now_ms is not None:
+            fresh = token_fresh(TOKEN.unpack_from(packet, n - TRAILER3)[0], self.now_ms())
+            if ptype in FRESH_EXEMPT:
+                self.exempt_fresh = fresh               # accepted either way; the caller decides what a stale one may do
+            elif not fresh:
                 self.stale += 1
                 self.stale_t = now
                 return None

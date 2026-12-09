@@ -14,6 +14,7 @@ import errno
 import socket
 import struct
 import time
+import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
@@ -32,6 +33,8 @@ from sender_config import C
 HAPT_HEAD: Final = struct.Struct("!IB")     # the hapt body before the samples: the first frame's number, flags
 HAPT_AT: Final = HEADER_LEN + HAPT_DATA_AT   # where the samples of a hapt packet start
 SPK_AT: Final = HEADER_LEN + SPK_DATA_AT     # where the samples of a spk packet start
+HANDLE_ERR_LOG_S: Final = 5.0         # a handler error is logged at most this often (a bug hit by every packet = 100s a second)
+TRACE_LINES: Final = 12               # the last lines of a handler error's traceback in the log
 RECV_SIZE: Final = 1024               # larger than any packet the receiver sends to the sender (the largest: spk, 981 B with a v3 trailer)
 NS_PER_US: Final = 1000
 TOS_DSCP_EF: Final = 0xB8             # DSCP "expedited forwarding" in the IP TOS byte
@@ -238,6 +241,8 @@ class Net:
         self.scfg_t = 0.0
         self.last_pong = float("-inf")
         self.refused_t = float("-inf")       # the last "refused without a key" log line (_refused)
+        self.handle_err_t = float("-inf")    # the last logged handler error (_handle_error)
+        self.handle_err_skipped = 0          # handler errors not logged since then
 
     def rtt_x10(self) -> int:
         """Return the median of the latest ping measurements in tenths of a ms (for T_INFO); RTT_NONE if no reply for 3 s."""
@@ -466,7 +471,10 @@ class Net:
     def on_readable(self) -> None:
         """Socket read callback: drain every waiting datagram and dispatch it by packet type.
 
-        Packets that fail authentication/parsing (``codec.parse`` returns None) are ignored.
+        Packets that fail authentication/parsing (``codec.parse`` returns None) are ignored. A handler that raises costs
+        only its own packet: the error is logged (_handle_error) and the rest of the queue is still read - an exception
+        escaping here would leave the waiting datagrams for the next wake-up and reach asyncio as a bare "Exception in
+        callback" without the packet it came from.
         """
         s = self.sock
         if s is None:
@@ -476,13 +484,35 @@ class Net:
                 data = s.recv(RECV_SIZE)
             except OSError:               # BlockingIOError / InterruptedError are OSErrors: the queue is drained (or the socket died)
                 return
-            if data and data[0] >> VER_SHIFT == PAIR_VER:     # pairing works with or without a key: never through the codec
-                if self.handlers.pairing is not None:
-                    self.handlers.pairing(data)
-                continue
-            p = self.codec.parse(data)
-            if p is not None:
-                self._dispatch(p[0], p[1], p[2], data)
+            try:
+                self._handle(data)
+            except Exception as e:  # noqa: BLE001 - one packet's handler bug must not stop the reception of the others
+                self._handle_error(data, e)
+
+    def _handle(self, data: bytes) -> None:
+        """Authenticate / parse one datagram and hand it to its handler (pairing outside the codec)."""
+        if data and data[0] >> VER_SHIFT == PAIR_VER:     # pairing works with or without a key: never through the codec
+            if self.handlers.pairing is not None:
+                self.handlers.pairing(data)
+            return
+        p = self.codec.parse(data)
+        if p is not None:
+            self._dispatch(p[0], p[1], p[2], data)
+
+    def _handle_error(self, data: bytes, e: Exception) -> None:
+        """Log a handler's exception with the packet it came from: the first at once, then at most every HANDLE_ERR_LOG_S."""
+        now = time.monotonic()
+        if now - self.handle_err_t < HANDLE_ERR_LOG_S:
+            self.handle_err_skipped += 1
+            return
+        more, self.handle_err_t, self.handle_err_skipped = self.handle_err_skipped, now, 0
+        head = f"0x{data[0]:02x}" if data else "-"
+        peer = "?"
+        with contextlib.suppress(OSError, AttributeError):      # the socket is connected: only the receiver sends here
+            peer = ":".join(str(part) for part in self.sock.getpeername()[:2])  # type: ignore[union-attr]
+        trace = "".join(traceback.format_exception(e)[-TRACE_LINES:]).rstrip()
+        print(f"Packet handler error (header {head}, {len(data)} B, from {peer}): {e!r}"
+              + (f" (+{more} more since the last report)" if more else "") + "\n" + trace)
 
     def new_receiver(self, now: float | None = None) -> bool:
         """Return True if the receiver sent scfg recently (it runs and wants the Bluetooth state)."""
@@ -532,8 +562,9 @@ class Net:
         tx_prev = 0
         while True:
             self._send_pings()
+            import sender_update                    # sender_update imports sender_net
+            sender_update.note_alive()              # the probation after an update: the loop runs
             if self.pings_sent % round(BUILD_S / PING_S) == 1:
-                import sender_update                # sender_update imports sender_net
                 sender_update.send_build()
             await asyncio.sleep(PING_S)
             now = time.monotonic()

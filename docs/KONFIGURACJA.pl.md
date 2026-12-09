@@ -32,6 +32,8 @@ Najczęściej zmieniane:
 | `haptics_motors` | sender | haptics | gdy gra wibruje podczas haptyki: `haptics` (silniki ignorowane, log raz) lub `rumble` (silniki wstrzymują haptykę) |
 | `key` | oba | "" | wspólny klucz HMAC: podpisane pakiety i ochrona przed replay ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md)) |
 | `pair_file` | oba | `paired.json` | klucz z parowania w oknie (używany tylko, gdy `key` jest puste); "" = bez parowania |
+| `update_channel` | oba | stable | przycisk **Aktualizuj**: `stable` = tylko tagi wydań `v*` podpisane kluczem z `common/allowed_signers`; `main` = gałąź main, bez weryfikacji ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)) |
+| `stale_s` | receiver | 1.0 | cisza od pada dłuższa niż tyle [s] zeruje jego stan (przyciski, gałki, spusty puszczone); pad zostaje podłączony do `unplug_s`. Nadajnik wysyła heartbeat co 50 ms, więc nawet 1 s to 20 zgubionych pakietów: niższa wartość szybciej puszcza trzymane przyciski po prawdziwym zerwaniu, ale krótka czkawka Wi-Fi puszcza wtedy gaz albo hamulec w trakcie gry |
 | `in_bind` | receiver | 0.0.0.0 | adres, na którym słucha gniazdo padów; adres PC w sieci nadajnika = pakiety z innych sieci do niego nie docierają |
 | `dsu_bind` | receiver | 127.0.0.1 | adres serwera DSU; `0.0.0.0` = emulator na innym urządzeniu |
 | `dsu_allow` | receiver | [] | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów (np. `["192.168.1.30"]`); `[]` = dowolny |
@@ -86,12 +88,30 @@ Nie da się zmienić z okna: `host`, `port`, `key`, ścieżek `*_file`, `bt_adap
 `settings.json` (`sender.values`: tylko to, co różni się od `sender.toml`) i wysyła go ponownie, gdy nadajnik wraca online.
 Zmiany wymagają klucza HMAC po obu stronach i protokołu v3; bez nich nadajnik odmawia, a okno podaje powód.
 
+## Zalecana konfiguracja (na co dzień)
+
+Z czym powinien działać PC, na którym grasz codziennie:
+- **Sparowany klucz**, `key` puste po obu stronach (Ustawienia → Bezpieczeństwo → Sparuj z nadajnikiem). Ręczny klucz
+  tylko losowy (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); słaby jest zgłaszany przy starcie.
+- **`in_bind` = adres PC w sieci nadajnika** (Ustawienia → Bezpieczeństwo podają go, gdy nadajnik się połączy), a nie
+  `0.0.0.0`: pakiety z VPN albo publicznego Wi-Fi nie dotrą do receivera.
+- **Reguła zapory Windows dla UDP `in_port` tylko w profilu prywatnym** (i sieć ustawiona jako prywatna), zamiast
+  zezwalania programowi wszędzie, gdy Windows zapyta.
+- **`update_channel = "stable"`** po obu stronach, gdy repozytorium publikuje podpisane wydania; do tego czasu `main` to
+  świadomy wybór ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)).
+- `dsu_bind = "127.0.0.1"` (domyślnie), chyba że emulator działa na innym urządzeniu; wtedy `dsu_allow` z jego adresem.
+- `stale_s` domyślne 1.0 przy Wi-Fi.
+
 ## Aktualizacja
 
 Aktualizacja: przycisk **Aktualizuj** w oknie (albo w menu ikony w zasobniku) aktualizuje **obie strony**:
-- receiver: `git pull` w folderze repozytorium, przy zmianie `requirements.txt` także `pip install`;
-- nadajnik: dostaje polecenie, robi `git pull` na nadajniku (jako właściciel folderu, także z usługi root)
-  i sam uruchamia się od nowa;
+- receiver: według `update_channel` - `stable` (domyślnie) przechodzi na najnowszy tag wydania `v*` podpisany kluczem z
+  `common/allowed_signers` (nic podpisanego = odmowa z powodem), `main` robi `git pull` gałęzi main bez weryfikacji -
+  przy zmianie `requirements.txt` także `pip install`;
+- nadajnik: dostaje polecenie, robi to samo na nadajniku (według własnego `update_channel`; jako właściciel folderu,
+  także z usługi root) i sam uruchamia się od nowa;
+- nowy kod, który nie wystartuje w 30 s (albo wcześniej padnie), jest automatycznie cofany do poprzedniej wersji, a okno
+  pokazuje „aktualizacja wycofana, powód: …” ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje));
 - okno czeka na wynik nadajnika (do 20 s, z odliczaniem), pokazuje oba wyniki i restartuje receiver;
   nadajnik, który po tym czasie jeszcze pobiera, nie wstrzymuje restartu - jego wersję widać przy „Nadajnik online”.
 

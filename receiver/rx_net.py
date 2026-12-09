@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+import gitupdate
 import rx_bt
 import rx_diag
 import rx_events as ev
@@ -204,33 +205,37 @@ def _foreign(addr: tuple[str, int], now: float) -> bool:
     return not C.KEY and _other_peer_alive(addr, now)
 
 
-def _adopt_peer(addr: tuple[str, int], now: float, from_ping: bool = False) -> None:
+def _adopt_peer(addr: tuple[str, int], now: float) -> None:
     """Remember `addr` as the sender's address (feedback, pongs and commands go there).
 
-    A ping is not checked for freshness (FRESH_EXEMPT), so with an HMAC key an old captured ping replayed from another IP
-    must not take the address over while the real sender is alive. A ping may therefore only set the address when there is
-    none, it is the same one, or no fresh packet came from the current one for SENDER_TIMEOUT (a restarted sender with a new
-    source port - its first packets are pings until it learns our clock). With a key every other accepted packet is
-    authenticated and fresh, so it moves the address at once.
+    With an HMAC key every packet that gets here is authenticated and fresh - a ping only with a fresh token (_on_ping; a
+    stale one never calls this) - so it moves the address at once.
 
     Without a key any host on the LAN can send such packets, so no packet moves the address while the current one is
     alive: otherwise one forged datagram would redirect rumble, triggers, LEDs and settings to the attacker and starve the
     real sender of feedback. A sender that restarted with a new source port is taken over once the old address has been
     silent for SENDER_TIMEOUT.
     """
-    if _other_peer_alive(addr, now) and (from_ping or not C.KEY):
+    if _other_peer_alive(addr, now) and not C.KEY:
         return
-    if not from_ping or not C.KEY:
-        _times.peer = now
-    S.peer = addr
+    _times.peer = now
+    if C.KEY and not C.KEY_PENDING and C.PEER_PIN and addr[0] != C.PEER_PIN:
+        rx_pairing.repin(addr[0])           # a signed, fresh packet from a new address (DHCP): the pin follows it
+    if addr != S.peer:
+        S.peer, S.peer_since = addr, now
 
 
 def send_peer(pkt: bytes | None) -> None:
     """Send a packet to the sender (ignored while it is unknown or the packet is None); send errors are dropped."""
-    p, sock = S.peer, in_sock
-    if p is not None and pkt is not None and sock is not None:     # pkt None: v3 without the sender's clock (before the first ping)
+    send_to(pkt, S.peer)
+
+
+def send_to(pkt: bytes | None, addr: tuple[str, int] | None) -> None:
+    """Send a packet to `addr` (ignored when either is None or the socket is not bound); send errors are dropped."""
+    sock = in_sock
+    if addr is not None and pkt is not None and sock is not None:     # pkt None: v3 without the sender's clock (before the first ping)
         with contextlib.suppress(OSError):      # a send error is dropped: UDP, the peer may be gone
-            sock.sendto(pkt, p)
+            sock.sendto(pkt, addr)
 
 
 REPEAT_DELAYS: Final = (0.01, 0.03, 0.06)   # repeats of packets that must not get lost (commands, triggers, scfg) [s]
@@ -404,6 +409,14 @@ def on_build(data: bytes, now: float) -> None:
     S.sender_batt = None if v[5] == BATT_UNKNOWN else (min(v[5] & ~BATT_CHARGING, 100), bool(v[5] & BATT_CHARGING))
 
 
+def on_update_msg(msg: str) -> None:
+    """Keep the sender's update failure reason; a rollback of its update goes to the event log once (not per copy)."""
+    if msg != S.sender_update_msg and msg.startswith(gitupdate.ROLLBACK_PREFIX):
+        print(f"Sender update {msg}")
+        ev.warn(_("nadajnik: aktualizacja wycofana, powód: {reason}").format(reason=msg[len(gitupdate.ROLLBACK_PREFIX):]))
+    S.sender_update_msg = msg
+
+
 def on_event(i: int, data: bytes) -> ev.Event | None:
     """Log an event packet when sender events are on in the panel (repeats are rejected by the event number)."""
     if rx_settings.cur.log.sender:
@@ -562,7 +575,7 @@ def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now
     """Handle the packets about the sender itself (update, build, Bluetooth, events, ping); False = a per-pad packet."""
     if t == T_UPDMSG:  # the reason for a sender update failure (arrives before the build packet with the result)
         _adopt_peer(addr, now)
-        S.sender_update_msg = cstr(BODY[T_UPDMSG].unpack_from(data, HEADER_LEN)[0])
+        on_update_msg(cstr(BODY[T_UPDMSG].unpack_from(data, HEADER_LEN)[0]))
     elif t == T_BUILD3:  # the sender's code version and its update state (the whole sender, idx 255)
         _adopt_peer(addr, now)
         on_build(data, now)
@@ -583,14 +596,26 @@ def _on_control(t: int, i: int, sq: int, data: bytes, addr: tuple[str, int], now
     elif t == T_STRES:  # a record of the pad self-test (only an answer to our request, see rx_selftest)
         _on_selftest_record(i, sq, data, addr, now)
     elif t == T_PING:   # ping -> pong2: the echo (the sender's round trip) and the PC clock (latency measurement)
-        _adopt_peer(addr, now, from_ping=True)
-        t0 = BODY[T_PING].unpack_from(data, HEADER_LEN)[0]
-        note_ping(t0, arr)
-        rx_diag.on_ping(t0, arr)
-        send_peer(codec.pack(T_PONG2, i, t0, S.clock.ns() // 1000))
+        _on_ping(i, data, addr, now, arr, fresh=True)
     else:
         return False
     return True
+
+
+def _on_ping(i: int, data: bytes, addr: tuple[str, int], now: float, arr: int, fresh: bool) -> None:
+    """A ping: answer with pong2 to where it came from; only a fresh one counts as the sender (address, diagnostics).
+
+    A stale ping (with a key: its token is not fresh - a sender that does not know our clock yet, or a recording replayed
+    by someone else) still gets its pong, to its own source: that is how a restarted sender (or this receiver after a
+    restart) learns the clock. It neither moves S.peer nor counts as a packet from the sender (_dispatch skips S.last_pkt),
+    so a replayed recording cannot keep a gone sender "online" nor pull rumble, settings and the pairing hello to itself.
+    """
+    t0 = BODY[T_PING].unpack_from(data, HEADER_LEN)[0]
+    note_ping(t0, arr)
+    if fresh:
+        _adopt_peer(addr, now)
+        rx_diag.on_ping(t0, arr)
+    send_to(codec.pack(T_PONG2, i, t0, S.clock.ns() // 1000), addr)
 
 
 def _accepted(t: int, i: int, sq: int, now: float) -> bool:
@@ -635,7 +660,7 @@ def _checks(now: float, link: LinkStats, watch: SenderWatch) -> None:
 def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: LinkStats, debug: _DebugStats) -> None:
     """Authenticate / parse one datagram and hand it to its handler (pairing, a control packet or a per-pad packet)."""
     if data[0] >> VER_SHIFT == PAIR_VER:        # pairing works with or without a key: never through the codec
-        rx_pairing.on_packet(data)
+        rx_pairing.on_packet(data, addr)
         return
     p = codec.parse(data, addr)
     if p is None:
@@ -644,6 +669,9 @@ def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: Li
     t, i, sq = p
     if _foreign(addr, now):              # no key, the sender alive elsewhere: a spoofing host (before any state or counter)
         debug.rejected += 1
+        return
+    if t == T_PING and codec.key and not codec.exempt_fresh:
+        _on_ping(i, data, addr, now, arr, fresh=False)      # no sign of life: not S.last_pkt, not the link statistics
         return
     S.last_pkt = now
     link.packet(sq, now)

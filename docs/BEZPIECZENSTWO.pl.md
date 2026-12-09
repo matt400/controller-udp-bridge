@@ -4,7 +4,10 @@
 
 Receiver działa na PC **jako administrator**, nadajnik **jako root**, a rozmawiają przez UDP w sieci lokalnej. Bez
 klucza każdy w tej sieci może im wysyłać pakiety, dlatego do sparowania (albo wspólnego `key`) obie strony działają
-w trybie **fail-closed**.
+w trybie **fail-closed**. Wyjątkiem jest wejście do gry: bez klucza każdy w sieci może sterować padami w grze, o czym
+mówią pasek parowania w oknie i podpowiedź ikony w zasobniku, dopóki nie sparujesz. Z `in_bind = "0.0.0.0"` (domyślnie)
+receiver słucha na wszystkich kartach sieciowych, także w VPN i w publicznym Wi-Fi; gdy nadajnik się połączy, Ustawienia
+→ Bezpieczeństwo podają adres PC w sieci nadajnika do wpisania w `in_bind`.
 
 ## Co działa bez klucza
 
@@ -31,7 +34,9 @@ mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
   od sekundy), niezależnie od tego, ile różnych pakietów przyjdzie.
 
 Z tym samym `key` po obu stronach każdy pakiet jest podpisany (HMAC-SHA256) i wysyłany w **protokole v3**: każdy
-pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay).
+pakiet ma też znacznik świeżości, więc nagrany pakiet wysłany ponownie później jest odrzucany (ochrona przed replay). Ping to
+jedyny pakiet przyjmowany ze starym znacznikiem (zrestartowana strona uczy się z niego zegara), więc z kluczem ping liczy
+się jako nadajnik - jego adres, „online” w oknie - tylko ze świeżym znacznikiem; odtworzony dostaje tylko ponga.
 
 ## Parowanie (najprościej)
 
@@ -45,9 +50,14 @@ teraz** je zaczyna.
    podłączonych padów: na padzie Xbox to A / B / Y / X / LB / RB, na Switch Pro B / A / X / Y / L / R, na nieznanym padzie
    kierunek. Liczy się położenie przycisku, tak jak nadajnik mapuje je w grze. Wciśnij je po kolei na tym samym padzie.
    Po udanym parowaniu pad mrugnie na zielono, po złym przycisku na czerwono (zacznij od nowa).
-3. Obie strony używają teraz tego samego klucza, zapisanego w `paired.json` obok każdego programu (w nadajniku z prawami
+3. Okno pokazuje teraz jeszcze cztery przyciski: własną sekwencję receivera. Wciśnij je również na padzie. Nadajnik ich
+   nie zna (nigdy nie są wysyłane), więc to dowodzi receiverowi, że nadajnik, z którym rozmawia, jest Twój.
+4. Obie strony używają teraz tego samego klucza, zapisanego w `paired.json` obok każdego programu (w nadajniku z prawami
    0600, na Windows zaszyfrowany i do odczytu tylko dla administratorów - zob. [Pliki i uprawnienia](#pliki-i-uprawnienia)).
-   Nic nie trzeba uruchamiać ponownie.
+   Receiver zapisuje tam też adres IP nadajnika. Nic nie trzeba uruchamiać ponownie.
+
+W trakcie parowania okno pokazuje adres IP nadajnika; sprawdź, czy to Twój telefon. Jeśli wcześniejsze parowanie
+przypięło inny adres, okno o tym mówi - anuluj, chyba że wiesz, dlaczego adres telefonu się zmienił.
 
 Jak to działa: receiver i nadajnik uzgadniają klucz wymianą Diffiego-Hellmana (grupa 2048-bitowa, RFC 3526), której
 podsłuch w sieci nie zamieni w klucz. Ktoś, kto odpowie zamiast którejś strony, dostaje inny klucz z każdą z nich, a
@@ -57,6 +67,19 @@ swoje wartości, zanim zobaczy nasze, i nie może ich dobrać tak, żeby obie se
 mu szansę 1 na 46 656. Nadajnik kończy najwyżej 3 wymiany w ciągu 2 minut (potem okno pokazuje „za dużo prób
 parowania”), co ogranicza liczbę jego prób przeciw sekwencji na Twoim ekranie. Nadajnik udowadnia, że zapisał klucz
 (HMAC tym kluczem), zanim receiver się przełączy. Na czas parowania pady nie sterują grą ani oknem.
+
+Sekwencja nadajnika dowodzi **nadajnikowi**, że użytkownik widzi okno; sama w sobie nic nie dowodzi **receiverowi**.
+Przy wyłączonym telefonie host w sieci mógłby przejąć adres milczącego nadajnika, poczekać na **Sparuj teraz** i sam
+przeprowadzić całą wymianę - ma klucz, który uzgodnił z receiverem, więc jego potwierdzenie jest poprawne. Do tego służy
+własna sekwencja receivera (krok 3): losuje ją receiver, pokazuje tylko w oknie i sprawdza w pakietach stanu pada
+podpisanych nowym kluczem, więc wcisnąć ją może tylko posiadacz nowego klucza, który widzi też Twój ekran. Do tego czasu
+nowy klucz jest tylko oczekujący: nic nie jest zapisywane, wcześniejszy klucz receivera (jeśli był) zostaje w pliku, a
+wszystko poza grą jest wyłączone dokładnie jak bez klucza (mysz, skróty PS, akcje mastera, tryb konsoli, dźwięk na pad).
+Pierwszy zły przycisk, anulowanie albo 60 s bez sekwencji odrzucają oczekujący klucz (1 na 1296 przy zgadywaniu na ślepo,
+a każda kolejna próba wymaga ponownego kliknięcia **Sparuj teraz**). Receiver nie zaczyna też parowania, gdy adres
+nadajnika ma mniej niż 10 s albo żaden pad jeszcze nic przez niego nie wysłał, przyjmuje pakiety parowania tylko z adresu,
+z którym parowanie się zaczęło, i przypina adres IP sparowanego nadajnika: zmienia się on tylko po pakiecie podpisanym
+kluczem, nigdy po pingu ani po niepodpisanym pakiecie.
 
 Nadajnik bierze udział w wymianie dopiero po przytrzymaniu Create + Options na jednym z jego padów: wcześniej żądanie
 parowania jest tylko odnotowane. Ten gest sprawia, że nadajnik wysyła do PC losowy bilet i tylko żądanie z tym biletem
@@ -79,6 +102,13 @@ nowy klucz.
 3. Nadajnik: `key = "..."` w `sender.toml` albo `sudo ./install-service.sh <IP PC> --key "..."` - instalator wpisuje
    klucz do `/etc/dualsense-sender.env` (prawa 0600), a nie do polecenia usługi, które każdy użytkownik widzi w `ps`.
 4. Uruchom oba ponownie. Inny klucz po obu stronach okno zgłasza w dzienniku zdarzeń.
+
+Klucz wpisany ręcznie musi być losowy i długi: każdy podpisany pakiet to HMAC treści, którą widzi każdy w sieci, więc
+jeden podsłuchany pakiet wystarczy, żeby zgadywać offline tak szybko, jak pozwala sprzęt atakującego. Obie strony
+szacują przy starcie siłę ręcznego klucza i ostrzegają (log oraz Ustawienia → Bezpieczeństwo w oknie) poniżej około 128
+bitów - 32 cyfr szesnastkowych albo 22 znaków base64 URL-safe - albo przy mniej niż 8 różnych znakach. Klucz nadal
+działa; zmień go. Rozciąganie słabego klucza funkcją wyprowadzania klucza by tu nie pomogło (klucz z 4 cyfr to wciąż
+10 000 prób), więc rozwiązaniem jest losowy klucz albo parowanie, którego klucz ma 256 losowych bitów.
 
 Obie strony muszą mieć tę samą wersję (aktualizuj je razem przyciskiem Aktualizuj). Plik `auth.json` po starszej
 wersji nie jest już używany i można go usunąć.
@@ -159,7 +189,8 @@ wersji nie jest już używany i można go usunąć.
   --own-root ...` z `/opt/controller-udp-bridge/sender` (oddaje repozytorium rootowi; przycisk Aktualizuj dalej działa,
   `setup-update-key.sh` uruchamiaj potem przez `sudo`/`doas`). `--allow-insecure` instaluje mimo to, z ostrzeżeniem. Usługa uruchamia Pythona z `-E -s` (bez zmiennych `PYTHON*` i bez pakietów z
   katalogu domowego roota).
-- **systemd.** Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
+- **systemd.** Awaria usługi uruchamia `dualsense-sender-rollback.service` (zob. [Aktualizacje](#aktualizacje)); działa
+  tylko wtedy, gdy aktualizacja jest na okresie próbnym. Usługa działa z `NoNewPrivileges`, systemem plików tylko do odczytu poza repozytorium
   (`ProtectSystem=strict`), `/home` tylko do odczytu, prywatnym `/tmp`, tylko z potrzebnymi uprawnieniami (surowe
   gniazda Bluetooth, szeregowanie czasu rzeczywistego, `mknod`, git jako właściciel repozytorium, zapis w tym folderze),
   tylko z używanymi rodzinami adresów sieci i bez przestrzeni nazw, montowania, modułów jądra i wywołań debugujących
@@ -194,6 +225,52 @@ pod profil gry innego pada. Nazwy i id urządzeń trafiają do logu nadajnika be
 urządzenia pada (pad, czujniki ruchu, touchpad) po urządzeniu HID, do którego należą, więc urządzenie podające MAC
 połączonego pada nie podepnie się do niego; gdy dwa urządzenia podają to samo id, zostaje pierwsze, a drugie jest
 pomijane z wpisem w logu.
+
+## Aktualizacje
+
+Receiver działa jako administrator, a nadajnik jako root, więc przycisk **Aktualizuj** decyduje, czyj kod dostaje te
+uprawnienia.
+
+- **Tylko podpisane wydania (`update_channel = "stable"`, domyślnie).** Aktualizacja przechodzi tylko na najnowszy tag
+  wydania `v*` z poprawnym podpisem SSH klucza wymienionego w `common/allowed_signers` (sprawdzane przez
+  `git verify-tag`; poprawny podpis innym kluczem nie przechodzi). Plik z kluczami jest czytany z już zainstalowanej
+  wersji, nigdy z właśnie pobranej, więc wydanie nie może poręczyć samo za siebie. Tylko przewinięcie do przodu (bez
+  cofania wersji, nic nie jest przepisywane), a tag wydania przesunięty na GitHubie jest odrzucany. Przejęte konto GitHub
+  albo zły merge na `main` nie trafia więc do nikogo, dopóki ktoś z kluczem podpisującym go nie otaguje.
+- **Brak klucza w `common/allowed_signers`** (plik ma na razie tylko komentarze): kanał stable odmawia aktualizacji, a
+  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml`, żeby śledzić gałąź main jak
+  dotąd (`git pull --ff-only`, **bez weryfikacji**) - świadomy wybór.
+- **Publikacja podpisanego wydania** (opiekun): dodaj swój klucz publiczny do `common/allowed_signers`
+  (`ty@example.com namespaces="git" ssh-ed25519 AAAA...`) w commicie, który użytkownicy zainstalują raz ręcznie albo przez
+  kanał `main`; potem `git tag -s v1.2.3 -m v1.2.3` z ustawionymi `gpg.format = ssh` i `user.signingkey` i wypchnij tag.
+- **Wycofanie.** Przed restartem do nowego kodu aktualizacja zapisuje poprzedni commit w `.git/dualsense-update.json`.
+  Nowy kod jest na okresie próbnym: nadajnik musi przez 10 s wykonywać pętlę pingów, receiver mieć wątek sieci i okno, w
+  ciągu 30 s. W przeciwnym razie - albo gdy wcześniejszy start nowego kodu padł - repozytorium wraca do poprzedniego
+  commita i startuje stara wersja; okno pokazuje „aktualizacja wycofana, powód: …”. Na nadajniku jednostka systemd z
+  `OnFailure=` (`dualsense-sender-rollback.service`, należąca do roota kopia `sender/service/rollback.py` w
+  `/usr/local/lib/dualsense-sender/`, której aktualizacja nie zmieni) cofa też nowy kod, który w ogóle nie startuje, a
+  `StartLimitIntervalSec` / `StartLimitBurst` zatrzymują niekończącą się pętlę restartów.
+
+## Model zagrożeń
+
+Przed kim chronią zabezpieczenia opisane wyżej i co każde z nich zatrzymuje. „Atakujący” to host w tej samej sieci (albo w
+każdej sieci, którą wpuszcza `in_bind`), który może wysłać dowolny pakiet UDP z dowolnym adresem źródłowym i nagrać to, co
+widzi w sieci.
+
+| Zagrożenie | Co je zatrzymuje |
+|---|---|
+| Podrobione wejście pada / polecenia bez klucza | fail-closed: działa tylko wejście do gry (zob. [Co działa bez klucza](#co-działa-bez-klucza)) |
+| Podrobione albo powtórzone pakiety z kluczem | HMAC-SHA256 każdego pakietu, znacznik świeżości protokołu v3, filtr dokładnych powtórzeń |
+| Nagrany ping odtworzony, gdy nadajnik zamilkł (żeby przejąć jego adres: poszłyby za nim wibracje, ustawienia i hello parowania) | ping liczy się jako nadajnik (adres, „online”) tylko ze świeżym znacznikiem; nieświeży dostaje tylko ponga na swój adres źródłowy |
+| Słaby ręczny klucz odgadnięty offline z jednego podsłuchanego pakietu | sprawdzenie siły przy starcie po obu stronach (~128 bitów), w logu i w Ustawienia → Bezpieczeństwo; parowanie daje 256 losowych bitów |
+| Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
+| Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |
+| Host podszywający się pod nadajnik w trakcie parowania (telefon wyłączony, jego adres przejęty) | własna sekwencja przycisków receivera: klucz czeka (nic nie zapisane, nic poza grą) aż zostanie wciśnięta w pakietach podpisanych tym kluczem; parowanie odmawiane przez 10 s po zmianie adresu nadajnika i bez żadnego pada; pakiety parowania tylko z adresu sesji; IP nadajnika przypięte i pokazane |
+| Przejęte konto GitHub albo zły merge docierający przez **Aktualizuj** do roota / administratora | kanał stable instaluje tylko tagi wydań podpisane kluczem z `common/allowed_signers` (czytanym z zainstalowanej wersji), tylko przewinięcie do przodu, przesunięte tagi odrzucane; `main` to świadomy wybór |
+| Aktualizacja, która psuje start (a z nim przycisk Aktualizuj) | okres próbny z automatycznym wycofaniem do poprzedniego commita (strażnik w procesie, sprawdzenie przy następnym starcie, jednostka systemd `OnFailure=` nadajnika spoza repozytorium), limit startów |
+
+Jeszcze nieobjęte: ilość kodu działającego z uprawnieniami (cały receiver jako administrator; nadajnik jako root,
+o ile nie zainstalowano go z `--user`) - zob. [UPRAWNIENIA.pl.md](UPRAWNIENIA.pl.md).
 
 ## Zgłaszanie problemu
 

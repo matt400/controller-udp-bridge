@@ -84,6 +84,7 @@ MACS: Final = [bytes([0, 2, 3, 4, 5, 6 + s]) for s in range(5)]
 SENDER_TIMEOUT: Final = 3.0                       # silence longer than this (3 pings) = the sender is offline
 
 peer: tuple[str, int] | None = None   # address of the last sender (for feedback / pong)
+peer_since = 0.0                       # monotonic time S.peer last changed (rx_pairing refuses to pair with a brand new one)
 clock = EpochClock()     # the PC clock in pong2, in v3 tokens and in latency samples (a random offset per process)
 sender_build: tuple[str, int, int, float] | None = None   # (commit, commit time, update state UPD_*, receive time) from build
 sender_update_msg = ""  # the reason for the last sender update failure (the updmsg packet)

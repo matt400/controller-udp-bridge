@@ -154,7 +154,10 @@ class Sim(threading.Thread):
         self.reply(kind, 1, ref, 0, 0, 0, 0, 0, 400 << 16 | 123)
 
     def records(self, ref):
-        taps = T.current._taps_copy()
+        run = T.current                    # the request may be answered after the run ended (this thread lags): nothing to send
+        if run is None:
+            return
+        taps = run._taps_copy()
         names = T.classify(taps)
         for k, tap in enumerate(taps):
             recv = T.pc_us(tap.send_ns) + 500
