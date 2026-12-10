@@ -240,11 +240,13 @@
   moves the cursor and can click the keys); closing
   it hands the pad back once its buttons are up. Controls, all at once:
   - **D-pad + Cross**: a cursor over the whole keyboard, Cross types its key;
-  - **two sticks**: the left stick points at a key of the left half, the right stick at one of the right half (the key
-    stays chosen when the stick springs back); **L2 / R2** type it;
+  - **two sticks**: each moves its own cursor over its half of the letters, one key per push (held: repeats);
+    **L2 / R2** type the key under it;
   - **□** backspace, **△** space, **Options** Enter, **○** close (until the field is clicked or another one is focused), **PS** close,
     **L1** shift (tap: the next letter; hold: while held), **R1** digits and symbols (with shift: a second page);
   - **holding** Cross / L2 / R2 on a, c, e, l, n, o, s, z, x types ą, ć, ę, ł, ń, ó, ś, ż, ź.
+
+  **It does not work in the Start menu:** the menu is drawn over the keyboard.
 
   Characters are sent as Unicode (Polish letters without changing the keyboard layout); nothing is sent when the focus
   moved to another field or window in the meantime. Typed text is never logged or shown (password fields included).
