@@ -462,6 +462,15 @@ def set_no_activate(hwnd: int) -> None:
     put(hwnd, GWL_EXSTYLE, get(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
 
 
+def foreground_pid() -> int:
+    """The process id of the foreground window (0 = no window)."""
+    hwnd = user32.GetForegroundWindow()
+    pid = wt.DWORD()
+    if not hwnd or not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
+        return 0
+    return int(pid.value)
+
+
 def foreground_window() -> tuple[int, str | None]:
     """Return (handle, lower-case program name) of the active window: (0, None) without a window, (hwnd, None) without access."""
     hwnd = user32.GetForegroundWindow()
