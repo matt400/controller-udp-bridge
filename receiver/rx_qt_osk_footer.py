@@ -33,6 +33,11 @@ def actions(layout: str) -> list[tuple[str, str, str]]:
             ("circle", circle, _("zamknij")), ("l1", l1, _("wielkie")), ("r1", r1, _("symbole"))]
 
 
+def triggers(layout: str) -> str:
+    """The names of the two triggers on a pad of this layout."""
+    return {pairing.XBOX: "LT / RT", pairing.NINTENDO: "ZL / ZR"}.get(layout, "L2 / R2")
+
+
 def pad_text(i: int) -> str:
     """"Pad 1 · 80%" (the battery only when it is known)."""
     percent = S.batt_info[i][0]
@@ -50,8 +55,8 @@ def paint(p: QPainter, area: QRectF, pads: list[int], base: QFont) -> None:
     font.setWeight(QFont.Weight.DemiBold)
     p.setFont(font)
     metrics = QFontMetricsF(font)
-    _buttons(p, QRectF(area.left(), area.top() + 17, area.width(), 30), actions(rx_pairing.layout(pads[0]) if pads else pairing.DUALSENSE),
-             metrics)
+    layout = rx_pairing.layout(pads[0]) if pads else pairing.DUALSENSE
+    _buttons(p, QRectF(area.left(), area.top() + 17, area.width(), 30), actions(layout), metrics)
     row = QRectF(area.left(), area.top() + 56, area.width(), 28)
     x = row.left()
     for i in pads:
@@ -65,7 +70,8 @@ def paint(p: QPainter, area: QRectF, pads: list[int], base: QFont) -> None:
         p.drawText(pill.adjusted(38, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter, text)
         x = pill.right() + 8
     p.setPen(QColor(FG))
-    p.drawText(row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, _("przytrzymaj literę: ą ę ś…"))
+    tip = _("{keys} wpisz z gałki · przytrzymaj: ą ę ś…").format(keys=triggers(layout))
+    p.drawText(row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, tip)
 
 
 def _buttons(p: QPainter, row: QRectF, items: list[tuple[str, str, str]], metrics: QFontMetricsF) -> None:

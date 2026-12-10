@@ -12,8 +12,8 @@ the text field keeps the keyboard focus and SendInput reaches it. The colours ar
   looks     glass: a mostly solid tinted panel over Windows' blur of what is behind it, a light edge and sheen; the three
             cursors glide between keys, a used key flashes, the window fades in; the footer is rx_qt_osk_footer's
   placement UIA's rectangle (physical pixels) -> Qt's logical pixels of the screen it is on (rx_osk_layout.to_logical), then
-            under / above the field within that screen's work area (rx_osk_layout.place);
-            clear of the Start menu / search panel, which draws over topmost windows (place_clear)
+            under / above the field within that screen's work area (rx_osk_layout.place). The Start menu
+            draws over it: getting above that needs a signed uiAccess program, so the keyboard does not work there
 
 Never shows any typed text (password fields included): there is no preview of what was typed.
 """
@@ -31,7 +31,7 @@ from PySide6.QtWidgets import QWidget
 import rx_osk
 import rx_qt_osk_footer as footer
 import rx_winapi as W
-from rx_osk_layout import ROWS, SHIFT, WIDTH, Key, key_at, place, place_clear, rows, to_logical
+from rx_osk_layout import HALF_ROWS, ROWS, SHIFT, WIDTH, Key, key_at, place, rows, split_x, to_logical
 from rx_osk_rules import Target
 from rx_qt_style import ACCENT, ACCENT_HI, DIM, FG, OK
 
@@ -47,9 +47,9 @@ PANEL_ALPHA: Final = 222    # 0..255: how solid the background is
 KEY_ALPHA: Final = 22       # the white film that makes a key (labels stay opaque)
 CURSOR_ALPHA: Final = 225
 GLIDE_S: Final = 0.045      # time constant of a cursor sliding to its key
+HALF_ALPHA: Final = 26      # the field behind each stick's letters
 FLASH_S: Final = 0.18       # how long a used key stays lit
 FADE_S: Final = 0.12        # the fade-in of the window
-START_PROGRAMS: Final = frozenset({"searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe"})
 
 
 class _Bridge(QObject):
@@ -171,8 +171,7 @@ class KeyboardWindow(QWidget):
         screen = screens[hit[1]] if hit is not None else (QGuiApplication.primaryScreen() or screens[0])
         a = screen.availableGeometry()
         work = (a.left(), a.top(), a.left() + a.width(), a.top() + a.height())
-        put = place_clear if W.foreground_window()[1] in START_PROGRAMS else place
-        x, y = put(hit[0] if hit is not None else None, self.width(), self.height(), work, FIELD_GAP)
+        x, y = place(hit[0] if hit is not None else None, self.width(), self.height(), work, FIELD_GAP)
         self.move(x, y)
 
     def closeEvent(self, e: QCloseEvent) -> None:
@@ -187,6 +186,7 @@ class KeyboardWindow(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._panel(p)
+        self._halves(p)
         inp = self.kb.input
         held = inp.pressed()
         keys = [k for row in rows(inp.layer, inp.shift) for k in row]
@@ -223,15 +223,25 @@ class KeyboardWindow(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(r, RADIUS, RADIUS)
 
-    def _cursors(self, p: QPainter) -> None:
-        """The stick cursors (tinted, with a dot) and the grid cursor (an outline) where the animation has them."""
+    @staticmethod
+    def _halves(p: QPainter) -> None:
+        """A coloured field behind each stick's letters: blue left, green right."""
+        edges = [MARGIN + split_x(r) * UNIT for r in range(HALF_ROWS)]
         p.setPen(Qt.PenStyle.NoPen)
-        for name, bg, dot, offset in (("left", LEFT_BG, ACCENT_HI, 6), ("right", RIGHT_BG, OK, 13)):
+        for colour, outer in ((ACCENT_HI, MARGIN), (OK, MARGIN + WIDTH * UNIT)):
+            field = QPainterPath()
+            for r, edge in enumerate(edges):
+                field.addRect(QRectF(min(outer, edge), MARGIN + r * UNIT, abs(edge - outer), UNIT))
+            p.setBrush(_tint(colour, HALF_ALPHA))
+            p.drawPath(field)
+
+    def _cursors(self, p: QPainter) -> None:
+        """The stick cursors (filled and outlined in their colour) and the grid cursor (white) where the animation has them."""
+        for name, bg, edge in (("left", LEFT_BG, ACCENT_HI), ("right", RIGHT_BG, OK)):
             if (r := self._glide.get(name)) is not None:
+                p.setPen(QPen(QColor(edge), 3))
                 p.setBrush(_tint(bg, CURSOR_ALPHA))
                 p.drawRoundedRect(r, 8, 8)
-                p.setBrush(QColor(dot))
-                p.drawEllipse(QRectF(r.left() + offset, r.bottom() - 10, 5, 5))
         if (r := self._glide.get("grid")) is not None:
             p.setPen(QPen(QColor(FG), 3))
             p.setBrush(Qt.BrushStyle.NoBrush)

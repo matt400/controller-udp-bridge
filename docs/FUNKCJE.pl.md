@@ -233,12 +233,14 @@
   dalej rusza kursorem i można nim klikać klawisze); po
   zamknięciu pad wraca, gdy jego przyciski są puszczone. Sterowanie, wszystko naraz:
   - **D-pad + Krzyżyk**: kursor po całej klawiaturze, Krzyżyk wpisuje jego klawisz;
-  - **dwie gałki**: lewa wskazuje klawisz lewej połowy, prawa - prawej (klawisz zostaje wybrany, gdy gałka wróci do
-    środka); **L2 / R2** go wpisują;
+  - **dwie gałki**: każda przesuwa własny kursor po swojej połowie liter, jedno wychylenie = jeden klawisz
+    (przytrzymanie powtarza); **L2 / R2** wpisują klawisz pod kursorem;
   - **□** backspace, **△** spacja, **Options** Enter, **○** zamknij (do kliknięcia pola lub przejścia do innego), **PS** zamknij,
     **L1** shift (stuknięcie: następna litera; przytrzymanie: dopóki trzymasz), **R1** cyfry i symbole (z shiftem: druga
     strona);
   - **przytrzymanie** Krzyżyka / L2 / R2 na a, c, e, l, n, o, s, z, x wpisuje ą, ć, ę, ł, ń, ó, ś, ż, ź.
+
+  **W menu Start nie działa:** menu przykrywa klawiaturę.
 
   Znaki idą jako Unicode (polskie litery bez zmiany układu klawiatury); nic nie jest wysyłane, gdy fokus przeszedł
   w międzyczasie do innego pola lub okna. Wpisany tekst nigdy nie trafia do logu ani na ekran (pola haseł też).

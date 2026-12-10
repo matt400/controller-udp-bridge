@@ -4,7 +4,7 @@
               (row, column) means the same place on every layer
   halves      the three letter rows split down the middle: the left stick (and L2) works the left half, the right stick
               (and R2) the right half
-  navigation  the d-pad grid (up / down keeps the nearest column), a stick deflection -> a key of its half
+  navigation  the d-pad moves over the whole grid (up / down keeps the nearest column), a stick steps within its half
   placement   where the window goes: under the text field, above it when there is no room, never off the work area;
               UIA rectangles are physical pixels, Qt places windows in its logical pixels (to_logical)
 
@@ -24,9 +24,6 @@ HALF_ROWS: Final = 3                      # the stick halves cover the letter ro
 SPLIT: Final = 5.0                        # a key whose centre is at most this far from the left belongs to the left half
 LETTERS, SYMBOLS = 0, 1                   # layers (with shift: upper case / the second symbol page)
 VARIANTS: Final = {"a": "ą", "c": "ć", "e": "ę", "l": "ł", "n": "ń", "o": "ó", "s": "ś", "z": "ż", "x": "ź"}
-STICK_DEAD: Final = 0.4                   # a stick deflection below this (of the full range) leaves the cursor where it is
-PANEL_PAD: Final = 40                     # how far the Start panel reaches around its search box [logical px]
-STICK_GAIN: Final = 1.25                  # the round stick gate never reaches the square's corners: scale up and clamp
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +69,8 @@ LAYERS: Final = (
     (_layer("1234567890", "@#$%&-+()", "*\"':;!?", "ABC"), _layer("[]{}<>^~|\\", "_=/€£¥§°`", "¿¡«»…•·", "ABC")),
 )
 HOME: Final = (1, 4)                      # where the grid cursor starts: g
+HOME_LEFT: Final = (1, 2)                 # ... the left stick's cursor: d
+HOME_RIGHT: Final = (1, 6)                # ... the right stick's: j
 
 
 def rows(layer: int, shift: bool) -> tuple[tuple[Key, ...], ...]:
@@ -113,15 +112,20 @@ def step(pos: tuple[int, int], dx: int, dy: int) -> tuple[int, int]:
     return nr, _nearest(_GEOMETRY[nr], _GEOMETRY[r][c].centre)
 
 
-def stick_key(half: int, nx: float, ny: float) -> tuple[int, int] | None:
-    """The key of a half (0 = left, 1 = right) a stick points at; nx / ny in -1..1 (up is negative); None inside the deadzone."""
-    if nx * nx + ny * ny < STICK_DEAD * STICK_DEAD:
-        return None
-    fx = (max(-1.0, min(1.0, nx * STICK_GAIN)) + 1) / 2
-    fy = (max(-1.0, min(1.0, ny * STICK_GAIN)) + 1) / 2
-    r = min(HALF_ROWS - 1, int(fy * HALF_ROWS))
-    lo, hi = (0.0, SPLIT) if half == 0 else (SPLIT, WIDTH)
-    return r, _nearest(_GEOMETRY[r], lo + fx * (hi - lo), half)
+def step_half(pos: tuple[int, int], dx: int, dy: int, half: int) -> tuple[int, int]:
+    """Move a stick's cursor one key, staying on the letter rows of its half (0 = left, 1 = right)."""
+    r, c = pos
+    row = _GEOMETRY[r]
+    if dx:
+        nc = c + dx
+        return (r, nc) if 0 <= nc < len(row) and (row[nc].centre > SPLIT) == bool(half) else pos
+    nr = max(0, min(HALF_ROWS - 1, r + dy))
+    return pos if nr == r else (nr, _nearest(_GEOMETRY[nr], row[c].centre, half))
+
+
+def split_x(row: int) -> float:
+    """Where the right half of a letter row begins, in key units."""
+    return next(k.x for k in _GEOMETRY[row] if k.centre > SPLIT)
 
 
 def place(field: Rect | None, w: int, h: int, work: Rect, gap: int) -> tuple[int, int]:
@@ -140,22 +144,6 @@ def place(field: Rect | None, w: int, h: int, work: Rect, gap: int) -> tuple[int
             y = field[1] - gap - h
         else:                             # a tall field: the edge that covers less of its middle
             y = bottom - h if (field[1] + field[3]) // 2 < (top + bottom) // 2 else top
-    return max(left, min(right - w, x)), max(top, min(bottom - h, y))
-
-
-def place_clear(field: Rect | None, w: int, h: int, work: Rect, gap: int) -> tuple[int, int]:
-    """The corner for a field of the Start menu / search, whose panel covers ordinary topmost windows.
-
-    The panel hangs under its search box, so: the top of the work area when there is room above the box, else beside the
-    panel (right, then left), else the top anyway (the screen is too small to avoid it).
-    """
-    left, top, right, bottom = work
-    x, y = left + (right - left - w) // 2, top
-    if field is not None and field[1] - PANEL_PAD - h < top:
-        if field[2] + PANEL_PAD + w <= right:
-            x, y = right - w, bottom - h - gap
-        elif field[0] - PANEL_PAD - w >= left:
-            x, y = left, bottom - h - gap
     return max(left, min(right - w, x)), max(top, min(bottom - h, y))
 
 

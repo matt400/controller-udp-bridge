@@ -41,7 +41,7 @@ console_calls.clear()
 kb.on_focus((True, 1, (10, 10, 200, 40), False), time.monotonic())
 tick()
 check(kb.held == [0] and S.states[0].osk and kb.shown and kb.focus_hwnd == 111, "a text field: pad 0 held, window shown")
-state(0, mask=CROSS, sticks=(0, 0, 128, 128))
+state(0, mask=CROSS, sticks=(100, 128, 128, 128))      # a small tilt: no stick step
 tick()
 with S.lock:
     out = S.output(0)

@@ -216,7 +216,7 @@ import rx_osk, rx_qt_osk                                          # noqa: E402,E
 kb = rx_osk.Keyboard(generation=lambda: 1, heartbeat=time.monotonic, dismiss=lambda: None)
 osk = rx_qt_osk.KeyboardWindow(kb)
 kb.on_focus((True, 1, None, False), time.monotonic())
-kb.input.grid, kb.input.left, kb.input.right = (1, 4), (0, 2), (1, 7)
+kb.input.left, kb.input.right, kb.input.grid_shown = (0, 2), (1, 7), False      # the sticks in use
 kb.held = [0]                                                     # the footer names the pad that drives it
 osk._last = time.monotonic()
 osk.animate(osk._last)

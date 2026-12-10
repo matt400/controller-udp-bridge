@@ -12,8 +12,6 @@ app = QApplication.instance() or QApplication([])
 W.focus_window = lambda: 1
 typed = []
 W.send_text = typed.append
-exe = ['notepad.exe']
-W.foreground_window = lambda: (1, exe[0])
 rx_console.ctl = rx_console.Console(rx_console.ConsoleConfig())
 rx_console.ctl.on = True
 beat = [time.monotonic()]
@@ -57,13 +55,6 @@ QTest.mouseClick(win, Qt.MouseButton.LeftButton, pos=QPoint(rx_qt_osk.MARGIN + 2
 check(typed == ["q"], f"a mouse click types its key: {typed}")
 win.tick()
 check((0, 0) in win._flash and "grid" in win._glide, "the used key flashes, the cursor is animated")
-
-exe[0] = "searchhost.exe"
-low = screen.bottom() - 60
-win.bridge.target.emit((True, 1, (100, low, 400, low + 30), False))
-app.processEvents()
-check(win.y() == screen.top() or win.x() >= 440, f"Start search: clear of the panel ({win.geometry()})")
-exe[0] = "notepad.exe"
 
 import rx_qt_osk_footer as footer
 S.batt_info[0] = (80, 0)

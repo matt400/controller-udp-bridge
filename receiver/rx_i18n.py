@@ -521,7 +521,7 @@ EN: Final[dict[str, str]] = {
     "Minimalizacja gry (tryb konsoli)": "Minimise the game (console mode)",
     "Klawiatura ekranowa (tryb konsoli)": "On-screen keyboard (console mode)",
     "usuń": "delete", "spacja": "space", "zamknij": "close", "wielkie": "shift", "symbole": "symbols",
-    "przytrzymaj literę: ą ę ś…": "hold a letter: ą ę ś…",
+    "{keys} wpisz z gałki · przytrzymaj: ą ę ś…": "{keys} type the stick key · hold: ą ę ś…",
     "Minimalizacja gry z pada": "Minimise the game from the pad",
     "Klawiatura ekranowa w polach tekstowych": "On-screen keyboard in text fields",
     "KLAWIATURA EKRANOWA": "ON-SCREEN KEYBOARD",
