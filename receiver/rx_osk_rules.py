@@ -18,8 +18,8 @@ Field values are never read: FocusInfo has no place for one.
 The tracker shows the keyboard after SHOW_DELAY_S and hides it HIDE_DELAY_S after the focus left text fields: typing in the
 Start menu search moves the focus for a moment to a result (GridViewItem) or to CoreInput and back. A (0, 0, 0, 0) rectangle
 (reported for a moment by the Start search box and a fresh Firefox page) is never used for placing the keyboard: the field's
-last real rectangle stays. Closing the keyboard by hand (dismiss) lasts until the focus moves to another text field, or
-leaves text fields for longer than the hide delay.
+last real rectangle stays. Closing the keyboard by hand (dismiss) lasts until the field is clicked again, the focus moves to another
+text field, or leaves text fields for longer than the hide delay.
 """
 from __future__ import annotations
 
@@ -134,7 +134,8 @@ class FocusTracker:
     focus thread of rx_osk_focus owns it); others see a published copy.
     """
 
-    __slots__ = ("_away_since", "_cand", "_cand_at", "_dismissed", "_hide_at", "generation", "hide_s", "rect", "show_s", "target")
+    __slots__ = ("_away_since", "_cand", "_cand_at", "_dismissed", "_dismissed_rect", "_hide_at",
+                 "generation", "hide_s", "rect", "show_s", "target")
 
     def __init__(self, show_s: float = SHOW_DELAY_S, hide_s: float = HIDE_DELAY_S) -> None:
         """Start hidden; show_s / hide_s are the delays described in the class docstring."""
@@ -147,6 +148,7 @@ class FocusTracker:
         self._hide_at: float | None = None        # the focus left text fields: hide at this time
         self._away_since: float | None = None     # since when the focus is away from text fields
         self._dismissed: FieldKey | None = None   # closed by hand for this field
+        self._dismissed_rect: Rect | None = None  # where that field is: a click in it reopens the keyboard
 
     @property
     def visible(self) -> bool:
@@ -175,7 +177,9 @@ class FocusTracker:
                 self.rect = info.rect
             return
         if self._dismissed == key:
-            self._cand = None                             # closed by hand: stays closed while the focus is here
+            self._cand = None                             # closed by hand: stays closed until clicked or left
+            if valid_rect(info.rect):
+                self._dismissed_rect = info.rect
             return
         self._dismissed = None                            # another text field: a manual close no longer applies
         if self._cand is None or self._cand.key != key:
@@ -208,8 +212,16 @@ class FocusTracker:
         """Close the keyboard by hand (circle): it stays closed until the focus moves to another field; True when it was shown."""
         if self.target is None:
             return False
-        self._dismissed = self.target.key
+        self._dismissed, self._dismissed_rect = self.target.key, self.rect
         self._hide()
+        return True
+
+    def click(self, x: int, y: int) -> bool:
+        """A mouse click at (x, y): inside the field closed by hand it may show again; True when it will."""
+        r = self._dismissed_rect
+        if self._dismissed is None or r is None or not (r[0] <= x < r[2] and r[1] <= y < r[3]):
+            return False
+        self._dismissed = None
         return True
 
     def reset(self) -> bool:

@@ -66,12 +66,14 @@ class OskInput:
         self.layer = LETTERS
         self.shift_once = False                      # L1 tapped: the next character is shifted
         self._pads: dict[int, _Pad] = {}
+        self.flashes: list[tuple[int, int]] = []     # keys just used, for the window's animation (it empties the list)
 
     def reset(self) -> None:
         """Back to the start (the keyboard was hidden): letters, no shift, the cursors home, no pad edges."""
         self.grid, self.left, self.right = HOME, None, None
         self.layer, self.shift_once = LETTERS, False
         self._pads.clear()
+        self.flashes.clear()
 
     @property
     def shift(self) -> bool:
@@ -90,6 +92,17 @@ class OskInput:
         """A pad stopped driving the keyboard: drop its edges."""
         self._pads.pop(i, None)
 
+    def click(self, key: Key, held_s: float) -> list[Action]:
+        """A key clicked with the mouse (held LONG_S or more: its Polish variant); the grid cursor moves to it."""
+        out: list[Action] = []
+        self.grid = (key.row, key.col)
+        if key.variant:
+            self.flashes.append(self.grid)
+            self._type_char(key.variant if held_s >= LONG_S else key.text, out)
+        else:
+            self._key(key, out)
+        return out
+
     def feed(self, i: int, now: float, raw: tuple[int, int, int, int, int], sticks: tuple[int, int, int, int]) -> list[Action]:
         """Take pad i's raw inputs (mask, hat x, hat y, L2, R2) and sticks (lx, ly, rx, ry); return the actions to perform.
 
@@ -107,12 +120,14 @@ class OskInput:
         for name in gone:
             pad.repeat.pop(name, None)
             if (h := pad.holds.pop(name, None)) is not None and not h.done:
+                self.flashes.append((h.key.row, h.key.col))
                 self._type_char(h.key.text, out)            # released before LONG_S: the plain letter
         for name in sorted(new):                            # sorted: the same order every time (tests, two buttons in one tick)
             self._press(pad, name, now, out)
         for h in pad.holds.values():
             if not h.done and now - h.since >= LONG_S:
                 h.done = True
+                self.flashes.append((h.key.row, h.key.col))
                 self._type_char(h.key.variant, out)
         for name, t in pad.repeat.items():
             if now >= t:
@@ -162,6 +177,7 @@ class OskInput:
 
     def _key(self, key: Key, out: list[Action]) -> None:
         """Type / apply one key of the keyboard (a character, or a special key chosen with a cursor)."""
+        self.flashes.append((key.row, key.col))
         if key.kind == CHAR:
             self._type_char(key.text, out)
         elif key.kind == SHIFT:

@@ -3,7 +3,7 @@
   target   the focus thread (rx_osk_focus) says the focus is in a text field: (shown, generation, rect, password)
   pads     while shown, every connected pad that may use it (rx_master "keyboard": the master by default; never without an HMAC
            key, never in the Test view or during pairing) and only with the console mode on - the keyboard holds those pads:
-           the game gets a neutral state, shortcuts and the mouse stop (S.set_osk), rx_osk_input reads their raw inputs
+           the game gets a neutral state, shortcuts stop, the touchpad mouse keeps working (S.set_osk), rx_osk_input reads their raw inputs
   typing   SendInput with Unicode characters (rx_winapi.send_text), backspace / enter / space as plain keys; before every
            send the field must still be the one the keyboard was shown for (the focus thread's generation) and the window with
            the keyboard focus the same as at that time - otherwise nothing is sent. Typed text is never logged anywhere.

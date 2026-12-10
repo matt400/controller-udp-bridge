@@ -18,8 +18,8 @@ item = FocusInfo(LIST_ITEM, "GridViewItem", "Result", 1, True, True, False, None
 class Reader:
     """A scripted focus source: read() returns `cur` (or raises it, when it is an exception) and records the names flag."""
 
-    def __init__(self, events=True):
-        self.events, self.cur, self.names, self.closed = events, None, [], False
+    def __init__(self):
+        self.cur, self.names, self.closed = None, [], False
 
     def read(self, names):
         self.names.append(names)
@@ -41,13 +41,15 @@ def out_of(fn):
 changes = []
 on = [False]
 own = [False]
+point = [(500, 500)]
 opened = []
-def open_reader(wake):
+def open_reader():
     opened.append(True)
     r.closed = False
     return r
 
-w = OF.FocusWatch(open_reader, lambda t: changes.append((t[0], t[1])), is_active=lambda: on[0], own_foreground=lambda: own[0])
+w = OF.FocusWatch(open_reader, lambda t: changes.append((t[0], t[1])), is_active=lambda: on[0], own_foreground=lambda: own[0],
+                  cursor=lambda: point[0])
 r = Reader()
 C.OSK_DEBUG = False
 
@@ -56,7 +58,7 @@ check(w.step(-1.0) == OF.INACTIVE_S and not opened and w.reader is None, "inacti
 on[0] = True
 
 # ---------- reading, delays, waits ----------
-check(w.step(0.0) == OF.IDLE_S and r.names == [False], "nothing focused, events: the idle wait; names not read without debug")
+check(w.step(0.0) == OF.POLL_S and r.names == [False], "nothing focused: the polling period; names not read without debug")
 r.cur = edit
 wait, out = out_of(lambda: w.step(1.0))
 check(abs(wait - w.tracker.show_s) < 1e-9 and not changes, "a text field: wait only until the show delay")
@@ -69,8 +71,6 @@ check(abs(w.step(1.36) - 0.09) < 1e-9, "the last wait stops at the hide deadline
 w.step(1.46)
 check(changes[-1] == (False, 2), "hidden after the delay")
 check(opened == [True], "active: opened once, on the first pass")
-check(OF.FocusWatch(lambda wake: Reader(events=False), is_active=lambda: True, own_foreground=lambda: False).step(2.0) == OF.POLL_S,
-      "without events: polling every POLL_S")
 
 # ---------- debug log ----------
 C.OSK_DEBUG = True
@@ -104,6 +104,11 @@ w.step(5.2)
 check(not w.tracker.visible and changes[-1][0] is False, "the focus thread closes it on its next pass")
 w.step(5.5)
 check(not w.tracker.visible, "and it stays closed on the same field")
+w.click(); w.step(5.6); w.step(5.7)
+check(not w.tracker.visible, "a click outside the field does not reopen it")
+point[0] = (20, 20)
+w.click(); w.step(5.8); w.step(5.9)
+check(w.tracker.visible, "a click in the same field reopens it")
 
 # ---------- inactive (feature / console mode off) ----------
 w.tracker.reset()
@@ -160,7 +165,7 @@ rx_console.ctl = None
 check(not OF.active(), "no console controller yet: inactive")
 
 # ---------- no UI Automation ----------
-def no_uia(wake):
+def no_uia():
     raise ImportError("No module named 'comtypes'")
 
 nw = OF.FocusWatch(no_uia, is_active=lambda: True, own_foreground=lambda: False)
@@ -172,9 +177,8 @@ check(out == "", "no retry and no repeated log")
 # ---------- the real thread: reader made on the thread, events wake it, ends and closes on S.stop ----------
 r2 = Reader()
 made = []
-def factory(wake):
+def factory():
     made.append(threading.current_thread().name)
-    r2.wake = wake
     return r2
 
 on[0] = True
@@ -185,8 +189,7 @@ OF.watch.own_foreground = lambda: False
 OF.watch.wake.set()
 check(wait_for(lambda: made == ["keyboard focus"]), "the reader is created on the focus thread")
 r2.cur = edit
-r2.wake()
-check(wait_for(lambda: seen == [True]), "an event wakes the thread: the keyboard shows")
+check(wait_for(lambda: seen == [True]), "polling finds the field: the keyboard shows")
 S.stop.set()
 OF.watch.wake.set()
 th.join(3)

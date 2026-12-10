@@ -462,6 +462,41 @@ def set_no_activate(hwnd: int) -> None:
     put(hwnd, GWL_EXSTYLE, get(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
 
 
+class _AccentPolicy(ctypes.Structure):
+    _fields_ = [("state", ctypes.c_int), ("flags", ctypes.c_int), ("colour", ctypes.c_uint), ("animation", ctypes.c_int)]
+
+
+class _CompositionData(ctypes.Structure):
+    _fields_ = [("attribute", ctypes.c_int), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t)]
+
+
+ACCENT_BLURBEHIND: Final = 3
+WCA_ACCENT_POLICY: Final = 19
+
+
+def blur_behind(hwnd: int) -> bool:
+    """Ask the compositor to blur what is behind a window; True when it accepted.
+
+    SetWindowCompositionAttribute is undocumented, but the documented DWM backdrops turn solid on a window that is never
+    active, as the on-screen keyboard is. Where it is missing the window is simply drawn without the blur.
+    """
+    set_attribute = getattr(user32, "SetWindowCompositionAttribute", None)
+    if set_attribute is None:
+        return False
+    policy = _AccentPolicy(ACCENT_BLURBEHIND, 0, 0, 0)
+    data = _CompositionData(WCA_ACCENT_POLICY, ctypes.cast(ctypes.pointer(policy), ctypes.c_void_p), ctypes.sizeof(policy))
+    set_attribute.argtypes = [wt.HWND, ctypes.POINTER(_CompositionData)]
+    return bool(set_attribute(hwnd, ctypes.byref(data)))
+
+
+def cursor_pos() -> tuple[int, int]:
+    """The mouse cursor in screen pixels; (-1, -1) = unknown (e.g. the secure desktop)."""
+    pt = wt.POINT()
+    if not user32.GetCursorPos(ctypes.byref(pt)):
+        return -1, -1
+    return int(pt.x), int(pt.y)
+
+
 def foreground_pid() -> int:
     """The process id of the foreground window (0 = no window)."""
     hwnd = user32.GetForegroundWindow()

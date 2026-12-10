@@ -229,12 +229,13 @@
 - **Klawiatura ekranowa** (tylko w trybie konsoli; pulpit i przeglądarka): gdy fokus klawiatury trafi do pola
   tekstowego (wykrywane przez Windows UI Automation: wyszukiwarki, pasek adresu, formularze na stronach; nie terminal,
   gry, UAC ani ekran logowania), pod polem (nad nim, gdy brak miejsca) pojawia się klawiatura i znika ok. 0,25 s po
-  opuszczeniu pola. Gdy jest widoczna, przejmuje pad (gra dostaje neutralny pad, skróty i mysz nie działają); po
+  opuszczeniu pola. Gdy jest widoczna, przejmuje pad (gra dostaje neutralny pad, skróty nie działają, touchpad
+  dalej rusza kursorem i można nim klikać klawisze); po
   zamknięciu pad wraca, gdy jego przyciski są puszczone. Sterowanie, wszystko naraz:
   - **D-pad + Krzyżyk**: kursor po całej klawiaturze, Krzyżyk wpisuje jego klawisz;
   - **dwie gałki**: lewa wskazuje klawisz lewej połowy, prawa - prawej (klawisz zostaje wybrany, gdy gałka wróci do
     środka); **L2 / R2** go wpisują;
-  - **□** backspace, **△** spacja, **Options** Enter, **○** zamknij (do przejścia fokusu do innego pola), **PS** zamknij,
+  - **□** backspace, **△** spacja, **Options** Enter, **○** zamknij (do kliknięcia pola lub przejścia do innego), **PS** zamknij,
     **L1** shift (stuknięcie: następna litera; przytrzymanie: dopóki trzymasz), **R1** cyfry i symbole (z shiftem: druga
     strona);
   - **przytrzymanie** Krzyżyka / L2 / R2 na a, c, e, l, n, o, s, z, x wpisuje ą, ć, ę, ł, ń, ó, ś, ż, ź.
