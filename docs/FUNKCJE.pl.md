@@ -405,7 +405,7 @@
 | Diagnostyka: łącze sieciowe i Bluetooth każdego pada | Ustawienia → Tryb konsoli |
 | ![Ustawienia: pad master](img/settings_master.png) | ![Self-test pada](img/selftest.png) |
 | Ustawienia → Master | Widok Test: self-test pada (jeden przycisk, raport do skopiowania) |
-| ![Ustawienia: pady](img/settings_pads.png) | |
-| Ustawienia → Pady: HIDMaestro, podłączone teraz wirtualne pady, rodzaj pada w grze | |
+| ![Ustawienia: pady](img/settings_pads.png) |  ![Klawiatura ekranowa](img/osk.png) |
+| Ustawienia → Pady: HIDMaestro, podłączone teraz wirtualne pady, rodzaj pada w grze |  Klawiatura ekranowa (tryb konsoli): po kursorze na gałkę |
 
 Zrzuty są w wersji angielskiej, z danymi-atrapą: `python3 tools/screenshots.py` (patrz [ROZWOJ.pl.md](ROZWOJ.pl.md)).
