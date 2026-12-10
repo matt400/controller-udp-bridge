@@ -77,7 +77,7 @@ PS, SHARE = 316, 314
 cfg = rx_console.load(PATH)
 check(cfg == ConsoleConfig() and os.path.exists(PATH), "no file -> defaults and console.json created")
 check(json.load(open(PATH)) == {"toggle_button": "r2", "double_click_ms": 400, "audio_tv": "", "audio_pc": "",
-                                "timeout_s": 60, "startup_mode": "extend", "tv_width": 2560, "tv_height": 1440,
+                                "timeout_s": 60, "startup_mode": "extend", "tv_screen": "", "tv_width": 2560, "tv_height": 1440,
                                 "tv_scale": 200, "auto_on_master": True, "allowed_apps": list(rx_console.DEFAULT_APPS),
                                 "minimize": True, "minimize_target": "receiver", "keyboard": True, "version": 3}, "default values in the file (R2, TV 1440p / 200 %)")
 json.dump({"toggle_button": "ps", "double_click_ms": 300, "audio_tv": "", "audio_pc": "", "timeout_s": 60,

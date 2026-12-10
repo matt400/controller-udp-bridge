@@ -28,7 +28,7 @@ C.cfg["tray"] = False
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 C.KEY = b"screenshots"                                            # a paired setup: no "pairing required" bar in the docs
 
-import rx_audio, rx_bt as RB, rx_console, rx_diag, rx_drift as D, rx_latency, rx_master, rx_qt   # noqa: E402,E401
+import rx_audio, rx_bt as RB, rx_console, rx_diag, rx_display, rx_drift as D, rx_latency, rx_master, rx_qt   # noqa: E402,E401
 from proto import (BTD_CONNECTED, BTD_PAD, BTD_PAIRED, BTD_TRUSTED, BTF_LIST, BTS_OK,   # noqa: E402
                    RUMBLE_HIDRAW, SENDER_VERSION, T_BTDEV, T_BTSTATE, T_IDENT, T_TOUCH, mac_bytes)
 from rx_console import Console, ConsoleConfig                     # noqa: E402
@@ -42,6 +42,8 @@ pump = lambda ms=60: QTest.qWait(ms)                              # noqa: E731
 rx_audio.list_outputs = lambda: [("1", "Speakers"), ("2", "TV (HDMI)")]
 rx_console.ctl = Console(ConsoleConfig())
 F.pulse = lambda i, kind: None
+rx_display.list_monitors = lambda: [rx_display.Monitor("monitor", "DELL S2721DGF", True, 0, 0, 2560, 1440),
+                                    rx_display.Monitor("tv", "LG TV", True, 2560, 0, 3840, 2160)]
 
 
 def save(widget: QWidget, name: str) -> None:

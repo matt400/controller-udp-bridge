@@ -54,6 +54,7 @@ from rx_console import DEFAULT_APPS, MINIMIZE_TARGETS, STARTUP_MODES, ConsoleCon
 from rx_display import DPI_VALUES
 from rx_i18n import LANGS
 from rx_qt_icons import icon
+from rx_qt_screenpick import ScreenPicker
 from rx_qt_screens import FIT_MARGIN, parse_size
 from rx_qt_sendercfg import SenderCfgPanel
 from rx_qt_style import set_prop
@@ -184,7 +185,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         refresh = button(_("Odśwież listę urządzeń"), small=True)
         refresh.clicked.connect(lambda: self.refresh_async())     # clicked passes `checked` - not as a device
         self.startup = Combo([(m, _(STARTUP_LABELS[m])) for m in STARTUP_MODES])
+        self.tv_screen = ScreenPicker()
         tv = group(_("TELEWIZOR I DŹWIĘK"),
+                   field(_("Ekran trybu konsoli (po włączeniu zostaje tylko on)"), self.tv_screen),
                    pair(field(_("Rozdzielczość TV po włączeniu"), self.tv_res), field(_("Skalowanie TV"), self.tv_scale)),
                    field(_("Dźwięk po włączeniu (TV)"), self.tv),
                    field(_("Dźwięk po wyłączeniu (komputer)"), self.pc),
@@ -431,6 +434,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.dbl.setValue(cfg.double_click_ms)
         self.timeout.setValue(cfg.timeout_s)
         self.startup.set_data(cfg.startup_mode)
+        self.tv_screen.load(cfg.tv_screen)
         self.auto_on.setChecked(cfg.auto_on_master)
         self.minimize.setChecked(cfg.minimize)
         self.min_target.set_data(cfg.minimize_target)
@@ -562,6 +566,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         return ConsoleConfig(toggle_button=self.toggle_button, double_click_ms=self.dbl.value(),
                              audio_tv=self.tv.currentData() or "", audio_pc=self.pc.currentData() or "",
                              timeout_s=self.timeout.value(), startup_mode=self.startup.currentData(),
+                             tv_screen=self.tv_screen.value(),
                              **dict(zip(("tv_width", "tv_height"), map(int, self.tv_res.currentData().split("x")), strict=True)),
                              tv_scale=self.tv_scale.currentData(), auto_on_master=self.auto_on.isChecked(),
                              minimize=self.minimize.isChecked(), minimize_target=self.min_target.currentData(),

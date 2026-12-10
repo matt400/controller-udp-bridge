@@ -64,6 +64,7 @@ Tryb konsoli ma własny plik `receiver/console.json` (obok skryptu). Brak pliku 
 | `audio_pc` | "" | nazwa urządzenia audio komputera |
 | `timeout_s` | 60 | brak pakietów z pada przez tyle sekund = automatyczne OFF (5-3600) |
 | `startup_mode` | `extend` | ekran przy starcie receivera: `extend` albo `internal` |
+| `tv_screen` | "" | ekran w trybie konsoli (ścieżka urządzenia, wybierany w Ustawieniach; puste = drugi ekran) |
 | `auto_on_master` | true | połączenie pada master włącza tryb konsoli |
 | `allowed_apps` | pulpit, Steam, launchery | przełączanie trybu tylko przy tych programach na pierwszym planie; pusta lista = bez blokady |
 | `minimize` | true | przy włączonym trybie podwójne kliknięcie touchpada (bez touchpada: Share / View) minimalizuje / przywraca grę |

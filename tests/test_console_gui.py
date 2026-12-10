@@ -89,7 +89,7 @@ dlg.keyboard.setChecked(False)
 dlg.save_btn.click(); pump()
 saved = json.load(open(C.CONSOLE_PATH))
 assert saved == {"toggle_button": "cross", "double_click_ms": 500, "audio_tv": "Speakers (Realtek)",
-                 "audio_pc": "Headphones (USB)", "timeout_s": 120, "startup_mode": "extend", "tv_width": 3840,
+                 "audio_pc": "Headphones (USB)", "timeout_s": 120, "startup_mode": "extend", "tv_screen": "", "tv_width": 3840,
                  "tv_height": 2160, "tv_scale": 150, "auto_on_master": True,
                  "allowed_apps": list(rx_console.DEFAULT_APPS), "minimize": False, "minimize_target": "desktop",
                  "keyboard": False, "version": 3}, saved
