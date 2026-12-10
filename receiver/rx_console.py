@@ -8,7 +8,8 @@ A single double click of a pad button (R2 by default) switches the screen and so
             (the desktop, Steam / Big Picture, launchers); in a game a double R2 does nothing (no blink), and auto-ON
             waits until the game is no longer in the foreground
 
-  ON   the screen is the TV only (DisplaySwitch /external), the TV at tv_width x tv_height and tv_scale % scaling (rx_display),
+  ON   the screen is the TV only (tv_screen picked in Settings; empty or not connected = DisplaySwitch /external),
+       the TV at tv_width x tv_height and tv_scale % scaling (rx_display),
        the sound audio_tv, the toast "Console mode on"
   OFF  the screen extend (DisplaySwitch /extend: both screens), the sound audio_pc, the toast "Console mode off"
   auto-OFF  no packets from the pad for timeout_s -> OFF by itself (both screens active, you are not left without a picture)
@@ -117,6 +118,7 @@ class ConsoleConfig:
     minimize: bool = True           # with the mode on: a double touchpad click (pads without one: Share / View) minimises the game
     minimize_target: str = "receiver"   # what comes to the front instead of the game: receiver | desktop | steam (rx_minimize)
     keyboard: bool = True           # with the mode on: the on-screen keyboard follows the focus into text fields (rx_osk_focus)
+    tv_screen: str = ""             # the device path of the screen used with the mode on; empty = Windows' "second screen only"
     version: int = CONFIG_VERSION   # the file version (migrations)
 
     @classmethod
@@ -151,6 +153,7 @@ _VALIDATORS: Final = {
     "audio_pc": _text,
     "timeout_s": _num(5, 3600),
     "startup_mode": _choice(STARTUP_MODES),
+    "tv_screen": _text,
     "tv_width": _num(0, 15360),
     "tv_height": _num(0, 8640),
     "tv_scale": lambda v: int(_choice((0, *rx_display.DPI_VALUES))(v)),
@@ -211,6 +214,26 @@ def _display(mode: str) -> None:
     exe = W.system_exe("DisplaySwitch.exe")
     subprocess.run([exe, DISPLAY_ARG[mode]], timeout=DISPLAYSWITCH_TIMEOUT_S, check=False,
                    creationflags=W.NO_WINDOW)
+
+
+def _tv_display(screen: str) -> None:
+    """Show the picture on the picked screen only; without a pick, or when that fails, Windows' "second screen only"."""
+    if screen:
+        try:
+            rx_display.show_only(screen)
+            return
+        except (LookupError, OSError, AttributeError) as e:
+            print(f"Console: cannot use the picked screen ({e!r}) - using the second screen")
+            ev.warn(_("Tryb konsoli: wybrany ekran jest niedostępny - przełączam na drugi ekran"))
+    _display("tv")
+
+
+def _active_monitors() -> list[str] | None:
+    """Return the device paths of the active screens, or None (no API / an error)."""
+    try:
+        return [m.id for m in rx_display.list_monitors() if m.active]
+    except (OSError, AttributeError):
+        return None
 
 
 def _screens() -> int | None:
@@ -497,7 +520,10 @@ class Console:
         cfg = cfg or self.cfg
         self.on, self._since, self._revert = on, time.monotonic(), None
         self._verify = [self._since + d for d in VERIFY_AFTER_S] if on else []
-        _step("display", _display, "tv" if on else "extend")
+        if on:
+            _step("display", _tv_display, cfg.tv_screen)
+        else:
+            _step("display", _display, "extend")
         if on and ((cfg.tv_width and cfg.tv_height) or cfg.tv_scale):
             _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
         if audio := cfg.audio_tv if on else cfg.audio_pc:
@@ -508,15 +534,15 @@ class Console:
             _step("toast", _toast, _("Tryb konsoli włączony") if on else _("Tryb konsoli wyłączony"), why)
 
     def _check_tv(self) -> None:
-        """The mode is on but more than one screen is active (Windows restored "extend") -> switch again."""
+        """The mode is on but Windows restored its layout (more screens, or not the picked one) -> switch again."""
+        cfg = self._revert[1] if self._revert else self.cfg
         n = _screens()
-        if n is None or n <= 1:
+        if n is None or (n <= 1 and (not cfg.tv_screen or _active_monitors() in (None, [cfg.tv_screen]))):
             self._verify.clear()             # the TV only (or it cannot be checked) - no more watching
             return
-        cfg = self._revert[1] if self._revert else self.cfg
-        print(f"Console: ON, but {n} displays are active (Windows restored its layout) - switching to the TV again")
-        ev.warn(_("Tryb konsoli: Windows przywrócił oba ekrany - ponowne przełączenie na TV"))
-        _step("display", _display, "tv")
+        print(f"Console: ON, but the layout differs ({n} active, Windows restored its own) - switching to the TV again")
+        ev.warn(_("Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV"))
+        _step("display", _tv_display, cfg.tv_screen)
         if (cfg.tv_width and cfg.tv_height) or cfg.tv_scale:
             _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
 

@@ -207,7 +207,7 @@
 
   | | Ekran (`SetDisplayConfig`, awaryjnie `DisplaySwitch.exe`) | Dźwięk | Powiadomienie |
   |---|---|---|---|
-  | ON | tylko TV (`/external`), na TV 2560×1440 i skalowanie 200 % (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | „Tryb konsoli włączony” |
+  | ON | tylko ekran wybrany w Ustawieniach (`tv_screen`; automatycznie = `/external`), na TV 2560×1440 i skalowanie 200 % (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | „Tryb konsoli włączony” |
   | OFF | oba ekrany (`/extend`) | `audio_pc` | „Tryb konsoli wyłączony” |
   | brak pakietów z pada przez `timeout_s` | jak OFF | jak OFF | jak OFF |
   | wyłączenie / uśpienie PC (akcja mastera, Start, Big Picture) | jak OFF, przed wyłączeniem | jak OFF | brak |

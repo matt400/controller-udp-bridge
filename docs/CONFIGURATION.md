@@ -64,6 +64,7 @@ defaults (the file is created and fixed, a corrupted one is kept as `console.jso
 | `audio_pc` | "" | PC audio device name |
 | `timeout_s` | 60 | no packets from the pad for this many seconds = automatic OFF (5-3600) |
 | `startup_mode` | `extend` | display at receiver start: `extend` or `internal` |
+| `tv_screen` | "" | screen used with the mode on (device path, pick it in Settings; empty = the second screen) |
 | `auto_on_master` | true | connecting the master pad turns console mode on |
 | `allowed_apps` | desktop, Steam, launchers | mode switching only with these programs in the foreground; empty list = no restriction |
 | `minimize` | true | with the mode on, a double touchpad click (no touchpad: Share / View) minimises / restores the game |

@@ -214,7 +214,7 @@
 
   | | Display (`SetDisplayConfig`, fallback `DisplaySwitch.exe`) | Sound | Notification |
   |---|---|---|---|
-  | ON | TV only (`/external`), on the TV 2560×1440 and 200 % scaling (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | "Console mode on" |
+  | ON | only the screen picked in Settings (`tv_screen`; automatic = `/external`), on the TV 2560×1440 and 200 % scaling (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | "Console mode on" |
   | OFF | both screens (`/extend`) | `audio_pc` | "Console mode off" |
   | no packets from the pad for `timeout_s` | as OFF | as OFF | as OFF |
   | PC shutdown / sleep (master action, Start, Big Picture) | as OFF, before shutting down | as OFF | none |

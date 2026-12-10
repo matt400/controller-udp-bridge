@@ -578,6 +578,14 @@ EN: Final[dict[str, str]] = {
     # ---------- window layout (sections, buttons) ----------
     "PRZEŁĄCZANIE": "SWITCHING",
     "TELEWIZOR I DŹWIĘK": "TV AND SOUND",
+    "Ekran trybu konsoli (po włączeniu zostaje tylko on)": "Console mode screen (the only one left on)",
+    "Automatycznie (drugi ekran, jak w Windows)": "Automatic (second screen, as in Windows)",
+    "niepodłączony": "not connected",
+    "poza pulpitem": "not in use",
+    "Tryb konsoli: wybrany ekran jest niedostępny - przełączam na drugi ekran":
+        "Console mode: the picked screen is unavailable - switching to the second screen",
+    "Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV":
+        "Console mode: Windows restored its screen layout - switching to the TV again",
     "BLOKADA W GRZE": "IN-GAME LOCK",
     "KURSOR": "CURSOR",
     "KLIKNIĘCIE": "CLICK",
@@ -1239,8 +1247,6 @@ EN: Final[dict[str, str]] = {
     "Tryb konsoli: auto-włączenie pominięte - restart receivera przy wyłączonym trybie":
         "Console mode: auto-on skipped - receiver restarted with console mode off",
     "Tryb konsoli: błąd - {err}": "Console mode: error - {err}",
-    "Tryb konsoli: Windows przywrócił oba ekrany - ponowne przełączenie na TV":
-        "Console mode: Windows restored both screens - switching to the TV again",
     # the "Przechył" (tilt) card (rx_qt_gstick)
     "PRZECHYŁ: PODSTAWOWE": "TILT: BASICS",
     "PRZECHYŁ: ZAKRES I FILTR": "TILT: RANGE AND FILTER",

@@ -8,6 +8,9 @@ apply_tv(w, h, scale) waits until one active display (the TV) is left after Disp
   scaling        DisplayConfigSetDeviceInfo with the undocumented type -4 (DPI_SCALE_SET) - the same as the
                  Settings -> Display window does. The scale is given relative to the one recommended for the display, so it is read first
                  (-3).
+list_monitors() / show_only() serve the screen picked for console mode: a monitor is identified by its device path
+(stable across restarts, unlike DISPLAY1 / DISPLAY2), and show_only leaves exactly that one active.
+
 A setting that is already in effect is not changed (no picture flicker). No display / an unsupported mode -> an exception
 with a description (rx_console logs it and carries on).
 """
@@ -17,12 +20,16 @@ from __future__ import annotations
 import ctypes
 import time
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any, Final
 
 
 DPI_VALUES: Final = (100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500)   # consecutive Windows scaling steps
+QDC_ALL_PATHS: Final = 1
 QDC_ONLY_ACTIVE_PATHS: Final = 2
 DEVICE_INFO_GET_SOURCE_NAME: Final = 1
+DEVICE_INFO_GET_TARGET_NAME: Final = 2
+PATH_ACTIVE: Final = 0x1
 DPI_GET: Final = -3
 DPI_SET: Final = -4
 ENUM_CURRENT_SETTINGS: Final = 0xFFFFFFFF
@@ -41,11 +48,13 @@ MIN_BITS_PER_PEL: Final = 32
 QUERY_RETRIES: Final = 5
 GDI_NAME_LEN: Final = 32
 SETTLE_S: Final = 6.0          # how long we wait for Windows to switch the display layout to "TV only"
+SDC_TOPOLOGY_SUPPLIED: Final = 0x10
 SDC_USE_SUPPLIED_DISPLAY_CONFIG: Final = 0x20
 SDC_VALIDATE: Final = 0x40
 SDC_APPLY: Final = 0x80
 SDC_SAVE_TO_DATABASE: Final = 0x200
 SDC_ALLOW_CHANGES: Final = 0x400
+SDC_ALLOW_PATH_ORDER_CHANGES: Final = 0x2000
 MODE_IDX_INVALID: Final = 0xFFFFFFFF
 MODE_SOURCE: Final = 1
 SCALING_PREFERRED: Final = 128
@@ -157,6 +166,28 @@ class SOURCE_NAME(ctypes.Structure):
     _fields_ = [("header", HEADER), ("viewGdiDeviceName", ctypes.c_wchar * GDI_NAME_LEN)]
 
 
+class TARGET_NAME(ctypes.Structure):
+    """DISPLAYCONFIG_TARGET_DEVICE_NAME: what is plugged into a target."""
+
+    _fields_ = [("header", HEADER), ("flags", ctypes.c_uint32), ("outputTechnology", ctypes.c_uint32),
+                ("edidManufactureId", ctypes.c_uint16), ("edidProductCodeId", ctypes.c_uint16),
+                ("connectorInstance", ctypes.c_uint32), ("monitorFriendlyDeviceName", ctypes.c_wchar * 64),
+                ("monitorDevicePath", ctypes.c_wchar * 128)]
+
+
+@dataclass(frozen=True, slots=True)
+class Monitor:
+    """A connected screen. The position and size are zero while it is not part of the desktop (active=False)."""
+
+    id: str                # the monitor device path
+    name: str              # the friendly name from the screen (may be empty)
+    active: bool
+    x: int = 0
+    y: int = 0
+    width: int = 0
+    height: int = 0
+
+
 class DPI_GET_INFO(ctypes.Structure):
     """The undocumented DPI scale query (type -3)."""
 
@@ -190,17 +221,17 @@ def _user32() -> Any:
     return ctypes.WinDLL("user32")
 
 
-def _query(u: Any) -> tuple[Any, Any]:
-    """Return the active display paths and modes as ctypes arrays.
+def _query(u: Any, flags: int = QDC_ONLY_ACTIVE_PATHS) -> tuple[Any, Any]:
+    """Return the display paths and modes (the active ones by default) as ctypes arrays.
 
     The layout may change while we read (TV switching) - then retry.
     """
     for _ in range(QUERY_RETRIES):
         n_paths, n_modes = ctypes.c_uint32(), ctypes.c_uint32()
-        if u.GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, ctypes.byref(n_paths), ctypes.byref(n_modes)):
+        if u.GetDisplayConfigBufferSizes(flags, ctypes.byref(n_paths), ctypes.byref(n_modes)):
             raise OSError("GetDisplayConfigBufferSizes failed")
         paths, modes = (PATH_INFO * n_paths.value)(), (MODE_INFO * n_modes.value)()
-        r = u.QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ctypes.byref(n_paths), paths, ctypes.byref(n_modes), modes, None)
+        r = u.QueryDisplayConfig(flags, ctypes.byref(n_paths), paths, ctypes.byref(n_modes), modes, None)
         if r == 0:
             return (PATH_INFO * n_paths.value)(*paths[:n_paths.value]), (MODE_INFO * n_modes.value)(*modes[:n_modes.value])
         if r != ERROR_INSUFFICIENT_BUFFER:
@@ -226,6 +257,66 @@ def active_sources() -> list[tuple[Any, int, str]]:
             raise OSError("DisplayConfigGetDeviceInfo(source name) failed")
         out.append((src.adapterId, src.id, name.viewGdiDeviceName))
     return out
+
+
+def _connected(u: Any) -> tuple[dict[str, tuple[Any, str]], Any]:
+    """Return ({device path: (its path, friendly name)}, modes) of the connected screens, active or not.
+
+    QDC_ALL_PATHS lists every source -> target pair; per screen the active one is kept, else the first available.
+    """
+    paths, modes = _query(u, QDC_ALL_PATHS)
+    targets: dict[tuple[int, int, int], Any] = {}
+    for p in paths:
+        t = p.targetInfo
+        key = (t.adapterId.LowPart, t.adapterId.HighPart, t.id)
+        if t.targetAvailable and (key not in targets or p.flags & PATH_ACTIVE):
+            targets[key] = p
+    out: dict[str, tuple[Any, str]] = {}
+    for p in targets.values():
+        info = TARGET_NAME()
+        info.header = HEADER(DEVICE_INFO_GET_TARGET_NAME, ctypes.sizeof(TARGET_NAME), p.targetInfo.adapterId, p.targetInfo.id)
+        if u.DisplayConfigGetDeviceInfo(ctypes.byref(info)) or not info.monitorDevicePath:
+            continue
+        out[info.monitorDevicePath] = (p, info.monitorFriendlyDeviceName)
+    return out, modes
+
+
+def list_monitors() -> list[Monitor]:
+    """Return the connected screens: the active ones left to right, then those outside the desktop."""
+    found, modes = _connected(_user32())
+    out: list[Monitor] = []
+    for path_id, (p, name) in found.items():
+        idx = p.sourceInfo.modeInfoIdx
+        if p.flags & PATH_ACTIVE and idx < len(modes):
+            m = modes[idx].u.sourceMode
+            out.append(Monitor(path_id, name, True, m.x, m.y, m.width, m.height))
+        else:
+            out.append(Monitor(path_id, name, False))
+    return sorted(out, key=lambda m: (not m.active, m.x, m.y, m.id))
+
+
+def show_only(monitor_id: str) -> None:
+    """Leave only this screen active; LookupError when it is not connected, OSError when Windows refuses.
+
+    First the layout Windows remembers for this screen alone (its resolution and refresh rate); a screen never used
+    alone has none, so then the path is supplied without modes and Windows picks them.
+    """
+    u = _user32()
+    found = _connected(u)[0]
+    if monitor_id not in found:
+        raise LookupError(f"screen not connected: {monitor_id}")
+    if [i for i, (p, _) in found.items() if p.flags & PATH_ACTIVE] == [monitor_id]:
+        return
+    path = (PATH_INFO * 1)(found[monitor_id][0])
+    path[0].flags |= PATH_ACTIVE
+    path[0].sourceInfo.modeInfoIdx = path[0].targetInfo.modeInfoIdx = MODE_IDX_INVALID
+    path[0].targetInfo.refreshNum = path[0].targetInfo.refreshDen = path[0].targetInfo.scanLineOrdering = 0
+    r = u.SetDisplayConfig(1, path, 0, None, SDC_APPLY | SDC_TOPOLOGY_SUPPLIED | SDC_ALLOW_PATH_ORDER_CHANGES)
+    if r:
+        r = u.SetDisplayConfig(1, path, 0, None,
+                               SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE)
+    if r:
+        raise OSError(f"SetDisplayConfig(single screen) = {r}")
 
 
 def set_topology(mode: str) -> None:
