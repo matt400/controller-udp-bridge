@@ -415,7 +415,7 @@
 | Diagnostics: network link and Bluetooth link of each pad | Settings → Console mode |
 | ![Settings: master pad](img/settings_master.png) | ![Pad self-test](img/selftest.png) |
 | Settings → Master | Test view: the pad self-test (one button, a report to copy) |
-| ![Settings: pads](img/settings_pads.png) | |
-| Settings → Pads: HIDMaestro, the virtual pads plugged now, the pad type in the game | |
+| ![Settings: pads](img/settings_pads.png) |  ![On-screen keyboard](img/osk.png) |
+| Settings → Pads: HIDMaestro, the virtual pads plugged now, the pad type in the game |  On-screen keyboard (console mode): one cursor per stick |
 
 The screenshots are generated with mock data: `python3 tools/screenshots.py` (see [DEVELOPMENT.md](DEVELOPMENT.md)).
