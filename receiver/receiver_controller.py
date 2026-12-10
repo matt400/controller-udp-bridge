@@ -15,7 +15,7 @@ Files: proto.py (shared), rx_config.py, rx_state.py, rx_buttons.py (remap + rema
        rx_console.py + rx_audio.py (console mode: monitor / TV, console.json),
        rx_minimize.py (console mode: a double touchpad click minimises / restores the game),
        rx_osk_focus.py + rx_osk_rules.py (console mode: the on-screen keyboard's text-field detection, UI Automation),
-       rx_osk.py + rx_osk_input.py + rx_osk_layout.py (the keyboard: held pads, typing, controls, layout), rx_qt_osk.py (its window),
+       rx_osk.py + rx_osk_input.py + rx_osk_layout.py (the keyboard: held pads, typing, controls, layout), rx_qt_osk*.py (its window),
        rx_settings.py (settings.json: mouse, master pad), rx_general.py (toml options changed in the window),
        rx_master.py (master pad: permissions, PS + button),
        window: rx_qt.py (window, tray), rx_qt_sidebar.py (the side menu), rx_qt_diag.py + rx_diag.py (the Diagnostics tab and its data),

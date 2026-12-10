@@ -25,6 +25,7 @@ SPLIT: Final = 5.0                        # a key whose centre is at most this f
 LETTERS, SYMBOLS = 0, 1                   # layers (with shift: upper case / the second symbol page)
 VARIANTS: Final = {"a": "ą", "c": "ć", "e": "ę", "l": "ł", "n": "ń", "o": "ó", "s": "ś", "z": "ż", "x": "ź"}
 STICK_DEAD: Final = 0.4                   # a stick deflection below this (of the full range) leaves the cursor where it is
+PANEL_PAD: Final = 40                     # how far the Start panel reaches around its search box [logical px]
 STICK_GAIN: Final = 1.25                  # the round stick gate never reaches the square's corners: scale up and clamp
 
 
@@ -139,6 +140,22 @@ def place(field: Rect | None, w: int, h: int, work: Rect, gap: int) -> tuple[int
             y = field[1] - gap - h
         else:                             # a tall field: the edge that covers less of its middle
             y = bottom - h if (field[1] + field[3]) // 2 < (top + bottom) // 2 else top
+    return max(left, min(right - w, x)), max(top, min(bottom - h, y))
+
+
+def place_clear(field: Rect | None, w: int, h: int, work: Rect, gap: int) -> tuple[int, int]:
+    """The corner for a field of the Start menu / search, whose panel covers ordinary topmost windows.
+
+    The panel hangs under its search box, so: the top of the work area when there is room above the box, else beside the
+    panel (right, then left), else the top anyway (the screen is too small to avoid it).
+    """
+    left, top, right, bottom = work
+    x, y = left + (right - left - w) // 2, top
+    if field is not None and field[1] - PANEL_PAD - h < top:
+        if field[2] + PANEL_PAD + w <= right:
+            x, y = right - w, bottom - h - gap
+        elif field[0] - PANEL_PAD - w >= left:
+            x, y = left, bottom - h - gap
     return max(left, min(right - w, x)), max(top, min(bottom - h, y))
 
 

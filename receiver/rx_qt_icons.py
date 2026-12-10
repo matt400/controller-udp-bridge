@@ -129,6 +129,25 @@ def _options(p: QPainter) -> None:
         p.drawLine(QPointF(6, y), QPointF(18, y))
 
 
+def _gamepad(p: QPainter) -> None:
+    """A game pad seen from the front: the body with two grips, a D-pad and two buttons."""
+    path = QPainterPath(QPointF(7, 6))
+    path.lineTo(17, 6)
+    path.cubicTo(22, 6, 23.5, 19, 19.5, 19)
+    path.cubicTo(17.5, 19, 16.5, 15, 14.5, 15)
+    path.lineTo(9.5, 15)
+    path.cubicTo(7.5, 15, 6.5, 19, 4.5, 19)
+    path.cubicTo(0.5, 19, 2, 6, 7, 6)
+    p.setPen(_pen(FG, 1.6))
+    p.setBrush(BODY)
+    p.drawPath(path)
+    p.drawLine(QPointF(7, 9), QPointF(7, 13))
+    p.drawLine(QPointF(5, 11), QPointF(9, 11))
+    p.setPen(_pen(FG, 2.4))
+    p.drawPoint(QPointF(15.5, 12))
+    p.drawPoint(QPointF(17.8, 9.8))
+
+
 def _crown(p: QPainter) -> None:
     path = QPainterPath(QPointF(4, 18))
     for pt in ((3, 7.5), (8.5, 12), (12, 5), (15.5, 12), (21, 7.5), (20, 18)):
@@ -474,7 +493,7 @@ def _draw(p: QPainter, name: str) -> None:
          "stopwatch": _stopwatch, "plus": _plus, "press": _press, "reset": _reset, "log": _log, "copy": _copy,
          "trash": _trash, "phone": _phone, "lightbar": _lightbar, "wake": _wake, "target": _target, "gyro": _gyro,
          "shield": _shield, "pulse": _pulse, "bluetooth": _bluetooth, "keys": _keys, "usb": _usb,
-         "collapse": _collapse, "expand": _expand, "diag": _diag}[name](p)
+         "collapse": _collapse, "expand": _expand, "diag": _diag, "gamepad": _gamepad}[name](p)
 
 
 def pixmap(name: str, size: int = 24, dim: bool = False) -> QPixmap:

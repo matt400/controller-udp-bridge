@@ -165,7 +165,7 @@ NINTENDO_VENDOR: Final = 0x057E
 ARM_LABELS: Final = pairing.ARM_LABELS
 
 
-def _layout(i: int) -> str:
+def layout(i: int) -> str:
     """The layout of the pad in slot i (from its padkind packet; none yet = a DualSense)."""
     kind = S.pad_kind[i] if i < len(S.pad_kind) else None
     family = kind[0] if kind else None
@@ -181,7 +181,7 @@ def _layout(i: int) -> str:
 
 def pad_layouts() -> tuple[str, ...]:
     """The layouts of the connected pads in LAYOUT_ORDER (a DualSense when none is connected)."""
-    found = {_layout(i) for i in range(len(S.alive)) if S.alive[i]}
+    found = {layout(i) for i in range(len(S.alive)) if S.alive[i]}
     return tuple(k for k in LAYOUT_ORDER if k in found) or (DUALSENSE,)
 
 

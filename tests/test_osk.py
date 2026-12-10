@@ -63,11 +63,11 @@ HWND[0] = 111
 state(0, mask=BIT[308]); tick(); state(0); tick()
 check(sent_keys == [(W.VK_BACK,)], "square: backspace sent as a plain key")
 
-# ---------- the mouse stays still ----------
+# ---------- the touchpad mouse keeps working ----------
 calls.clear()
 S.mouse_mode[0] = True
 feed(T_MOUSE, 0, 30, 20, 0)
-check(not [c for c in calls if c[0] == "m"], "touchpad mouse movement is ignored while held")
+check([c for c in calls if c[0] == "m"], "touchpad mouse movement still moves the cursor while held")
 
 # ---------- circle: closed, the pad goes back only once circle is up ----------
 state(0, mask=CIRCLE)

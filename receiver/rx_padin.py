@@ -27,12 +27,14 @@ import rx_latency
 import rx_master as master
 import rx_minimize
 import rx_mouse as mouse
+import rx_osk_focus
 import rx_pairing
 import rx_ptp
 import rx_state as S
 import rx_swap
 import rx_testmode as testmode
-from proto import (BATT_UNKNOWN, BODY, CAL_MOVED, CAL_OK, CLICK_PRESSED, CLICK_TWO_FINGERS, HEADER_LEN, LAT_NONE, MUTE_BIT, PK_DS4,
+from proto import (BATT_UNKNOWN, BODY, CAL_MOVED, CAL_OK, CLICK_PRESSED, CLICK_TWO_FINGERS, HEADER_LEN, LAT_NONE, MOUSE_TAP,
+                   MOUSE_TAP_RIGHT,                    MUTE_BIT, PK_DS4,
                    PK_OTHER, PK_XBOX, RTT_NONE, SENDER_VERSION, STATE_CHARGING, STATE_FIELDS, T_BYE, T_CALRES, T_CLICK, T_IDENT, T_INFO,
                    T_MOUSE, T_PADKIND, T_STATE, T_STATE2, T_TOUCH, T_VERSION, TOUCH_MAX_X, TOUCH_MAX_Y, UINT32_MASK, clamp, pad_ident)
 from rx_buttons import MASK_ALL, PS_BIT, TRIG_ON
@@ -300,7 +302,7 @@ def _on_touch(i: int, data: bytes) -> None:
             s.ver += 1
     if not S.mouse_mode[i]:
         S.notify(i)
-    elif testmode.capturing(i) or S.states[i].osk:   # the on-screen keyboard has the pad: no cursor from the touchpad
+    elif testmode.capturing(i):
         rx_ptp.release(i)               # the capture freezes the cursor: the driver's touchpad sees no finger
     else:
         rx_ptp.touch(i, touch)
@@ -315,13 +317,7 @@ def _on_click(i: int, data: bytes) -> None:
     S.tp_down[i] = down
     S.states[i].rtp = down          # the Test view: the click is visible in the mouse mode and under the lock too
     testmode.touched(i)
-    if S.states[i].osk:             # the on-screen keyboard has the pad: no mouse click, no shortcut; the game's state is kept
-        S.swallow[i] = False
-        mouse.release_own(i)        # a button held when the keyboard appeared must not stay down
-        with S.lock:
-            S.states[i].tp = bool(down)
-        return
-    if S.states[i].blocked:
+    if S.states[i].blocked or S.states[i].osk:     # Test view / on-screen keyboard: the mouse only, no shortcuts
         _click_blocked(i, down)
         return
     shortcuts = testmode.shortcuts_on()           # the Test view: a click stays a click, no shortcuts
@@ -338,7 +334,7 @@ def _on_click(i: int, data: bytes) -> None:
         return
     if S.mouse_mode[i]:
         if not testmode.capturing(i):          # the Test view (lock off): a captured touchpad does not click
-            mouse.mouse_button(i, down)
+            _mouse_click(i, down)
     else:
         with S.lock:
             S.states[i].tp = bool(down)
@@ -347,17 +343,24 @@ def _on_click(i: int, data: bytes) -> None:
 
 
 def _click_blocked(i: int, down: int) -> None:
-    """A touchpad click while the slot is blocked (Test view): only the mouse works, the game state is kept up to date."""
+    """A click while the slot is blocked (Test view) or held by the keyboard: only the mouse works, the game state is kept."""
     S.swallow[i] = False
     if S.mouse_mode[i]:
         if not testmode.capturing(i):      # the Test view: the touchpad mouse still operates the window,
-            mouse.mouse_button(i, down)    # only the "Test touchpad" capture freezes it
+            _mouse_click(i, down)          # only the "Test touchpad" capture freezes it
         return
     # the live state also under the lock (the game gets a neutral report anyway): a click held before the test
     # and released during it stayed "pressed" in the state - after the test the game saw a pressed touchpad
     # until it was clicked once more (the sender's repeats are rejected by the comparison with tp_down)
     with S.lock:
         S.states[i].tp = bool(down)
+
+
+def _mouse_click(i: int, down: int) -> None:
+    """A mouse-mode click; its release may reopen a keyboard closed by hand (the click leaves the focus where it was)."""
+    mouse.mouse_button(i, down)
+    if not down:
+        rx_osk_focus.clicked()
 
 
 def _toggle_mouse_mode(i: int) -> None:
@@ -377,12 +380,14 @@ def _on_mouse(i: int, data: bytes) -> None:
     It works in the Test view too, so the window can be operated with the master's touchpad; only the Test panel's
     "Test touchpad" capture freezes the cursor (the activity still keeps that capture alive).
     """
-    if S.mouse_mode[i] and not S.states[i].osk:      # the on-screen keyboard has the pad: the cursor stays
+    if S.mouse_mode[i]:
         if testmode.capturing(i):
             testmode.touched(i)
             return
         dx, dy, fl = ST_MOUSE.unpack_from(data, HEADER_LEN)
         mouse.mouse_rel(i, dx, dy, fl)
+        if fl & (MOUSE_TAP | MOUSE_TAP_RIGHT):
+            rx_osk_focus.clicked()
 
 
 def _on_ident(i: int, data: bytes) -> None:

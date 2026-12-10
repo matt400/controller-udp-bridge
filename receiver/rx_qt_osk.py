@@ -8,35 +8,48 @@ the text field keeps the keyboard focus and SendInput reaches it. The colours ar
             the window thread is the only one that touches the keyboard's state (rx_osk.Keyboard)
   timer     60 Hz while a text field has the focus or pads are being handed back: rx_osk.Keyboard.tick reads the pads,
             types, takes and lets go of pads; the window shows / hides itself after it and follows the field
+  mouse     the keys can be clicked too (the pad's touchpad keeps moving the cursor while the keyboard is shown)
+  looks     glass: a mostly solid tinted panel over Windows' blur of what is behind it, a light edge and sheen; the three
+            cursors glide between keys, a used key flashes, the window fades in; the footer is rx_qt_osk_footer's
   placement UIA's rectangle (physical pixels) -> Qt's logical pixels of the screen it is on (rx_osk_layout.to_logical), then
-            under / above the field within that screen's work area (rx_osk_layout.place)
+            under / above the field within that screen's work area (rx_osk_layout.place);
+            clear of the Start menu / search panel, which draws over topmost windows (place_clear)
 
 Never shows any typed text (password fields included): there is no preview of what was typed.
 """
 from __future__ import annotations
 
+import math
 import time
 from typing import Final
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QColor, QFont, QGuiApplication, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import (QCloseEvent, QColor, QFont, QGuiApplication, QLinearGradient, QMouseEvent, QPainter, QPainterPath,
+                           QPaintEvent, QPen, QRegion)
 from PySide6.QtWidgets import QWidget
 
 import rx_osk
+import rx_qt_osk_footer as footer
 import rx_winapi as W
-from rx_i18n import _
-from rx_osk_layout import ROWS, SHIFT, WIDTH, Key, place, rows, to_logical
+from rx_osk_layout import ROWS, SHIFT, WIDTH, Key, key_at, place, place_clear, rows, to_logical
 from rx_osk_rules import Target
-from rx_qt_style import ACCENT, ACCENT_HI, BORDER, CARD, CARD_HI, DIM, FG, LINE, OK, TRACK
+from rx_qt_style import ACCENT, ACCENT_HI, DIM, FG, OK
 
 UNIT: Final = 56            # a letter key's width and a row's height [logical px]
 GAP: Final = 6              # between keys
 MARGIN: Final = 14          # around the keys
-HINT_H: Final = 26          # the controls hint line under the keys
+RADIUS: Final = 18          # the panel's corners
 FIELD_GAP: Final = 10       # between the field and the keyboard
 TICK_MS: Final = 16
 LEFT_BG: Final = "#2b3b63"  # a key the left stick points at (blue, like its mark)
 RIGHT_BG: Final = "#1f4a3a"  # ... the right stick (green)
+PANEL_ALPHA: Final = 222    # 0..255: how solid the background is
+KEY_ALPHA: Final = 22       # the white film that makes a key (labels stay opaque)
+CURSOR_ALPHA: Final = 225
+GLIDE_S: Final = 0.045      # time constant of a cursor sliding to its key
+FLASH_S: Final = 0.18       # how long a used key stays lit
+FADE_S: Final = 0.12        # the fade-in of the window
+START_PROGRAMS: Final = frozenset({"searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe"})
 
 
 class _Bridge(QObject):
@@ -62,9 +75,17 @@ class KeyboardWindow(QWidget):
         self.timer = QTimer(self)
         self.timer.setInterval(TICK_MS)
         self.timer.timeout.connect(self.tick)
-        self.setFixedSize(round(MARGIN * 2 + WIDTH * UNIT), round(MARGIN * 2 + ROWS * UNIT + HINT_H))
+        self.setFixedSize(round(MARGIN * 2 + WIDTH * UNIT), MARGIN * 2 + ROWS * UNIT + footer.HEIGHT)
         self._placed_for: object = None          # the target the window was last placed for
+        self._glide: dict[str, QRectF] = {}      # cursor -> where it is drawn now
+        self._flash: dict[tuple[int, int], float] = {}   # key -> what is left of its flash (1..0)
+        self._last = 0.0                          # time of the previous animation step
+        self._click: tuple[Key, float] | None = None     # the key the mouse button went down on, and when
         W.set_no_activate(int(self.winId()))     # winId() creates the native window: before the first show
+        if W.blur_behind(int(self.winId())):     # the blur fills the whole rectangle: cut it to the rounded panel
+            outline = QPainterPath()
+            outline.addRoundedRect(QRectF(self.rect()), RADIUS, RADIUS)
+            self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
 
     def on_target(self, target: Target) -> None:
         """A new target from the focus thread: hand it to the keyboard and run the timer while there is work."""
@@ -80,13 +101,63 @@ class KeyboardWindow(QWidget):
             if self._placed_for != self.kb.target:
                 self._place()
             if not self.isVisible():
+                self._glide.clear()
+                self._flash.clear()
+                self._last = time.monotonic()
+                self.setWindowOpacity(0.0)
                 self.show()
+            self.animate(time.monotonic())
             self.update()
         elif self.isVisible():
             self.hide()
             self._placed_for = None
         if not self.kb.busy:
             self.timer.stop()
+
+    def animate(self, now: float) -> None:
+        """Advance the fade, the gliding cursors and the key flashes to `now`."""
+        dt, self._last = max(0.0, now - self._last), now
+        if (opacity := self.windowOpacity()) < 1.0:
+            self.setWindowOpacity(min(1.0, opacity + dt / FADE_S))
+        inp = self.kb.input
+        self._flash = {at: v - dt / FLASH_S for at, v in self._flash.items() if v > dt / FLASH_S}
+        self._flash.update(dict.fromkeys(inp.flashes, 1.0))
+        inp.flashes.clear()
+        t = 1.0 - math.exp(-dt / GLIDE_S)
+        for name in ("grid", "left", "right"):
+            if (key := key_at(inp.layer, inp.shift, inp.cursor(name))) is None:
+                self._glide.pop(name, None)
+                continue
+            to = self._rect(key)
+            was = self._glide.get(name, to)
+            self._glide[name] = QRectF(was.x() + (to.x() - was.x()) * t, was.y() + (to.y() - was.y()) * t,
+                                       was.width() + (to.width() - was.width()) * t, to.height())
+
+    @staticmethod
+    def _rect(k: Key) -> QRectF:
+        """Where a key is drawn."""
+        return QRectF(MARGIN + k.x * UNIT + GAP / 2, MARGIN + k.row * UNIT + GAP / 2, k.w * UNIT - GAP, UNIT - GAP)
+
+    def _key_under(self, e: QMouseEvent) -> Key | None:
+        """The key under the mouse."""
+        pos = e.position()
+        inp = self.kb.input
+        return next((k for row in rows(inp.layer, inp.shift) for k in row if self._rect(k).contains(pos)), None)
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        """Remember the key: it is typed on release (a long press types its Polish letter)."""
+        key = self._key_under(e) if e.button() == Qt.MouseButton.LeftButton else None
+        self._click = None if key is None else (key, time.monotonic())
+
+    def mouseReleaseEvent(self, e: QMouseEvent) -> None:
+        """Type the clicked key when the button comes up still over it."""
+        click, self._click = self._click, None
+        if click is None or e.button() != Qt.MouseButton.LeftButton or self._key_under(e) != click[0]:
+            return
+        now = time.monotonic()
+        for action in self.kb.input.click(click[0], now - click[1]):
+            self.kb.perform(action, now)
+        self.update()
 
     def _place(self) -> None:
         """Put the window under (or above) the field on the field's screen, within its work area."""
@@ -100,7 +171,8 @@ class KeyboardWindow(QWidget):
         screen = screens[hit[1]] if hit is not None else (QGuiApplication.primaryScreen() or screens[0])
         a = screen.availableGeometry()
         work = (a.left(), a.top(), a.left() + a.width(), a.top() + a.height())
-        x, y = place(hit[0] if hit is not None else None, self.width(), self.height(), work, FIELD_GAP)
+        put = place_clear if W.foreground_window()[1] in START_PROGRAMS else place
+        x, y = put(hit[0] if hit is not None else None, self.width(), self.height(), work, FIELD_GAP)
         self.move(x, y)
 
     def closeEvent(self, e: QCloseEvent) -> None:
@@ -111,50 +183,64 @@ class KeyboardWindow(QWidget):
 
     # ---------------- drawing ----------------
     def paintEvent(self, e: QPaintEvent) -> None:
-        """The panel, the keys of the current layer with the three cursors, and the controls hint."""
+        """The glass panel, the keys, the gliding cursors over them, the labels on top and the footer."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(QColor(BORDER), 1))
-        p.setBrush(QColor(CARD))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+        self._panel(p)
         inp = self.kb.input
         held = inp.pressed()
+        keys = [k for row in rows(inp.layer, inp.shift) for k in row]
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+        for k in keys:
+            p.setBrush(QColor(255, 255, 255, KEY_ALPHA * 3 if k.kind == SHIFT and inp.shift else KEY_ALPHA))
+            p.drawRoundedRect(self._rect(k), 9, 9)
+        self._cursors(p)
+        p.setPen(Qt.PenStyle.NoPen)
+        for k in keys:
+            at = (k.row, k.col)
+            if strength := 1.0 if at in held else self._flash.get(at, 0.0):
+                p.setBrush(_tint(ACCENT, round(255 * strength)))
+                p.drawRoundedRect(self._rect(k), 8, 8)
         font = QFont(self.font())
         font.setPixelSize(22)
         small = QFont(self.font())
         small.setPixelSize(11)
-        for row in rows(inp.layer, inp.shift):
-            for k in row:
-                at = (k.row, k.col)
-                self._key(p, k, (font, small), (at in held, at == inp.grid, at == inp.left, at == inp.right, k.kind == SHIFT and inp.shift))
-        small.setPixelSize(12)
-        p.setFont(small)
-        p.setPen(QColor(DIM))
-        p.drawText(QRectF(MARGIN, MARGIN + ROWS * UNIT, WIDTH * UNIT, HINT_H), Qt.AlignmentFlag.AlignCenter,
-                   _("□ usuń · △ spacja · Options Enter · ○ zamknij · L1 wielkie · R1 symbole · przytrzymaj literę: ą ę ś…"))
+        for k in keys:
+            self._label(p, k, (font, small))
+        footer.paint(p, QRectF(MARGIN + GAP / 2, MARGIN + ROWS * UNIT, WIDTH * UNIT - GAP, footer.HEIGHT), self.kb.held, self.font())
         p.end()
 
-    @staticmethod
-    def _key(p: QPainter, k: Key, fonts: tuple[QFont, QFont], state: tuple[bool, bool, bool, bool, bool]) -> None:
-        """One key: its background (stick cursors tint it, a held key is bright), the grid cursor's outline, label and hint.
-
-        state = (held by a typing button, the grid cursor, the left stick, the right stick, an active shift key).
-        """
-        font, small = fonts
-        pressed, grid, left, right, on = state
-        r = QRectF(MARGIN + k.x * UNIT + GAP / 2, MARGIN + k.row * UNIT + GAP / 2, k.w * UNIT - GAP, UNIT - GAP)
-        bg = ACCENT if pressed else ACCENT_HI if (left and right) else LEFT_BG if left else RIGHT_BG if right else \
-            CARD_HI if on else TRACK
-        p.setPen(QPen(QColor(FG if grid else LINE), 3 if grid else 1))
-        p.setBrush(QColor(bg))
-        p.drawRoundedRect(r, 8, 8)
-        if left or right:                                   # a small mark of which stick points here
+    def _panel(self, p: QPainter) -> None:
+        """The glass: a tinted gradient, a sheen on the upper part and an edge that is brighter at the top."""
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        for stops in (((0.0, QColor(46, 54, 74, PANEL_ALPHA)), (1.0, QColor(15, 18, 27, PANEL_ALPHA + 12))),
+                      ((0.0, QColor(255, 255, 255, 34)), (0.35, QColor(255, 255, 255, 6)), (1.0, QColor(255, 255, 255, 0)))):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(ACCENT_HI if left else OK))
-            p.drawEllipse(QRectF(r.left() + 6, r.bottom() - 10, 5, 5))
-            if left and right:
-                p.setBrush(QColor(OK))
-                p.drawEllipse(QRectF(r.left() + 13, r.bottom() - 10, 5, 5))
+            p.setBrush(_gradient(r, stops))
+            p.drawRoundedRect(r, RADIUS, RADIUS)
+        edge = _gradient(r, ((0.0, QColor(255, 255, 255, 120)), (1.0, QColor(255, 255, 255, 35))))
+        p.setPen(QPen(edge, 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, RADIUS, RADIUS)
+
+    def _cursors(self, p: QPainter) -> None:
+        """The stick cursors (tinted, with a dot) and the grid cursor (an outline) where the animation has them."""
+        p.setPen(Qt.PenStyle.NoPen)
+        for name, bg, dot, offset in (("left", LEFT_BG, ACCENT_HI, 6), ("right", RIGHT_BG, OK, 13)):
+            if (r := self._glide.get(name)) is not None:
+                p.setBrush(_tint(bg, CURSOR_ALPHA))
+                p.drawRoundedRect(r, 8, 8)
+                p.setBrush(QColor(dot))
+                p.drawEllipse(QRectF(r.left() + offset, r.bottom() - 10, 5, 5))
+        if (r := self._glide.get("grid")) is not None:
+            p.setPen(QPen(QColor(FG), 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, 8, 8)
+
+    def _label(self, p: QPainter, k: Key, fonts: tuple[QFont, QFont]) -> None:
+        """A key's label and the hint of its Polish letter."""
+        font, small = fonts
+        r = self._rect(k)
         p.setFont(font)
         p.setPen(QColor(FG))
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, k.label)
@@ -162,6 +248,21 @@ class KeyboardWindow(QWidget):
             p.setFont(small)
             p.setPen(QColor(DIM))
             p.drawText(r.adjusted(0, 3, -6, 0), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop, v)
+
+
+def _gradient(r: QRectF, stops: tuple[tuple[float, QColor], ...]) -> QLinearGradient:
+    """A top-to-bottom gradient over r."""
+    g = QLinearGradient(r.left(), r.top(), r.left(), r.bottom())
+    for at, colour in stops:
+        g.setColorAt(at, colour)
+    return g
+
+
+def _tint(colour: str, alpha: int) -> QColor:
+    """A style colour made see-through."""
+    c = QColor(colour)
+    c.setAlpha(alpha)
+    return c
 
 
 window: KeyboardWindow | None = None
