@@ -1,6 +1,7 @@
 """On-screen keyboard focus watch (rx_osk_focus): the thread loop with a scripted reader instead of UI Automation.
 
 When it reads, what it logs (names only in debug mode), how long it waits, read errors, dismiss from another thread,
+UIA opened only while active and released after a while inactive, the receiver's own window never read through UIA,
 no UIA at all, and the real thread ending on S.stop.
 """
 import contextlib, io, os, sys, threading
@@ -38,76 +39,109 @@ def out_of(fn):
 
 
 changes = []
-on = [True]
-w = OF.FocusWatch(lambda wake: r, lambda t: changes.append((t[0], t[1])), is_active=lambda: on[0])
+on = [False]
+own = [False]
+opened = []
+def open_reader(wake):
+    opened.append(True)
+    r.closed = False
+    return r
+
+w = OF.FocusWatch(open_reader, lambda t: changes.append((t[0], t[1])), is_active=lambda: on[0], own_foreground=lambda: own[0])
 r = Reader()
 C.OSK_DEBUG = False
 
+# ---------- UIA only while active ----------
+check(w.step(-1.0) == OF.INACTIVE_S and not opened and w.reader is None, "inactive: UIA is not even opened")
+on[0] = True
+
 # ---------- reading, delays, waits ----------
-check(w.step(r, 0.0) == OF.IDLE_S and r.names == [False], "nothing focused, events: the idle wait; names not read without debug")
+check(w.step(0.0) == OF.IDLE_S and r.names == [False], "nothing focused, events: the idle wait; names not read without debug")
 r.cur = edit
-wait, out = out_of(lambda: w.step(r, 1.0))
+wait, out = out_of(lambda: w.step(1.0))
 check(abs(wait - w.tracker.show_s) < 1e-9 and not changes, "a text field: wait only until the show delay")
 check(out == "", "without debug nothing about the control is logged")
-wait = w.step(r, 1.06)
+wait = w.step(1.06)
 check(changes == [(True, 1)] and wait == OF.POLL_S, "shown: on_change called; while shown the field is re-read every POLL_S")
 r.cur = item
-check(w.step(r, 1.2) == OF.POLL_S, "leaving while shown: re-read every POLL_S (shorter than the hide delay)")
-check(abs(w.step(r, 1.36) - 0.09) < 1e-9, "the last wait stops at the hide deadline")
-w.step(r, 1.46)
+check(w.step(1.2) == OF.POLL_S, "leaving while shown: re-read every POLL_S (shorter than the hide delay)")
+check(abs(w.step(1.36) - 0.09) < 1e-9, "the last wait stops at the hide deadline")
+w.step(1.46)
 check(changes[-1] == (False, 2), "hidden after the delay")
-check(w.step(Reader(events=False), 2.0) == OF.POLL_S, "without events: polling every POLL_S")
+check(opened == [True], "active: opened once, on the first pass")
+check(OF.FocusWatch(lambda wake: Reader(events=False), is_active=lambda: True, own_foreground=lambda: False).step(2.0) == OF.POLL_S,
+      "without events: polling every POLL_S")
 
 # ---------- debug log ----------
 C.OSK_DEBUG = True
 r.cur = edit
-_, out = out_of(lambda: w.step(r, 3.0))
+_, out = out_of(lambda: w.step(3.0))
 check("SHOW (edit)" in out and "Secret page title" in out and r.names[-1] is True, "debug: the verdict with the control's name")
-_, out = out_of(lambda: w.step(r, 3.01))
+_, out = out_of(lambda: w.step(3.01))
 check(out == "", "debug: the same control again is not logged twice")
-_, out = out_of(lambda: w.step(r, 3.1))
+_, out = out_of(lambda: w.step(3.1))
 check("Keyboard: show" in out and "generation 3" in out, "debug: the show is logged with the generation")
 C.OSK_DEBUG = False
 
 # ---------- read errors ----------
 r.cur = OSError("element gone")
-_, out = out_of(lambda: w.step(r, 4.0))
+_, out = out_of(lambda: w.step(4.0))
 check("focus read failed" in out and w.tracker.visible, "a read error counts as nothing focused (logged once, hide pending)")
-_, out = out_of(lambda: w.step(r, 4.1))
+_, out = out_of(lambda: w.step(4.1))
 check(out == "", "repeated errors are not logged again without debug")
-w.step(r, 4.3)
+w.step(4.3)
 check(not w.tracker.visible, "the error persisting hides the keyboard after the delay")
 r.cur = edit
-w.step(r, 5.0)
-w.step(r, 5.1)
+w.step(5.0)
+w.step(5.1)
 check(w.tracker.visible and w._errors == 0, "a good read after errors: shown again, the error count reset")
 
 # ---------- dismiss from another thread ----------
 th = threading.Thread(target=w.dismiss)
 th.start(); th.join()
 check(w.tracker.visible and w.wake.is_set(), "dismiss from another thread only asks (the tracker belongs to the focus thread)")
-w.step(r, 5.2)
+w.step(5.2)
 check(not w.tracker.visible and changes[-1][0] is False, "the focus thread closes it on its next pass")
-w.step(r, 5.5)
+w.step(5.5)
 check(not w.tracker.visible, "and it stays closed on the same field")
 
 # ---------- inactive (feature / console mode off) ----------
 w.tracker.reset()
-w.step(r, 6.0); w.step(r, 6.1)
+w.step(6.0); w.step(6.1)
 check(w.tracker.visible, "shown again (a fresh start)")
 on[0] = False
 n = len(r.names)
-check(w.step(r, 7.0) == OF.INACTIVE_S and not w.tracker.visible and len(r.names) == n, "inactive: hidden, nothing read")
+check(w.step(7.0) == OF.INACTIVE_S and not w.tracker.visible and len(r.names) == n, "inactive: hidden, nothing read")
 check(w.heartbeat == 7.0, "the heartbeat moves on every pass, inactive too")
+w.step(7.0 + OF.CLOSE_AFTER_S - 0.1)
+check(w.reader is r and not r.closed, "briefly inactive: UIA kept")
+_, out = out_of(lambda: w.step(7.0 + OF.CLOSE_AFTER_S))
+check(w.reader is None and r.closed and "UI Automation released" in out,
+      "inactive for CLOSE_AFTER_S: the handler unregistered and UIA released (no system-wide focus events any more)")
+on[0] = True
+w.step(7.9 + OF.CLOSE_AFTER_S)
+check(len(opened) == 2 and w.reader is r, "active again: opened again")
+
+# ---------- the receiver's own window: no UIA call into our own process ----------
+n = len(r.names)
+r.cur = edit
+own[0] = True
+C.OSK_DEBUG = True
+_, out = out_of(lambda: w.step(20.0))
+C.OSK_DEBUG = False
+check(len(r.names) == n and "own window" in out and not w.tracker.visible, "own window in front: nothing read, hidden")
+own[0] = False
+on[0] = False
+w.step(20.1)
 
 # ---------- a moved field is published (the window follows it), a re-read of the same place is not ----------
 on[0] = True
-w.step(r, 8.0); w.step(r, 8.1)
+w.step(8.0); w.step(8.1)
 n = len(changes)
-w.step(r, 8.2)
+w.step(8.2)
 check(len(changes) == n, "the same field in the same place: nothing new published")
 r.cur = FocusInfo(EDIT, "RichEditBox", "", 1, True, True, False, False, True, (60, 60, 250, 90), (1, 2))
-w.step(r, 8.3)
+w.step(8.3)
 check(len(changes) == n + 1 and changes[-1][0] and w._sent[2] == (60, 60, 250, 90), "a moved field: the new rect is published")
 on[0] = False
 
@@ -129,8 +163,11 @@ check(not OF.active(), "no console controller yet: inactive")
 def no_uia(wake):
     raise ImportError("No module named 'comtypes'")
 
-_, out = out_of(lambda: OF.FocusWatch(no_uia).run())
-check("UI Automation unavailable" in out, "no UIA: logged and the thread ends (keyboard off, receiver unaffected)")
+nw = OF.FocusWatch(no_uia, is_active=lambda: True, own_foreground=lambda: False)
+_, out = out_of(lambda: nw.step(0.0))
+check("UI Automation unavailable" in out and nw.unavailable, "no UIA: logged, the keyboard off (receiver unaffected)")
+_, out = out_of(lambda: (nw.step(1.0), nw.step(2.0)))
+check(out == "", "no retry and no repeated log")
 
 # ---------- the real thread: reader made on the thread, events wake it, ends and closes on S.stop ----------
 r2 = Reader()
@@ -144,6 +181,8 @@ on[0] = True
 seen = []
 th = OF.start(lambda t: seen.append(t[0]), factory=factory)
 OF.watch.is_active = lambda: True
+OF.watch.own_foreground = lambda: False
+OF.watch.wake.set()
 check(wait_for(lambda: made == ["keyboard focus"]), "the reader is created on the focus thread")
 r2.cur = edit
 r2.wake()

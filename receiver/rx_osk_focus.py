@@ -8,7 +8,11 @@ element itself. Reading it is a cross-process call of 2-40 ms, so it never runs 
   events    the thread re-reads the focus on every FocusChanged event, and every IDLE_S anyway (a missed event)
   polling   without the event handler (registration refused) every POLL_S - the fallback
   shown     while the keyboard is shown the focused field is re-read every POLL_S: its window may move
-  inactive  the feature off (console.json keyboard), the console mode off and no debug: nothing is read
+  inactive  the feature off (console.json keyboard), the console mode off and no debug: nothing is read, and after
+            CLOSE_AFTER_S the UIA objects and the handler are released too - a registered FocusChanged handler makes every
+            program send its focus events to the receiver, so it exists only while the keyboard can be used
+  own window  the receiver's own window in the foreground is recognised from the window handle, without UIA: a UIA client
+            reading its own process waits on its own window thread (Qt, the UIA provider), which Microsoft warns can deadlock
 
 What it decides is rx_osk_rules' (verdict + FocusTracker); the result goes to on_change (the window connects a Qt signal
 there: never a direct call into Qt from this thread). UIA timeouts (IUIAutomation2) keep a hung target program from
@@ -29,6 +33,7 @@ from typing import Any, Final, Protocol
 import rx_console
 import rx_events as ev
 import rx_state as S
+import rx_winapi as W
 from rx_config import C
 from rx_i18n import _
 from rx_osk_rules import FocusInfo, FocusTracker, Target, describe, verdict
@@ -36,6 +41,7 @@ from rx_osk_rules import FocusInfo, FocusTracker, Target, describe, verdict
 POLL_S: Final = 0.15            # the fallback polling period, and the re-read period while the keyboard is shown
 IDLE_S: Final = 1.0             # with the event handler: a re-read this often anyway
 INACTIVE_S: Final = 0.5         # how often an inactive watch looks whether it should start
+CLOSE_AFTER_S: Final = 5.0      # inactive this long: UIA released (the handler unregistered, COM uninitialised)
 UIA_TIMEOUT_MS: Final = 1000    # IUIAutomation2 connection / transaction timeout: a hung program answers no slower than this
 VALUE_PATTERN: Final = 10002    # UIA_ValuePatternId
 TEXT_PATTERN: Final = 10014     # UIA_TextPatternId
@@ -66,13 +72,17 @@ class FocusWatch:
     """The focus thread's state: the tracker, the debug log and what is published to the window."""
 
     def __init__(self, factory: ReaderFactory, on_change: Callable[[Target], None] | None = None,
-                 is_active: Callable[[], bool] = active) -> None:
+                 is_active: Callable[[], bool] = active, own_foreground: Callable[[], bool] | None = None) -> None:
         """Set up the watch.
 
         factory builds the reader on the thread; on_change gets a snapshot of the target after every change (on this thread:
         the window connects a Qt signal's emit, nothing else may be done there).
         """
         self.factory, self.on_change, self.is_active = factory, on_change, is_active
+        self.own_foreground = own_foreground or self._own_foreground
+        self.reader: Reader | None = None     # opened when the watch becomes active, closed after CLOSE_AFTER_S inactive
+        self.unavailable = False              # opening UIA failed: the keyboard stays off (logged once)
+        self._inactive_since: float | None = None
         self.tracker = FocusTracker()
         self.wake = threading.Event()
         self.heartbeat = time.monotonic()     # the last loop pass (a watchdog compares it with the clock)
@@ -83,34 +93,38 @@ class FocusWatch:
         self._sent: Target = self.tracker.snapshot()   # the last snapshot given to on_change
 
     def run(self) -> None:
-        """The thread body: open the reader, step until S.stop, close the reader; no UIA = log it once and end."""
-        try:
-            reader = self.factory(self.wake.set)
-        except Exception as e:  # noqa: BLE001 - comtypes import / COM / GetModule can fail in many ways: the keyboard is off then
-            print(f"Keyboard: UI Automation unavailable ({e!r}) - on-screen keyboard off")
-            ev.warn(_("Klawiatura ekranowa: brak UI Automation ({err}) - klawiatura wyłączona").format(err=repr(e)))
-            return
-        print(f"Keyboard: focus watch running ({'UI Automation events' if reader.events else 'polling'})")
+        """The thread body: step until S.stop, then release UIA (on this thread, where COM was initialised)."""
         try:
             while not S.stop.is_set():
                 self.wake.clear()             # before the read: an event during it makes the wait return at once
-                self.wake.wait(self.step(reader, time.monotonic()))
+                self.wake.wait(self.step(time.monotonic()))
         finally:
-            reader.close()
+            self._close()
 
-    def step(self, reader: Reader, now: float) -> float:
+    def step(self, now: float) -> float:
         """One pass: read the focus (when active), feed the tracker, publish a change; returns how long to wait for the next one."""
         self.heartbeat = now
-        if not self.is_active():
+        if not self.is_active() or self.unavailable:
             self.tracker.reset()
             self._publish("inactive")
             self._last_line = ""
+            if self._inactive_since is None:
+                self._inactive_since = now
+            elif self.reader is not None and now - self._inactive_since >= CLOSE_AFTER_S:
+                self._close()
+            return INACTIVE_S
+        self._inactive_since = None
+        reader = self.reader or self._open()
+        if reader is None:
             return INACTIVE_S
         debug = bool(getattr(C, "OSK_DEBUG", False))
         t0 = time.perf_counter()
-        info = self._read(reader, debug)
+        if self.own_foreground():             # the receiver's own window: no UIA call into our own process
+            info, ok, why = None, False, "own window"
+        else:
+            info = self._read(reader, debug)
+            ok, why = verdict(info, self.own_pid)
         took = (time.perf_counter() - t0) * 1000
-        ok, why = verdict(info, self.own_pid)
         if debug:
             self._log(info, ok, why, took)
         self.tracker.feed(info, ok, now)
@@ -125,6 +139,33 @@ class FocusWatch:
         """Circle on the pad: close the keyboard until the focus moves to another field; any thread (the tracker is the focus thread's)."""
         self._dismiss = True
         self.wake.set()
+
+    def _open(self) -> Reader | None:
+        """Create the reader (UIA) on this thread; a failure is logged once and keeps the keyboard off."""
+        try:
+            self.reader = self.factory(self.wake.set)
+        except Exception as e:  # noqa: BLE001 - comtypes import / COM / GetModule can fail in many ways: the keyboard is off then
+            self.unavailable = True
+            print(f"Keyboard: UI Automation unavailable ({e!r}) - on-screen keyboard off")
+            ev.warn(_("Klawiatura ekranowa: brak UI Automation ({err}) - klawiatura wyłączona").format(err=repr(e)))
+            return None
+        print(f"Keyboard: focus watch on ({'UI Automation events' if self.reader.events else 'polling'})")
+        return self.reader
+
+    def _close(self) -> None:
+        """Release the reader: the handler unregistered, the COM objects freed (the watch went inactive, or shutdown)."""
+        if (reader := self.reader) is None:
+            return
+        self.reader = None
+        try:
+            reader.close()
+        except Exception as e:  # noqa: BLE001 - COM at release: nothing more to do about it, the next open starts clean
+            print(f"Keyboard: closing UI Automation failed ({e!r})")
+        print("Keyboard: focus watch off (UI Automation released)")
+
+    def _own_foreground(self) -> bool:
+        """The foreground window belongs to this process (the receiver's window, or the keyboard's own)."""
+        return W.foreground_pid() == self.own_pid
 
     def _read(self, reader: Reader, debug: bool) -> FocusInfo | None:
         """Read the focused control; an error (the element vanished, a timeout) counts as nothing focused."""
