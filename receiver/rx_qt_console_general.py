@@ -6,30 +6,19 @@ rx_general.RESTART_KEYS (sockets, window start) count after a restart, and Save 
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QLayout, QLineEdit, QWidget
+from PySide6.QtWidgets import QCheckBox, QLayout, QLineEdit, QWidget
 
 import rx_general
 from rx_i18n import _
 from rx_qt_console_util import TabBase
-from rx_qt_widgets import Combo, field, group, label, spinbox
+from rx_qt_number import NumberInput
+from rx_qt_widgets import Combo, field, group, label
 from rx_settings import (DSU_CLIENT_LIMITS, PORT_LIMITS, PS_HOLD_LIMITS, SCROLL_LIMITS,
                          STALE_LIMITS, UNPLUG_LIMITS, GeneralConfig, ip_list)
 
 CHANNEL_TEXT = {"stable": "stable: tylko podpisane wydania (zalecane)", "main": "main: gałąź main, bez weryfikacji podpisu"}
 HOLD_TEXT = {"gamebar": "Game Bar (Win + G)", "bigpicture": "Steam Big Picture", "none": "nic"}
 SHARE_TEXT = {"screenshot": "Zrzut ekranu (Win + PrtScr)", "capture": "Nagrywanie Game Bar", "none": "nic"}
-
-
-def _decimal(lo: float, hi: float, step: float, suffix: str = "") -> QDoubleSpinBox:
-    """A decimal field; like the Sender tab's, it takes the wheel only when it has the focus (no change while scrolling the page)."""
-    box = QDoubleSpinBox()
-    box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-    box.setDecimals(2)
-    box.setRange(lo, hi)
-    box.setSingleStep(step)
-    box.setSuffix(suffix)
-    return box
 
 
 class GeneralTab(TabBase):
@@ -43,17 +32,17 @@ class GeneralTab(TabBase):
         self.g_low_notify = QCheckBox(_("Powiadomienie w zasobniku o niskiej baterii"))
         self.g_ps_mod = QCheckBox(_("PS jako klawisz skrótów (krótkie PS trafia do gry dopiero po puszczeniu)"))
         self.g_ps_hold = Combo([(k, _(v)) for k, v in HOLD_TEXT.items()])
-        self.g_ps_hold_s = _decimal(*PS_HOLD_LIMITS, 0.1, " s")
+        self.g_ps_hold_s = NumberInput(*PS_HOLD_LIMITS, 0.1, "s", 2)
         self.g_ps_share = Combo([(k, _(v)) for k, v in SHARE_TEXT.items()])
-        self.g_stale = _decimal(*STALE_LIMITS, 0.1, " s")
-        self.g_unplug = _decimal(*UNPLUG_LIMITS, 1.0, " s")
-        self.g_scroll = _decimal(*SCROLL_LIMITS, 0.05)
+        self.g_stale = NumberInput(*STALE_LIMITS, 0.1, "s", 2)
+        self.g_unplug = NumberInput(*UNPLUG_LIMITS, 1.0, "s", 2)
+        self.g_scroll = NumberInput(*SCROLL_LIMITS, 0.05, "×", 2)
         self.g_natural = QCheckBox(_("Przewijanie naturalne (treść idzie za palcami)"))
-        self.g_in_port = spinbox(*PORT_LIMITS)
+        self.g_in_port = NumberInput(*PORT_LIMITS, steppers=False)
         self.g_in_bind = QLineEdit()
-        self.g_dsu_port = spinbox(*PORT_LIMITS)
+        self.g_dsu_port = NumberInput(*PORT_LIMITS, steppers=False)
         self.g_dsu_bind = QLineEdit()
-        self.g_dsu_clients = spinbox(*DSU_CLIENT_LIMITS)
+        self.g_dsu_clients = NumberInput(*DSU_CLIENT_LIMITS)
         self.g_dsu_allow = QLineEdit()
         self.g_dsu_allow.setPlaceholderText(_("puste = każdy"))
         self.g_topmost = QCheckBox(_("Okno zawsze na wierzchu"))

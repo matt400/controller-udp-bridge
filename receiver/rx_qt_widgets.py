@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSlider, QSpinBox,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSlider,
                                QStackedWidget, QToolTip, QVBoxLayout, QWidget)
 
-from rx_qt_style import ACCENT_HI, CHARGE, LINE, OK, TRACK, px, set_prop
+from rx_qt_style import ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:
@@ -85,25 +85,6 @@ class _FocusWheel(_WheelBase):
             e.ignore()
 
 
-class _SpinBox(_FocusWheel, QSpinBox):
-    """A number field that reacts to the wheel only when focused, so scrolling a panel does not change values."""
-
-
-def spinbox(lo: int, hi: int, step: int = 1, suffix: str = "") -> QSpinBox:
-    """A number field (the wheel changes it only after a click into it).
-
-    The style sheet's padding does not move the QSpinBox text field (the text sticks to the left edge, unlike QLineEdit
-    / QComboBox) - the left gap is made through the inner field's text margins.
-    """
-    box = _SpinBox()
-    box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)     # a wheel over the field must not take focus and change the value
-    box.setRange(lo, hi)
-    box.setSingleStep(step)
-    box.setSuffix(suffix)
-    box.lineEdit().setTextMargins(px(10), 0, 0, 0)
-    return box
-
-
 def icon_label(name: str, size: int = 22) -> QLabel:
     """A pad button icon as a QLabel (the full name in the tooltip)."""
     from rx_qt_icons import pixmap, tip
@@ -156,8 +137,8 @@ def pair(a: QWidget, b: QWidget) -> QHBoxLayout:
     """Two fields side by side, equal width."""
     row = QHBoxLayout()
     row.setSpacing(12)
-    row.addWidget(a, 1)
-    row.addWidget(b, 1)
+    row.addWidget(a, 1, Qt.AlignmentFlag.AlignTop)      # captions stay level when one side is taller (helper line)
+    row.addWidget(b, 1, Qt.AlignmentFlag.AlignTop)
     return row
 
 
@@ -199,6 +180,9 @@ class Combo(QComboBox):
         """Build the list from `items`; `changed` fires only on user selection (activated), the tooltip follows the current item."""
         super().__init__()
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)    # the focus ring means keyboard / pad, as on buttons
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)  # repaint the chevron when the mouse enters or leaves
+        self.setPlaceholderText("—")                    # shown while there is nothing to choose
         self.setIconSize(QSize(22, 22))
         # a long item does not stretch the window - the list takes the width from the layout, the text is elided
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -218,6 +202,7 @@ class Combo(QComboBox):
                 self.setItemData(self.count() - 1, tip(ic[0]), Qt.ItemDataRole.ToolTipRole)
             else:
                 self.addItem(text, value)
+        self.setCurrentIndex(0 if self.count() else -1)     # with a placeholder Qt does not pick the first item by itself
         self.blockSignals(False)
         self.setToolTip(self.itemData(self.currentIndex(), Qt.ItemDataRole.ToolTipRole) or "")
 
@@ -233,13 +218,44 @@ class Combo(QComboBox):
         """Ignore the wheel: it should scroll the panel, not change the list under the cursor."""
         e.ignore()
 
+    def showPopup(self) -> None:
+        """Open the list and turn the chevron up. Qt closes it on Escape and on a click outside."""
+        super().showPopup()
+        self.update()
+
+    def hidePopup(self) -> None:
+        """Close the list and turn the chevron back."""
+        super().hidePopup()
+        self.update()
+
+    def is_open(self) -> bool:
+        """Whether the list is showing."""
+        return bool(self.view().isVisible())
+
+    def paintEvent(self, e: QPaintEvent) -> None:
+        """The styled box, then the chevron: a style sheet that sizes the drop-down leaves Qt with no arrow of its own."""
+        super().paintEvent(e)
+        if not self.isEnabled():
+            colour = MUTED
+        else:
+            colour = ACCENT_HI if self.is_open() or self.hasFocus() else FG if self.underMouse() else DIM
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(colour), max(1.5, px(2) * 0.9))
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        x, y, r = self.width() - px(15), self.height() / 2, px(4)
+        tip = -r / 2 if self.is_open() else r / 2
+        p.drawPolyline([QPointF(x - r, y - tip), QPointF(x, y + tip), QPointF(x + r, y - tip)])
+
 
 class _Slider(_FocusWheel, QSlider):
     """A slider that reacts to the wheel only when focused, so scrolling a panel does not change values."""
 
 
 class SliderRow(QWidget):
-    """A caption + value above a slider. Values are in display units; unit: "%", "x" (e.g. 1.25×) or ""."""
+    """A caption + value above a slider. Values are in display units; unit: "%", "x" (e.g. 1.25×), "ms" or ""."""
 
     changed = Signal(float)      # only after a user move, not after set()
 
@@ -265,7 +281,9 @@ class SliderRow(QWidget):
         """The displayed value text: from fmt, or by unit."""
         if self.fmt is not None:
             return self.fmt(v)
-        return f"{round(v)}%" if self.unit == "%" else f"{v:.2f}×" if self.unit == "x" else str(round(v))
+        if self.unit == "x":
+            return f"{v:.2f}×"
+        return f"{round(v)}%" if self.unit == "%" else f"{round(v)} {self.unit}".rstrip()
 
     def value(self) -> float:
         """The current value in display units (lo + position * step)."""

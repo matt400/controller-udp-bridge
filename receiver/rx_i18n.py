@@ -468,9 +468,12 @@ EN: Final[dict[str, str]] = {
     "Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie.":
         "Touchpad as a mouse (PS + touchpad click toggles). Changes apply right after saving.",
     "Czułość kursora": "Cursor sensitivity",
-    "Kursor stoi po wciśnięciu i puszczeniu kliku [ms]": "Cursor holds still after press and release [ms]",
-    "Cofnij ruch sprzed kliknięcia [ms] (docisk palca przesuwa kursor)":
-        "Undo movement before the click [ms] (pressing the finger moves the cursor)",
+    "Kursor stoi po wciśnięciu i puszczeniu kliku": "Cursor holds still after press and release",
+    "Cofnij ruch sprzed kliknięcia (docisk palca przesuwa kursor)":
+        "Undo movement before the click (pressing the finger moves the cursor)",
+    "godz.": "h",
+    "To nie jest poprawna wartość. Zakres: {r}": "That is not a valid value. Range: {r}",
+    "Poprawiono do zakresu {r}": "Corrected to the range {r}",
     "Przeciąganie z wciśniętym klikiem zaczyna się po (jednostki touchpada)":
         "Dragging with the click held starts after (touchpad units)",
     "Domyślne": "Defaults",

@@ -15,8 +15,9 @@ from rx_config import C
 from rx_qt_icons import icon
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
+from rx_qt_number import NumberInput
 from rx_qt_widgets import (Combo, button, field, group, icon_button, icon_label, input_items,
-                           label, pair, spinbox)
+                           label, pair)
 from rx_settings import (DEFAULT_PAD, LIGHT_MODES, LOW_PCT, WOL_BUTTONS, WOL_HOLD_MS, LightbarConfig,
                          PadLight, WolConfig)
 from rx_qt_console_util import TabBase, wrap
@@ -33,7 +34,7 @@ class LightWolTabs(TabBase):
         """The Lightbar tab: the low battery threshold and the per-pad colour / mode / blinking / game override."""
         self._lights: dict[str, PadLight] = {}
         self._color, self._light_key, self._loading = "", self._saved_scope(SCOPE_LIGHT), False
-        self.low_pct = spinbox(*LOW_PCT, 1, " %")
+        self.low_pct = NumberInput(*LOW_PCT, 1, "%", presets=(10, 20, 30))
         low = group(_("NISKA BATERIA"),
                     field(_("Próg niskiej baterii"), self.low_pct),
                     label(_("Ten sam próg ma ostrzeżenie na karcie pada i powiadomienie z zasobnika. Ładujący się pad "
@@ -137,7 +138,7 @@ class LightWolTabs(TabBase):
         self.wol_on = QCheckBox(_("Budzenie komputera z pada"))
         self.wol_on.setIcon(icon("wake"))
         self.wol_btn = Combo(input_items(WOL_BUTTONS, text=True))
-        self.wol_hold = spinbox(*WOL_HOLD_MS, 100, " ms")
+        self.wol_hold = NumberInput(*WOL_HOLD_MS, 100, "ms", presets=(500, 1000, 2000))
         combo = QHBoxLayout()
         combo.setSpacing(8)
         combo.addWidget(icon_label("ps"))

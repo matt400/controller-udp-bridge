@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QDoubleSpinBox, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
 
 import cfgspec
 import rx_sender_cfg
@@ -23,7 +23,8 @@ import rx_state as S
 from proto import CFGR_NO_KEY, CFGR_OFF
 from rx_i18n import _
 from rx_qt_style import set_prop
-from rx_qt_widgets import Combo, button, group, label, spinbox
+from rx_qt_number import NumberInput
+from rx_qt_widgets import Combo, button, group, label
 
 REFRESH_MS = 700
 
@@ -195,7 +196,7 @@ class _Row:
         lay.addWidget(self.badge)
 
     def _make_control(self) -> QWidget:
-        """The control for the setting's kind: a switch, a whole-number field, a decimal field or a list."""
+        """The control for the setting's kind: a switch, a number field or a list."""
         spec, info = self.spec, self.info
         control: QWidget
         if spec.kind == cfgspec.KIND_BOOL:
@@ -205,17 +206,11 @@ class _Row:
             names = _choices()[self.name]
             control = Combo([(c, names[c]) for c in spec.choices])
             control.changed.connect(self._edited)
-        elif spec.kind == cfgspec.KIND_INT:
-            control = spinbox(int(spec.lo), int(spec.hi), 1, info.unit)
-            control.valueChanged.connect(self._edited)
         else:
-            control = QDoubleSpinBox()
-            control.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-            control.setDecimals(info.decimals)
-            control.setRange(spec.lo, spec.hi)
-            control.setSingleStep(10.0 ** -max(info.decimals - 1, 0))
-            control.setSuffix(info.unit)
-            control.valueChanged.connect(self._edited)
+            decimals = 0 if spec.kind == cfgspec.KIND_INT else info.decimals
+            step = 1.0 if decimals == 0 else 10.0 ** -max(decimals - 1, 0)
+            control = NumberInput(spec.lo, spec.hi, step, info.unit, decimals)
+            control.changed.connect(self._edited)
         return control
 
     def value(self) -> cfgspec.Value:
@@ -225,10 +220,9 @@ class _Row:
             return bool(c.isChecked())
         if isinstance(c, Combo):
             return str(c.currentData())
-        if isinstance(c, QSpinBox):
-            return int(c.value())
-        assert isinstance(c, QDoubleSpinBox)
-        return round(c.value(), self.info.decimals)
+        assert isinstance(c, NumberInput)
+        number: int | float = c.value()
+        return number
 
     def show(self, value: cfgspec.Value) -> None:
         """Put ``value`` into the control without raising an edit."""
@@ -238,9 +232,7 @@ class _Row:
             c.setChecked(bool(value))
         elif isinstance(c, Combo):
             c.set_data(value)
-        elif isinstance(c, QSpinBox):
-            c.setValue(int(value))
-        elif isinstance(c, QDoubleSpinBox):
+        elif isinstance(c, NumberInput):
             c.setValue(float(value))
         c.blockSignals(False)
 
@@ -388,8 +380,9 @@ class SenderCfgPanel:
         if gen == self._gen:
             return
         self._gen = gen
-        for name in self.rows:
-            self._show_current(name)
+        for name, row_ in self.rows.items():
+            if not (isinstance(row_.control, NumberInput) and row_.control.field.isModified()):    # never overwrite typing
+                self._show_current(name)
             self._badge(name)
         self.refresh_btn.setEnabled(rx_sender_cfg.can_send())
 

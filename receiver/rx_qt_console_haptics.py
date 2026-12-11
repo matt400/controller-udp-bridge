@@ -18,7 +18,8 @@ import rx_state as S
 from rx_config import C
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
-from rx_qt_widgets import (Combo, SliderRow, button, field, group, label, pair, spinbox)
+from rx_qt_number import NumberInput
+from rx_qt_widgets import (Combo, SliderRow, button, field, group, label, pair)
 from rx_editor import level_text
 from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, RV_FREQ, RV_GAIN, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
@@ -59,8 +60,8 @@ class HapticsTab(TabBase):
         set_prop(self.hap_hm_note, "level", "warn")
         self.spk_on = QCheckBox(_("Głośnik pada (dźwięk gry) na tym padzie"))
         self.spk_on.toggled.connect(self._haptics_edited)
-        self.spk_gain = spinbox(*SPEAKER_GAIN, 5, " %")
-        self.spk_gain.valueChanged.connect(self._haptics_edited)
+        self.spk_gain = NumberInput(*SPEAKER_GAIN, 5, "%", presets=(50, 100, 150))
+        self.spk_gain.changed.connect(self._haptics_edited)
         self.spk_test = button(_("Test głośnika"))
         self.spk_test.clicked.connect(self._test_speaker)
         self.spk_note = label("", "dim", wrap=True)
