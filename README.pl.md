@@ -4,32 +4,35 @@
 
 > **Projekt w trakcie prac (WIP).** To jeszcze nie jest stabilny program: spodziewaj się błędów i zmian łamiących zgodność.
 
-Mostek UDP, który przenosi pady do komputera z Windows przez sieć lokalną: DualSense (PS5), DualShock 4, Xbox
-i Switch Pro. Na PC każdy z nich działa jako wirtualny pad (przez HIDMaestro): DualSense jako DualSense,
-DualShock 4 jako DualShock 4, Xbox i Switch Pro jako pad Xbox 360. Najwięcej daje DualSense: przyciski, gałki, żyroskop,
-touchpad, a w drugą stronę wibracje, lightbar, adaptacyjne triggery, haptyka i głośnik.
+Mostek UDP, który przenosi pady DualSense (PS5), DualShock 4, Xbox i Switch Pro do komputera z Windows przez sieć
+lokalną. Pad łączy się przez Bluetooth z **nadajnikiem** (małym urządzeniem z Linuksem w pobliżu, np. Raspberry Pi albo
+starym telefonem), a na PC działa jako wirtualny pad (przez HIDMaestro). Z długim kablem wideo do telewizora PC może
+stać w innym pokoju, a Ty grasz z kanapy.
 
-Pad łączy się przez Bluetooth z **nadajnikiem**, czyli małym urządzeniem z Linuksem w pobliżu, np. Raspberry Pi albo
-starym telefonem z postmarketOS. Nadajnik od razu wysyła do PC każdą zmianę stanu pada.
-
-Używam go razem z kablem HDMI 2.1 AOC: obraz i dźwięk idą z komputera do telewizora kablem, a pad przez ten mostek.
-Dzięki temu PC może stać w innym pokoju, a grasz z kanapy przed telewizorem.
-
-Na PC jest okno do sterowania wszystkim, także samym padem:
-- przełączenie obrazu i dźwięku na TV jednym skrótem (tryb konsoli),
-- remapowanie przycisków, gałek i żyroskopu, z profilami per pad i per gra,
-- touchpad jako mysz,
-- parowanie padów z nadajnikiem bez podchodzenia do niego,
-- pad master, któremu wolno więcej (np. gdy grają dzieci).
-
-![Okno receivera: pady z baterią i opóźnieniem, rysunek pada do remapowania](docs/img/main.png)
-
-Więcej zrzutów: [docs/FUNKCJE.pl.md](docs/FUNKCJE.pl.md#zrzuty-ekranu).
+Okno receivera obsługuje tryb konsoli (obraz i dźwięk na TV), remapowanie z profilami per pad i per gra, touchpad jako
+mysz, parowanie padów i pada master.
 
 ```
       Pad ──Bluetooth──> nadajnik (sender/) ──sieć, UDP 5005──> PC (receiver/) ──> wirtualny DualSense / DS4 / Xbox 360 ──> gry
                                                                        └──> serwer DSU (gyro dla emulatorów)
 ```
+
+## Zrzuty ekranu
+
+| | |
+|---|---|
+| ![Główne okno: pady z baterią i opóźnieniem, klik w część pada = remap](docs/img/main.png) | ![R2: efekt adaptacyjnego spustu](docs/img/remap_trigger.png) |
+| Główne okno: pady z baterią i opóźnieniem, klik w część pada = remap | R2: efekt adaptacyjnego spustu |
+| ![Widok Test: wejścia na żywo, żyroskop, dryf gałek](docs/img/test_view.png) | ![Self-test pada](docs/img/selftest.png) |
+| Widok Test: wejścia na żywo, żyroskop, dryf gałek | Self-test pada |
+| ![Parowanie padów z PC](docs/img/bt_drawer.png) | ![Diagnostyka: łącze sieciowe i Bluetooth](docs/img/diagnostics.png) |
+| Parowanie padów z PC | Diagnostyka: łącze sieciowe i Bluetooth |
+| ![Ustawienia → Tryb konsoli](docs/img/settings_console.png) | ![Ustawienia → Master](docs/img/settings_master.png) |
+| Ustawienia → Tryb konsoli | Ustawienia → Master |
+| ![Ustawienia → Pady](docs/img/settings_pads.png) | ![Ustawienia → Nadajnik](docs/img/settings_sender.png) |
+| Ustawienia → Pady | Ustawienia → Nadajnik |
+| ![Klawiatura ekranowa (tryb konsoli)](docs/img/osk.png) |  |
+| Klawiatura ekranowa (tryb konsoli) |  |
 
 ## Czego potrzebujesz
 
@@ -80,19 +83,11 @@ python receiver_controller.py --autostart on
 python receiver_controller.py
 ```
 
-- **Wirtualne pady:** [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro) (natywne pady DualSense, DualShock 4
-  i Xbox 360, rozwijany) receiver pobiera sam (~56 MB, chwilę po pierwszym starcie), w wersji przypiętej w repo;
-  nowsze przychodzą z aktualizacjami. HIDMaestro wymaga
-  **.NET 10** (Ustawienia → Pady proponują instalację) i **uprawnień administratora**, więc receiver uruchamia się jako
-  administrator. Okno UAC pojawia się tylko przy pierwszym starcie: potem receiver startuje przez zadanie Harmonogramu
-  z najwyższymi uprawnieniami (`DualSenseBridgeAdmin`, autostart tak samo). `--no-elevate` wyłącza samo podnoszenie
-  uprawnień (wtedy żaden wirtualny pad nie powstanie).
-- HIDMaestro to jedyny sterownik wirtualnych padów. Gdy nie może działać, gry nie widzą pada: okno mówi dlaczego
-  (karta pada, Ustawienia → Pady, dziennik), a pad próbuje ponownie przy następnym połączeniu.
-- Przy pierwszym starcie zapora Windows zapyta o dostęp do sieci. Zezwól w **sieciach prywatnych** (UDP 5005).
-- `--autostart on` uruchamia receiver zaraz po zalogowaniu do Windows (`--autostart off` wyłącza).
-- Receiver działa w zasobniku. Kliknij jego ikonę, żeby otworzyć okno.
-- Zapisz adres IP komputera (`ipconfig` → „Adres IPv4”, np. `192.168.1.10`). Będzie potrzebny nadajnikowi.
+- Receiver działa jako administrator i sam pobiera [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro).
+  HIDMaestro wymaga **.NET 10**: gdy go brakuje, Ustawienia → Pady kopiują polecenie instalacji, które uruchamiasz
+  w zwykłym terminalu. Z `--no-elevate` żaden wirtualny pad nie powstanie.
+- Zezwól receiverowi w zaporze Windows w **sieciach prywatnych** (UDP 5005).
+- Receiver działa w zasobniku. Zapisz adres IP komputera (`ipconfig`), będzie potrzebny nadajnikowi.
 
 ### 2. Nadajnik (Linux)
 
@@ -121,39 +116,23 @@ Usunięcie usługi: `sudo ./install-service.sh --remove`.
 2. Na padzie przytrzymaj **Create + PS**, aż lightbar zacznie szybko migać.
 3. Przy padzie na liście kliknij **Sparuj**.
 
-Potem wystarczy włączyć pada przyciskiem PS, a połączy się sam. Pojawi się w oknie i w grach.
-Kolejność graczy jest stała: pad 2 nie zostanie graczem 1, nawet gdy włączysz go pierwszy.
+Potem wystarczy przycisk PS: pad połączy się sam.
 
-## Pierwsze kroki
+### 4. Zabezpiecz połączenie
 
-- **Skróty pada:** ikona pada w menu bocznym pokazuje wszystkie skróty (np. PS + Share = zrzut ekranu).
-- **Tryb konsoli** (obraz i dźwięk na TV): w Ustawieniach → Tryb konsoli wybierz urządzenia audio TV i PC. Tryb
-  włącza się po połączeniu pada master, a dwa naciśnięcia R2 go przełączają (nie w trakcie gry).
-- **Remapowanie:** kliknij przycisk albo gałkę na rysunku pada w oknie. **Zapisz** zapisuje profil.
-- **Pełny ekran** (F11 albo ikona) to tryb TV: większe okno sterowane padem.
+W oknie: Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**, przytrzymaj na padzie **Create + Options**, potem
+wciśnij pokazaną tam sekwencję przycisków. Szczegóły: [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md).
 
 ## Aktualizacja
 
-Przycisk **Aktualizuj** w oknie pobiera nową wersję na PC i na nadajniku i uruchamia obie strony od nowa. Ustawienia i
-profile zostają, a receiver robi ich kopię (Ustawienia → Kopie). Domyślnie instalowane są tylko podpisane tagi wydań
-(`update_channel = "stable"`); dopóki repozytorium nie ma klucza podpisującego w `common/allowed_signers`, ustaw
-`update_channel = "main"` w `receiver.toml` i `sender.toml`, żeby śledzić gałąź main (bez weryfikacji). Nowa wersja,
-która nie wystartuje, sama się wycofuje (zob. [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md#aktualizacje)).
-
-Do codziennego użytku zobacz zalecaną konfigurację w [docs/KONFIGURACJA.pl.md](docs/KONFIGURACJA.pl.md#zalecana-konfiguracja-na-co-dzień)
-(sparowany klucz, `in_bind`, reguła zapory tylko dla sieci prywatnej, kanał aktualizacji).
+Przycisk **Aktualizuj** aktualizuje i uruchamia od nowa PC i nadajnik. Domyślnie (`update_channel = "stable"`)
+instalowane są tylko podpisane tagi wydań, a **żadne wydanie nie zostało jeszcze opublikowane**: żeby dostawać
+aktualizacje, ustaw `update_channel = "main"` (bez weryfikacji) w `receiver.toml` i `sender.toml`. Więcej:
+[docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md#aktualizacje).
 
 ## Problemy
 
-Najczęstsze:
-- **Pad nie pojawia się w grach:** karta pada i Ustawienia → Pady pokazują, czego brakuje (HIDMaestro jeszcze się
-  pobiera, .NET 10 albo uprawnienia administratora).
-- **„Nadajnik offline” w oknie:** zły `host` w `sender.toml`, zapora Windows (UDP 5005) albo nadajnik w innej sieci.
-- **Skoki opóźnienia:** nadajnik na Wi-Fi. Podłącz go kablem.
-
-Zabezpiecz połączenie: Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**, przytrzymaj na padzie Create + Options, potem wciśnij pokazaną tam sekwencję przycisków (albo ustaw ten sam `key` po obu stronach): [docs/BEZPIECZENSTWO.pl.md](docs/BEZPIECZENSTWO.pl.md).
-
-Pełna lista: [docs/PROBLEMY.pl.md](docs/PROBLEMY.pl.md).
+Zobacz [docs/PROBLEMY.pl.md](docs/PROBLEMY.pl.md).
 
 ## Więcej
 

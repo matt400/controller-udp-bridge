@@ -237,7 +237,7 @@ uprawnienia.
   wersji, nigdy z właśnie pobranej, więc wydanie nie może poręczyć samo za siebie. Tylko przewinięcie do przodu (bez
   cofania wersji, nic nie jest przepisywane), a tag wydania przesunięty na GitHubie jest odrzucany. Przejęte konto GitHub
   albo zły merge na `main` nie trafia więc do nikogo, dopóki ktoś z kluczem podpisującym go nie otaguje.
-- **Brak klucza w `common/allowed_signers`** (plik ma na razie tylko komentarze): kanał stable odmawia aktualizacji, a
+- **Brak podpisanego wydania** (klucz jest w `common/allowed_signers`, ale żaden tag `v*` nie został opublikowany): kanał stable odmawia aktualizacji, a
   okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml` (albo w Ustawienia → Ogólne dla odbiornika
   i Ustawienia → Nadajnik dla nadajnika), żeby śledzić gałąź main jak dotąd (`git pull --ff-only`, **bez weryfikacji**) -
   świadomy wybór. Kanał nadajnika zmienia się jak jego pozostałe ustawienia (tylko protokół v3 z poprawnym HMAC): wybiera

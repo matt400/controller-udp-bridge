@@ -6,7 +6,7 @@
   touchpad, gyro, game rumble and the lightbar colour, plus everything the DualSense adds: adaptive trigger effects,
   player LEDs and the mute LED set by the game, the mute button as a button, game HD haptics and the pad's speaker
   (opt-in, the composite pad). HIDMaestro is the only backend: it needs administrator rights and .NET 10 (Settings → Pads
-  offers to install it). It downloads itself from GitHub - the version pinned in `receiver/hm_pin.json` (a fixed link, the
+  copies the install command). It downloads itself from GitHub - the version pinned in `receiver/hm_pin.json` (a fixed link, the
   SHA-256 of every file checked), so a release the author publishes later is never installed on its own; the pin moves with
   a receiver update (only the DLL and its dependencies from the release zip, via HTTP Range), and the receiver starts as
   administrator (UAC; autostart task with highest privileges). An own `HIDMaestro.Core.dll` (Settings → Pads) takes effect
@@ -402,20 +402,3 @@
   - thread and process priorities, 1 ms timer on Windows,
   - sender (as root): CPU without deep sleep (PM QoS), process on the fastest cores and with a real-time scheduler -
     waking the CPU from sleep (on phones with a Snapdragon 845 up to ~6.5 ms) doesn't delay the pad or the ping.
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Main window](img/main.png) | ![Trigger effect on R2](img/remap_trigger.png) |
-| Pad cards (battery, pad → game latency), click a part of the pad to remap it | R2: adaptive trigger effect (click) |
-| ![Test view](img/test_view.png) | ![Sender Bluetooth](img/bt_drawer.png) |
-| Test view: live inputs, gyro, stick drift with a proposed deadzone | Sender Bluetooth: scan, pair, connect from the PC |
-| ![Diagnostics](img/diagnostics.png) | ![Settings: console mode](img/settings_console.png) |
-| Diagnostics: network link and Bluetooth link of each pad | Settings → Console mode |
-| ![Settings: master pad](img/settings_master.png) | ![Pad self-test](img/selftest.png) |
-| Settings → Master | Test view: the pad self-test (one button, a report to copy) |
-| ![Settings: pads](img/settings_pads.png) |  ![On-screen keyboard](img/osk.png) |
-| Settings → Pads: HIDMaestro, the virtual pads plugged now, the pad type in the game |  On-screen keyboard (console mode): one cursor per stick |
-
-The screenshots are generated with mock data: `python3 tools/screenshots.py` (see [DEVELOPMENT.md](DEVELOPMENT.md)).

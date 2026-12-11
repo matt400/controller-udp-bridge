@@ -34,7 +34,7 @@
 # pair_file = "paired.json"   # the key from pairing (used only when key is empty); "" = no pairing
 # stats = false   # print packet statistics every second
 # update_channel = "stable"   # the Update button: stable = only release tags (v*) signed with a key from
-#   common/allowed_signers (none there yet = updates are refused, docs/SECURITY.md); main = the main branch, unverified.
+#   common/allowed_signers (no signed tag = updates are refused, docs/SECURITY.md); main = the main branch, unverified.
 #   Also in the window (Settings -> General); what the window saves wins over this file.
 # log_file = ""   # e.g. "receiver.log"; without a console (pythonw / autostart) "" logs to receiver.log anyway
 # remap_file = "remap.json"   # remap profiles (the Save button in the window)

@@ -228,7 +228,7 @@ The receiver runs as administrator and the sender as root, so the **Update** but
   one just downloaded, so a release cannot vouch for itself. Only a fast-forward is taken (no downgrade, nothing
   rewritten), and a release tag that was moved on GitHub is refused. A taken-over GitHub account or a bad merge on
   `main` therefore reaches nobody until someone with the signing key tags it.
-- **No key in `common/allowed_signers` yet** (the file ships with comments only): the stable channel refuses to update
+- **No signed release yet** (the key is in `common/allowed_signers`, but no `v*` tag has been published): the stable channel refuses to update
   and the window says so. Set `update_channel = "main"` in both `receiver.toml` and `sender.toml` (or in Settings → General
   for the receiver and Settings → Sender for the sender) to follow the main branch as before (`git pull --ff-only`,
   **unverified**) - an explicit choice. The sender's channel is changed like its other settings (protocol v3 with a valid

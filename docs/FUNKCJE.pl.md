@@ -6,7 +6,7 @@
   touchpadem, żyroskopem, wibracjami z gry i kolorem lightbara, a do tego wszystko, co dodaje DualSense: efekty spustów
   adaptacyjnych, diody graczy i dioda mute ustawiane przez grę, przycisk mute jako przycisk, haptyka HD z gry i głośnik pada
   (opcjonalnie, pad złożony). HIDMaestro to jedyny backend: wymaga uprawnień administratora i .NET 10 (Ustawienia → Pady
-  proponują instalację). Pobiera się sam z GitHuba - wersja przypięta w `receiver/hm_pin.json` (stały link, sprawdzany
+  kopiują polecenie instalacji). Pobiera się sam z GitHuba - wersja przypięta w `receiver/hm_pin.json` (stały link, sprawdzany
   SHA-256 każdego pliku), więc wydanie, które autor opublikuje później, nie instaluje się samo; przypięcie przesuwa się razem
   z aktualizacją receivera (tylko DLL i jej zależności z zipa wydania, przez HTTP Range), a receiver uruchamia się jako
   administrator (UAC; zadanie autostartu z najwyższymi uprawnieniami). Własna `HIDMaestro.Core.dll` (Ustawienia → Pady)
@@ -392,20 +392,3 @@
   - nadajnik (jako root): procesor bez głębokiego uśpienia (PM QoS), proces na najszybszych rdzeniach i z planistą
     czasu rzeczywistego - wybudzenie procesora z uśpienia (na telefonach ze Snapdragonem 845 do ~6.5 ms) nie
     opóźnia pada ani pingu.
-
-## Zrzuty ekranu
-
-| | |
-|---|---|
-| ![Główne okno](img/main.png) | ![Efekt spustu R2](img/remap_trigger.png) |
-| Karty padów (bateria, opóźnienie pad → gra), klik w część pada = remap | R2: efekt adaptacyjnego spustu (klik) |
-| ![Widok Test](img/test_view.png) | ![Bluetooth nadajnika](img/bt_drawer.png) |
-| Widok Test: wejścia na żywo, żyroskop, dryf gałek z propozycją strefy martwej | Bluetooth nadajnika: skan, parowanie, łączenie z PC |
-| ![Diagnostyka](img/diagnostics.png) | ![Ustawienia: tryb konsoli](img/settings_console.png) |
-| Diagnostyka: łącze sieciowe i Bluetooth każdego pada | Ustawienia → Tryb konsoli |
-| ![Ustawienia: pad master](img/settings_master.png) | ![Self-test pada](img/selftest.png) |
-| Ustawienia → Master | Widok Test: self-test pada (jeden przycisk, raport do skopiowania) |
-| ![Ustawienia: pady](img/settings_pads.png) |  ![Klawiatura ekranowa](img/osk.png) |
-| Ustawienia → Pady: HIDMaestro, podłączone teraz wirtualne pady, rodzaj pada w grze |  Klawiatura ekranowa (tryb konsoli): po kursorze na gałkę |
-
-Zrzuty są w wersji angielskiej, z danymi-atrapą: `python3 tools/screenshots.py` (patrz [ROZWOJ.pl.md](ROZWOJ.pl.md)).
