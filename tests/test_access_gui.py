@@ -48,7 +48,7 @@ feed(T_IDENT, 0, PAD.encode()); state(0)
 S.sender_info[0] = (proto.SENDER_VERSION, RUMBLE_HIDRAW, 0)
 rx_padcal.reload()
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 900); win.show(); pump(150)
-win.activateWindow(); win.tabs.setCurrentWidget(win.access_scroll); pump()
+win.activateWindow(); win.open_panel("edit"); win.tabs.setCurrentWidget(win.access_scroll); pump()
 panel = win.test_panel
 ap = win.access_page
 assert win.tabs.tabPosition() == QTabWidget.TabPosition.West, "editor tabs vertical on the left"

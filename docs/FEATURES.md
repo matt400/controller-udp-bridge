@@ -44,20 +44,23 @@
   The cursor (touchpad and gyro) goes through a virtual HID mouse from HIDMaestro, so it also works on the UAC prompt and
   in windows that ignore simulated input (e.g. the EA app); while HIDMaestro does not work it falls back to SendInput.
 - **One window for everything** (PySide6, tray icon):
-  - on the left, pad cards: battery, **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and
-    max over 5 s, with a segment bar: Bluetooth / sender / network / PC), below it **button → game** (the same for
-    presses only - last 100, with reset), active profile, rumble test, pad power-off, master crown; ping, packet loss
-    and Hz in the tooltip; a disconnected pad shows just its name. Which cards show is a setting (Settings → Pads):
-    **dynamic** - only connected pads, or **fixed** - the first N slots always (a connected pad beyond them shows too).
-    The arrow in the column header folds it to a narrow strip with the pad numbers (more room for the drawing and the
-    editor); the choice is remembered;
+  - on top, a strip with one tile per pad: its picture, battery and pad → game latency; up to four pads get full tiles,
+    more get compact ones (and the strip scrolls when they do not fit). Which tiles show is a setting (Settings →
+    Pads): **dynamic** - only connected pads, or **fixed** - the first N slots always (a connected pad beyond them shows
+    too). A click picks the pad, a second click on the chosen one opens its **details** panel: the pad card with battery,
+    **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and max over 5 s, with a segment bar:
+    Bluetooth / sender / network / PC), **button → game** (the same for presses only - last 100, with reset), active
+    profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
+  - under the big pad: the profile, "+ Profile for a game", the remaps as colour chips (each has the colour of its
+    arrow) and the Result / Physical / Test switch. A click on a part of the pad (or a chip) opens the profile editor in
+    a panel on the right; Test opens its panel there too;
   - **event log** at the bottom of the window (list icon in the side menu): pad connections and disconnections, sender
     online / offline, master change, console mode, errors, updates, low battery; level filter (everything / warnings
     and errors / errors only), line limit, copy, clear (two clicks). The sender icon turns on **sender events**
     (off by default): pad connecting to the sender, Wake-on-LAN sent, lost contact with the receiver, errors - the
     sender keeps them while the receiver doesn't answer, so e.g. Wake-on-LAN appears after the PC starts with the real
     time. The log is in memory only (a restart clears it); the panel height can be dragged;
-  - the **sender pill** in the header ("● Sender online"): when the sender device has a battery (a phone, a laptop), the
+  - the **sender pill** in the corner of the pad stage ("● Sender online"): when the sender device has a battery (a phone, a laptop), the
     percentage is shown in brackets and the pill is filled to the charge level (green, amber up to 30 %, red when low);
     a wave runs along its top edge while the device charges. A Raspberry Pi or another device without a battery shows
     no percentage;
@@ -96,10 +99,10 @@
   - per-game profiles (`game.exe`) that switch on by themselves when the game is the active window;
   - changes apply to the pad immediately, saving to `remap.json` is separate;
   - irreversible actions (pad power-off, profile deletion, reset, receiver restart) require a second click;
-  - an **icon-only side menu** next to the pad list, grouped by purpose: Diagnostics, Bluetooth, pad shortcuts, event log |
-    full screen, settings | (at the bottom) update, restart, quit - description in the tooltip. Update, restart and quit
-    still need a second click (the red button; the question is in the tooltip). The sender pill sits on the right of
-    the header;
+  - an **icon rail** on the left with a short caption under each icon, grouped by purpose: Diagnostics, Bluetooth, pad
+    shortcuts, event log | full screen, settings | (at the bottom) update, restart, quit - description in the tooltip.
+    Update, restart and quit still need a second click (the red button; the question is in the tooltip). The sender
+    pill sits in the corner of the pad stage;
   - **Diagnostics** (first icon of the side menu): live link monitoring in a separate tab. The top card is the
     network link to the sender: round trip, jitter (RFC 3550, from the sender's pings, no common clock needed), packet
     loss (gaps in the sequence numbers) with lost / late / duplicated totals, state packets per second. Below, a card

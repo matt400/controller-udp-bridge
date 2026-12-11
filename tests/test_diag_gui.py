@@ -24,8 +24,8 @@ win.slow_tick(); pump()
 # ---------- layout: menu on the left, sender in the header on the right ----------
 x = lambda w: w.mapTo(win, w.rect().topLeft()).x()
 y = lambda w: w.mapTo(win, w.rect().topLeft()).y()
-assert win.side.isVisible() and x(win.side) < x(win.cards[0]), "the side menu stands left of the pad column"
-assert x(win.sender) > win.width() // 2 and y(win.sender) < y(win.side), "the sender pill is on the right, in the header"
+assert win.side.isVisible() and x(win.side) < x(win.strip), "the icon rail stands left of the pad strip"
+assert win.pad.isAncestorOf(win.sender) and x(win.sender) < win.width() // 2, "the sender pill is in the corner of the stage"
 btns = [win.diag_btn, win.bt_btn, win.keys_btn, win.log_btn, win.fs_btn, win.settings_btn, win.update_btn, win.restart_btn, win.quit_btn]
 ys = [y(b) for b in btns]
 assert ys == sorted(ys) and len(set(ys)) == len(ys), f"icons in one column, in a logical order: {ys}"
@@ -56,16 +56,17 @@ ok("tiles show the values from rx_diag, no pads = a message")
 # ---------- connection time on the pad card ----------
 S.connected_at[0] = time.monotonic() - 125
 win.slow_tick(); pump()
+win.open_panel("details"); win.slow_tick(); pump()
 assert win.cards[0].since.text(), "the pad card shows how long the pad has been connected"
 S.connected_at[0] = None
 win.slow_tick(); pump()
 assert not win.cards[0].since.text(), "no time = an empty label"
 ok("pad card: connection time")
 
-# ---------- a click on a card leaves diagnostics ----------
-win._card_clicked(0); pump()
+# ---------- a click on a pad tile leaves diagnostics ----------
+win._tile_clicked(0); pump()
 assert win.main_stack.currentIndex() == 0 and not win.diag_btn.isChecked()
-ok("a click on a pad card goes back to the editor")
+ok("a click on a pad tile goes back to the pad")
 
 # ---------- confirm buttons in the narrow menu ----------
 b = win.restart_btn

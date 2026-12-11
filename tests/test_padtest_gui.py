@@ -45,7 +45,7 @@ win.seg.buttons["test"].click(); pump()
 assert win.view == "test" and win.right_stack.currentIndex() == 1 and win.pad.test
 assert S.states[0].blocked and not S.states[1].blocked, "only the tested pad locked"
 assert cmds() == [(CMD_GYRO_CAL, 0)] * 3, f"entering the test asks the sender for the calibration state: {cmds()}"
-assert "na żywo" in win.pad_hint.text()
+assert "na żywo" in win.test_hint.text()
 panel.block.setChecked(False); pump()
 assert not S.states[0].blocked
 panel.block.setChecked(True); pump()
@@ -147,8 +147,8 @@ ok("calibration: command with a time, progress, result with date and offset, no 
 
 # ---------- leaving the test ----------
 win.set_view("in"); pump()
-assert win.right_stack.currentIndex() == 0 and not win.pad.test and not S.states[0].blocked
-assert win.seg.value() == "in" and "zremapować" in win.pad_hint.text()
+assert win.panel_page is None and not win.pad.test and not S.states[0].blocked
+assert win.seg.value() == "in" and "zremapować" in win.pad_hint.text() and not win.test_hint.text()
 win.set_view("test"); pump()
 panel.start_drift()
 win.hide(); pump()
@@ -169,7 +169,7 @@ ok("leaving: another view, a hidden / minimized / inactive window removes the lo
 
 # ---------- TV mode: the tested pad does not drive the window, holding ○ leaves ----------
 win.set_fullscreen(True); pump(100)
-assert "○" in win.pad_hint.text()
+assert "○" in win.test_hint.text()
 state(0, mask=BIT[305])
 assert "circle" not in win.nav._pressed(), "○ of the tested pad does not close full screen"
 now = time.monotonic()
@@ -186,7 +186,7 @@ ok("TV mode: the tested pad does not drive the window, holding ○ goes back to 
 import rx_testmode as TM
 win.seg.buttons["test"].click(); activate(win)
 assert win.view == "test" and TM.active and S.states[0].blocked, "an open Test turns the pad shortcuts off"
-assert "Options + Create" in win.pad_hint.text()
+assert "Options + Create" in win.test_hint.text()
 state(0, mask=TM.ESCAPE_MASK); pump()
 assert win.view == "in" and not TM.active and not S.states[0].blocked, "leaving from the pad: view and lock"
 assert "Options + Create" in win.status.text()

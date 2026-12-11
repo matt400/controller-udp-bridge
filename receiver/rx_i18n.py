@@ -255,6 +255,17 @@ EN: Final[dict[str, str]] = {
     "Wyłączyć?": "Turn off?",
     "Rozłącza pada przez Bluetooth - pad się wyłącza": "Disconnects the pad over Bluetooth - it switches off",
     "Test wibracji": "Test rumble",
+    "+ Profil dla gry": "+ Profile for a game",
+    "Dziennik": "Log",
+    "Edytor profilu": "Profile editor",
+    "Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły.": "Click to choose a pad. Click the chosen pad for its details.",
+    "Otwiera edytor profilu: wibracje, gyro, dostępność i lista zmian": (
+        "Opens the profile editor: rumble, gyro, accessibility and the list of changes"
+    ),
+    "Skróty": "Shortcuts",
+    "Szczegóły pada": "Pad details",
+    "Zamknij panel": "Close panel",
+    "brak sygnału": "no signal",
     "Krótka wibracja i mignięcie lightbara - sprawdza, czy wibracja dochodzi do pada":
         "A short rumble and lightbar flash - checks that rumble reaches the pad",
     "Pad master - kliknij, aby zdjąć": "Master pad - click to remove",

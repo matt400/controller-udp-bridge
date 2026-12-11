@@ -20,11 +20,12 @@ from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRI
 from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
 from rx_editor import GYRO_MODES, L3_OF, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
-from rx_qt_style import set_prop
+from rx_qt_style import px, set_prop
+import rx_qt_tokens as T
 from rx_qt_icons import pixmap
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
-from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, button, field, icon_button, input_items, label,
+from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, button, field, input_items, label,
                            left)
 
 NONE = "__none"
@@ -85,26 +86,27 @@ class ProfileBar(QWidget):
     delete = Signal()
 
     def __init__(self) -> None:
-        """Build the profile combo with the add / delete buttons, an info line and the hidden new-game-profile form."""
+        """Build one row: the profile combo, "+ Profile for a game" and delete; the new-profile form pops up over the window."""
         super().__init__()
         self._sig: tuple[tuple[str, str, bool], ...] | None = None
         self.recent: list[str] = []
         self.existing: set[str] = set()
-        lay = _vbox(self, 6)
-        row = QHBoxLayout()
+        self.form_host: QWidget | None = None       # the widget the form floats over (the window), set by the window
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(px(T.PC.gap))
         self.combo = Combo()
+        self.combo.setFixedWidth(px(190))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
-        self.combo.setToolTip(_("● = profil teraz w użyciu"))
-        self.add = icon_button("plus", _("Nowy profil dla gry"), 18)
+        self.add = button(_("+ Profil dla gry"))
+        self.add.setToolTip(_("Nowy profil dla gry"))
         self.add.clicked.connect(self._open_new)
         self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True)
         self.remove.confirmed.connect(self.delete)
-        row.addWidget(self.combo, 1)
+        row.addWidget(self.combo)
         row.addWidget(self.add)
         row.addWidget(self.remove)
-        lay.addLayout(row)
-        self.info = label("", "dim", wrap=True)
-        lay.addWidget(self.info)
+        self.info = ""                              # the profile's state line, shown as the combo's tooltip
 
         self.form = QFrame()
         self.form.setObjectName("row")
@@ -134,7 +136,6 @@ class ProfileBar(QWidget):
         fl.addWidget(self.copy)
         fl.addLayout(btns)
         self.form.hide()
-        lay.addWidget(self.form)
 
     def reload(self, profiles: list[tuple[str, str, bool]], key: str, info: str, recent: list[str]) -> None:
         """Profiles = [(key, name, in use)]; the list is rebuilt only when it changed (an open one is not closed)."""
@@ -144,7 +145,8 @@ class ProfileBar(QWidget):
             self.combo.set_items([(k, n + ("  ●" if use else "")) for k, n, use in profiles])
         self.combo.set_data(key)
         self.remove.setVisible(B.is_game_key(key))
-        self.info.setText(info)
+        self.info = info
+        self.combo.setToolTip(_("● = profil teraz w użyciu") + ("\n" + info if info else ""))
         self.existing = {n for k, n, _ in profiles if B.is_game_key(k)}
         if recent != self.recent:
             self.recent = recent
@@ -153,6 +155,14 @@ class ProfileBar(QWidget):
     def _open_new(self) -> None:
         """Show the new profile form, pre-filled with the most recent program that has no profile yet."""
         self.exe.setText(next((x for x in self.recent if x not in self.existing), ""))
+        host = self.form_host
+        if host is not None:                        # a floating form over the stage, above the "+ Profile" button
+            self.form.setParent(host)
+            self.form.setFixedWidth(px(340))
+            self.form.adjustSize()
+            at = self.add.mapTo(host, self.add.rect().topLeft())
+            self.form.move(max(px(8), at.x() - px(190)), at.y() - self.form.height() - px(8))
+            self.form.raise_()
         self.form.show()
         self.exe.setFocus()
         self.exe.selectAll()
