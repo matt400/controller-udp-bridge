@@ -77,7 +77,7 @@ Mysz touchpada, pad master, lightbar, haptyka gry, Wake-on-LAN, ustawienia dzien
 (okno → Ustawienia, działa od razu). Wirtualne pady (`vpad`, zawsze HIDMaestro; klucz `backend` ze starszej wersji jest pomijany),
 `fixed_slots` = stała kolejność graczy, `slot_mode` = sposób: `placeholder` (domyślnie; pad 2 czeka ~1 s na pad 1, potem neutralny pad zajmuje pusty niższy slot) | `hold` (czeka do 6 s, bez pada zastępczego), `slot_grace_ms` = czekanie przed padem zastępczym w ms (0-5000, domyślnie 1000), `mirror` = wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox / inny → Xbox 360; `false` = zawsze DualSense), `hm_auto` = pobieranie wersji HIDMaestro
 przypiętej w `receiver/hm_pin.json` z GitHuba (do `receiver/hidmaestro/vX.Y.Z/`; nowa wersja działa po restarcie, gdy starsza jest
-już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania). Preferencje okna (`ui`): `lang` = `pl` | `en`, `pads_mode` = `dynamic` (kolumna po lewej pokazuje
+już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania). Preferencje okna (`ui`): `lang` = `pl` | `en`, `pads_mode` = `dynamic` (pasek padów pokazuje
 tylko podłączone pady) | `fixed`, `pads_count` = ile padów zawsze pokazuje `fixed` (1-8). Liczbę slotów ustawia `slot_count` w `vpad` (1-8, domyślnie 4,
 czytane przy starcie); `pads` w `receiver.toml` albo `--pads` mają pierwszeństwo. Nadajnik zapisuje ustawienia Wake-on-LAN z okna w `sender/wol.json`.
 Nadajnik zapisuje stały przydział pad → slot w `sender/slots.json` (`slots_file = ""` wyłącza).
@@ -128,8 +128,8 @@ Aktualizacja: przycisk **Aktualizuj** w oknie (albo w menu ikony w zasobniku) ak
 
 W trakcie przycisk pokazuje kręcące się kółko i etapy w procentach (pobieranie, kopia ustawień, biblioteki, nadajnik).
 
-Wersja (commit i data) jest w nagłówku okna obok nazwy, a wersja nadajnika przy „Nadajnik online”. Pod nagłówkiem
-pojawia się pasek z informacją (przycisk **Aktualizuj** jest w menu bocznym), gdy:
+Wersja (commit i data) jest w lewym górnym rogu sceny z padem, obok „Nadajnik online”. Na górze okna pojawia się
+pasek z informacją (przycisk **Aktualizuj** jest w pasku ikon), gdy:
 - na GitHubie jest nowsza wersja - „Dostępna aktualizacja: 3 zmiany - tytuł najnowszej” (okno sprawdza to w tle
   20 s po starcie i co 30 min, bez pobierania kodu i bez okna logowania; raz też powiadomienie z zasobnika);
 - nadajnik ma inną wersję niż receiver - „Nadajnik ma inną wersję (…) niż receiver (…)”. Wymaga klonów git po obu stronach (na nadajniku klon z README w `/opt` i

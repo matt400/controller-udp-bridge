@@ -77,7 +77,7 @@ Touchpad mouse, master pad, lightbar, game haptics, Wake-on-LAN, event log setti
 (window → Settings, takes effect immediately). Virtual pads (`vpad`, always HIDMaestro; a `backend` key from an older version is ignored),
 `fixed_slots` = fixed player order, `slot_mode` = how it is kept: `placeholder` (default; pad 2 waits ~1 s for pad 1, then a neutral pad holds the empty lower slot) | `hold` (waits up to 6 s, never a placeholder), `slot_grace_ms` = the placeholder wait in ms (0-5000, default 1000), `mirror` = the virtual pad follows the physical one (DualShock 4 → DS4, Xbox / other → Xbox 360; `false` = always a DualSense), `hm_auto` = download the
 HIDMaestro version pinned in `receiver/hm_pin.json` from GitHub (to `receiver/hidmaestro/vX.Y.Z/`; a new version takes effect after a restart when
-an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download). Window preferences (`ui`): `lang` = `pl` | `en`, `pads_mode` = `dynamic` (the left column shows
+an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download). Window preferences (`ui`): `lang` = `pl` | `en`, `pads_mode` = `dynamic` (the pad strip shows
 only connected pads) | `fixed`, `pads_count` = how many pads `fixed` always shows (1-8). The number of slots is `slot_count` in `vpad` (1-8, 4 by default,
 read at the start); `pads` in `receiver.toml` or `--pads` override it. The
 sender stores the Wake-on-LAN settings from the window in `sender/wol.json`.
@@ -128,8 +128,8 @@ The **Update** button in the window (or in the tray icon menu) updates **both si
 
 While it runs, the button shows a turning ring and the stage as a percent (download, settings backup, libraries, sender).
 
-The version (commit and date) is in the window header next to the name, and the sender's version next to "Sender
-online". A bar with a notice appears below the header (the **Update** button is in the side menu) when:
+The version (commit and date) sits in the top-left corner of the pad stage next to "Sender online". A bar with a
+notice appears at the top of the window (the **Update** button is in the icon rail) when:
 - a newer version is on GitHub - "Update available: 3 changes - title of the latest" (the window checks this in the
   background 20 s after start and every 30 min, without downloading code and without a login prompt; also a one-time
   tray notification);

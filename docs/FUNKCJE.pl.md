@@ -43,20 +43,24 @@
   Kursor (touchpad i żyroskop) idzie przez wirtualną mysz HID z HIDMaestro, więc działa też na oknie UAC i w oknach,
   które ignorują symulowane wejście (np. aplikacja EA); dopóki HIDMaestro nie działa, kursor idzie przez SendInput.
 - **Jedno okno do wszystkiego** (PySide6, ikona w zasobniku):
-  - po lewej karty padów: bateria, **prawdziwe opóźnienie pad → gra** (średnia, „zwykle ≤” = 95 na 100 pomiarów i max z 5 s, z paskiem odcinków:
-    Bluetooth / nadajnik / sieć / PC), pod nim **przycisk → gra** (to samo tylko dla naciśnięć - ostatnie 100, z resetem),
-    aktywny profil, test wibracji, wyłączenie pada, korona mastera; ping, utrata pakietów i Hz w podpowiedzi;
-    niepodłączony pad to sama nazwa. Które karty widać, ustawiasz w Ustawienia → Pady: **dynamicznie** - tylko podłączone
-    pady, albo **stała liczba** - zawsze pierwsze N slotów (podłączony pad spoza nich też się pojawia). Strzałka w
-    nagłówku kolumny zwija ją do wąskiego paska z numerami padów (więcej miejsca na rysunek i edytor); wybór jest
-    zapamiętywany;
+  - u góry pasek z kafelkiem na każdy pad: jego rysunek, bateria i opóźnienie pad → gra; do czterech padów dostaje pełne
+    kafelki, więcej - kompaktowe (a gdy się nie mieszczą, pasek się przewija). Które kafelki widać, ustawiasz w
+    Ustawienia → Pady: **dynamicznie** - tylko podłączone pady, albo **stała liczba** - zawsze pierwsze N slotów
+    (podłączony pad spoza nich też się pojawia). Kliknięcie wybiera pad, drugie kliknięcie wybranego otwiera panel
+    **szczegółów**: kartę pada z baterią, **prawdziwym opóźnieniem pad → gra** (średnia, „zwykle ≤” = 95 na 100
+    pomiarów i max z 5 s, z paskiem odcinków: Bluetooth / nadajnik / sieć / PC), **przycisk → gra** (to samo tylko dla
+    naciśnięć - ostatnie 100, z resetem), aktywnym profilem, testem wibracji, wyłączeniem pada i koroną mastera; ping,
+    utrata pakietów i Hz w podpowiedzi;
+  - pod dużym padem: profil, „+ Profil dla gry”, remapy jako kolorowe chipy (każdy w kolorze swojej strzałki) i
+    przełącznik Wynik / Fizycznie / Test. Kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
+    prawej; Test też otwiera tam swój panel;
   - **dziennik zdarzeń** na dole okna (ikona listy w menu bocznym): połączenia i rozłączenia padów, nadajnik online /
     offline, zmiana mastera, tryb konsoli, błędy, aktualizacje, niska bateria; filtr poziomu (wszystko / ostrzeżenia i
     błędy / tylko błędy), limit linii, kopiowanie, czyszczenie (dwa kliknięcia). Ikona nadajnika włącza **zdarzenia z
     nadajnika** (domyślnie wyłączone): połączenie pada z nadajnikiem, wysłany Wake-on-LAN, utrata kontaktu z receiverem,
     błędy - nadajnik trzyma je, póki receiver nie odpowiada, więc np. Wake-on-LAN pojawia się po starcie komputera
     z prawdziwą godziną. Dziennik jest tylko w pamięci (restart go czyści), wysokość panelu da się przeciągnąć;
-  - **pigułka nadajnika** w nagłówku („● Nadajnik online”): gdy urządzenie z nadajnikiem ma baterię (telefon, laptop),
+  - **pigułka nadajnika** w rogu sceny z padem („● Nadajnik online”): gdy urządzenie z nadajnikiem ma baterię (telefon, laptop),
     w nawiasie widać procenty, a pigułka jest wypełniona do poziomu naładowania (zielona, bursztynowa do 30 %, czerwona
     przy niskim); podczas ładowania po jej górnej krawędzi płynie fala. Raspberry Pi i inne urządzenia bez baterii
     nie pokazują procentów;
@@ -93,10 +97,10 @@
   - profile per gra (`gra.exe`), które włączają się same, gdy gra jest aktywnym oknem;
   - zmiany działają na padzie od razu, zapis do `remap.json` jest osobno;
   - akcje nieodwracalne (wyłączenie pada, usunięcie profilu, reset, restart receivera) wymagają drugiego kliknięcia;
-  - **pionowe menu boczne z samymi ikonami** obok listy padów, pogrupowane według przeznaczenia: Diagnostyka,
+  - **pionowy pasek ikon** po lewej, z krótkim podpisem pod każdą ikoną, pogrupowany według przeznaczenia: Diagnostyka,
     Bluetooth, skróty pada, dziennik zdarzeń | pełny ekran, ustawienia | (na dole) aktualizuj, restart, zakończ - opis
     w podpowiedzi. Aktualizacja, restart i zakończenie nadal wymagają drugiego kliknięcia (czerwony przycisk, pytanie
-    w podpowiedzi). Pigułka nadajnika jest po prawej stronie nagłówka;
+    w podpowiedzi). Pigułka nadajnika jest w rogu sceny z padem;
   - **Diagnostyka** (pierwsza ikona menu bocznego): monitorowanie łącza na żywo w osobnej zakładce. Górna karta to
     łącze sieciowe z nadajnikiem: opóźnienie (RTT), jitter (RFC 3550, z pingów nadajnika, bez wspólnego zegara),
     utrata pakietów (luki w numeracji) z sumami utraconych / spóźnionych / zdublowanych, pakiety stanu na sekundę.

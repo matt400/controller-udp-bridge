@@ -45,13 +45,14 @@ import rx_settings
 rx_settings.apply(replace(rx_settings.cur, ui=replace(rx_settings.cur.ui, pads_mode="fixed", pads_count=2)))   # the card of a disconnected pad is visible too
 win.slow_tick(); pump(20)
 c0, c1 = win.cards
+win.open_panel("details"); win.slow_tick(); pump(20)          # the cards live in the details panel; only the chosen pad's card is shown
 assert c0.lat.text() == "ping 1.2 ms" and not c0.lat_bar.isVisible(), "no latency measurement: ping"
 tip = c0.lat.toolTip()
 assert "loss 0.0%" in tip and "pad 540 Hz" in tip and "250 pkt/s" in tip and "older version" in tip, tip
 assert c0.profile.text().startswith("profile: doom.exe"), c0.profile.text()
 assert c0.pct.text() == "64%" and c1.pct.text() == "12%" and "connected" in c0.status.text() and "not connected" in c1.status.text()
-assert c0.off.isEnabled() and not c1.off.isEnabled() and not c1.body.isVisible() and c1.property("off") is True
-assert not c0.status.isVisible() and c1.status.isVisible(), "status only for a disconnected pad / no signal"
+assert c0.off.isEnabled() and not c1.off.isEnabled() and not c1.body.isVisibleTo(c1) and c1.property("off") is True
+assert not c0.status.isVisible() and c1.status.isVisibleTo(c1), "status only for a disconnected pad / no signal"
 # pad -> game latency measurement: median on the card, segments on the bar and in the tooltip
 import rx_latency
 from proto import LAT_NONE
@@ -217,8 +218,8 @@ win.seg.buttons["out"].click(); pump(20); assert win.view == "out"
 ok("live view: result after remapping / physical pad, sticks, triggers")
 
 # ---------- pad choice, settings, hiding ----------
-QTest.mouseClick(win.cards[1], Qt.MouseButton.LeftButton); pump(20)
-assert win.ed.slot == 1 and win.cards[1].property("selected") is True and win.cards[0].property("selected") is False
+win.strip.tiles[1].clicked.emit(1); pump(20)
+assert win.ed.slot == 1 and win.strip.tiles[1].selected and not win.strip.tiles[0].selected and win.details_stack.currentIndex() == 1
 win.save_settings()
 win.ed.set_button("cross", "circle"); win.on_edit(); pump(20)
 rst = win.changes_page.reset

@@ -1,4 +1,4 @@
-"""Window: eight pad cards scroll in the left column instead of making the window taller than the screen."""
+"""Window: eight pad tiles share the strip (and scroll in a narrow window) instead of making the window taller than the screen."""
 import os
 import sys
 
@@ -41,15 +41,15 @@ for i in range(8):
     S.alive[i] = True
 win.update_pad_column()
 pump(150)
-assert all(c.isVisible() for c in win.cards), "eight connected pads have eight cards"
+tiles = [t for t in win.strip.tiles if t.isVisible()]
+assert len(tiles) == 8, "eight connected pads have eight tiles"
 assert win.height() == 720 and win.minimumSizeHint().height() <= 720, f"the window stays on the screen ({win.height()} px)"
-bar = win.pads_scroll.verticalScrollBar()
-assert bar.maximum() > 0, "the cards scroll"
-ok("eight pads: the column scrolls, the window keeps its height")
+assert win.strip.height() == px(58), "the strip does not grow with the number of pads"
+ok("eight pads: one strip row, the window keeps its height")
 
+win.resize(800, 720)
+pump(150)
 win.select_pad(7)
 pump()
-assert not win.cards[7].visibleRegion().isEmpty(), "selecting a pad scrolls its card into view"
-assert win.pads_scroll.viewport().width() == px(rx_qt.LEFT_W), "the scroll bar does not take width from the cards"
-assert win.cards[0].width() == px(rx_qt.LEFT_W), "a card keeps its full width"
-ok("the selected card is in view and not clipped")
+assert tiles[7].geometry().right() <= win.strip.width() + 1 and tiles[7].geometry().left() >= 0, "selecting a pad scrolls its tile into view"
+ok("the selected tile is in view and not clipped")

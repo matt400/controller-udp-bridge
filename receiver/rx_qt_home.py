@@ -1,0 +1,449 @@
+"""Receiver window: the pieces of the PC home screen - the pad strip, the remap chips, the bottom bar and the side panel.
+
+The home screen is a rail of icons, a strip with one tile per pad on top, the big pad stage, a bar under it (profile, remap
+chips, Result / Physical / Test) and a panel that slides in on the right (pad details, profile editor or the Test view).
+Sizes come from ``rx_qt_tokens.PC``; every tile and chip paints itself and repaints only when its data changed, so the
+refresh that runs every 400 ms costs a comparison per pad.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Final
+
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent,
+                           QWheelEvent)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+
+import rx_master
+import rx_qt_padart as art
+import rx_qt_tokens as T
+import rx_state as S
+import rx_status as ST
+from rx_i18n import _
+from rx_qt_icons import pixmap
+from rx_qt_pad import drawing_kind
+from rx_qt_style import px
+from rx_qt_widgets import button, label
+
+MAX_FULL: Final = 4                    # up to this many pads get a full tile; more get compact ones
+TILE_W: Final = 228                    # the widest tile [px at scale 1]
+COMPACT_MIN_W: Final = 112             # a compact tile never gets narrower; the strip scrolls instead
+SLIDE_MS: Final = 300                  # the panel's content slides in this long
+SLIDE_PX: Final = 60                   # ... from this far to the right
+
+
+def smooth(t: float) -> float:
+    """The smoothstep easing of the reference prototype."""
+    return t * t * (3 - 2 * t)
+
+
+def _level_colour(level: str) -> QColor:
+    """The colour of a status level ("" = fine)."""
+    return QColor({"warn": T.WARN, "bad": T.BAD}.get(level, T.OK))
+
+
+@dataclass(frozen=True, slots=True)
+class TileData:
+    """What one pad tile shows; the tile repaints only when this changes."""
+
+    kind: str = art.DUALSENSE        # the drawing kind (DualSense / DS4 / Xbox / Switch Pro)
+    title: str = ""                  # "DualSense" - shown after "P1 ·" in a full tile
+    online: bool = False             # the pad is connected
+    waiting: bool = False            # a fixed slot whose pad has gone quiet
+    pct: int | None = None           # battery %, None = unknown
+    low: bool = False
+    ms: str = ""                     # "1.5 ms", empty = no measurement
+    level: str = ""                  # the latency level ("", "warn", "bad")
+    master: bool = False
+
+
+def tile_data(slot: int, now: float, measure: bool) -> TileData:
+    """What the tile of a slot shows now; ``measure`` False (a hidden window) skips the latency median."""
+    kind = drawing_kind(slot)
+    alive = bool(S.alive[slot])
+    pct, _flags = S.batt_info[slot]
+    ms, level = "", ""
+    if alive and measure and (summ := ST.latency(slot)) is not None:
+        ms, level = f"{summ.avg:.1f} ms", ST.latency_level(summ, slot, now)
+    return TileData(kind=kind, title=art.MODELS[kind].title, online=alive, waiting=S.want[slot].is_set() and not alive,
+                    pct=None if pct > ST.PCT_MAX else pct, low=ST.is_low(slot, ST.low_pct()), ms=ms, level=level,
+                    master=rx_master.is_master(slot))
+
+
+class PadTile(QWidget):
+    """One pad in the strip: its picture, name, battery and latency. A click selects it (a second one opens its details)."""
+
+    clicked = Signal(int)
+
+    def __init__(self, slot: int) -> None:
+        """An empty tile for a slot."""
+        super().__init__()
+        self.slot = slot
+        self.data = TileData()
+        self.selected = False
+        self.compact = False
+        self._icon: tuple[tuple[str, int, int], QImage] | None = None
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setToolTip(_("Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły."))
+
+    def set_data(self, data: TileData) -> None:
+        """Show new data (nothing is repainted when it is the same)."""
+        if data != self.data:
+            self.data = data
+            self.update()
+
+    def set_selected(self, on: bool) -> None:
+        """Mark the tile as the pad being edited."""
+        if on != self.selected:
+            self.selected = on
+            self.update()
+
+    def set_compact(self, on: bool) -> None:
+        """A compact tile has a small picture, the short name and a battery bar."""
+        if on != self.compact:
+            self.compact = on
+            self.update()
+
+    def _picture(self, w: int, h: int) -> QImage:
+        """The pad's static drawing at the tile's size - rendered once per (kind, size)."""
+        key = (self.data.kind, w, h)
+        if self._icon is None or self._icon[0] != key:
+            self._icon = (key, art.static_layer(self.data.kind, w, h))
+        return self._icon[1]
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        """A left click selects the pad."""
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.slot)
+
+    def keyPressEvent(self, e: QKeyEvent) -> None:
+        """Enter / Space = a click (the keyboard and the pad walk the tiles with Tab)."""
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit(self.slot)
+        else:
+            super().keyPressEvent(e)
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The card, the picture and the texts."""
+        d = self.data
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+                         | QPainter.RenderHint.SmoothPixmapTransform)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        live = d.online
+        edge = QPen(QColor(T.BLUE if self.selected else T.BAD if d.low and live else T.LINE), px(2) if self.selected else 1)
+        if not live and not self.selected:
+            edge.setStyle(Qt.PenStyle.DashLine)
+        if self.hasFocus():
+            edge = QPen(QColor(T.WHITE), px(T.PC.focus_ring + 1))
+        p.setPen(edge)
+        p.setBrush(QColor(T.ROW if self.selected else T.CARD) if live or self.selected else Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, px(T.PC.r_card), px(T.PC.r_card))
+        icon_w = px(52 if self.compact else 74)
+        icon_h = icon_w * 7 // 10
+        p.setOpacity(1.0 if live else 0.35)
+        p.drawImage(QRectF(px(4), r.center().y() - icon_h / 2, icon_w, icon_h), self._picture(icon_w * 2, icon_h * 2))
+        p.setOpacity(1.0)
+        x = icon_w + px(8)
+        self._texts(p, r, x)
+        p.end()
+
+    def _texts(self, p: QPainter, r: QRectF, x: float) -> None:
+        """The name, the crown, the battery and the latency (or the state of a pad that is not there)."""
+        d = self.data
+        fm_font = T.ui_font(px(13), QFont.Weight.DemiBold)
+        small = T.ui_font(px(12))
+        n = self.slot + 1
+        name = f"P{n}" if self.compact else f"P{n} · {d.title}"
+        right = r.right() - px(8)
+        p.setFont(fm_font)
+        p.setPen(QColor(T.FG if d.online else T.DIM))
+        crown = px(14) if d.master else 0
+        name_rect = QRectF(x, r.y() + px(5), right - x - (crown + px(4) if crown else 0), px(20))
+        elided = QFontMetrics(fm_font).elidedText(name, Qt.TextElideMode.ElideRight, int(name_rect.width()))
+        p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
+        if d.master:
+            p.drawPixmap(int(right - crown), int(r.y() + px(8)), pixmap("crown", px(14)))
+        p.setFont(small)
+        base = QRectF(x, r.bottom() - px(24), right - x, px(18))
+        if not d.online:
+            p.setPen(QColor(T.WARN if d.waiting else T.DIM))
+            p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       _("brak sygnału") if d.waiting else _("niepodłączony"))
+            return
+        low = QColor(T.WARN if d.low else T.DIM)
+        pct = _("b/d") if d.pct is None else f"{d.pct}%"
+        if self.compact:
+            self._battery_bar(p, QRectF(x, r.center().y() - 1, right - x, px(3)), d)
+        p.setPen(low)
+        p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, pct)
+        p.setPen(_level_colour(d.level))
+        p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, d.ms)
+
+    @staticmethod
+    def _battery_bar(p: QPainter, track: QRectF, d: TileData) -> None:
+        """The thin battery bar of a compact tile."""
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(T.TRACK_OFF))
+        p.drawRoundedRect(track, track.height() / 2, track.height() / 2)
+        if d.pct is not None:
+            p.setBrush(QColor(T.WARN if d.low else T.OK))
+            fill = QRectF(track.x(), track.y(), track.width() * max(0, min(100, d.pct)) / 100, track.height())
+            p.drawRoundedRect(fill, track.height() / 2, track.height() / 2)
+
+
+class PadStrip(QWidget):
+    """The row of pad tiles on top: full tiles up to four pads, compact ones above that; too many for the width = it scrolls."""
+
+    def __init__(self, count: int) -> None:
+        """One tile per slot (hidden until the window decides which pads are shown) and a message for no pads."""
+        super().__init__()
+        self.tiles = [PadTile(i) for i in range(count)]
+        for t in self.tiles:
+            t.setParent(self)
+            t.hide()
+        self.empty = label(_("Brak podłączonych padów"), "dim")
+        self.empty.setParent(self)
+        self.shown: list[int] = []
+        self.offset = 0
+        self.setFixedHeight(px(T.PC.pad_strip))
+
+    def set_shown(self, slots: list[int]) -> None:
+        """Show the tiles of these slots, in slot order."""
+        self.shown = slots
+        self.offset = 0
+        for t in self.tiles:
+            t.setVisible(t.slot in slots)
+        self.empty.setVisible(not slots)
+        self.relayout()
+
+    def tile_width(self) -> int:
+        """The width of one tile: wide for few pads, narrower for more, never below the compact minimum."""
+        n = max(1, len(self.shown))
+        gap = px(T.PC.gap) - px(2)
+        fit = (self.width() - gap * (n - 1)) // n
+        return max(px(COMPACT_MIN_W), min(px(TILE_W), fit)) if n > MAX_FULL else min(px(TILE_W), fit)
+
+    def relayout(self) -> None:
+        """Place the visible tiles side by side starting at the scroll offset."""
+        w, gap = self.tile_width(), px(T.PC.gap) - px(2)
+        total = len(self.shown) * (w + gap) - gap
+        self.offset = max(0, min(self.offset, total - self.width())) if total > self.width() else 0
+        for k, slot in enumerate(self.shown):
+            t = self.tiles[slot]
+            t.set_compact(len(self.shown) > MAX_FULL)
+            t.setGeometry(k * (w + gap) - self.offset, 0, w, self.height())
+        self.empty.setGeometry(px(14), 0, self.width() - px(28), self.height())
+
+    def ensure_visible(self, slot: int) -> None:
+        """Scroll so that this slot's tile is inside the strip."""
+        if slot not in self.shown:
+            return
+        w, gap = self.tile_width(), px(T.PC.gap) - px(2)
+        left = self.shown.index(slot) * (w + gap)
+        if left < self.offset:
+            self.offset = left
+        elif left + w > self.offset + self.width():
+            self.offset = left + w - self.width()
+        self.relayout()
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """The tiles follow the width."""
+        super().resizeEvent(e)
+        self.relayout()
+
+    def wheelEvent(self, e: QWheelEvent) -> None:
+        """The wheel scrolls a strip that is wider than the window."""
+        step = e.angleDelta().y() or e.angleDelta().x()
+        self.offset -= step // 2
+        self.relayout()
+        e.accept()
+
+    def sizeHint(self) -> QSize:
+        """The strip is as high as a tile; the width comes from the layout."""
+        return QSize(px(TILE_W), px(T.PC.pad_strip))
+
+    def minimumSizeHint(self) -> QSize:
+        """A small width: the strip scrolls rather than widening the window."""
+        return QSize(px(COMPACT_MIN_W), px(T.PC.pad_strip))
+
+
+@dataclass(frozen=True, slots=True)
+class Chip:
+    """One remap shown as a chip: the arrow's colour, the text "✕ ⇄ ○" and the source input (a click selects it)."""
+
+    colour: str
+    text: str
+    src: str
+
+
+class RemapChips(QWidget):
+    """The remaps of the profile as chips, each with the colour of its arrow on the pad; what does not fit shows as "+N"."""
+
+    picked = Signal(str)
+
+    def __init__(self) -> None:
+        """No chips."""
+        super().__init__()
+        self.chips: tuple[Chip, ...] = ()
+        self._boxes: list[tuple[QRectF, str]] = []
+        self._more = 0
+        self.setMouseTracking(True)
+
+    def set_chips(self, chips: tuple[Chip, ...]) -> None:
+        """Replace the chips (nothing happens for the same ones)."""
+        if chips != self.chips:
+            self.chips = chips
+            self._layout()
+            self.update()
+
+    def _layout(self) -> None:
+        """Chip rectangles from the left, never past the widget; the first one that does not fit becomes "+N" with all after it."""
+        font = T.ui_font(px(T.PC.text))
+        fm = QFontMetrics(font)
+        h, gap = self.height() - px(12), px(8)
+        x, boxes, more = 0.0, [], 0
+        for i, c in enumerate(self.chips):
+            w = fm.horizontalAdvance(c.text) + px(36)
+            reserve = fm.horizontalAdvance(f"+{len(self.chips) - i - 1}") + px(28) + gap if i < len(self.chips) - 1 else 0
+            if x + w + reserve > self.width():
+                more = len(self.chips) - i
+                break
+            boxes.append((QRectF(x, px(6), w, h), c.src))
+            x += w + gap
+        self._boxes, self._more = boxes, more
+        hidden = self.chips[len(boxes):]
+        self.setToolTip("\n".join(c.text for c in hidden))
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """More or fewer chips fit."""
+        super().resizeEvent(e)
+        self._layout()
+
+    def _at(self, x: float, y: float) -> str | None:
+        """The source of the chip under a position."""
+        return next((src for r, src in self._boxes if r.contains(QPointF(x, y))), None)
+
+    def mouseMoveEvent(self, e: QMouseEvent) -> None:
+        """A hand over a chip."""
+        over = self._at(e.position().x(), e.position().y()) is not None
+        self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        """A click on a chip selects that input on the pad (as a click on its arrow's end would)."""
+        if e.button() == Qt.MouseButton.LeftButton and (src := self._at(e.position().x(), e.position().y())):
+            self.picked.emit(src)
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The chips: a pill with a colour dot and the text."""
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        p.setFont(T.ui_font(px(T.PC.text)))
+        for (r, _src), c in zip(self._boxes, self.chips, strict=False):
+            p.setPen(QColor(T.LINE))
+            p.setBrush(QColor(T.CARD))
+            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(c.colour))
+            p.drawEllipse(QPointF(r.x() + px(15), r.center().y()), px(4), px(4))
+            p.setPen(QColor(T.FG))
+            p.drawText(QRectF(r.x() + px(25), r.y(), r.width() - px(25), r.height()), Qt.AlignmentFlag.AlignVCenter, c.text)
+        if self._more:
+            x = self._boxes[-1][0].right() + px(8) if self._boxes else 0.0
+            r = QRectF(x, px(6), px(40), self.height() - px(12))
+            p.setPen(QColor(T.LINE))
+            p.setBrush(QColor(T.CARD))
+            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+            p.setPen(QColor(T.DIM))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, f"+{self._more}")
+        p.end()
+
+
+class HomeBar(QWidget):
+    """The bar under the stage: the profile on the left, the remap chips in the middle, the view switch on the right."""
+
+    def __init__(self, profile: QWidget, chips: RemapChips, view: QWidget) -> None:
+        """Lay the three parts out in one row."""
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(px(T.PC.gap))
+        lay.addWidget(profile)
+        lay.addWidget(chips, 1)
+        lay.addWidget(view)
+        self.setFixedHeight(px(T.PC.footer))
+
+
+class SidePanel(QFrame):
+    """The panel on the right: pad details, the profile editor or the Test view; closed = no width at all.
+
+    Opening changes the width at once (the pad stage reflows once), then the content slides in over ``SLIDE_MS`` - sliding the
+    frame itself would resize the pad drawing and rebuild its arrows on every frame. No slide while the window is hidden or
+    not active (``animate`` is asked first).
+    """
+
+    closed = Signal()
+
+    def __init__(self, animate: Callable[[], bool]) -> None:
+        """A closed panel; ``animate`` is a callable that says whether a slide is worth drawing now."""
+        super().__init__()
+        self.setObjectName("panel")
+        self._animate = animate
+        self.stack = QStackedWidget()
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(px(16), px(10), px(10), 0)
+        self.title = label("", "h2")
+        self.close_btn = button("✕", small=True)
+        self.close_btn.setToolTip(_("Zamknij panel"))
+        self.close_btn.clicked.connect(self.closed)
+        head.addWidget(self.title, 1)
+        head.addWidget(self.close_btn)
+        self.head = QWidget()
+        self.head.setLayout(head)
+        self.lay.addWidget(self.head)
+        self.lay.addWidget(self.stack, 1)
+        self.page: int | None = None
+        self.slide = QVariantAnimation(self)
+        self.slide.setDuration(SLIDE_MS)
+        self.slide.setStartValue(0.0)
+        self.slide.setEndValue(1.0)
+        self.slide.valueChanged.connect(self._slid)
+        self.hide()
+
+    def _slid(self, v: float) -> None:
+        """One frame of the slide: the panel's content is short on the left and grows into its place (smoothstep)."""
+        self.lay.setContentsMargins(px(SLIDE_PX * (1.0 - smooth(v))), 0, 0, 0)
+
+    def show_page(self, index: int, width: int, title: str, closable: bool = True) -> None:
+        """Open (or switch) to a page of the stack with a panel of ``width``."""
+        opening = self.page is None
+        self.page = index
+        self.stack.setCurrentIndex(index)
+        self.title.setText(title)
+        self.close_btn.setVisible(closable)
+        self.setFixedWidth(width)
+        self.show()
+        if opening and self._animate():
+            self.slide.start()
+        else:
+            self.slide.stop()
+            self.lay.setContentsMargins(0, 0, 0, 0)
+
+    def close_panel(self) -> None:
+        """Close the panel at once."""
+        self.slide.stop()
+        self.page = None
+        self.hide()
+
+    def changeEvent(self, e: QEvent) -> None:
+        """Hidden / disabled: a running slide stops."""
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.EnabledChange and not self.isEnabled():
+            self.slide.stop()

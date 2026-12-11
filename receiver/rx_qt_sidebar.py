@@ -1,18 +1,21 @@
-"""Receiver: the vertical icon menu on the left edge of the window (next to the pad column).
+"""Receiver: the vertical icon rail on the left edge of the window.
 
 It holds the window's actions in three groups: the panels and views (Diagnostics, Bluetooth, pad shortcuts, event
-log), the window (full screen, settings) and the system actions at the bottom (update, restart, quit). The buttons are created by
-the window (they keep their names: bt_btn, keys_btn, ...); this widget only lays them out in a narrow column and keeps their
-sizes right when the TV mode scales the interface. The order of creation is the keyboard / pad focus order, so the window
-creates the buttons top to bottom.
+log), the window (full screen, settings) and the system actions at the bottom (update, restart, quit). Each button has a short
+caption under it; the mode badge ("PC") sits on top. The buttons are created by the window (they keep their names: bt_btn,
+keys_btn, ...); this widget only lays them out in a narrow column and keeps their sizes right when the TV mode scales the
+interface or the window is short (the captions go first, then the buttons shrink). The order of creation is the keyboard / pad
+focus order, so the window creates the buttons top to bottom.
 """
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QAbstractButton, QFrame, QVBoxLayout
+from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QVBoxLayout, QWidget
 
+import rx_qt_tokens as T
 from rx_qt_style import px
 
-BUTTON, ICON, WIDTH = 40, 20, 56           # button size, icon size, column width [px at scale 1]
+BUTTON_W, BUTTON, ICON, CAPTION = 52, 34, 22, 16     # button width and height, icon size, caption height [px at scale 1]
+WIDTH = T.PC.side                          # column width [px at scale 1]
 MIN_BUTTON = 28                            # the smallest button when the window is short [px at scale 1]
 
 
@@ -27,56 +30,89 @@ class SideMenu(QFrame):
     """A narrow column of icon buttons in groups: `group()` adds buttons, `bottom()` starts the group pinned to the bottom."""
 
     def __init__(self) -> None:
-        """An empty menu; the window fills it."""
+        """An empty menu with the mode badge on top; the window fills it."""
         super().__init__()
         self.setObjectName("sidebar")
         self.buttons: list[QAbstractButton] = []
+        self.captions: list[QLabel] = []
+        self.cells: list[QWidget] = []
         self.lay = QVBoxLayout(self)
         self.lay.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.badge = QLabel("PC")
+        self.badge.setObjectName("modebadge")
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lay.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignHCenter)
         self.rescale()
 
-    def group(self, *buttons: QAbstractButton) -> None:
+    def group(self, *buttons: QAbstractButton, captions: tuple[str, ...] = ()) -> None:
         """Add a group of buttons under the previous ones (a separator line first, except for the very first group)."""
         if self.buttons:
             self.lay.addSpacing(px(2))
             self.lay.addWidget(_separator())
             self.lay.addSpacing(px(2))
-        for b in buttons:
-            self.lay.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
+        else:
+            self.lay.addSpacing(px(6))
+        for b, text in zip(buttons, captions or ("",) * len(buttons), strict=True):
+            cell = QWidget()
+            cl = QVBoxLayout(cell)
+            cl.setContentsMargins(0, 0, 0, 0)
+            cl.setSpacing(0)
+            cap = QLabel(text)
+            cap.setObjectName("railcap")
+            cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cap.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            cl.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
+            cl.addWidget(cap)
+            self.lay.addWidget(cell, 0, Qt.AlignmentFlag.AlignHCenter)
             self.buttons.append(b)
+            self.captions.append(cap)
+            self.cells.append(cell)
         self._size(buttons)
 
-    def bottom(self, *buttons: QAbstractButton) -> None:
+    def bottom(self, *buttons: QAbstractButton, captions: tuple[str, ...] = ()) -> None:
         """The last group, pinned to the bottom edge: what is rarely used and changes the state of the whole program."""
         self.lay.addStretch(1)
-        self.group(*buttons)
+        self.group(*buttons, captions=captions)
 
-    def _size(self, buttons: tuple[QAbstractButton, ...], k: float = 1.0) -> None:
-        """Square buttons of the current scale, shrunk by `k` (<= 1) when the column is short."""
+    def _size(self, buttons: tuple[QAbstractButton, ...], k: float = 1.0, captions: bool = True) -> None:
+        """Buttons of the current scale, shrunk by `k` (<= 1) when the column is short; the captions only when there is room."""
         side, icon = round(px(BUTTON) * k), round(px(ICON) * k)
         for b in buttons:
-            b.setFixedSize(side, side)
+            b.setFixedSize(round(px(BUTTON_W) * k), side)
             b.setIconSize(QSize(icon, icon))
+        for cap, cell in zip(self.captions, self.cells, strict=True):
+            cap.setVisible(captions)
+            cap.setFixedHeight(px(CAPTION))
+            cap.setFixedWidth(px(WIDTH - 4))
+            cell.setFixedWidth(px(BUTTON_W + 4))
+        self.badge.setFixedSize(px(BUTTON_W - 4), px(30))
+
+    def _cell(self) -> int:
+        """The height of one item with its caption."""
+        return px(BUTTON) + px(CAPTION)
 
     def _overhead(self) -> int:
-        """Height of everything but the buttons (margins, spacing, separators), whatever size the buttons have now."""
+        """Height of everything but the items (margins, spacing, badge, separators)."""
         if not self.buttons:
             return 0
-        overhead: int = self.lay.sizeHint().height() - len(self.buttons) * self.buttons[0].height()
-        return overhead
+        items = sum(c.sizeHint().height() for c in self.cells) + self.lay.spacing() * len(self.cells)
+        overhead: int = self.lay.sizeHint().height() - items
+        return max(0, overhead)
 
     def minimumSizeHint(self) -> QSize:
-        """The smallest column: the buttons at MIN_BUTTON, so a short screen (a TV at 200 %) does not force a tall window."""
-        return QSize(px(WIDTH), self._overhead() + len(self.buttons) * px(MIN_BUTTON))
+        """The smallest column: the buttons at MIN_BUTTON without captions, so a short screen does not force a tall window."""
+        return QSize(px(WIDTH), self._overhead() + len(self.buttons) * (px(MIN_BUTTON) + self.lay.spacing()))
 
     def _fit(self) -> None:
-        """Shrink the buttons (down to MIN_BUTTON) when the column is shorter than the full-size buttons need."""
+        """Keep the captions while the column is tall enough, else drop them and shrink the buttons (down to MIN_BUTTON)."""
         if not self.buttons:
             return
-        room = (self.height() - self._overhead()) // len(self.buttons)
-        side = max(px(MIN_BUTTON), min(px(BUTTON), room))
-        if side != self.buttons[0].height():
-            self._size(tuple(self.buttons), side / px(BUTTON))
+        n, free = len(self.buttons), self.height() - self._overhead()
+        if free >= n * (self._cell() + self.lay.spacing()):
+            self._size(tuple(self.buttons))
+            return
+        side = max(px(MIN_BUTTON), min(px(BUTTON), free // n - self.lay.spacing()))
+        self._size(tuple(self.buttons), side / px(BUTTON), captions=False)
 
     def resizeEvent(self, e: QResizeEvent) -> None:
         """Fit the buttons to the new height."""
@@ -86,7 +122,7 @@ class SideMenu(QFrame):
     def rescale(self) -> None:
         """The width, margins and button sizes for the current scale (TV mode changes it)."""
         self.setFixedWidth(px(WIDTH))
-        self.lay.setContentsMargins(px(7), px(10), px(7), px(10))
+        self.lay.setContentsMargins(px(3), px(6), px(3), px(8))
         self.lay.setSpacing(px(4))
         self._size(tuple(self.buttons))
         self._fit()

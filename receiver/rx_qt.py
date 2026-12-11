@@ -20,7 +20,7 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QIcon, QKeySequence, QPixmap, QShortcut, QShowEvent
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QPushButton, QScrollArea, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 import rx_console
@@ -49,6 +49,7 @@ from rx_qt_icons import icon
 from rx_qt_log import LogPanel
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
+from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, tile_data
 from rx_qt_pad import PadView, drawing_kind
 from rx_qt_padcard import PadCard, n_changes
 from rx_qt_panels import ChangesPage, GyroPage, PartPage, ProfileBar, RumblePage, scrolled
@@ -56,6 +57,7 @@ from rx_qt_screens import ScreenPlacement, parse_size
 from rx_qt_sidebar import SideMenu
 from rx_qt_style import LEVEL, TV_SCALE, apply_theme, px, set_prop
 from rx_qt_test import TestPanel
+import rx_qt_tokens as T
 from rx_qt_update import UpdateFlow
 from rx_qt_tv import PadNav
 from rx_qt_widgets import (PREVIEW_GAP, BatteryPill, ConfirmButton, ProgressRing, Segmented, button, icon_button,
@@ -82,7 +84,6 @@ def _indent(host: QWidget | QVBoxLayout) -> QVBoxLayout:
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
-LEFT_W, LEFT_COLLAPSED_W = 248, 56       # the pad column: expanded (cards) and collapsed (a strip with the pad numbers) [px]
 
 
 @cache
@@ -132,6 +133,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.low_any, self.tip, self.online, self._bar_state = False, None, None, None
         # the update banner state and the percent shown while updating (never goes back)
         # _upd_run numbers the update attempts: the stuck guard of an older attempt does nothing
+        self.panel_page: str | None = None     # the page of the side panel ("edit", "test", "details") or None when it is closed
         self._banner_sig, self._upd_notified, self._sender_stale, self._upd_pct, self._upd_run, self._upd_result = (
             None, None, None, 0, 0, None)
         self.settings_dlg: ConsoleSettings | None = None   # the console mode settings window (created on first opening)
@@ -191,8 +193,9 @@ class MainWindow(UpdateFlow, ScreenPlacement):
     def _build(self) -> None:
         """Build the layout.
 
-        The header, the update banner, the three columns (pads, drawing, editor), the log under a splitter and the drawers
-        over the window.
+        The update and pairing bars on top, then the icon rail, and next to it the pad strip over the stage (the pad, the
+        bar with the profile, the remap chips and the view switch) with the side panel on the right (pad details, profile
+        editor or the Test view); the log under a splitter and the drawers over the window.
         """
         root = QWidget()
         root.setObjectName("root")
@@ -202,27 +205,29 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self._header())
         outer.addWidget(self._banner())
         outer.addWidget(self._pair_bar())
         main = QWidget()
         body = QHBoxLayout(main)
-        body.setContentsMargins(px(16), px(16), px(16), px(16))
-        body.setSpacing(px(16))
+        body.setContentsMargins(px(T.PC.gap), px(T.PC.gap), px(T.PC.gap), px(T.PC.gap))
+        body.setSpacing(px(T.PC.gap))
         self.side = self._side_menu()            # first: the creation order of the buttons is the keyboard / pad focus order
         body.addWidget(self.side)
-        body.addWidget(self._left())
-        work = QWidget()                         # the pad drawing + the editor ...
+        column = QVBoxLayout()
+        column.setSpacing(px(T.PC.gap))
+        column.addWidget(self._strip())
+        work = QWidget()                         # the pad stage + the side panel ...
         wl = QHBoxLayout(work)
         wl.setContentsMargins(0, 0, 0, 0)
-        wl.setSpacing(px(16))
+        wl.setSpacing(px(T.PC.gap))
         wl.addLayout(self._center(), 1)
         wl.addWidget(self._right())
         self.diag_page = DiagPage()              # ... or the diagnostics (the side menu's icon)
         self.main_stack = QStackedWidget()
         self.main_stack.addWidget(work)
         self.main_stack.addWidget(self.diag_page)
-        body.addWidget(self.main_stack, 1)
+        column.addWidget(self.main_stack, 1)
+        body.addLayout(column, 1)
         self.log_panel = LogPanel()             # the event log: slides out from the bottom (the side menu icon), the height can be set
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
@@ -237,29 +242,30 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.drawers = {self.bt_drawer: self.bt_btn, self.keys_drawer: self.keys_btn}
         for d in self.drawers:
             d.opened.connect(lambda on, d=d: self._drawer_opened(d, on))
-        # the minimum size comes from the layout (columns + the smallest pad drawing) - an explicit minimum smaller than that
-        # allowed squeezing the window so that the right panel overlapped the drawing
+        self.profile_bar.form_host = root        # the new-profile form floats over the window
+        # the minimum size comes from the layout (rail + the smallest pad drawing) - an explicit minimum smaller than that
+        # allowed squeezing the window so that the side panel overlapped the drawing
 
-    def _header(self) -> QFrame:
-        """The name and version on the left, the sender state on the right (the actions live in the side menu)."""
-        bar = QFrame()
-        bar.setObjectName("header")
-        lay = QHBoxLayout(bar)
-        lay.setContentsMargins(px(20), px(8), px(16), px(8))
-        lay.setSpacing(px(6))
-        title = label("DualSense bridge")
-        title.setObjectName("title")
+    def _stage_info(self, stage: QWidget) -> None:
+        """The sender state and the version in the top-left corner of the stage (the old header's content), the hint at its bottom."""
+        box = QWidget(stage)
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(px(8))
+        self.sender = BatteryPill(lambda: not rx_games.in_game())     # no wave animation while a game is in the foreground
         commit, ts, subject = rx_update.version()
         self.version_lbl = label(_("wersja {v}").format(v=rx_update.describe(commit, ts)), "small")
         self.version_lbl.setToolTip(plain_tip(_("Ostatnia zmiana: {s}").format(s=subject)) if subject else
                                     _("Wersja nieznana - folder nie jest klonem git"))
-        self.sender = BatteryPill(lambda: not rx_games.in_game())     # no wave animation while a game is in the foreground
-        lay.addWidget(title)
-        lay.addSpacing(px(6))
-        lay.addWidget(self.version_lbl, 0, Qt.AlignmentFlag.AlignBottom)
-        lay.addStretch(1)
-        lay.addWidget(self.sender)
-        return bar
+        row.addWidget(self.sender)
+        row.addWidget(self.version_lbl)
+        self.pad_hint = label(_("Kliknij część pada, aby ją zremapować."), "dim")
+        self.pad_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)     # the stage under it stays clickable
+        over = QVBoxLayout(stage)               # the stage paints itself; this layout only keeps the boxes in their corners
+        over.setContentsMargins(px(16), px(14), px(16), px(10))
+        over.addWidget(box, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        over.addStretch(1)
+        over.addWidget(self.pad_hint, 0, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
 
     def _side_menu(self) -> SideMenu:
         """The vertical icon menu: panels and views, then the window, then (pinned to the bottom) update, restart and quit.
@@ -293,9 +299,11 @@ class MainWindow(UpdateFlow, ScreenPlacement):
                                       tip=_("Zakończ") + " - " + _("Zatrzymuje receiver - wirtualne pady znikają"))
         self.quit_btn.confirmed.connect(self.quit)
         menu = SideMenu()
-        menu.group(self.diag_btn, self.bt_btn, self.keys_btn, self.log_btn)
-        menu.group(self.fs_btn, self.settings_btn)
-        menu.bottom(self.update_btn, self.restart_btn, self.quit_btn)
+        menu.group(self.diag_btn, self.bt_btn, self.keys_btn, self.log_btn,
+                   captions=(_("Diagnostyka"), "Bluetooth", _("Skróty"), _("Dziennik")))
+        menu.group(self.fs_btn, self.settings_btn, captions=(_("Pełny ekran"), _("Ustawienia")))
+        menu.bottom(self.update_btn, self.restart_btn, self.quit_btn, captions=(_("Aktualizuj"), "Restart", _("Zakończ")))
+        menu.badge.setToolTip("DualSense bridge")
         return menu
 
     def _banner(self) -> QFrame:
@@ -389,114 +397,52 @@ class MainWindow(UpdateFlow, ScreenPlacement):
             self.tray.showMessage(_("Dostępna aktualizacja: {n}").format(n=n_changes(av.behind)),
                                   av.subject or _("Kliknij Aktualizuj w oknie"), QSystemTrayIcon.MessageIcon.Information, 8000)
 
-    def _left(self) -> QWidget:
-        """The left column: a header with the fold button, one card per pad slot (only the connected ones, or a fixed number).
-
-        Folded, it is a narrow strip: the fold button and a button with the number of each shown pad.
-        """
-        w = QWidget()
-        self.left_col = w
-        self.pads_collapsed = self.settings.value("pads_collapsed", "false") in (True, "true")   # the column folded to a strip
-        self._pads_sig: tuple[Any, ...] | None = None    # what the column shows now (update_pad_column skips an unchanged state)
-        lay = QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(px(12))
-        head = QHBoxLayout()
-        head.setContentsMargins(px(4), 0, 0, 0)
-        self.pads_title = label(_("PADY"), "h2")
-        self.pads_toggle = icon_button("collapse", "")
-        self.pads_toggle.clicked.connect(self.toggle_pads)
-        head.addWidget(self.pads_title)
-        head.addStretch(1)
-        head.addWidget(self.pads_toggle)
-        lay.addLayout(head)
-        # the cards scroll: up to eight of them must not make the window taller than the screen
-        inner = QWidget()
-        pads = QVBoxLayout(inner)
-        pads.setContentsMargins(0, 0, 0, 0)
-        pads.setSpacing(px(12))
-        self.pads_scroll = QScrollArea()
-        self.pads_scroll.setWidgetResizable(True)
-        self.pads_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.pads_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.pads_scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)      # TV mode walks the cards, not the scroll area
-        self.pads_scroll.setWidget(inner)
-        inner.setAutoFillBackground(False)
-        lay.addWidget(self.pads_scroll, 1)
-        self.cards = [PadCard(i) for i in range(C.NUM_PADS)]
-        for c in self.cards:
-            c.clicked.connect(self._card_clicked)
-            c.master_changed.connect(self.slow_tick)
-            pads.addWidget(c)
-        self.minis: dict[int, QPushButton] = {}       # the folded column: a button per pad (the number), a click = edit this pad
-        for i in range(C.NUM_PADS):
-            b = button(str(i + 1), small=True)
-            b.setToolTip(_("Pad {n}").format(n=i + 1))
-            b.clicked.connect(lambda _checked=False, slot=i: self.select_pad(slot))
-            self.minis[i] = b
-            pads.addWidget(b)
-        self.pads_empty = label(_("Brak podłączonych padów"), "dim", wrap=True)
-        pads.addWidget(self.pads_empty)
-        pads.addStretch(1)
-        self.pads_scroll.verticalScrollBar().rangeChanged.connect(lambda _lo, _hi: self._style_pads_toggle())
-        self._style_pads_toggle()
-        return w
-
-    def _style_pads_toggle(self) -> None:
-        """The column width, the title and the fold button's icon / tooltip for the current state (folded or not)."""
-        on = self.pads_collapsed
-        # a scroll bar gets room of its own: the cards keep their full width instead of being cut off under it
-        bar = self.pads_scroll.verticalScrollBar()
-        self.left_col.setFixedWidth(px(LEFT_COLLAPSED_W if on else LEFT_W) + (bar.sizeHint().width() if bar.maximum() > 0 else 0))
-        self.pads_title.setVisible(not on)
-        self.pads_toggle.setIcon(icon("expand" if on else "collapse"))
-        self.pads_toggle.setToolTip(_("Rozwiń kolumnę padów") if on else _("Zwiń kolumnę padów"))
-
-    def toggle_pads(self) -> None:
-        """Fold / unfold the pad column (more room for the pad drawing and the editor); the choice is remembered."""
-        self.pads_collapsed = not self.pads_collapsed
-        self._style_pads_toggle()
-        self.update_pad_column()
-        self.save_settings()
+    def _strip(self) -> PadStrip:
+        """The strip of pad tiles on top: one tile per slot, only the ones that belong there are shown (update_pad_column)."""
+        self._pads_sig: tuple[Any, ...] | None = None    # what the strip shows now (update_pad_column skips an unchanged state)
+        self.strip = PadStrip(C.NUM_PADS)
+        for t in self.strip.tiles:
+            t.clicked.connect(self._tile_clicked)
+        return self.strip
 
     def update_pad_column(self) -> None:
-        """Show the cards (or the folded strip's buttons) of the pads that belong in the column.
+        """Show the tiles of the pads that belong in the strip.
 
         Which pads is a setting (Settings -> Pads): only the connected ones, or a fixed number of slots (a connected pad
         beyond them is always shown). The 400 ms pass calls this; widgets are touched only when the shown set changed.
         """
         connected = [bool(S.alive[c.slot]) or S.want[c.slot].is_set() for c in self.cards]
         shown = rx_settings.cur.ui.slots(connected)
-        sig = (tuple(shown), self.pads_collapsed)
+        sig = tuple(shown)
         if sig == self._pads_sig:
             return
         self._pads_sig = sig
-        for c in self.cards:
-            c.setVisible(c.slot in shown and not self.pads_collapsed)
-        for slot, b in self.minis.items():
-            b.setVisible(slot in shown and self.pads_collapsed)
-        self.pads_empty.setVisible(not shown and not self.pads_collapsed)
+        self.strip.set_shown(list(shown))
+        self.strip.ensure_visible(self.ed.slot)
 
     def _center(self) -> QVBoxLayout:
-        """The centre: the pad drawing, the hint and the Result / Physical / Test switch."""
+        """The centre: the pad stage and, under it, the bar with the profile, the remap chips and the Result / Physical / Test switch."""
         lay = QVBoxLayout()
-        lay.setSpacing(px(10))
+        lay.setSpacing(px(T.PC.gap))
         self.pad = PadView()
         self.pad.part_clicked.connect(self.on_part)
         lay.addWidget(self.pad, 1)
+        self._stage_info(self.pad)
         self.tilt_preview = TiltPreview(self.pad)     # over the pad's top-right corner while a tilt category is expanded
         self.gyro_preview = GyroPreview(self.pad)     # the same corner while the gyro aim section is expanded (the tilt one goes under)
-        row = QHBoxLayout()
-        self.pad_hint = label(_("Kliknij część pada, aby ją zremapować."), "dim", wrap=True)
-        row.addWidget(self.pad_hint, 1)
-        row.addSpacing(px(12))
+        self.profile_bar = ProfileBar()
+        self.profile_bar.selected.connect(self.on_profile)
+        self.profile_bar.create.connect(self.on_create)
+        self.profile_bar.delete.connect(self.on_delete)
+        self.chips = RemapChips()
+        self.chips.picked.connect(self.on_part)
         self.seg = Segmented([(k, _(t)) for k, t in VIEWS])
         self.seg.set(self.view)
         self.seg.setToolTip(_("Wynik = to, co dostaje gra po remapowaniu. Fizycznie = to, co robi sam pad. "
                               "Test = przyciski, spusty, gałki, touchpad i ruch na żywo, dryf gałek, kalibracja żyroskopu."))
         self.seg.changed.connect(self.set_view)
-        row.addWidget(self.seg)
-        lay.addLayout(row)
+        self.home_bar = HomeBar(self.profile_bar, self.chips, self.seg)
+        lay.addWidget(self.home_bar)
         return lay
 
     def _build_tabs(self) -> None:
@@ -520,32 +466,27 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.changes_page.undone.connect(self.on_undone)
         self.changes_page.reset.confirmed.connect(self.reset)       # "Delete all" - on the list of changes, not in the footer
 
-    def _right(self) -> QFrame:
-        """The right column: the profile editor (profile bar, tabs, status, Save / Revert) stacked with the Test panel."""
-        panel = QFrame()
-        panel.setObjectName("panel")
-        panel.setFixedWidth(px(340))
+    def _right(self) -> SidePanel:
+        """The side panel: the profile editor (tabs, status, Save / Revert), the Test panel and the pad details; closed by default."""
+        panel = SidePanel(self._can_slide)
+        panel.closed.connect(self.close_panel)
         self.right_col = panel
-        outer = QVBoxLayout(panel)
-        outer.setContentsMargins(px(TAB_EDGE), px(14), px(14), px(14))      # the tabs nearly touch the left edge, the rest is indented
-        self.right_stack = QStackedWidget()      # profile editing or the test panel (the Test view)
-        outer.addWidget(self.right_stack)
+        self.right_stack = panel.stack           # 0 = the editor, 1 = the Test panel, 2 = the pad details
         edit = QWidget()
         lay = QVBoxLayout(edit)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(px(TAB_EDGE), 0, px(14), px(14))      # the tabs nearly touch the left edge, the rest is indented
         lay.setSpacing(px(10))
         self.right_stack.addWidget(edit)
         self.test_panel = TestPanel(str(self.settings.value("test_block", "true")).lower() == "true")
         self.test_panel.block_changed.connect(self.on_block_toggled)
         self.test_panel.selftest.busy_changed.connect(lambda _busy: self.sync_block())
         test_box = QWidget()
-        _indent(test_box).addWidget(self.test_panel)
+        test_lay = QVBoxLayout(test_box)
+        test_lay.setContentsMargins(px(TAB_EDGE), 0, px(14), px(14))
+        self.test_hint = label("", "dim", wrap=True)      # what the Test view does and how to leave it (it used to sit under the pad)
+        _indent(test_lay).addWidget(self.test_hint)
+        _indent(test_lay).addWidget(self.test_panel, 1)
         self.right_stack.addWidget(test_box)
-        self.profile_bar = ProfileBar()
-        self.profile_bar.selected.connect(self.on_profile)
-        self.profile_bar.create.connect(self.on_create)
-        self.profile_bar.delete.connect(self.on_delete)
-        _indent(lay).addWidget(self.profile_bar)
         self._build_tabs()
         lay.addWidget(self.tabs, 1)
         self.status = label("", wrap=True)
@@ -561,7 +502,48 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         row.addWidget(self.save_btn, 1)
         row.addWidget(self.revert_btn)
         _indent(lay).addLayout(row)
+        self.right_stack.addWidget(self._details_page())
         return panel
+
+    def _details_page(self) -> QWidget:
+        """The pad details: the full pad card of the selected pad (battery, latency, profile, master, rumble test, power off)."""
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(px(14), px(6), px(14), px(14))
+        lay.setSpacing(px(10))
+        self.edit_btn = button(_("Edytor profilu"))
+        self.edit_btn.setToolTip(_("Otwiera edytor profilu: wibracje, gyro, dostępność i lista zmian"))
+        self.edit_btn.clicked.connect(lambda: self.open_panel("edit"))
+        lay.addWidget(self.edit_btn)
+        self.details_stack = QStackedWidget()
+        self.cards = [PadCard(i) for i in range(C.NUM_PADS)]
+        for c in self.cards:
+            c.master_changed.connect(self.slow_tick)
+            self.details_stack.addWidget(c)
+        lay.addWidget(self.details_stack)
+        lay.addStretch(1)
+        return page
+
+    def _can_slide(self) -> bool:
+        """A slide is only drawn for a window that is shown and in front, and not while a game is in the foreground."""
+        return self.isVisible() and self.isActiveWindow() and not rx_games.in_game()
+
+    def open_panel(self, page: str) -> None:
+        """Open the side panel on a page: "edit", "test" or "details"."""
+        index, title, width = {"edit": (0, _("Edytor profilu"), T.PC.editor), "test": (1, _("Test"), T.PC.editor),
+                               "details": (2, _("Szczegóły pada"), T.PC.panel)}[page]
+        self.panel_page = page
+        self.right_col.show_page(index, px(width), title, closable=page != "test")
+
+    def close_panel(self) -> None:
+        """Close the side panel (not in the Test view, where the panel is the view) and drop the selected pad part."""
+        if self.view == "test":
+            return
+        self.right_col.close_panel()
+        self.panel_page = None
+        if self.part is not None:
+            self.part = None
+            self.pad.set_selected(None)
 
     def _make_tray(self) -> QSystemTrayIcon | None:
         """Create the tray icon and its menu (None when the tray is disabled or unavailable)."""
@@ -591,8 +573,11 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         if k == scale:
             return
         apply_theme(QApplication.instance(), k)
-        self._style_pads_toggle()
-        self.right_col.setFixedWidth(px(340))
+        self.strip.setFixedHeight(px(T.PC.pad_strip))
+        self.strip.relayout()
+        self.home_bar.setFixedHeight(px(T.PC.footer))
+        if self.panel_page:
+            self.open_panel(self.panel_page)
         self.side.rescale()
         self.diag_page.rescale()
         for c in self.cards:
@@ -694,7 +679,6 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("split", self.split.saveState())
         self.settings.setValue("log_open", self.log_btn.isChecked())
-        self.settings.setValue("pads_collapsed", self.pads_collapsed)
         self.settings.setValue("slot", self.ed.slot)
         self.settings.setValue("view", self.edit_view)
         self.settings.setValue("test_block", self.test_panel.block.isChecked())
@@ -770,10 +754,16 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         QApplication.instance().quit()
 
     # ---------- selection and changes ----------
-    def _card_clicked(self, slot: int) -> None:
-        """A click on a pad card edits that pad - so it also leaves the diagnostics, which would hide the editor."""
+    def _tile_clicked(self, slot: int) -> None:
+        """A click on a pad tile edits that pad (and leaves the diagnostics); a click on the chosen one toggles its details."""
         self.diag_btn.setChecked(False)
-        self.select_pad(slot)
+        if slot != self.ed.slot:
+            self.select_pad(slot)
+        elif self.view != "test":
+            if self.panel_page == "details":
+                self.close_panel()
+            else:
+                self.open_panel("details")
 
     def show_diag(self, on: bool) -> None:
         """The Diagnostics icon: swap the pad drawing + editor for the diagnostics tab (and back)."""
@@ -802,11 +792,10 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         if slot != self.ed.slot:
             self.ed.set_slot(slot)
             self.profile_bar.close_new()
-        for c in self.cards:
-            c.set_selected(c.slot == slot)
-        for i, b in self.minis.items():
-            set_prop(b, "primary", i == slot)
-        self.pads_scroll.ensureWidgetVisible(self.minis[slot] if self.pads_collapsed else self.cards[slot], 0, 0)
+        for t in self.strip.tiles:
+            t.set_selected(t.slot == slot)
+        self.details_stack.setCurrentIndex(slot)
+        self.strip.ensure_visible(slot)
         self.test_panel.set_slot(slot)
         self.access_page.set_slot(slot)
         self.sync_block()
@@ -830,9 +819,9 @@ class MainWindow(UpdateFlow, ScreenPlacement):
     def _apply_view(self) -> None:
         """The Test view: the test panel on the right, the drawing without badges and clicking, the hint under the pad."""
         test = self.view == "test"
-        self.right_stack.setCurrentIndex(1 if test else 0)
         self.pad.set_test(test)
         if test:
+            self.open_panel("test")
             hint = _("Naciskaj przyciski, ruszaj gałkami, dotykaj touchpada - wszystko widać na żywo.")
             if self.fullscreen():
                 hint += " " + _("Przytrzymaj ○, aby wyjść z testu.")
@@ -840,7 +829,13 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         else:
             hint = _("Kliknij część pada, aby ją zremapować.")
             self.pad.set_selected(self.part)
-        self.pad_hint.setText(hint)
+            if self.panel_page == "test":         # leaving the Test view: back to the editor of the chosen part, or no panel
+                if self.part is not None:
+                    self.open_panel("edit")
+                else:
+                    self.close_panel()
+        self.pad_hint.setText("" if test else hint)
+        self.test_hint.setText(hint if test else "")
 
     def sync_block(self) -> None:
         """The output lock to the game.
@@ -886,6 +881,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.pad.set_selected(name)
         self.part_page.show_part(name)
         self.tabs.setCurrentIndex(0)
+        self.open_panel("edit")
 
     def on_profile(self, key: str) -> None:
         """Another profile was chosen in the list."""
@@ -912,6 +908,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
     def on_edit(self) -> None:
         """A change from a panel: refresh the badges and the list of changes; it reaches the pad after a short delay."""
         self.pad.set_profile(self.ed.prof)
+        self.update_chips()
         self.update_changes()
         self.update_status()
         self.apply_timer.start()
@@ -966,8 +963,21 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.gyro_page.refresh()
         self.pad.set_pad(self.ed.slot, drawing_kind(self.ed.slot))   # first: another pad's arrows do not grow
         self.pad.set_profile(self.ed.prof)
+        self.update_chips()
         self.update_changes()
         self.update_status()
+
+    def update_chips(self) -> None:
+        """The remap chips under the stage: the links the pad draws as arrows, with their colours."""
+        chips = []
+        for link in self.pad.links:
+            src = self.pad.name_of(link.src)
+            if link.dst is None:
+                text = f"{src} → {_('wył.')}"
+            else:
+                text = f"{src} {'⇄' if link.swap else '→'} {self.pad.name_of(link.dst)}"
+            chips.append(Chip(link.colour, text, link.src))
+        self.chips.set_chips(tuple(chips))
 
     def update_profile_bar(self, force: bool = False) -> None:
         """Refresh the profile list (with the programs seen recently).
@@ -1106,6 +1116,9 @@ class MainWindow(UpdateFlow, ScreenPlacement):
                 tips.append(ST.battery_tip(i, pct, flags))
             if self.battery.check(i, pct, flags):
                 self._warn_low_battery(i, pct)
+        measure = self.isVisible()               # a window in the tray does not compute the latency medians
+        for slot in self.strip.shown:
+            self.strip.tiles[slot].set_data(tile_data(slot, now, measure))
         return low_any, tips
 
     def _warn_low_battery(self, i: int, pct: int) -> None:

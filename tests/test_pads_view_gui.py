@@ -1,11 +1,10 @@
-"""Window: which pad cards are visible (dynamic / fixed count), the foldable pad column, vertical settings tabs, the gyro aim preview."""
+"""Window: which pad tiles are visible (dynamic / fixed count), vertical settings tabs, the gyro aim preview."""
 import sys, os, json
 from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
 from PySide6.QtTest import QTest
-from PySide6.QtCore import QSettings
 
 C.cfg["tray"] = False
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
@@ -42,7 +41,7 @@ rx_settings.save(replace(rx_settings.defaults(), ui=UiConfig(pads_mode="fixed", 
 assert json.load(open(path))["ui"] == {"lang": "pl", "pads_mode": "fixed", "pads_count": 4}
 ok("settings.json: pad mode and count (write, read, bad value = default)")
 
-# ---------- window: cards ----------
+# ---------- window: tiles ----------
 rx_audio.list_outputs = lambda: [("1", "Speakers")]
 rx_console.ctl = Console(ConsoleConfig())
 F.pulse = lambda i, kind: None
@@ -50,40 +49,20 @@ feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:01"); state(0)
 ini = os.path.join(TMP, "ui.ini")
 win = rx_qt.create_window(ini); win.resize(1180, 760); win.show(); pump(120)
 ui(pads_mode="dynamic"); win.slow_tick(); pump()
-c0, c1 = win.cards
-assert c0.isVisible() and not c1.isVisible(), "dynamic: disconnected pad 2 hidden"
-assert not win.pads_empty.isVisible()
+t0, t1 = win.strip.tiles[:2]
+assert t0.isVisible() and not t1.isVisible(), "dynamic: disconnected pad 2 hidden"
+assert not win.strip.empty.isVisible()
 feed(T_IDENT, 1, b"bb:bb:bb:bb:bb:02"); state(1); win.slow_tick(); pump()
-assert c0.isVisible() and c1.isVisible(), "connected pad 2 shows up"
+assert t0.isVisible() and t1.isVisible(), "connected pad 2 shows up"
 S.want[0].clear(); S.alive[0] = False; S.want[1].clear(); S.alive[1] = False
 win.slow_tick(); pump()
-assert not c0.isVisible() and not c1.isVisible() and win.pads_empty.isVisible(), "no pad: a message instead of cards"
+assert not t0.isVisible() and not t1.isVisible() and win.strip.empty.isVisible(), "no pad: a message instead of tiles"
 ui(pads_mode="fixed", pads_count=2); win.slow_tick(); pump()
-assert c0.isVisible() and c1.isVisible() and not win.pads_empty.isVisible(), "fixed count: cards visible without pads"
+assert t0.isVisible() and t1.isVisible() and not win.strip.empty.isVisible(), "fixed count: tiles visible without pads"
+assert not t0.data.online and t0.data.kind, "a tile of a pad that is not there is drawn dashed, not as online"
 ui(pads_mode="fixed", pads_count=1); win.slow_tick(); pump()
-assert c0.isVisible() and not c1.isVisible()
-ok("pad column: dynamic only connected, fixed count always, a message when empty")
-
-# ---------- zwijanie kolumny ----------
-ui(pads_mode="fixed", pads_count=2); win.slow_tick(); pump()
-wide = win.left_col.width()
-win.pads_toggle.click(); pump()
-assert win.pads_collapsed and win.left_col.width() < wide // 2 and not c0.isVisible() and not win.pads_title.isVisible()
-assert win.minis[0].isVisible() and win.minis[1].isVisible() and "Rozwiń" in win.pads_toggle.toolTip()
-win.minis[1].click(); pump()
-assert win.ed.slot == 1 and win.minis[1].property("primary") is True and win.minis[0].property("primary") is False
-assert QSettings(ini, QSettings.Format.IniFormat).value("pads_collapsed") in (True, "true"), "state stored in receiver_ui.ini"
-ui(pads_mode="dynamic"); win.slow_tick(); pump()
-assert not win.minis[0].isVisible() and not win.minis[1].isVisible(), "folded + dynamic + no pads: an empty bar"
-win.pads_toggle.click(); pump()
-assert not win.pads_collapsed and win.left_col.width() == wide and win.pads_title.isVisible()
-win.close(); pump()
-win2 = rx_qt.create_window(ini)
-assert not win2.pads_collapsed, "unfolded column remembered after a restart"
-win2.pads_toggle.click(); win2.save_settings()
-win3 = rx_qt.create_window(ini)
-assert win3.pads_collapsed and win3.left_col.width() < wide // 2, "folded column remembered after a restart"
-ok("folding: a bar with pad numbers, a click picks the pad, state remembered")
+assert t0.isVisible() and not t1.isVisible()
+ok("pad strip: dynamic only connected, fixed count always, a message when empty")
 
 # ---------- settings: vertical tabs and pad mode ----------
 win.show(); pump(100)
@@ -106,13 +85,13 @@ dlg.save_btn.click(); pump()
 assert (rx_settings.cur.ui.pads_mode, rx_settings.cur.ui.pads_count) == ("fixed", 2) and rx_settings.cur.ui.lang == "pl"
 assert json.load(open(C.SETTINGS_PATH))["ui"]["pads_mode"] == "fixed", "saved to settings.json"
 win.slow_tick(); pump()
-assert win.cards[1].isVisible() or win.pads_collapsed, "the change works at once, without a restart"
+assert win.strip.tiles[1].isVisible(), "the change works at once, without a restart"
 ok("settings: vertical tabs on the left, pad mode saved and applied at once")
 
 # ---------- gyro aim preview ----------
 win = rx_qt.create_window(os.path.join(TMP, "ui2.ini")); win.resize(1180, 760); win.show(); pump(120)
 feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:01")
-win.tabs.setCurrentIndex(2); pump()                               # Gyro tab
+win.open_panel("edit"); win.tabs.setCurrentIndex(2); pump()      # Gyro tab
 win.gyro_page.aim_cat.set_open(False)
 win.ed.set_gyro(mode="stick", sens=1.0, anti=0.2); win.refresh_all()
 state(0, gyro=(0, -512, 0)); win.live_tick(); pump()

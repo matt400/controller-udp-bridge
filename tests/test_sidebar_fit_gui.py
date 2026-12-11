@@ -9,7 +9,7 @@ C.cfg["tray"] = False
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 import rx_audio, rx_console, rx_qt
 from rx_console import Console, ConsoleConfig
-from rx_qt_sidebar import MIN_BUTTON
+from rx_qt_sidebar import BUTTON, MIN_BUTTON
 from rx_qt_style import TV_SCALE, px
 from chk import ok
 pump = lambda ms=40: QTest.qWait(ms)
@@ -30,10 +30,11 @@ ok("TV scale: the minimum window height fits on a 1280x720 screen")
 # ---------- buttons shrink with a low window and come back with a tall one ----------
 win.resize(1180, 900); pump(120)
 full = win.side.buttons[0].height()
-assert full == px(40), f"tall window: full buttons ({full} px)"
+assert full == px(BUTTON), f"tall window: full buttons ({full} px)"
+assert win.side.captions[0].isVisible(), "tall window: the captions are shown"
 win.resize(win.width(), win.minimumSizeHint().height()); pump(120)
 small = win.side.buttons[0].height()
-assert px(MIN_BUTTON) <= small < full, f"low window: the buttons shrink ({small} < {full} px)"
+assert px(MIN_BUTTON) <= small <= full, f"low window: the buttons do not grow ({small} <= {full} px)"
 assert win.side.buttons[-1].geometry().bottom() <= win.side.height(), "the last icon (close) fits in the menu"
 win.resize(1180, 900); pump(120)
 assert win.side.buttons[0].height() == full, "after the window grows the buttons go back to full size"

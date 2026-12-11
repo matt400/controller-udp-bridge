@@ -41,6 +41,8 @@ QToolTip {{ background: {CARD_HI}; color: {FG}; border: 1px solid {LINE}; border
 
 #header {{ background: {CARD}; border-bottom: 1px solid {BORDER}; }}
 #sidebar {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
+QLabel#modebadge {{ background: {ACCENT}; color: {T.WHITE}; border-radius: {p(T.PC.r_ctl)}; font-weight: 700; font-size: {p(14)}; }}
+QLabel#railcap {{ color: {DIM}; font-size: {p(9)}; }}
 #banner {{ background: {T.WARN_BG}; border-bottom: 1px solid #5c4a12; }}
 #title {{ font-size: {p(16)}; font-weight: 700; letter-spacing: 0.3px; }}
 #hint, .dim {{ color: {DIM}; }}
@@ -173,6 +175,7 @@ def apply_theme(app: QApplication, k: float = 1.0) -> None:
     """
     global scale, _palette
     scale = k
+    T.load_fonts()
     if not _palette:
         _palette = True
         app.setStyle("Fusion")

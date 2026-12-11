@@ -395,7 +395,7 @@ class PadView(QWidget):
             p.setPen(QPen(colour, width))
             p.drawEllipse(self._control(focus), r, r)
 
-    def _name(self, name: str) -> str:
+    def name_of(self, name: str) -> str:
         """An input as it is called on this pad; the D-pad has translated names."""
         return _(B.LABELS[name]) if name in B.DIRS else A.MODELS[self.kind].names[name]
 
@@ -409,7 +409,7 @@ class PadView(QWidget):
         if self.hover in L3_OF and src not in remap:
             return self.by_name[self.hover].tip
         dst = remap.get(src, src)
-        return f"{self._name(src)}  →  {_('wyłączony') if dst is None else self._name(dst)}"
+        return f"{self.name_of(src)}  →  {_('wyłączony') if dst is None else self.name_of(dst)}"
 
     def _bubble(self, p: QPainter) -> None:
         """The bubble above the hovered control, kept inside the widget."""

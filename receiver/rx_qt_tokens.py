@@ -6,9 +6,10 @@ Console: pad, from the couch) and on the scale, so code asks ``metrics(console, 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Final
 
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QFontDatabase
 
 # ---------- surfaces and text ----------
 BG: Final = "#0b0d12"
@@ -35,9 +36,23 @@ FOCUS: Final = "#253757"           # the fill of the focused row (Console) and a
 WARN_BG: Final = "#2c2312"
 
 # ---------- typography ----------
-# Inter is used when it is installed; the receiver does not ship it, so Windows falls back to its own UI font
+# Inter ships in receiver/fonts (OFL) and is registered by load_fonts(); if the files are missing the chain falls back
+# to the Windows UI font
 FONTS: Final = ("Inter", "Segoe UI Variable Text", "Segoe UI", "Noto Sans")
 CSS_FONTS: Final = ", ".join(f'"{name}"' for name in FONTS) + ", sans-serif"
+
+
+FONT_DIR: Final = Path(__file__).resolve().parent / "fonts"
+_fonts_loaded = False
+
+
+def load_fonts() -> int:
+    """Register the bundled Inter weights with Qt once (needs a QGuiApplication); returns how many files loaded."""
+    global _fonts_loaded
+    if _fonts_loaded:
+        return 0
+    _fonts_loaded = True
+    return sum(QFontDatabase.addApplicationFont(str(f)) >= 0 for f in sorted(FONT_DIR.glob("Inter-*.otf")))
 
 
 def ui_font(pixels: float, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
