@@ -127,7 +127,9 @@
     **PS + Options held 1.5 s** to go back): big elements for the couch, driven only by the pad. Home = the pad almost
     full screen with one big row ("✕ works like ‹ ○ ›"); ✕ binds the next pressed button (Options held 1.2 s or 5 s of
     silence cancels), ○ opens the tabs (Pad, Settings, Diagnostics, Bluetooth, Shortcuts, Log, System: **L1 / R1**),
-    **L2 / R2** switch the pad. "Back to PC mode" is the first row of System. In the Test view hold **L1 + R1 for
+    **L2 / R2** switch the pad. Every option of the settings window is a big row on the Settings tab (‹ value › with the
+    D-pad, the explanation under the list; text boxes show their text and are typed in PC mode); **Options** saves.
+    "Back to PC mode" is the first row of System. In the Test view hold **L1 + R1 for
     1.5 s** to leave. The layout follows the console mode (TV) by default; `console_view` chooses what the window does
     when it turns on: `console`, `pc` or `keep`. The mouse and the pad never fight: the focus ring appears only after a
     pad press;

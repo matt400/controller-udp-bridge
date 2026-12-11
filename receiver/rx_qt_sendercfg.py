@@ -181,7 +181,9 @@ class _Row:
         self.panel = panel
         self.control = self._make_control()
         self.badge = label("", "dim", wrap=True)
+        self.badge.setProperty("cskip", True)        # the Console layout lists the setting itself, not its badge and reset button
         self.reset = button(_("Z pliku konfiguracji"), small=True)
+        self.reset.setProperty("cskip", True)
         self.reset.clicked.connect(lambda: panel.reset(name))
         top = QHBoxLayout()
         top.setSpacing(10)

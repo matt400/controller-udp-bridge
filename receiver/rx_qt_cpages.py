@@ -181,6 +181,12 @@ def _diag_pad(slot: int) -> list[Row]:
     return rows
 
 
+def _dialog_rows(win: MainWindow, index: int) -> list[Row]:
+    """The rows of one page of the settings window (see ``rx_qt_cdlg``; imported here because that module builds ``Row``s)."""
+    import rx_qt_cdlg
+    return rx_qt_cdlg.rows(win, index)
+
+
 def _cycle(options: tuple[str, ...], cur: str, step: int) -> str:
     """The option ``step`` places after ``cur`` (wraps around)."""
     return options[(options.index(cur) + step) % len(options)] if cur in options else options[0]
@@ -246,7 +252,7 @@ def categories(win: MainWindow, tab: str) -> list[Cat]:
         return cats
     if tab == "settings":
         return [Cat(_("Widok i okno"), rows=_window_rows)] + [
-            Cat(_(name), act=partial(win.open_settings_page, i)) for i, name in enumerate(SETTINGS_PAGES)]
+            Cat(_(name), rows=partial(_dialog_rows, win, i)) for i, name in enumerate(SETTINGS_PAGES)]
     if tab == "diag":
         return [Cat(_("Sieć"), rows=_diag_net, browse=True)] + [
             Cat(rx_events.pad_name(i), rows=partial(_diag_pad, i), browse=True, slot=i) for i in _shown(win)]

@@ -10,7 +10,7 @@ import math
 import time
 from dataclasses import dataclass
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
@@ -45,6 +45,13 @@ def plain_tip(text: str) -> str:
     explicit HTML wrapper, so the guess no longer matters.
     """
     return f"<qt style='white-space:pre-wrap'>{html.escape(text, quote=False)}</qt>" if text else ""
+
+
+def tip_text(w: QWidget) -> str:
+    """The text of ``w``'s tooltip as written (``plain_tip`` wraps it; this takes it out again), "" when it has none."""
+    tip = w.toolTip()
+    head, tail = "<qt style='white-space:pre-wrap'>", "</qt>"
+    return html.unescape(tip[len(head):-len(tail)]) if tip.startswith(head) and tip.endswith(tail) else tip
 
 
 def button(text: str, primary: bool = False, small: bool = False) -> QPushButton:
@@ -632,6 +639,16 @@ class ConfirmButton(QPushButton):
         self._timer.timeout.connect(self.disarm)
         self.clicked.connect(self._click)
 
+    @property
+    def caption(self) -> str:
+        """The button's normal text (also while it is armed)."""
+        return self._text or self.toolTip()
+
+    @property
+    def armed_text(self) -> str:
+        """What the button says once armed ("Sure?")."""
+        return self._armed
+
     def _click(self) -> None:
         """First click arms the button and starts the timer; a click while armed confirms."""
         if self._timer.isActive():
@@ -844,6 +861,10 @@ class SideTabs(QWidget):
         if i != self._stack.currentIndex():
             self._stack.setCurrentIndex(i)
             self.currentChanged.emit(i)
+
+    def page(self, i: int) -> QWidget:
+        """The page of tab `i`."""
+        return cast(QWidget, self._stack.widget(i))
 
     def indexOf(self, page: QWidget) -> int:
         """The index of the tab holding `page`, -1 when there is none."""
