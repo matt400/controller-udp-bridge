@@ -9,6 +9,9 @@ pad, physical buttons (before remapping). While PS is held these are PS shortcut
   cross              click (button, check box), expand a list, choose a pad part
   circle             back: collapse a list, close a drawer (Bluetooth, shortcuts), close Settings, leave full screen
   L1 / R1            previous / next pad (the card on the left)
+In the Console layout (rx_qt_cshell) the same pad buttons drive its own screens instead: L1 / R1 tabs, L2 / R2 pads,
+D-pad the rows, cross activates, circle goes back; PS + Options held 1.5 s returns to the PC layout. While a button is being
+bound (Console remap) no pad controls the window.
 An open Bluetooth drawer (the header icon: D-pad to it, cross) keeps the focus inside itself - the D-pad walks only over
 its buttons (scan, device rows: Pair / Connect / Disconnect, Forget), circle closes it. In the shortcuts drawer
 D-pad up / down scrolls the list.
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlid
                                QTabBar, QWidget)
 
 import rx_buttons as B
+import rx_cnav
 import rx_pairing
 import rx_state as S
 from rx_qt_number import NumberField
@@ -87,12 +91,13 @@ class PadNav:
         self.win = win
         self.prev: frozenset[str] = frozenset()
         self.held: dict[str, float] = {}                 # direction -> time of the next repeat
+        self.back = rx_cnav.Hold(rx_cnav.PC_BACK, rx_cnav.PC_BACK_S)    # PS + Options held: the Console layout returns to PC
 
     def _pressed(self) -> frozenset[str]:
         """The set of pad inputs pressed now on all connected pads (raw, before remapping); the tested pad is skipped in the Test view."""
         out: set[str] = set()
-        if rx_pairing.active():
-            return frozenset()         # the pairing sequence is being pressed on a pad: not navigation
+        if rx_pairing.active() or self.win.listening:
+            return frozenset()         # the pairing sequence / a button to bind is being pressed on a pad: not navigation
         testing = self.win.view == "test"
         for i in range(C.NUM_PADS):
             if testing and i == self.win.ed.slot:
@@ -105,7 +110,7 @@ class PadNav:
     def target(self) -> QWidget | None:
         """The active window being controlled (the main one or Settings), or None."""
         win = self.win
-        if not (win.fullscreen() and win.isVisible()):
+        if not (win.isVisible() and (win.fullscreen() or win.ui_mode == "console")):
             return None
         active = QApplication.activeWindow()
         return active if active is not None and active in (win, win.settings_dlg) else None
@@ -123,6 +128,13 @@ class PadNav:
             return
         pressed = self._pressed()
         prev, self.prev = self.prev, pressed
+        if self.win.ui_mode != "console":
+            self.back.reset()
+        elif keyless():                # no key = nothing to do here but pair: the PC layout has the pairing bar
+            self.win.set_ui_mode("pc")
+        elif self.back.update(pressed, now):
+            self.win.set_ui_mode("pc")                    # the shortcut that works on every Console screen
+            return
         if "ps" in pressed:            # PS + button is a shortcut (profile, sensitivity...) - not navigation
             self.held.clear()
             return
@@ -150,6 +162,9 @@ class PadNav:
         if keyless():
             self._act_keyless(root, name)
             return
+        if root is self.win and self.win.ui_mode == "console":
+            self.win.cshell.pad_input(name)                   # the Console layout has its own rows, not a focus chain
+            return
         popup = QApplication.activePopupWidget()
         if popup is not None:                                   # an expanded list: arrows, cross selects, circle collapses
             w = popup.focusWidget() or popup
@@ -169,7 +184,7 @@ class PadNav:
         elif name == "circle":
             self._back(root, scope)
         elif name in ("l1", "r1") and root is self.win and scope is None:
-            self._pad(-1 if name == "l1" else 1)
+            self.step_pad(-1 if name == "l1" else 1)
 
     def pairing_scope(self, root: QWidget) -> QWidget | None:
         """The pairing controls of the active window (the bar of the main window, the block in Settings), or None when hidden."""
@@ -248,7 +263,7 @@ class PadNav:
         else:
             self.win.set_fullscreen(False)
 
-    def _pad(self, step: int) -> None:
+    def step_pad(self, step: int) -> None:
         """Select the previous / next pad that is connected or wanted (wraps to the first / last when there is none further)."""
         win = self.win
         n = len(win.cards)

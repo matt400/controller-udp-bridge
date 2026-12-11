@@ -38,7 +38,7 @@ json.dump({"ui": {"pads_mode": "zawsze", "pads_count": 9}}, open(path, "w"))
 bad = rx_settings.load(path).ui
 assert (bad.pads_mode, bad.pads_count) == ("dynamic", 2), "bad value -> default"
 rx_settings.save(replace(rx_settings.defaults(), ui=UiConfig(pads_mode="fixed", pads_count=4)), path)
-assert json.load(open(path))["ui"] == {"lang": "pl", "pads_mode": "fixed", "pads_count": 4}
+assert json.load(open(path))["ui"] == {"lang": "pl", "pads_mode": "fixed", "pads_count": 4, "console_view": "console"}
 ok("settings.json: pad mode and count (write, read, bad value = default)")
 
 # ---------- window: tiles ----------

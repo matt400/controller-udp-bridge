@@ -262,6 +262,9 @@ def _audio(name: str) -> None:
     rx_audio.set_default(name)
 
 
+on_mode: Callable[[bool], None] | None = None     # called (worker thread) after the mode switched: the window follows with its layout
+
+
 def _toast(title: str, msg: str = "") -> None:
     """Show a Windows notification."""
     from winotify import Notification
@@ -532,6 +535,8 @@ class Console:
         ev.info((_("Tryb konsoli włączony") if on else _("Tryb konsoli wyłączony")) + (f" ({why})" if why else ""))
         if toast:
             _step("toast", _toast, _("Tryb konsoli włączony") if on else _("Tryb konsoli wyłączony"), why)
+        if on_mode is not None:
+            _step("window layout", on_mode, on)
 
     def _check_tv(self) -> None:
         """The mode is on but Windows restored its layout (more screens, or not the picked one) -> switch again."""

@@ -7,8 +7,8 @@ keys_btn, ...); this widget only lays them out in a narrow column and keeps thei
 interface or the window is short (the captions go first, then the buttons shrink). The order of creation is the keyboard / pad
 focus order, so the window creates the buttons top to bottom.
 """
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QKeyEvent, QMouseEvent, QResizeEvent
 from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QVBoxLayout, QWidget
 
 import rx_qt_tokens as T
@@ -26,6 +26,30 @@ def _separator() -> QFrame:
     return line
 
 
+class ModeBadge(QLabel):
+    """The "PC" plate on top of the rail: a button that switches the window to the Console layout (mouse, Enter or Space)."""
+
+    clicked = Signal()
+
+    def __init__(self, text: str) -> None:
+        """A focusable label with a pointing hand."""
+        super().__init__(text)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def mousePressEvent(self, e: QMouseEvent) -> None:
+        """A left click switches the layout."""
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+
+    def keyPressEvent(self, e: QKeyEvent) -> None:
+        """Enter / Space switch the layout like a click."""
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
+
+
 class SideMenu(QFrame):
     """A narrow column of icon buttons in groups: `group()` adds buttons, `bottom()` starts the group pinned to the bottom."""
 
@@ -38,7 +62,7 @@ class SideMenu(QFrame):
         self.cells: list[QWidget] = []
         self.lay = QVBoxLayout(self)
         self.lay.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        self.badge = QLabel("PC")
+        self.badge = ModeBadge("PC")
         self.badge.setObjectName("modebadge")
         self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lay.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignHCenter)

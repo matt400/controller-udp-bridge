@@ -1,0 +1,148 @@
+"""Window: the Console layout - the mode switch, the settings link, the pad navigation, the bind-by-pressing and the exits."""
+import os
+import sys
+import time
+from dataclasses import replace
+
+sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from rxenv import BIT, C, F, S, TMP, state, feed
+from PySide6.QtTest import QTest
+
+C.cfg["tray"] = False
+C.CONSOLE_PATH = os.path.join(TMP, "console.json")
+
+import rx_audio
+import rx_cnav
+import rx_qt_cpages as pages
+import rx_console
+import rx_diag
+import rx_qt
+import rx_settings
+from chk import check
+from proto import T_IDENT
+from rx_console import Console, ConsoleConfig
+
+rx_audio.list_outputs = lambda: [("1", "Speakers")]
+rx_console.ctl = Console(ConsoleConfig())
+F.pulse = lambda i, kind: None
+rx_diag.init(C.NUM_PADS)
+pump = lambda ms=40: QTest.qWait(ms)
+
+for i, mac in enumerate(("a0:5a:5c:8e:12:41", "a0:5a:5c:3b:77:c2")):
+    feed(T_IDENT, i, mac.encode())
+    S.alive[i] = True
+    state(i, batt=80)
+win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
+win.resize(1280, 720)
+win.show()
+win.slow_tick()
+pump(150)
+sh = win.cshell
+
+
+def ui(**kw):
+    rx_settings.apply(replace(rx_settings.cur, ui=replace(rx_settings.cur.ui, **kw)))
+
+
+# ---------- mode switch: the selection survives, the layout is the one asked for ----------
+check(win.ui_mode == "pc", "starts in the PC layout")
+win.part = "triangle"
+win.set_ui_mode("console", animate=False)
+check(win.ui_mode == "console" and win.mode_stack.currentWidget() is sh, "console layout shown")
+win.set_ui_mode("pc", animate=False)
+check(win.ui_mode == "pc" and win.part == "triangle", "back to PC: the selected pad part is kept")
+
+# ---------- console mode (TV) drives the layout through ui.console_view ----------
+ui(console_view="console")
+win.console_mode_changed(True)
+check(win.ui_mode == "console", "console_view=console: the console mode switches the layout")
+win.console_mode_changed(False)
+check(win.ui_mode == "pc", "console mode off: back to the previous layout")
+ui(console_view="pc")
+win.console_mode_changed(True)
+check(win.ui_mode == "pc", "console_view=pc: the layout stays")
+win.console_mode_changed(False)
+ui(console_view="keep")
+win.set_ui_mode("console", animate=False)
+win.console_mode_changed(True)
+win.console_mode_changed(False)
+check(win.ui_mode == "console", "console_view=keep: the layout is never changed by the console mode")
+ui(console_view="console")
+
+# ---------- tabs: L1 / R1 ----------
+sh.open_tabs()
+t0 = sh.tab
+sh.pad_input("r1")
+check(sh.tab == (t0 + 1) % len(pages.TABS), "R1: next tab")
+sh.pad_input("l1")
+check(sh.tab == t0, "L1: previous tab")
+check(sh.source == "pad", "a pad press sets the input source to the pad")
+sh.set_source("mouse")
+check(sh.source == "mouse", "the mouse takes the focus back")
+
+# ---------- pads: L2 / R2 ----------
+slot0 = win.ed.slot
+sh.pad_input("r2")
+check(win.ed.slot != slot0, "R2: another pad")
+sh.pad_input("l2")
+check(win.ed.slot == slot0, "L2: back to the first pad")
+
+# ---------- bind by pressing ----------
+sh.open_home("remap")
+win.part = "cross"
+state(0, mask=0, batt=80)
+now = time.monotonic()
+sh.start_listen()
+check(win.listening and sh.listen is not None, "cross starts the listening")
+state(0, mask=BIT[304], batt=80)
+sh.tick(now + 0.1)
+check(sh.listen is None and not win.listening, "a press ends the listening and unlocks the output")
+check(win.ed.target_of(sh._src()) is not None, "the pressed button was bound")
+state(0, mask=0, batt=80)
+sh.start_listen()
+sh.finish_listen(None)
+check(not win.listening and sh.listen is None, "cancel: no longer listening, output unlocked")
+state(0, mask=0, batt=80)
+
+# ---------- Options held cancels, 5 s of silence cancels (pure logic in test_cnav, here the shell wiring) ----------
+sh.start_listen()
+sh.listen.started = time.monotonic() - rx_cnav.LISTEN_IDLE_S - 1
+sh.listen.last = sh.listen.started
+sh.tick(time.monotonic())
+check(sh.listen is None and not win.listening, "no press for 5 s: the listening is cancelled")
+
+# ---------- exit to PC: PS + Options held ----------
+win.set_ui_mode("console", animate=False)
+nav = win.nav
+check(nav.back.need == rx_cnav.PC_BACK, "the return shortcut is PS + Options")
+win.set_ui_mode("pc", animate=False)
+check(win.ui_mode == "pc", "the PC layout can be restored at any time")
+win.close()
+
+# ---------- settings.json round trip of ui.console_view ----------
+import json
+path = os.path.join(TMP, "cv_settings.json")
+rx_settings.save(replace(rx_settings.defaults(), ui=replace(rx_settings.defaults().ui, console_view="keep")), path)
+check(rx_settings.load(path).ui.console_view == "keep", "console_view survives a save / load")
+json.dump({"ui": {"console_view": "nonsense"}}, open(path, "w"))
+check(rx_settings.load(path).ui.console_view == "console", "a bad console_view falls back to the default")
+
+# ---------- the "View and window" page: value rows change the preferences ----------
+import rx_qt_cpages as pg
+C.SETTINGS_PATH = os.path.join(TMP, "cv_ui_settings.json")
+rows = pg._window_rows()
+check(rows[0].kind == "value" and rows[0].adj is not None, "the window page has ‹ value › rows")
+rows[0].adj(1)
+check(rx_settings.cur.ui.console_view == "pc", "› changes console_view to the next choice")
+pg._window_rows()[0].adj(-1)
+check(rx_settings.cur.ui.console_view == "console", "‹ goes back")
+pg._window_rows()[1].adj(1)
+check(rx_settings.cur.ui.pads_mode == "fixed" and any(r.text for r in pg._window_rows() if r.value.isdigit()), "fixed pad strip shows the count row")
+pg._window_rows()[1].adj(1)
+check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
+
+# ---------- no pad: the home bar says so ----------
+S.alive[win.ed.slot] = False
+check(sh.bar_text(time.monotonic())[0] == "empty", "no pad connected: the bar shows the empty state")
+S.alive[win.ed.slot] = True

@@ -190,6 +190,7 @@ MasterConfig.V = {"pad": _text, "when_absent": _choice(ABSENT), "only_master": _
 
 
 PADS_MODES: Final = ("dynamic", "fixed")
+CONSOLE_VIEWS: Final = ("console", "pc", "keep")      # the window layout when the console mode (the TV) switches on
 PADS_COUNT: Final = (1, MAX_PADS)
 
 
@@ -202,6 +203,9 @@ class UiConfig:
     # (a connected pad beyond them is shown too - it never disappears from the window)
     pads_mode: str = "dynamic"
     pads_count: int = 2
+    # the layout the window takes when the console mode (the TV) switches on: the Console one, the PC one, or no change;
+    # switching the mode off returns to the layout the window had before
+    console_view: str = "console"
 
     V: ClassVar[Validators]
 
@@ -212,7 +216,8 @@ class UiConfig:
         return [i for i, on in enumerate(connected) if on or i < self.pads_count]
 
 
-UiConfig.V = {"lang": _choice(("pl", "en")), "pads_mode": _choice(PADS_MODES), "pads_count": _num(*PADS_COUNT)}
+UiConfig.V = {"lang": _choice(("pl", "en")), "pads_mode": _choice(PADS_MODES), "pads_count": _num(*PADS_COUNT),
+              "console_view": _choice(CONSOLE_VIEWS)}
 
 
 # ---------------- lightbar ----------------

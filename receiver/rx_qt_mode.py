@@ -1,0 +1,112 @@
+"""Receiver window: switching between the PC layout and the Console layout (a mixin of the main window).
+
+The layout is a choice of the person (the "PC" plate on the rail, System -> Back to PC, PS + Options held 1.5 s) and, with the
+console mode (the TV) on, of Settings -> Console mode -> Window view. Switching crossfades a snapshot of the old layout away
+over MODE_MS and lets the pad drawing rise in; the snapshot is skipped (an instant switch) for a window that is hidden, not in
+front, or while a game is in the foreground. The chosen layout is remembered in receiver_ui.ini.
+"""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Final
+
+from PySide6.QtCore import QEasingCurve, QSettings, Qt, QVariantAnimation
+from PySide6.QtGui import QPainter, QPaintEvent, QPixmap
+from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
+
+import rx_settings
+
+if TYPE_CHECKING:
+    from rx_qt_cshell import ConsoleShell
+    from rx_qt_pad import PadView
+
+MODE_MS: Final = 450               # the crossfade of a layout switch; the pad's entry (PadView.APPEAR_S) takes as long
+MODES: Final = ("pc", "console")
+
+
+class _Fade(QWidget):
+    """A snapshot of the old layout over the new one, fading out; it lets every mouse event through."""
+
+    def __init__(self, parent: QWidget, shot: QPixmap) -> None:
+        """Cover ``parent`` and start fading."""
+        super().__init__(parent)
+        self.shot, self.alpha = shot, 1.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setGeometry(parent.rect())
+        self.anim = QVariantAnimation(self, startValue=1.0, endValue=0.0, duration=MODE_MS)
+        self.anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.anim.valueChanged.connect(self._step)
+        self.anim.finished.connect(self.deleteLater)
+        self.show()
+        self.raise_()
+        self.anim.start()
+
+    def _step(self, v: float) -> None:
+        """One frame of the fade."""
+        self.alpha = float(v)
+        self.update()
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """Paint the snapshot at the current opacity."""
+        p = QPainter(self)
+        p.setOpacity(self.alpha)
+        p.drawPixmap(0, 0, self.shot)
+
+
+class ModeSwitch:
+    """The layout state and the switch; the window supplies ``mode_stack``, ``cshell``, ``pad``, ``pad_lay`` and ``_can_slide``."""
+
+    settings: QSettings
+    mode_stack: QStackedWidget
+    cshell: ConsoleShell
+    pad: PadView
+    pad_lay: QVBoxLayout
+    part: str | None
+    ui_mode: str
+    before_console: str | None          # the layout to return to when the console mode switches off (None = we did not change it)
+
+    def _can_slide(self) -> bool:
+        """Whether an animation may be drawn (the window overrides this: visible, in front, no game)."""
+        return False
+
+    listening: bool                     # the Console layout waits for a pad button to bind (the output to the game is locked)
+
+    def init_mode_state(self) -> None:
+        """Start in the PC layout, nothing to return to, not listening (before the UI is built)."""
+        self.ui_mode, self.before_console, self.listening = "pc", None, False
+
+    def restore_ui_mode(self) -> None:
+        """Take the layout saved at the last exit (after the UI is built; no animation at startup)."""
+        saved = str(self.settings.value("ui_mode", "pc"))
+        if saved == "console":
+            self.set_ui_mode("console", animate=False)
+
+    def set_ui_mode(self, mode: str, animate: bool = True) -> None:
+        """Switch the layout ("pc" or "console"); the selection (pad, part, tab) is kept, the output lock follows."""
+        if mode not in MODES or mode == self.ui_mode:
+            return
+        shot = self.mode_stack.grab() if animate and self._can_slide() else None
+        self.ui_mode = mode
+        self.settings.setValue("ui_mode", mode)
+        if mode == "console":
+            self.mode_stack.setCurrentWidget(self.cshell)
+            self.cshell.enter()
+        else:
+            self.cshell.leave()
+            self.pad_lay.insertWidget(0, self.pad)
+            self.pad.show()
+            self.mode_stack.setCurrentIndex(0)
+            self.pad.set_selected(self.part)
+        self.pad.replay_entry()
+        if shot is not None:
+            _Fade(self.mode_stack, shot)
+
+    def console_mode_changed(self, on: bool) -> None:
+        """The console mode (the TV) switched (GUI thread): take the layout of Settings -> Window view, go back when it ends."""
+        view = rx_settings.cur.ui.console_view
+        if on:
+            if view != "keep" and view != self.ui_mode:
+                self.before_console = self.ui_mode
+                self.set_ui_mode(view)
+        elif self.before_console is not None:
+            back, self.before_console = self.before_console, None
+            self.set_ui_mode(back)

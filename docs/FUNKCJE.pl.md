@@ -115,6 +115,14 @@
   - **pełny ekran = tryb TV:** większy interfejs (czytelny z kanapy) i sterowanie oknem padem, gdy okno jest
     aktywne: D-pad - poruszanie się, ✕ - wybór, ○ - wstecz / wyjście z pełnego ekranu, L1 / R1 - poprzedni / następny
     pad, PS trzymane - zwykłe skróty;
+  - **układ Console** (plakietka PC / Console w menu bocznym, **Ustawienia → Tryb konsoli → Widok okna**, powrót:
+    **PS + Options przez 1,5 s**): duże elementy na kanapę, sterowane wyłącznie padem. Ekran główny = pad prawie na cały
+    ekran i jeden duży wiersz („✕ działa jak ‹ ○ ›”); ✕ przypisuje następny naciśnięty przycisk (Options przez 1,2 s
+    albo 5 s ciszy anuluje), ○ otwiera zakładki (Pad, Ustawienia, Diagnostyka, Bluetooth, Skróty, Dziennik, System:
+    **L1 / R1**), **L2 / R2** przełączają pad. „Wróć do trybu PC” to pierwszy wiersz zakładki System. Z widoku Test
+    wychodzisz, przytrzymując **L1 + R1 przez 1,5 s**. Układ domyślnie idzie za trybem konsoli (TV); `console_view`
+    wybiera, co robi okno po jego włączeniu: `console`, `pc` albo `keep`. Mysz i pad nie walczą o fokus: obwódka
+    pojawia się dopiero po naciśnięciu na padzie;
   - przyciski pada pokazane jako ikony (z pełną nazwą w podpowiedzi);
   - **Skróty pada** (ikona pada w menu bocznym): wysuwany z prawej panel ze wszystkimi skrótami pada, zbudowany z
     bieżących ustawień (przycisk trybu konsoli, akcje mastera, długie PS); korona = tylko pad master. W trybie TV:

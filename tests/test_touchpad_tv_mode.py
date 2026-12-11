@@ -78,7 +78,7 @@ else:
         def act(self, root, name):
             acts.append(name)
 
-    nav = Nav(types.SimpleNamespace(view="out"))
+    nav = Nav(types.SimpleNamespace(view="out", listening=False, ui_mode="pc"))
     S.alive[0] = True
     t = 100.0
 

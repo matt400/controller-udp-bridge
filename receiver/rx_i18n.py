@@ -30,6 +30,74 @@ def _(text: str) -> str:
 
 
 EN: Final[dict[str, str]] = {
+    "Brak połączonego pada": "No pad connected",
+    "Pasek padów": "Pad strip",
+    "Widok i okno": "View and window",
+    "Włącz pad przyciskiem PS  ·  ○ → Bluetooth: szukaj nowych": "Turn the pad on with PS  ·  ○ → Bluetooth: scan for new",
+    "Zmiana działa po ponownym uruchomieniu receivera.": "Takes effect after the receiver restarts.",
+    "stała liczba": "fixed count",
+    "tylko połączone": "connected only",
+    "Bateria {b}  ·  opóźnienie pad → gra {ms}": "Battery {b}  ·  pad → game latency {ms}",
+    "Bez zmiany układu": "Do not change the layout",
+    "Console (duże elementy, sterowanie padem)": "Console (big elements, pad control)",
+    "Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
+    "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System.":
+        "Which layout the window takes when the console mode (the TV) switches on. When it switches off the "
+        "window goes back to the previous one. You can change the layout at any time: with the PC / Console "
+        "plate (mouse) or the System tab.",
+    "Każdy przycisk zostanie przypisany  ·  bez naciśnięcia anuluje się po 5 s":
+        "Every button will be bound  ·  with no press it cancels after 5 s",
+    "Krótka wibracja i mignięcie lightbara.": "A short rumble and a lightbar blink.",
+    "Na pewno? Naciśnij ✕ jeszcze raz": "Sure? Press ✕ again",
+    "Naciśnij przycisk, który ma zastąpić {x}": "Press the button that should replace {x}",
+    "Nadajnik nie odpowiada (Bluetooth niedostępny)": "The sender does not answer (Bluetooth unavailable)",
+    "Opóźnienie sieci (ping)": "Network latency (ping)",
+    "PC (mysz)": "PC (mouse)",
+    "Pad  ›  Przyciski": "Pad  ›  Buttons",
+    "Pad  ›  Test wejść": "Pad  ›  Input test",
+    "Pad nie jest połączony": "The pad is not connected",
+    "Pad nie jest połączony - nie ma czym przypisać.": "The pad is not connected - nothing to bind with.",
+    "Pakiety do PC: {v} / s": "Packets to the PC: {v} / s",
+    "Pakiety stanu: {n:.0f} / s": "State packets: {n:.0f} / s",
+    "Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.":
+        "Downloads the new version from GitHub for the receiver and the sender; both restart.",
+    "Połączeń od startu: {n}": "Connections since start: {n}",
+    "Profil: {p}": "Profile: {p}",
+    "Przełącz na układ Console (duże elementy, sterowanie padem)": "Switch to the Console layout (big elements, pad control)",
+    "Przełącza okno na układ myszy. Skrót: PS + Options przez 1,5 s.":
+        "Switches the window to the mouse layout. Shortcut: PS + Options held 1.5 s.",
+    "Przy włączeniu trybu konsoli": "When the console mode switches on",
+    "Przyciski": "Buttons",
+    "Przypisz naciśnięciem": "Bind by pressing",
+    "Raport pada: {v} Hz": "Pad report rate: {v} Hz",
+    "Resetuj": "Reset",
+    "Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).":
+        "A scan takes the radio from connected pads for a while (latency spikes).",
+    "Szukaj nowych padów": "Scan for new pads",
+    "Ten pad może wszystko; pozostałe tylko to, na co mu pozwolisz.":
+        "This pad can do everything; the others only what you allow.",
+    "Test wejść": "Input test",
+    "Test wejść  ·  pad pod testem nie steruje oknem  ·  wyjście: przytrzymaj {a} + {b}":
+        "Input test  ·  the pad under test does not control the window  ·  exit: hold {a} + {b}",
+    "Test: przytrzymaj {a} + {b} przez 1,5 s, aby wyjść": "Test: hold {a} + {b} for 1.5 s to leave",
+    "Tryb PC": "PC mode",
+    "Uruchamia receiver od nowa; pady na chwilę znikną.": "Restarts the receiver; the pads disappear for a moment.",
+    "Urządzenia": "Devices",
+    "Utracone pakiety": "Lost packets",
+    "WIDOK OKNA": "WINDOW VIEW",
+    "Wróć do trybu PC": "Back to PC mode",
+    "Wstecz": "Back",
+    "Wszystkie pady": "All pads",
+    "Wybierz": "Select",
+    "Wyłącz pad": "Turn the pad off",
+    "Zakładka": "Tab",
+    "Zatrzymuje receiver; wirtualne pady znikają.": "Stops the receiver; the virtual pads disappear.",
+    "działa jak": "works like",
+    "przytrzymaj Options 1,2 s, aby anulować": "hold Options for 1.2 s to cancel",
+    "P{n} z {total}": "P{n} of {total}",
+    "✕ paruje i łączy; włącz najpierw tryb parowania na padzie.": "✕ pairs and connects; put the pad in pairing mode first.",
+    "✕ rozłącza to urządzenie.": "✕ disconnects this device.",
+    "✕: przypisz naciśnięciem": "✕: bind by pressing",
     "Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga wirtualnego pada USB (profil "
     "composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: pierwsze włączenie instaluje sterownik jądra "
     "(usbip-win2), a Windows dodaje urządzenie dźwiękowe „Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).":
