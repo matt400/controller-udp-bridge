@@ -60,7 +60,7 @@
     w nawiasie widać procenty, a pigułka jest wypełniona do poziomu naładowania (zielona, bursztynowa do 30 %, czerwona
     przy niskim); podczas ładowania po jej górnej krawędzi płynie fala. Raspberry Pi i inne urządzenia bez baterii
     nie pokazują procentów;
-  - na środku rysunek pada na żywo: kliknij przycisk, spust albo gałkę, żeby ją zremapować lub dostroić;
+  - na środku rysunek podłączonego pada na żywo (DualSense, DualShock 4, Xbox albo Switch Pro) ze strzałkami pokazującymi remapy: kliknij przycisk, spust albo gałkę, żeby ją zremapować lub dostroić;
   - po prawej profil (domyślny / per gra), pionowe zakładki po lewej: **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes** i przycisk **Save** (Ctrl+S);
   - remapowanie przycisków i gałek, celowanie żyroskopem (prawa gałka / mysz); strefy martwe, krzywe i
     anti-deadzone w zwijanej sekcji „Zaawansowane” (otwiera się sama, gdy coś w niej zmieniono). Gdy sekcja

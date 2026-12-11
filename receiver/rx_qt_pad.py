@@ -1,172 +1,87 @@
-"""Receiver: the pad drawing (QPainter) - clickable parts, live highlighting and profile change badges.
+"""Receiver: the pad view - the drawing of the physical pad with remap arrows, live state and clickable controls.
 
-The shapes come from the browser editor's SVG drawing (the same 800x520 layout); they are painted directly, so
-a refresh 30 times a second costs little, and hit-testing is exact (the outline, not a rectangle).
+The drawing is layered: the static shell (rx_qt_padart) is one cached image, the live parts (rx_qt_padlive) are painted
+every frame, the still part of the remap arrows (rx_qt_arrows) is a second cached image, and only comets, ripples, the
+focus ring and the hover bubble move on top. Animation frames are driven by tick() and stop while the window is not
+active (a game has the focus) or hidden.
 Keyboard / pad in TV mode (rx_qt_tv): ← / → move over the parts, Enter / Space picks a part.
-Test mode (set_test): no profile badges and no clicking; trigger values above them, fingers and the touchpad click.
+Test mode (set_test): no arrows, badges or clicking; trigger values above them, fingers and the touchpad click.
 """
-import functools
-import re
+import math
 from collections.abc import Iterable, Sequence
 from typing import Any, TypeAlias
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import (QColor, QFocusEvent, QFont, QFontMetricsF, QKeyEvent, QLinearGradient, QMouseEvent, QPainter, QPainterPath,
+from PySide6.QtGui import (QColor, QFocusEvent, QFont, QFontMetricsF, QImage, QKeyEvent, QMouseEvent, QPainter, QPainterPath,
                            QPaintEvent, QPen, QRadialGradient, QTransform)
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from proto import TOUCH_MAX_X, TOUCH_MAX_Y
 import rx_buttons as B
-from rx_editor import L3_OF, SHORT
+from rx_editor import L3_OF
 from rx_i18n import _
-from rx_qt_style import ACCENT as _ACCENT
-from rx_qt_style import BAD as _BAD
-from rx_qt_style import BG as _BG
-from rx_qt_tokens import ui_font
+import rx_pairing
+import rx_qt_arrows as arrows
+import rx_qt_padart as A
+import rx_qt_padlive as live_parts
+import rx_qt_tokens as T
 from rx_shape import Profile
 
-VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 44, 24, 712, 484     # the drawing's frame (SVG 800x520 coordinates without the empty margins)
-ACCENT, BAD, DARK = QColor(_ACCENT), QColor(_BAD), QColor(_BG)
-SHAPE, EDGE, ARROW = QColor("#343a48"), QColor("#525a6d"), QColor("#8e96ab")
-LABEL = QColor("#c9cddb")
-WHITE = QColor("#ffffff")
+ACCENT, BAD, DARK, WHITE = QColor(T.CYAN), QColor(T.BAD), QColor(T.BG), QColor(T.WHITE)
 TRIG_FX = QColor("#a78bfa")                           # the trigger resistance badge (like the Bluetooth segment - violet)
 # the order of parts when moving with the arrows (TV mode): left to right, roughly following the drawing
 NAV_ORDER = ("l2", "l1", "dpad_up", "dpad_left", "dpad_right", "dpad_down", "share", "left_stick", "ps", "right_stick",
              "options", "triangle", "square", "circle", "cross", "r1", "r2")
-STICK_TRAVEL = 14      # by this much (drawing units) the stick knob moves at full deflection
-TOUCH_RECT = QRectF(300, 112, 200, 96)                # the touchpad in the drawing; the sender's touch is in the DualSense scale
-TOUCH_W, TOUCH_H = TOUCH_MAX_X, TOUCH_MAX_Y
+VIEW_W, VIEW_H, VIEW_CX, VIEW_CY = 920, 610, 500, 325  # the part of the 1000 x 700 pad space that must fit the stage
 TOUCH_CLICK_TWO = 2     # touchpad click state: 0 = none, 1 = pressed, 2 = pressed with two fingers
-TRIG_VISIBLE = 0.02     # a trigger deflection below 2 % is not drawn (the part stays in its rest colour)
 FINGER = (QColor("#ffb547"), QColor("#5bc0ff"))       # first / second finger
-
-_TOKENS = re.compile(r"[A-Za-z]|-?\d+(?:\.\d+)?")
-_ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "Q": 4}
+GROW_S, APPEAR_S, APPEAR_RISE = 0.7, 0.45, 26         # a new arrow grows; a switched pad fades in and rises (px)
+DIMMED = 0.22                                         # the other arrows while one control is in focus
+PART_OF = {b: s for s, b in L3_OF.items()}            # stick click -> the drawing part that carries it
 Badge: TypeAlias = tuple[float, float, str, bool | str]    # (x, y, text, kind): kind True = disabled, "fx" = trigger effect
 
 
-def svg_path(d: str) -> QPainterPath:
-    """An SVG path (absolute commands M L H V C Q Z only - enough for this drawing) -> a QPainterPath.
-
-    Tokens are commands (letters) and numbers; a command's arguments are read in groups of _ARGS[cmd], and a repeated
-    group reuses the command.
-    """
-    path, toks, i, cmd, x, y = QPainterPath(), _TOKENS.findall(d), 0, "", 0.0, 0.0
-    while i < len(toks):
-        if toks[i].isalpha():
-            cmd, i = toks[i], i + 1
-        if cmd == "Z":
-            path.closeSubpath()
-            cmd = ""
-            continue
-        n = _ARGS[cmd]
-        a = [float(v) for v in toks[i:i + n]]
-        i += n
-        if cmd == "M":
-            path.moveTo(*a)
-            x, y = a
-        elif cmd == "L":
-            path.lineTo(*a)
-            x, y = a
-        elif cmd == "H":
-            x = a[0]
-            path.lineTo(x, y)
-        elif cmd == "V":
-            y = a[0]
-            path.lineTo(x, y)
-        elif cmd == "C":
-            path.cubicTo(*a)
-            x, y = a[4:]
-        else:
-            path.quadTo(*a)
-            x, y = a[2:]
-    return path
+def drawing_kind(slot: int) -> str:
+    """Which drawing a slot's physical pad gets; an unknown make is drawn as an Xbox pad (the virtual pad it gets)."""
+    layout = rx_pairing.layout(slot)
+    return {rx_pairing.NINTENDO: A.SWITCH, rx_pairing.GENERIC: A.XBOX}.get(layout, layout)
 
 
-def _circle(cx: float, cy: float, r: float) -> QPainterPath:
-    """A circle path with centre (cx, cy) and radius r."""
+def _smooth(x: float) -> float:
+    """Smoothstep of x clamped to 0..1."""
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _circle(c: tuple[float, float], r: float) -> QPainterPath:
+    """A circle path with centre c and radius r."""
     p = QPainterPath()
-    p.addEllipse(QPointF(cx, cy), r, r)
-    return p
-
-
-def _round_rect(x: float, y: float, w: float, h: float, r: float, rot: tuple[float, float, float] | None = None) -> QPainterPath:
-    """A rounded rectangle path, optionally rotated by rot = (angle, cx, cy) around that point."""
-    p = QPainterPath()
-    p.addRoundedRect(QRectF(x, y, w, h), r, r)
-    if rot:
-        angle, cx, cy = rot
-        p = QTransform().translate(cx, cy).rotate(angle).translate(-cx, -cy).map(p)
-    return p
-
-
-def _poly(*pts: Any) -> QPainterPath:
-    """A closed polygon path through the given points."""
-    p = QPainterPath()
-    p.moveTo(*pts[0])
-    for pt in pts[1:]:
-        p.lineTo(*pt)
-    p.closeSubpath()
+    p.addEllipse(QPointF(*c), r, r)
     return p
 
 
 class Part:
-    """A clickable part of the pad: an outline, optionally an arrow / symbol / label."""
-    __slots__ = ("name", "path", "tip", "arrow", "sym", "label", "rot")
+    """A clickable part of the pad: its name, outline in pad space and description."""
+    __slots__ = ("name", "path", "tip")
 
-    def __init__(self, name: str, path: QPainterPath, tip: str, arrow: QPainterPath | None = None,
-                 sym: tuple[QPainterPath, str] | None = None, label: tuple[str, float, float] | None = None,
-                 rot: tuple[float, float, float] | None = None) -> None:
-        """Store the part's name, outline path, tooltip and optional arrow / symbol / label / rotation."""
+    def __init__(self, name: str, path: QPainterPath, tip: str) -> None:
+        """Store the part's name, outline path and description."""
         self.name, self.path, self.tip = name, path, tip
-        self.arrow, self.sym, self.label, self.rot = arrow, sym, label, rot     # label = (text, x, y)
 
 
-def _build_parts() -> list[Part]:
-    """The parts in drawing order (the last one is on top - the one a click checks first)."""
+def _build_parts(kind: str) -> list[Part]:
+    """The parts of one pad, the last one on top (a click checks it first)."""
+    m = A.MODELS[kind]
+    c = m.controls
     labels = {k: _(v) for k, v in B.LABELS.items()}
-    sym = QPainterPath()
-    sym.moveTo(587, 232)
-    sym.lineTo(603, 248)
-    sym.moveTo(603, 232)
-    sym.lineTo(587, 248)
-    square = QPainterPath()
-    square.addRoundedRect(QRectF(547, 192, 16, 16), 1.5, 1.5)
-    return [
-        Part("l2", svg_path("M128 84 C130 50 170 36 214 40 C236 42 246 56 248 82 Z"), labels["l2"], label=("L2", 190, 68)),
-        Part("r2", svg_path("M672 84 C670 50 630 36 586 40 C564 42 554 56 552 82 Z"), labels["r2"], label=("R2", 610, 68)),
-        Part("l1", _round_rect(132, 86, 124, 24, 12, (-9, 194, 98)), labels["l1"], label=("L1", 192, 107), rot=(-9, 194, 98)),
-        Part("r1", _round_rect(544, 86, 124, 24, 12, (9, 606, 98)), labels["r1"], label=("R1", 608, 107), rot=(9, 606, 98)),
-        Part("share", _round_rect(266, 136, 12, 38, 6), labels["share"]),
-        Part("options", _round_rect(522, 136, 12, 38, 6), labels["options"]),
-        Part("ps", _circle(400, 252, 16), labels["ps"], label=("PS", 400, 256)),
-        Part("dpad_up", svg_path("M191 190 V168 Q191 160 199 160 H211 Q219 160 219 168 V190 Z"), labels["dpad_up"],
-             arrow=svg_path("M205 166 L198 178 H212 Z")),
-        Part("dpad_down", svg_path("M191 210 V232 Q191 240 199 240 H211 Q219 240 219 232 V210 Z"), labels["dpad_down"],
-             arrow=svg_path("M205 234 L198 222 H212 Z")),
-        Part("dpad_left", svg_path("M195 186 H173 Q165 186 165 194 V206 Q165 214 173 214 H195 Z"), labels["dpad_left"],
-             arrow=svg_path("M171 200 L183 193 V207 Z")),
-        Part("dpad_right", svg_path("M215 186 H237 Q245 186 245 194 V206 Q245 214 237 214 H215 Z"), labels["dpad_right"],
-             arrow=svg_path("M239 200 L227 193 V207 Z")),
-        Part("triangle", _circle(595, 160, 19), labels["triangle"], sym=(_poly((595, 150), (586, 166), (604, 166)), "#4cd08a")),
-        Part("circle", _circle(635, 200, 19), labels["circle"], sym=(_circle(635, 200, 8.5), "#ff6b6b")),
-        Part("cross", _circle(595, 240, 19), labels["cross"], sym=(sym, "#5b9bff")),
-        Part("square", _circle(555, 200, 19), labels["square"], sym=(square, "#e58bd2")),
-        Part("left_stick", _circle(305, 285, 42), _("Lewa gałka (klik = L3)")),
-        Part("right_stick", _circle(495, 285, 42), _("Prawa gałka (klik = R3)")),
-    ]
-
-
-BODY = ("M400 96 C360 96 318 98 268 104 C200 112 150 130 118 190 C84 256 62 360 66 430 C69 478 112 496 144 466 "
-        "C176 436 206 372 246 350 C290 328 340 338 400 338 C460 338 510 328 554 350 C594 372 624 436 656 466 "
-        "C688 496 731 478 734 430 C738 360 716 256 682 190 C650 130 600 112 532 104 C482 98 440 96 400 96 Z")
-STICK_CENTER = {"left_stick": (305, 285), "right_stick": (495, 285)}
-
-
-def _lerp(a: float, b: float, t: float) -> int:
-    """Linear interpolation from a to b by t (0..1), rounded to an int."""
-    return round(a + (b - a) * t)
+    out = [Part(n, A.round_path(c[n][0] - 58, c[n][1] - 34, 116, 80, 34), labels[n]) for n in ("l2", "r2")]
+    out += [Part(n, A.round_path(c[n][0] - 68, c[n][1] - 18, 136, 42, 18), labels[n]) for n in ("l1", "r1")]
+    radii = {"share": 22, "options": 22, "ps": 24, "dpad_up": 24, "dpad_down": 24, "dpad_left": 24, "dpad_right": 24,
+             "triangle": m.face_r, "circle": m.face_r, "cross": m.face_r, "square": m.face_r}
+    out += [Part(n, _circle(c[n], r), labels[n]) for n, r in radii.items()]
+    out += [Part("left_stick", _circle(c["l3"], 61), _("Lewa gałka (klik = L3)")),
+            Part("right_stick", _circle(c["r3"], 61), _("Prawa gałka (klik = R3)"))]
+    return out
 
 
 class PadView(QWidget):
@@ -174,25 +89,26 @@ class PadView(QWidget):
     part_clicked = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        """Build the parts and the static shapes, and set the initial live state (nothing pressed, sticks centred)."""
+        """Start with a DualSense, nothing pressed and the sticks centred."""
         super().__init__(parent)
-        self.parts = _build_parts()
+        A.load_skins()
+        self.kind = A.DUALSENSE
+        self.slot: int | None = None
+        self.parts = _build_parts(self.kind)
         self.by_name = {p.name: p for p in self.parts}
-        self.body = svg_path(BODY)
-        self.touch = _round_rect(300, 112, 200, 96, 24)
-        self.mic = _round_rect(391, 292, 18, 8, 4)          # the microphone button - drawing only (it does not reach the PC)
         self.selected: str | None = None
         self.hover: str | None = None
         self.live: dict[str, Any] = {"on": frozenset(), "ls": (128, 128), "rs": (128, 128), "l2": 0, "r2": 0}
         self.badges: list[Badge] = []
+        self.links: tuple[arrows.Link, ...] = ()
+        self.born: dict[tuple[str, str | None], float] = {}     # when each arrow appeared (it grows from there)
         self.test = False                                 # the Test view: no badges and no clicking, touch on the drawing
         self.touch_live: tuple[tuple[tuple[int, int], ...], int] = ((), 0)   # (fingers (x, y) in the DS4 scale, touchpad click 0/1/2)
+        self.t = 0.0                                      # the animation clock of the last tick
+        self._appeared = -APPEAR_S
+        self._fresh = True                                # the next set_profile shows another pad: its arrows do not grow
         self._tf = self._inv = QTransform()
-        # paint resources that do not change between frames: the body gradient is in drawing units (the painter transform
-        # scales it), the stage gradient only depends on the widget size
-        self._body_grad = QLinearGradient(0, 96, 0, 496)
-        self._body_grad.setColorAt(0, QColor("#353b4b"))
-        self._body_grad.setColorAt(1, QColor("#1f232e"))
+        self._arrow_cache: tuple[tuple[Any, ...], QImage, list[tuple[arrows.Arrow, float]]] | None = None
         self._stage_grad: tuple[tuple[float, float], QRadialGradient] | None = None
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -200,6 +116,27 @@ class PadView(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
     # ---------- data ----------
+    def set_pad(self, slot: int, kind: str) -> None:
+        """Which pad is shown (its slot and drawing kind); a change fades the drawing in."""
+        if slot == self.slot and kind == self.kind:
+            return
+        if slot != self.slot:                             # not just the padkind packet: the next set_profile is another pad's
+            self._fresh = True
+        self._appeared = -APPEAR_S if self.slot is None else self.t
+        self.slot = slot
+        self.born.clear()
+        if kind != self.kind:
+            self.kind = kind
+            self.parts = _build_parts(kind)
+            self.by_name = {p.name: p for p in self.parts}
+        self.update()
+
+    def tick(self, now: float) -> None:
+        """One animation frame; nothing moves while the window is hidden or another program (a game) has the focus."""
+        if self.isVisible() and self.window().isActiveWindow():
+            self.t = now
+            self.update()
+
     def set_selected(self, name: str | None) -> None:
         """Mark the part being edited (drawn with the accent outline)."""
         if name != self.selected:
@@ -222,11 +159,17 @@ class PadView(QWidget):
             self.update()
 
     def set_profile(self, prof: Profile) -> None:
-        """Profile change badges next to the pad's parts (→ ○, ∅, ∿, gyro)."""
+        """Arrows for the remapped buttons and badges for the stick, trigger and gyro changes."""
+        links = arrows.links(prof["buttons"])
         badges = self._badges(prof)
-        if badges != self.badges:
-            self.badges = badges
-            self.update()
+        if links == self.links and badges == self.badges:
+            self._fresh = False
+            return
+        shown = {(x.src, x.dst) for x in self.links}
+        if not self._fresh:
+            self.born.update({(x.src, x.dst): self.t for x in links if (x.src, x.dst) not in shown})
+        self.links, self.badges, self._fresh = links, badges, False
+        self.update()
 
     def set_live(self, pressed: Iterable[str], ls: Sequence[int], rs: Sequence[int], l2: int, r2: int) -> None:
         """Live state (what the drawing should show); repaints only when it changed."""
@@ -237,23 +180,11 @@ class PadView(QWidget):
             self.update()
 
     def _badges(self, prof: Profile) -> list[Badge]:
-        """Compute the badges for a profile as (x, y, text, kind).
+        """The badges for a profile as (x, y, text, kind): stick source / inversion, tuning, trigger effects, gyro mode.
 
-        Button remaps, stick source / inversion, tuning, trigger effects and the gyro mode.
+        Button remaps are not badges: the arrows show them.
         """
-        return [*self._button_badges(prof), *self._stick_badges(prof), *self._trigger_badges(prof), *self._gyro_badges(prof)]
-
-    def _button_badges(self, prof: Profile) -> list[Badge]:
-        """One badge under (a trigger: above) every remapped button: where it goes now, or "∅" when it is off."""
-        out: list[Badge] = []
-        for src, dst in prof["buttons"].items():
-            name = src if src in self.by_name else next((s for s, b in L3_OF.items() if b == src), None)
-            if name is None:
-                continue
-            r = self.by_name[name].path.boundingRect()
-            cy = r.top() - 10 if src in B.TRIGGERS else r.bottom() + 12
-            out.append((r.center().x(), cy, "→ " + ("∅" if dst is None else SHORT[dst]), dst is None))
-        return out
+        return [*self._stick_badges(prof), *self._trigger_badges(prof), *self._gyro_badges(prof)]
 
     def _stick_badges(self, prof: Profile) -> list[Badge]:
         """Stick source / inversion above each stick, and a "∿" beside a stick that has tuning."""
@@ -263,11 +194,11 @@ class PadView(QWidget):
             tag = "" if e["src"] == out_name else "∅" if e["src"] == "none" else "← " + e["src"][0].upper()
             if e["inv_x"] or e["inv_y"]:
                 tag += " " + ("⇄" if e["inv_x"] else "") + ("⇅" if e["inv_y"] else "")
-            out.append((r.center().x(), r.top() - 8, tag.strip(), e["src"] == "none"))
+            out.append((r.center().x(), r.top() - 12, tag.strip(), e["src"] == "none"))
         for out_name in ("left", "right"):
             if out_name in prof["tuning"]:
                 r = self.by_name[out_name + "_stick"].path.boundingRect()
-                out.append((r.left() - 16 if out_name == "left" else r.right() + 16, r.center().y(), "∿", False))
+                out.append((r.left() - 20 if out_name == "left" else r.right() + 20, r.center().y(), "∿", False))
         return out
 
     def _trigger_badges(self, prof: Profile) -> list[Badge]:
@@ -283,7 +214,7 @@ class PadView(QWidget):
                 tag = (tag + " + " if tag else "") + _("wibr. gry")
             if tag:
                 r = self.by_name[name].path.boundingRect()
-                out.append((r.left() - 20 if name == "l2" else r.right() + 20, r.center().y() + 8, tag, "fx"))
+                out.append((r.left() - 36 if name == "l2" else r.right() + 36, r.center().y() + 8, tag, "fx"))
         return out
 
     def _gyro_badges(self, prof: Profile) -> list[Badge]:
@@ -292,7 +223,7 @@ class PadView(QWidget):
         if mode == "off":
             return []
         r = self.by_name["right_stick"].path.boundingRect()
-        return [(r.center().x(), r.bottom() + 30, "gyro · mouse" if mode == "mouse" else "gyro → R", False)]
+        return [(r.center().x(), r.bottom() + 34, "gyro · mouse" if mode == "mouse" else "gyro → R", False)]
 
     # ---------- mouse ----------
     def _hit(self, pos: QPointF) -> str | None:
@@ -307,7 +238,6 @@ class PadView(QWidget):
             self.hover = name
             pointer = name and not self.test
             self.setCursor(Qt.CursorShape.PointingHandCursor if pointer else Qt.CursorShape.ArrowCursor)
-            self.setToolTip(self.by_name[name].tip if name else "")
             self.update()
 
     def leaveEvent(self, _e: QEvent) -> None:
@@ -331,7 +261,6 @@ class PadView(QWidget):
             step = 1 if k == Qt.Key.Key_Right else -1
             i = NAV_ORDER.index(cur) + step if cur else (0 if step > 0 else -1)
             self.hover = NAV_ORDER[i % len(NAV_ORDER)]
-            self.setToolTip(self.by_name[self.hover].tip)
             self.update()
         elif k in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self.hover and not self.test:
             self.part_clicked.emit(self.hover)
@@ -350,161 +279,199 @@ class PadView(QWidget):
         self.update()
 
     # ---------- drawing ----------
-    def paintEvent(self, _e: QPaintEvent) -> None:
-        """Paint the stage, then the drawing scaled to fit.
+    def _transform(self) -> QTransform:
+        """Pad space -> widget: centred and as large as fits, lifted into place while the pad fades in."""
+        k = min((self.width() - 20) / VIEW_W, (self.height() - 6) / VIEW_H)
+        rise = (1 - _smooth((self.t - self._appeared) / APPEAR_S)) * APPEAR_RISE
+        tf = QTransform()
+        tf.translate(self.width() / 2, self.height() / 2 + rise)
+        tf.scale(k, k)
+        tf.translate(-VIEW_CX, -VIEW_CY)
+        return tf
 
-        Triggers behind the body, the body, decorations, buttons, sticks, and finally the badges (or the Test overlay).
-        """
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """Paint the stage, the shell, the live parts, then the arrows and badges (or the Test overlay) and the bubble."""
         p = QPainter(self)
-        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+                         | QPainter.RenderHint.SmoothPixmapTransform)
         self._stage(p)
-        k = min(self.width() / VIEW_W, self.height() / VIEW_H)
-        self._tf = (QTransform().translate((self.width() - VIEW_W * k) / 2, (self.height() - VIEW_H * k) / 2)
-                    .scale(k, k).translate(-VIEW_X, -VIEW_Y))
+        self._tf = self._transform()
         self._inv = self._tf.inverted()[0]
+        p.setOpacity(_smooth((self.t - self._appeared) / APPEAR_S))
         p.setTransform(self._tf)
-        for part in self.parts[:2]:                    # the triggers are behind the body
-            self._part(p, part)
-        p.setPen(QPen(QColor("#4d5468"), 2.5))
-        p.setBrush(self._body_grad)
-        p.drawPath(self.body)
-        self._decor(p)
-        for part in self.parts[2:-2]:
-            self._part(p, part)
-        for part in self.parts[-2:]:
-            self._stick(p, part)
+        # cached at 25 px steps, so that resizing does not re-render the shell on every frame
+        width = max(100, round(1000 * self._tf.m11() * self.devicePixelRatioF() / 25) * 25)
+        p.drawImage(QRectF(0, 0, A.SPACE_W, A.SPACE_H), A.static_layer(self.kind, width, width * 7 // 10))
+        self._live(p)
         if self.test:
             self._test_overlay(p)
             return
+        self._arrows(p)
+        self._focus_ring(p)
         for cx, cy, text, bad in self.badges:
             self._badge(p, cx, cy, text, bad)
+        self._bubble(p)
+
+    def _live(self, p: QPainter) -> None:
+        """The live state in the pad space (stick clicks are "l3" / "r3" there)."""
+        pressed = {L3_OF.get(n, n) for n in self.live["on"]}
+        (lx, ly), (rx, ry) = self.live["ls"], self.live["rs"]
+        sticks = ((lx - 128) / 127, (ly - 128) / 127, (rx - 128) / 127, (ry - 128) / 127)
+        live_parts.draw(p, self.kind, pressed, sticks, (self.live["l2"] / 255, self.live["r2"] / 255), self.t)
+
+    def _control(self, name: str) -> QPointF:
+        """Where an input or part sits in the pad space (a stick part is its stick click)."""
+        return QPointF(*A.MODELS[self.kind].controls[L3_OF.get(name, name)])
+
+    def _focus(self) -> str | None:
+        """The input in focus: under the cursor / keyboard, else the one being edited (a stick part = its click)."""
+        name = self.hover or self.selected
+        return L3_OF.get(name, name) if name in self.by_name else None
+
+    def _strength(self, link: arrows.Link, focus: str | None) -> float:
+        """How strongly a link is drawn: dimmed when some other, remapped control is in focus."""
+        involved = {x.src for x in self.links} | {x.dst for x in self.links}
+        return 1.0 if focus not in involved or focus in (link.src, link.dst) else DIMMED
+
+    def _build_arrows(self, focus: str | None) -> list[tuple[arrows.Arrow, float]]:
+        """The arrows of the current links, each with its growth and drawing strength."""
+        out = []
+        for link in self.links:
+            if link.dst is not None:
+                born = self.born.get((link.src, link.dst))
+                grow = 1.0 if born is None else _smooth((self.t - born) / GROW_S)
+                arrow = arrows.Arrow(self._control(link.src), self._control(link.dst), link.colour, link.swap, grow)
+                out.append((arrow, self._strength(link, focus)))
+        return out
+
+    def _still_layer(self, focus: str | None) -> tuple[QImage, list[tuple[arrows.Arrow, float]]]:
+        """The cached image of the arrows' still part, rebuilt when the links, the focus or the geometry change."""
+        dpr = self.devicePixelRatioF()
+        key = (self.kind, self.links, focus, self._tf, self.width(), self.height(), dpr)
+        if self._arrow_cache is None or self._arrow_cache[0] != key:
+            built = self._build_arrows(focus)
+            img = QImage(round(self.width() * dpr), round(self.height() * dpr), QImage.Format.Format_ARGB32_Premultiplied)
+            img.setDevicePixelRatio(dpr)
+            img.fill(0)
+            q = QPainter(img)
+            q.setRenderHint(QPainter.RenderHint.Antialiasing)
+            q.setTransform(self._tf)
+            for arrow, strength in built:
+                arrow.draw_still(q, strength)
+            q.end()
+            self._arrow_cache = (key, img, built)
+        return self._arrow_cache[1], self._arrow_cache[2]
+
+    def _arrows(self, p: QPainter) -> None:
+        """Disabled bars, then the arrows: the still part from the cache, the moving part on top."""
+        p.setPen(QPen(BAD, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for link in self.links:
+            if link.dst is None:
+                c = self._control(link.src)
+                p.drawLine(c + QPointF(-18, -18), c + QPointF(18, 18))
+        focus = self._focus()
+        self.born = {k: v for k, v in self.born.items() if self.t - v < GROW_S}
+        if self.born:                                     # growing: drawn directly, the shapes change every frame
+            built = self._build_arrows(focus)
+            for arrow, strength in built:
+                arrow.draw_still(p, strength)
+        else:
+            img, built = self._still_layer(focus)
+            p.save()
+            p.resetTransform()
+            p.drawImage(0, 0, img)
+            p.restore()
+        for arrow, strength in built:
+            arrow.draw_moving(p, self.t, strength)
+
+    def _focus_ring(self, p: QPainter) -> None:
+        """A pulsing ring around the control in focus, dark under white so it shows on any shell."""
+        focus = self._focus()
+        if focus is None:
+            return
+        r = 39 + 3 * math.sin(self.t * 5)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for colour, width in ((DARK, 9.0), (WHITE, 6.0 if self.hasFocus() else 3.5)):
+            p.setPen(QPen(colour, width))
+            p.drawEllipse(self._control(focus), r, r)
+
+    def _name(self, name: str) -> str:
+        """An input as it is called on this pad; the D-pad has translated names."""
+        return _(B.LABELS[name]) if name in B.DIRS else A.MODELS[self.kind].names[name]
+
+    def bubble_text(self) -> str:
+        """The hover bubble: "X → Y" for a button, the description for a stick that is not remapped."""
+        if self.hover is None or self.test:
+            return ""
+        src = L3_OF.get(self.hover, self.hover)
+        remap = {x.src: x.dst for x in self.links}
+        remap.update({x.dst: x.src for x in self.links if x.swap and x.dst is not None})
+        if self.hover in L3_OF and src not in remap:
+            return self.by_name[self.hover].tip
+        dst = remap.get(src, src)
+        return f"{self._name(src)}  →  {_('wyłączony') if dst is None else self._name(dst)}"
+
+    def _bubble(self, p: QPainter) -> None:
+        """The bubble above the hovered control, kept inside the widget."""
+        text = self.bubble_text()
+        if not text or self.hover is None:
+            return
+        c = self._tf.map(self._control(self.hover))
+        p.resetTransform()
+        p.setFont(T.ui_font(14, QFont.Weight.Bold))
+        w = QFontMetricsF(p.font()).horizontalAdvance(text) + 28
+        x = min(max(6.0, c.x() - w / 2), self.width() - w - 6)
+        r = QRectF(x, max(6.0, c.y() - 70), w, 32)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#f4f6fb"))
+        p.drawRoundedRect(r, 9, 9)
+        p.setPen(QColor("#10131a"))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 
     def _test_overlay(self, p: QPainter) -> None:
-        """The Test view: trigger values (0-255) above them, fingers on the touchpad."""
+        """The Test view: trigger values (0-255) above them, fingers and the click on the touchpad (if the pad has one)."""
         for name in B.TRIGGERS:
             r = self.by_name[name].path.boundingRect()
-            self._badge(p, r.center().x(), r.top() - 10, str(self.live[name]), False)
-        r = TOUCH_RECT
-        for n, (x, y) in enumerate(self.touch_live[0][:2]):
-            pt = QPointF(r.left() + x / TOUCH_W * r.width(), r.top() + y / TOUCH_H * r.height())
-            p.setPen(QPen(WHITE, 1.5))
+            self._badge(p, r.center().x(), r.top() - 12, str(self.live[name]), False)
+        area = A.TOUCH_AREA.get(self.kind)
+        if area is None:
+            return
+        fingers, click = self.touch_live
+        if click:
+            p.setPen(QPen(ACCENT, 4))
+            p.setBrush(QColor(53, 214, 255, 50))
+            p.drawRoundedRect(area, 20, 20)
+            if click == TOUCH_CLICK_TWO:
+                A.label(p, area.center(), "×2", 24, WHITE)
+        for n, (x, y) in enumerate(fingers[:2]):
+            pt = QPointF(area.left() + x / TOUCH_MAX_X * area.width(), area.top() + y / TOUCH_MAX_Y * area.height())
+            p.setPen(QPen(WHITE, 2))
             p.setBrush(FINGER[n])
-            p.drawEllipse(pt, 6.5, 6.5)
+            p.drawEllipse(pt, 9, 9)
 
     def _stage(self, p: QPainter) -> None:
-        """The rounded background panel; the border turns accent-coloured when the widget has focus."""
+        """The rounded background with a glow; the border turns accent-coloured when the widget has focus."""
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         size = (r.width(), r.height())
         if self._stage_grad is None or self._stage_grad[0] != size:     # rebuilt only after a resize
-            g = QRadialGradient(r.center().x(), r.top() + r.height() * 0.38, max(r.width(), r.height()) * 0.7)
-            g.setColorAt(0, QColor("#1d2230"))
-            g.setColorAt(1, QColor("#12151c"))
+            g = QRadialGradient(r.center(), r.width() * 0.55)
+            g.setColorAt(0, QColor("#1d2640"))
+            g.setColorAt(1, QColor("#10131c"))
             self._stage_grad = (size, g)
-        p.setPen(QPen(ACCENT if self.hasFocus() else QColor("#252a36"), 1.5 if self.hasFocus() else 1))
+        p.setPen(QPen(ACCENT if self.hasFocus() else QColor(T.LINE), 1.5 if self.hasFocus() else 1))
         p.setBrush(self._stage_grad[1])
-        p.drawRoundedRect(r, 16, 16)
+        p.drawRoundedRect(r, T.PC.r_panel, T.PC.r_panel)
 
-    def _decor(self, p: QPainter) -> None:
-        """Elements without remapping: the touchpad with light bars, the microphone, the D-pad base."""
-        click = self.test and self.touch_live[1]
-        p.setPen(QPen(ACCENT if click else QColor("#434a5c"), 3 if click else 2))
-        p.setBrush(QColor("#1b2b4d") if click else QColor("#1a1d25"))
-        p.drawPath(self.touch)
-        p.setFont(self._font(12, QFont.Weight.Medium))
-        p.setPen(WHITE if click else QColor("#5d6478"))
-        self._text(p, "TOUCHPAD" + (" ×2" if click == TOUCH_CLICK_TWO else ""), 400, 165)
-        bar = QPen(QColor(61, 139, 255, 217), 4)
-        bar.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(bar)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(svg_path("M293 122 Q282 160 293 200"))
-        p.drawPath(svg_path("M507 122 Q518 160 507 200"))
-        p.setPen(QPen(QColor("#434a5c"), 1))
-        p.setBrush(QColor("#2a2e3a"))
-        p.drawPath(self.mic)
-        p.drawPath(_circle(205, 200, 13))
-
-    def _part(self, p: QPainter, part: Part) -> None:
-        """Paint one part: fill (accent when pressed, a trigger blends with its deflection), outline, arrow, symbol and label."""
-        on = part.name in self.live["on"]
-        fill = ACCENT if on else SHAPE
-        if part.name in B.TRIGGERS:                       # a trigger: a smooth fill depending on the deflection
-            v = self.live[part.name] / 255
-            if v > TRIG_VISIBLE and not on:
-                fill = QColor(_lerp(SHAPE.red(), ACCENT.red(), v), _lerp(SHAPE.green(), ACCENT.green(), v),
-                              _lerp(SHAPE.blue(), ACCENT.blue(), v))
-        p.setPen(self._edge(part.name))
-        p.setBrush(fill)
-        p.drawPath(part.path)
-        if part.arrow:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(WHITE if on else ARROW)
-            p.drawPath(part.arrow)
-        if part.sym:
-            path, color = part.sym
-            pen = QPen(WHITE if on else QColor(color), 2.4)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-            p.setPen(pen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPath(path)
-        if part.label:
-            p.setFont(self._font(12, QFont.Weight.DemiBold))
-            p.setPen(WHITE if on else LABEL)
-            text, x, y = part.label
-            if part.rot:
-                p.save()
-                angle, cx, cy = part.rot
-                p.translate(cx, cy)
-                p.rotate(angle)
-                p.translate(-cx, -cy)
-                self._text(p, text, x, y)
-                p.restore()
-            else:
-                self._text(p, text, x, y)
-
-    def _stick(self, p: QPainter, part: Part) -> None:
-        """Paint a stick: the well, then the knob offset by the live deflection and its inner ring."""
-        on = part.name in self.live["on"]
-        cx, cy = STICK_CENTER[part.name]
-        x, y = self.live["ls" if part.name == "left_stick" else "rs"]
-        p.setPen(self._edge(part.name, QColor("#4a5062"), 2))
-        p.setBrush(QColor("#1b2b4d") if on else QColor("#161922"))
-        p.drawPath(part.path)
-        ox, oy = (x - 128) / 127 * STICK_TRAVEL, (y - 128) / 127 * STICK_TRAVEL
-        p.setPen(QPen(QColor("#5b6278"), 1.5))
-        p.setBrush(ACCENT if on else SHAPE)
-        p.drawEllipse(QPointF(cx + ox, cy + oy), 28, 28)
-        p.setPen(QPen(EDGE, 1.5))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawEllipse(QPointF(cx + ox, cy + oy), 17, 17)
-
-    def _edge(self, name: str, base: QColor = EDGE, width: float = 1.5) -> QPen:
-        """A part's outline: selected = accent and thick, under the cursor / picked from the pad = white."""
-        if name == self.selected:
-            return QPen(ACCENT, 3.5)
-        if name == self.hover:
-            return QPen(WHITE, 3 if self.hasFocus() else width)
-        return QPen(base, width)
-
-    def _badge(self, p: QPainter, cx: float, cy: float, text: str, kind: bool | str) -> None:
+    @staticmethod
+    def _badge(p: QPainter, cx: float, cy: float, text: str, kind: bool | str) -> None:
         """A change badge: kind True = disabled (red), "fx" = trigger resistance (violet), otherwise the accent."""
-        p.setFont(self._font(11, QFont.Weight.Bold))
+        if not text:
+            return
+        p.setFont(T.ui_font(15, QFont.Weight.Bold))
         w = QFontMetricsF(p.font()).horizontalAdvance(text)
+        r = QRectF(cx - w / 2 - 9, cy - 12, w + 18, 24)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(TRIG_FX if kind == "fx" else BAD if kind else ACCENT)
-        p.drawRoundedRect(QRectF(cx - w / 2 - 7, cy - 9, w + 14, 18), 9, 9)
-        p.setPen(WHITE if kind is False else DARK)
-        self._text(p, text, cx, cy + 4)
-
-    @staticmethod
-    @functools.cache
-    def _font(px: int, weight: QFont.Weight) -> QFont:
-        """The drawing font at a pixel size and weight; built once per combination (painting asks for it every frame)."""
-        return ui_font(px, weight)
-
-    @staticmethod
-    def _text(p: QPainter, text: str, cx: float, y: float) -> None:
-        """Text centred horizontally at cx, the baseline at y (like text-anchor: middle in SVG)."""
-        p.drawText(QPointF(cx - QFontMetricsF(p.font()).horizontalAdvance(text) / 2, y), text)
-
+        p.drawRoundedRect(r, 12, 12)
+        p.setPen(DARK)
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)

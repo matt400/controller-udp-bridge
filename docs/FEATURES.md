@@ -61,7 +61,7 @@
     percentage is shown in brackets and the pill is filled to the charge level (green, amber up to 30 %, red when low);
     a wave runs along its top edge while the device charges. A Raspberry Pi or another device without a battery shows
     no percentage;
-  - in the middle, a live pad drawing: click a button, trigger or stick to remap or tune it;
+  - in the middle, a live drawing of the connected pad (DualSense, DualShock 4, Xbox or Switch Pro) with remaps shown as arrows: click a button, trigger or stick to remap or tune it;
   - on the right, the profile (default / per game), the **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes**
     tabs (vertical, on the left edge) and the **Save** button (Ctrl+S);
   - remapping buttons and sticks, gyro aiming (right stick / mouse); deadzones, curves and anti-deadzone in the

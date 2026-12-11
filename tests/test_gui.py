@@ -147,7 +147,7 @@ win.part_page.invx.setChecked(True); win.part_page.ssrc.changed.emit("none"); pu
 assert store.get(base)["sticks"]["left"] == {"src": "none", "inv_x": True, "inv_y": False}
 win.part_page.l3.changed.emit("__none"); pump(300)
 assert store.get(base)["buttons"]["l3"] is None
-assert any(b[2] == "→ ∅" and b[3] for b in win.pad.badges) and any(b[2] == "∿" for b in win.pad.badges)
+assert any(x.dst is None for x in win.pad.links) and any(b[2] == "∿" for b in win.pad.badges)
 ok("click on the pad: part choice, button, trigger, stick (zone, curve, swap, L3), badges")
 
 # ---------- gyro ----------
