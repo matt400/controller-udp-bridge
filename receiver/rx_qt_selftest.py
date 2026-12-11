@@ -24,7 +24,7 @@ import rx_testmode as testmode
 from rx_i18n import _
 from rx_qt_icons import icon
 from rx_qt_style import ACCENT, LINE, px, set_prop
-from rx_qt_widgets import Segmented, SegmentBar, button, label, section
+from rx_qt_widgets import Segmented, SegmentBar, button, label, titled
 
 JOIN_S: Final = 2.0             # how long stopping the run waits for its thread (it reacts within a tick and then cleans up)
 
@@ -67,7 +67,7 @@ class SelfTestBox(QFrame):
         self.run: T.SelfTest | None = None
         self.text = ""                  # the last report (for "Copy report")
         self.path = ""                  # where it was saved
-        box = section("stopwatch", _("SELF-TEST PADA"), self)[1]
+        box = titled(_("SELF-TEST PADA"), self)[1]
         box.addWidget(label(_("Jeden przebieg mierzy sieć, opóźnienie, wibracje, haptykę i głośnik oraz procesor nadajnika, "
                               "a potem daje raport do skopiowania (dla Claude'a). Wyjście do gry jest zablokowane na czas testu."),
                             "dim", wrap=True))

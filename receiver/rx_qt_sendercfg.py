@@ -15,6 +15,7 @@ from typing import Any, NamedTuple
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
+from shiboken6 import isValid
 
 import cfgspec
 import rx_sender_cfg
@@ -24,7 +25,7 @@ from proto import CFGR_NO_KEY, CFGR_OFF
 from rx_i18n import _
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import Combo, button, group, label
+from rx_qt_widgets import Combo, Switch, button, group, label
 
 REFRESH_MS = 700
 
@@ -200,7 +201,7 @@ class _Row:
         spec, info = self.spec, self.info
         control: QWidget
         if spec.kind == cfgspec.KIND_BOOL:
-            control = QCheckBox()
+            control = Switch()
             control.toggled.connect(self._edited)
         elif spec.kind == cfgspec.KIND_CHOICE:
             names = _choices()[self.name]
@@ -287,8 +288,9 @@ class SenderCfgPanel:
         return rx_settings.SenderConfig(values=dict(self.pending))
 
     def stop(self) -> None:
-        """Stop refreshing (the window closes)."""
-        self.timer.stop()
+        """Stop refreshing (the window closes; at exit the timer may be gone with the window already)."""
+        if isValid(self.timer):
+            self.timer.stop()
 
     def edited(self, name: str, value: cfgspec.Value) -> None:
         """The user set a control: keep it, or drop the entry when it equals the sender.toml value."""

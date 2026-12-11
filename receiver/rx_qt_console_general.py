@@ -6,13 +6,13 @@ rx_general.RESTART_KEYS (sockets, window start) count after a restart, and Save 
 """
 from __future__ import annotations
 
-from PySide6.QtWidgets import QCheckBox, QLayout, QLineEdit, QWidget
+from PySide6.QtWidgets import QLayout, QLineEdit, QWidget
 
 import rx_general
 from rx_i18n import _
 from rx_qt_console_util import TabBase
 from rx_qt_number import NumberInput
-from rx_qt_widgets import Combo, field, group, label
+from rx_qt_widgets import Combo, ToggleRow, field, group, label
 from rx_settings import (DSU_CLIENT_LIMITS, PORT_LIMITS, PS_HOLD_LIMITS, SCROLL_LIMITS,
                          STALE_LIMITS, UNPLUG_LIMITS, GeneralConfig, ip_list)
 
@@ -27,17 +27,17 @@ class GeneralTab(TabBase):
     def _general_tab(self) -> list[QWidget | QLayout]:
         """Sections: updates, shortcuts and confirmations, signal timeouts, touchpad scrolling, network, window start."""
         self.g_channel = Combo([(k, _(v)) for k, v in CHANNEL_TEXT.items()])
-        self.g_game_profiles = QCheckBox(_("Profil wybierany automatycznie według gry na pierwszym planie"))
-        self.g_confirm = QCheckBox(_("Potwierdzenia na padzie (krótka wibracja i błysk lightbara przy skrótach)"))
-        self.g_low_notify = QCheckBox(_("Powiadomienie w zasobniku o niskiej baterii"))
-        self.g_ps_mod = QCheckBox(_("PS jako klawisz skrótów (krótkie PS trafia do gry dopiero po puszczeniu)"))
+        self.g_game_profiles = ToggleRow(_("Profil wybierany automatycznie według gry na pierwszym planie"))
+        self.g_confirm = ToggleRow(_("Potwierdzenia na padzie (krótka wibracja i błysk lightbara przy skrótach)"))
+        self.g_low_notify = ToggleRow(_("Powiadomienie w zasobniku o niskiej baterii"))
+        self.g_ps_mod = ToggleRow(_("PS jako klawisz skrótów (krótkie PS trafia do gry dopiero po puszczeniu)"))
         self.g_ps_hold = Combo([(k, _(v)) for k, v in HOLD_TEXT.items()])
         self.g_ps_hold_s = NumberInput(*PS_HOLD_LIMITS, 0.1, "s", 2)
         self.g_ps_share = Combo([(k, _(v)) for k, v in SHARE_TEXT.items()])
         self.g_stale = NumberInput(*STALE_LIMITS, 0.1, "s", 2)
         self.g_unplug = NumberInput(*UNPLUG_LIMITS, 1.0, "s", 2)
         self.g_scroll = NumberInput(*SCROLL_LIMITS, 0.05, "×", 2)
-        self.g_natural = QCheckBox(_("Przewijanie naturalne (treść idzie za palcami)"))
+        self.g_natural = ToggleRow(_("Przewijanie naturalne (treść idzie za palcami)"))
         self.g_in_port = NumberInput(*PORT_LIMITS, steppers=False)
         self.g_in_bind = QLineEdit()
         self.g_dsu_port = NumberInput(*PORT_LIMITS, steppers=False)
@@ -45,10 +45,10 @@ class GeneralTab(TabBase):
         self.g_dsu_clients = NumberInput(*DSU_CLIENT_LIMITS)
         self.g_dsu_allow = QLineEdit()
         self.g_dsu_allow.setPlaceholderText(_("puste = każdy"))
-        self.g_topmost = QCheckBox(_("Okno zawsze na wierzchu"))
-        self.g_tray = QCheckBox(_("Minimalizuj do zasobnika systemowego"))
-        self.g_visible = QCheckBox(_("Pokaż okno od razu po starcie"))
-        self.g_wait_pad = QCheckBox(_("Nie twórz okna ani ikony, dopóki nie połączy się pad"))
+        self.g_topmost = ToggleRow(_("Okno zawsze na wierzchu"))
+        self.g_tray = ToggleRow(_("Minimalizuj do zasobnika systemowego"))
+        self.g_visible = ToggleRow(_("Pokaż okno od razu po starcie"))
+        self.g_wait_pad = ToggleRow(_("Nie twórz okna ani ikony, dopóki nie połączy się pad"))
         restart = _("Zmiana działa po restarcie receivera.")
         updates = group(_("AKTUALIZACJE"),
                         field(_("Kanał aktualizacji receivera"), self.g_channel),

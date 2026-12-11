@@ -22,7 +22,7 @@ from typing import Any
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPaintEvent, QPen, QPolygonF
-from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 import rx_drift as D
 import rx_profiles as P
@@ -36,7 +36,7 @@ from rx_qt_panels import _vbox, scrolled
 from rx_qt_selftest import SelfTestBox
 from rx_qt_style import ACCENT, BORDER, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
 from rx_qt_tokens import ui_font
-from rx_qt_widgets import ConfirmButton, SegmentBar, button, label, section
+from rx_qt_widgets import ConfirmButton, SegmentBar, ToggleRow, button, label, titled
 from rx_shape import unit
 
 CHART_S = 5.0
@@ -285,28 +285,33 @@ class TestPanel(QWidget):
         self.query_t = 0.0               # when we last asked the sender for the calibration state
         self._shown: tuple[Any, ...] | None = None    # the state refresh() last drew (tick() redraws only when it differs)
         body = QWidget()
-        lay = _vbox(body)
+        cols = QHBoxLayout(body)                      # two columns: the checks on the left, the self-test on the right
+        cols.setSpacing(px(14))
+        lay, side = _vbox(), _vbox()
+        cols.addLayout(lay, 1)
+        cols.addLayout(side, 1)
         _vbox(self).addWidget(scrolled(body))
 
         self._build_lock(lay, block_on)
         self._build_touchpad(lay)
-        self._build_motion(lay)
+        self._build_motion()
         self._build_drift(lay)
         self._build_gyro(lay)
         self.selftest = SelfTestBox()
-        lay.addWidget(self.selftest)
+        side.addWidget(self.selftest)
+        side.addStretch(1)
         lay.addStretch(1)
         self._buttons = (self.measure, self.apply, self.cal_btn, self.tp_btn)
         self.reset_view()
 
     def _build_lock(self, lay: QVBoxLayout, block_on: bool) -> None:
-        """The checkbox that blocks the output to the game while testing."""
-        card, box = section("shield", _("BLOKADA"))
-        self.block = QCheckBox(_("Blokuj wyjście do gry"))
-        self.block.setToolTip(_("Na czas testu gra dostaje puszczone przyciski i gałki w środku tego pada; skróty pada, "
-                                "gyro-mysz i tryb konsoli też nie reagują. Touchpad jako mysz dalej steruje oknem "
-                                "(przycisk „Testuj touchpad” przechwytuje go na chwilę). Działa tylko przy aktywnym oknie - "
-                                "po przejściu do gry albo wyjściu z testu pad od razu do niej wraca."))
+        """The switch that blocks the output to the game while testing."""
+        card, box = titled(_("BLOKADA"))
+        self.block = ToggleRow(_("Blokuj wyjście do gry"), _(
+            "Na czas testu gra dostaje puszczone przyciski i gałki w środku tego pada; skróty pada, "
+            "gyro-mysz i tryb konsoli też nie reagują. Touchpad jako mysz dalej steruje oknem "
+            "(przycisk „Testuj touchpad” przechwytuje go na chwilę). Działa tylko przy aktywnym oknie - "
+            "po przejściu do gry albo wyjściu z testu pad od razu do niej wraca."))
         self.block.setChecked(block_on)
         self.block.toggled.connect(self.block_changed.emit)
         box.addWidget(self.block)
@@ -314,7 +319,7 @@ class TestPanel(QWidget):
 
     def _build_touchpad(self, lay: QVBoxLayout) -> None:
         """The touchpad capture: a hint and the button; the whole block is visible only for a pad whose touchpad is the mouse."""
-        self.tp_box, box = section("touchpad", _("TOUCHPAD"), QFrame())
+        self.tp_box, box = titled(_("TOUCHPAD"), QWidget())
         self.tp_hint = label("", "dim", wrap=True)
         box.addWidget(self.tp_hint)
         self.tp_btn = button(_("Testuj touchpad"))
@@ -323,18 +328,20 @@ class TestPanel(QWidget):
         box.addWidget(self.tp_btn)
         lay.addWidget(self.tp_box)
 
-    def _build_motion(self, lay: QVBoxLayout) -> None:
-        """The gyro and accelerometer charts."""
-        card, box = section("pulse", _("RUCH"))
+    def _build_motion(self) -> None:
+        """The gyro and accelerometer charts: a card of its own, which the window puts under the pad drawing in the Test view."""
+        self.motion_card = QFrame()
+        self.motion_card.setObjectName("group")
+        box = _vbox(self.motion_card, 6)
+        box.setContentsMargins(px(8), px(8), px(8), px(8))
         self.gyro_chart = MotionChart(_("Gyro"), "°/s", 10.0, 1)
         self.acc_chart = MotionChart(_("Akcelerometr"), "g", 1.2, 2)
         box.addWidget(self.gyro_chart)
         box.addWidget(self.acc_chart)
-        lay.addWidget(card)
 
     def _build_drift(self, lay: QVBoxLayout) -> None:
         """The stick scope, the drift measurement with its result and the stored correction."""
-        card, box = section("target", _("GAŁKI - DRYF"))
+        card, box = titled(_("GAŁKI - DRYF"))
         self.scope = StickScope()
         self.scope.setToolTip(_("Skala pierwiastkowa: małe odchyłki są powiększone. Kropkowane okręgi: 5% i 25% "
                                 "wychylenia; niebieski: strefa martwa z korekcji dryfu; żółty: szczyt ostatniego pomiaru; zielony: "
@@ -371,7 +378,7 @@ class TestPanel(QWidget):
 
     def _build_gyro(self, lay: QVBoxLayout) -> None:
         """The gyro calibration: a hint, a progress bar, the state text and the button."""
-        card, box = section("gyro", _("ŻYROSKOP - KALIBRACJA"))
+        card, box = titled(_("ŻYROSKOP - KALIBRACJA"))
         box.addWidget(label(_("Połóż pad na płaskiej, stabilnej powierzchni i nie dotykaj go przez {s} s.")
                             .format(s=CAL_S), "dim", wrap=True))
         self.cal_bar = SegmentBar(px(5))

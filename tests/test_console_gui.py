@@ -101,7 +101,8 @@ S.restart = False
 ok("Zapisz: console.json written, restart requested")
 
 # ---------- cannot save: a message, no restart ----------
-dlg.present(); closed.clear()
+win.open_settings(); pump(); closed.clear()
+dlg.dbl.setValue(450)                       # a console setting that differs from the running one: the save needs console.json
 orig = rx_console.save
 def deny(cfg, path): raise PermissionError("access denied")
 rx_console.save = deny

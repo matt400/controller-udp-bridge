@@ -235,19 +235,18 @@ ok("console mode change: save + restart as before")
 
 # ---------- icons in the remapping ----------
 win.on_part("r2"); pump()
-assert win.part_page.title.text() == "R2 (spust)" and not win.part_page.title_icon.pixmap().isNull()
+assert win.part_page.title.text() == "R2 (SPUST)"
 targets = [win.part_page.dst.itemData(i) for i in range(win.part_page.dst.count())]
 assert "mute" not in targets and "ps" in targets and len(targets) == 18, targets
 assert win.part_page.dst.itemText(0) == "Krzyżyk (X)" and not win.part_page.dst.itemIcon(0).isNull(), "targets: icon + name"
 win.grab().save(os.path.join(os.path.dirname(__file__), "gui_master2.png"))
 ok("remap: title with an icon, targets with an icon and a name")
 # ---------- window screen ----------
-dlg.present(); pump()
-area = dlg.screen().availableGeometry()
-assert area.contains(dlg.frameGeometry()) or dlg.size() == dlg.size().expandedTo(dlg.minimumSizeHint()), \
-    ("the settings window in the work area (not under the taskbar)", area, dlg.frameGeometry())
-assert area.contains(dlg.save_btn.mapToGlobal(dlg.save_btn.rect().bottomRight())), "przycisk Zapisz widoczny"
-ok("the settings window fits on the screen, Save visible")
+win.open_settings(); pump()
+assert dlg.embedded and dlg.isVisible() and win.main_stack.currentWidget() is dlg
+inner = win.rect()
+assert inner.contains(dlg.save_btn.mapTo(win, dlg.save_btn.rect().bottomRight())), "przycisk Zapisz widoczny w oknie"
+ok("the settings page fits in the main window, Save visible")
 scr = [dlg.screen_box.itemData(i) for i in range(dlg.screen_box.count())]
 names = [k for k, _ in rx_qt_screens.screens()]
 assert scr == ["", *names], (scr, names)

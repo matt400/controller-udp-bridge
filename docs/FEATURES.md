@@ -103,6 +103,11 @@
     shortcuts, event log | full screen, settings | (at the bottom) update, restart, quit - description in the tooltip.
     Update, restart and quit still need a second click (the red button; the question is in the tooltip). The sender
     pill sits in the corner of the pad stage;
+  - **Settings** (the gear icon, a second click goes back) open as a page of the main window - the icon rail and the pad strip
+    stay - with the sections in one to three columns by width and switches instead of check boxes; Save / Cancel as before.
+    In full screen (TV mode) they stay a window of their own, driven by the pad;
+  - the **editor** rows are compact: a switch or a slider and its value in one row, long explanations in tooltips, the Gyro
+    tab and the Test view use two columns, the motion charts of the Test view sit under the pad;
   - **Diagnostics** (first icon of the side menu): live link monitoring in a separate tab. The top card is the
     network link to the sender: round trip, jitter (RFC 3550, from the sender's pings, no common clock needed), packet
     loss (gaps in the sequence numbers) with lost / late / duplicated totals, state packets per second. Below, a card

@@ -1,4 +1,4 @@
-"""Receiver window: Helpers shared by the tabs of the settings window."""
+"""Receiver window: Helpers shared by the tabs of the settings window (the page flows its sections in 1-3 columns)."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -6,27 +6,71 @@ from typing import TYPE_CHECKING, Any
 
 from rx_i18n import _
 from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLayout, QScrollArea, QVBoxLayout, QWidget
 
 import rx_state as S
 from rx_config import C
 from rx_qt_sendercfg import SenderCfgPanel
+from rx_qt_style import px
 from rx_settings import DEFAULT_PAD
 
 
+COLUMN_W = 300           # a column of sections is never narrower than this [px at scale 1] (nor than its widest section needs)
+MAX_COLUMNS = 3
+
+
+class Columns(QWidget):
+    """The sections of a tab in one to three columns, as many as fit: each section goes to the column that is shortest so far.
+
+    The count follows the width (and the widest section's minimum width), so a narrow window shows one column as before.
+    Sections keep their order; only a change of the count moves them (not every resize).
+    """
+
+    def __init__(self, items: Sequence[QWidget | QLayout]) -> None:
+        """Take the sections (a layout is wrapped in a widget) and lay them out in one column."""
+        super().__init__()
+        self._items = [it if isinstance(it, QWidget) else wrap(it) for it in items]
+        self._cols: list[QVBoxLayout] = []
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(0, 12, 6, 4)
+        self._row.setSpacing(px(12))
+        self._flow(1)
+
+    def _count(self) -> int:
+        """How many columns fit the current width."""
+        need = max([px(COLUMN_W), *(w.minimumSizeHint().width() for w in self._items)])
+        return int(max(1, min(MAX_COLUMNS, len(self._items), (self.width() + px(12)) // (need + px(12)))))
+
+    def _flow(self, n: int) -> None:
+        """Distribute the sections over ``n`` columns."""
+        for col in self._cols:
+            while col.count():
+                col.takeAt(0)
+            self._row.removeItem(col)
+            col.deleteLater()
+        self._cols = [QVBoxLayout() for _i in range(n)]
+        heights = [0] * n
+        for w in self._items:
+            k = heights.index(min(heights))
+            self._cols[k].addWidget(w)
+            heights[k] += w.sizeHint().height() + px(12)
+        for col in self._cols:
+            col.setSpacing(px(12))
+            col.setContentsMargins(0, 0, 0, 0)
+            col.addStretch(1)
+            self._row.addLayout(col, 1)
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """A different number of columns fits: lay the sections out again."""
+        super().resizeEvent(e)
+        if (n := self._count()) != len(self._cols):
+            self._flow(n)
+
+
 def page(items: Sequence[QWidget | QLayout]) -> QScrollArea:
-    """A tab: sections one under another, scrolling vertically only (the width is always the window's width)."""
-    w = QWidget()
-    lay = QVBoxLayout(w)
-    lay.setContentsMargins(0, 12, 6, 4)
-    lay.setSpacing(12)
-    for it in items:
-        if isinstance(it, QWidget):
-            lay.addWidget(it)
-        else:
-            lay.addLayout(it)
-    lay.addStretch(1)
-    return scroll(w)
+    """A tab: sections in columns (one when the window is narrow), scrolling vertically only (the width is always the window's width)."""
+    return scroll(Columns(items))
 
 
 def scroll(w: QWidget) -> QScrollArea:

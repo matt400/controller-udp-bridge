@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from rx_i18n import _
-from PySide6.QtWidgets import QCheckBox, QLayout, QWidget
+from PySide6.QtWidgets import QLayout, QWidget
 
 import rx_vpad
 import rx_eq
@@ -19,7 +19,7 @@ from rx_config import C
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SliderRow, button, field, group, label, pair)
+from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, field, group, label, pair)
 from rx_editor import level_text
 from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, RV_FREQ, RV_GAIN, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
@@ -42,13 +42,13 @@ class HapticsTab(TabBase):
         self.hap_scope.reset.connect(self._reset_haptics_pad)
         self.vib_level = SliderRow(_("Intensywność wibracji (rumble i haptyka)"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
         self.trig_level = SliderRow(_("Intensywność efektów spustów"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
-        self.rv_on = QCheckBox(_("Wibracja z gry na spustach"))
+        self.rv_on = ToggleRow(_("Wibracja z gry na spustach"))
         self.rv_gain = SliderRow(_("Siła (względem wibracji pada)"), *RV_GAIN, 10, "%")
         self.rv_freq = SliderRow(_("Częstotliwość drgań"), *RV_FREQ, 1, fmt=lambda v: f"{round(v)} Hz")
         for row in (self.vib_level, self.trig_level, self.rv_gain, self.rv_freq):
             row.changed.connect(self._haptics_edited)
         self.rv_on.toggled.connect(self._haptics_edited)
-        self.hap_on = QCheckBox(_("Haptyka gry (HD haptics) na tym padzie"))
+        self.hap_on = ToggleRow(_("Haptyka gry (HD haptics) na tym padzie"))
         self.hap_on.toggled.connect(self._haptics_edited)
         self.hap_gain = SliderRow(_("Siła"), *HAPTICS_GAIN, 5, "%")
         self.hap_gain.changed.connect(self._haptics_edited)
@@ -58,7 +58,7 @@ class HapticsTab(TabBase):
         self.hap_note.hide()                # shown only with a text: an empty label still takes a row of space
         self.hap_hm_note = label("", wrap=True)
         set_prop(self.hap_hm_note, "level", "warn")
-        self.spk_on = QCheckBox(_("Głośnik pada (dźwięk gry) na tym padzie"))
+        self.spk_on = ToggleRow(_("Głośnik pada (dźwięk gry) na tym padzie"))
         self.spk_on.toggled.connect(self._haptics_edited)
         self.spk_gain = NumberInput(*SPEAKER_GAIN, 5, "%", presets=(50, 100, 150))
         self.spk_gain.changed.connect(self._haptics_edited)

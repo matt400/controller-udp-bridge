@@ -10,8 +10,8 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QStringListModel, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLineEdit, QScrollArea, QStackedWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QStackedWidget, QToolButton,
+                               QVBoxLayout, QWidget)
 
 import rx_buttons as B
 import rx_fbcfg
@@ -22,11 +22,10 @@ from rx_editor import GYRO_MODES, L3_OF, SHORT, STICK_NAME, STICK_OF, Editor, le
 from rx_i18n import _
 from rx_qt_style import px, set_prop
 import rx_qt_tokens as T
-from rx_qt_icons import pixmap
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
-from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, button, field, input_items, label,
-                           left)
+from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left, plain_tip,
+                           setting_row)
 
 NONE = "__none"
 # trigger effect mode -> (name, tooltip); "inherit" only in a game profile
@@ -215,18 +214,14 @@ class PartPage(QWidget):
         """
         w = QWidget()
         lay = _vbox(w)
-        head = QHBoxLayout()
-        self.title_icon = label("")
-        self.title = label("", "h3")
-        head.addWidget(self.title_icon)
-        head.addWidget(self.title, 1)
-        lay.addLayout(head)
+        self.title = label("", "h2")
+        lay.addWidget(self.title)
         self.dst = Combo(targets())
         self.dst.changed.connect(lambda v: self._set_button(self._part, v))
-        lay.addWidget(field(_("Działa jak"), self.dst))
-        self.dflt = button(_("Domyślnie"), small=True)
+        lay.addWidget(setting_row(_("Działa jak"), self.dst))
+        self.dflt = button(_("Domyślnie"))
         self.dflt.clicked.connect(lambda: self._reset_button(self._part))
-        lay.addWidget(self.dflt, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.addWidget(self.dflt)
 
         lay.addWidget(self._trigger_block())
         lay.addStretch(1)
@@ -237,34 +232,35 @@ class PartPage(QWidget):
         self.trig = QWidget()
         tl = _vbox(self.trig)
         tl.addSpacing(4)
-        tl.addWidget(label(_("EFEKT SPUSTU"), "h2"))
+        head = label(_("EFEKT SPUSTU"), "h2")
+        head.setToolTip(_("Gra przez DS4 nie ustawi efektów DualSense, więc robi to nadajnik. W profilu gry "
+                          "„Jak w profilu pada” bierze ustawienie z profilu domyślnego."))
+        tl.addWidget(head)
         self.fx_mode = Combo()
         self.fx_mode.changed.connect(lambda v: self._trigger_fx(mode=v))
-        tl.addWidget(field(_("Efekt"), self.fx_mode))
-        self.fx_hint = label("", "dim", wrap=True)
-        tl.addWidget(self.fx_hint)
+        self.fx_row = setting_row(_("Efekt"), self.fx_mode)      # its tooltip describes the chosen effect (_show_fx)
+        tl.addWidget(self.fx_row)
         self.fx = {
-            "start": SliderRow(_("Od (skok spustu)"), 0, TRIG_START_MAX * 10, 10, "%"),
-            "pos": SliderRow(_("Punkt kliku (skok spustu)"), TRIG_CLICK_MIN * 10, TRIG_CLICK_MAX * 10, 10, "%"),
-            "force": SliderRow(_("Siła"), 1, TRIG_FORCE_MAX, 1, fmt=_of8),
-            "amp": SliderRow(_("Siła drgań"), 1, TRIG_AMP_MAX, 1, fmt=_of8),
-            "freq": SliderRow(_("Częstotliwość drgań"), 1, TRIG_FREQ_MAX, 1, fmt=lambda v: f"{round(v)} Hz"),
+            "start": SliderRow(_("Od (skok spustu)"), 0, TRIG_START_MAX * 10, 10, "%", inline=True),
+            "pos": SliderRow(_("Punkt kliku (skok spustu)"), TRIG_CLICK_MIN * 10, TRIG_CLICK_MAX * 10, 10, "%", inline=True),
+            "force": SliderRow(_("Siła"), 1, TRIG_FORCE_MAX, 1, fmt=_of8, inline=True),
+            "amp": SliderRow(_("Siła drgań"), 1, TRIG_AMP_MAX, 1, fmt=_of8, inline=True),
+            "freq": SliderRow(_("Częstotliwość drgań"), 1, TRIG_FREQ_MAX, 1, fmt=lambda v: f"{round(v)} Hz", inline=True),
         }
         for k, row in self.fx.items():
             scale = 10 if k in ("start", "pos") else 1
             row.changed.connect(lambda v, k=k, sc=scale: self._trigger_fx(**{k: round(v / sc)}))
             tl.addWidget(row)
-        tl.addWidget(label(_("Gra przez DS4 nie ustawi efektów DualSense, więc robi to nadajnik. W profilu gry "
-                             "„Jak w profilu pada” bierze ustawienie z profilu domyślnego."), "dim", wrap=True))
         self.fx_warn = label("", wrap=True)
+        set_prop(self.fx_warn, "box", "true")
         tl.addWidget(self.fx_warn)
-        self.tdz = SliderRow(_("Strefa martwa (ignoruj lekkie dotknięcia do)"), 0, 200, 1)
-        self.tmax = SliderRow(_("Pełne wciśnięcie od"), 55, 255, 1)
-        self.tdef = button(_("Domyślna reakcja"), small=True)
+        self.tdz = SliderRow(_("Strefa martwa (ignoruj lekkie dotknięcia do)"), 0, 200, 1, inline=True)
+        self.tmax = SliderRow(_("Pełne wciśnięcie od"), 55, 255, 1, inline=True)
+        self.tdef = button(_("Domyślna reakcja"))
         self.tdz.changed.connect(lambda v: self._tune(self._part, dz=round(v)))
         self.tmax.changed.connect(lambda v: self._tune(self._part, max=round(v)))
         self.tdef.clicked.connect(lambda: self._reset_tuning(self._part))
-        self.trig_adv = Collapsible(_("ZAAWANSOWANE: REAKCJA SPUSTU"), self.tdz, self.tmax, left(self.tdef))
+        self.trig_adv = Collapsible(_("ZAAWANSOWANE: REAKCJA SPUSTU"), self.tdz, self.tmax, self.tdef)
         tl.addWidget(self.trig_adv)
         return self.trig
 
@@ -272,36 +268,33 @@ class PartPage(QWidget):
         """The page for a stick: the source stick, axis inversion, the stick-click target and the response tuning."""
         w = QWidget()
         lay = _vbox(w)
-        self.stick_title = label("", "h3")
+        self.stick_title = label("", "h2")
         lay.addWidget(self.stick_title)
         self.ssrc = Combo([(k, _(STICK_NAME[k])) for k in ("left", "right", "none")])
         self.ssrc.changed.connect(lambda v: self._stick(src=v))
-        lay.addWidget(field(_("Gra widzi dane tej gałki z"), self.ssrc))
-        inv = QHBoxLayout()
-        self.invx, self.invy = QCheckBox(_("Odwróć X")), QCheckBox(_("Odwróć Y"))
+        lay.addWidget(setting_row(_("Gra widzi dane tej gałki z"), self.ssrc))
+        self.invx, self.invy = ToggleRow(_("Odwróć X")), ToggleRow(_("Odwróć Y"))
         self.invx.toggled.connect(lambda on: self._stick(inv_x=on))
         self.invy.toggled.connect(lambda on: self._stick(inv_y=on))
-        inv.addWidget(self.invx)
-        inv.addWidget(self.invy)
-        inv.addStretch(1)
-        lay.addLayout(inv)
-        self.l3_caption = label("", "dim")
+        lay.addWidget(self.invx)
+        lay.addWidget(self.invy)
         self.l3 = Combo(targets())
         self.l3.changed.connect(lambda v: self._set_button(L3_OF[self._part], v))
-        lay.addWidget(self.l3_caption)
-        lay.addWidget(self.l3)
-        self.dz = SliderRow(_("Strefa martwa"), 0, 50, 1, "%")
-        self.outer = SliderRow(_("Pełne wychylenie od"), 50, 100, 1, "%")
-        self.curve = SliderRow(_("Krzywa (powyżej 1 = dokładniejsze małe ruchy)"), 0.3, 3, 0.05, "x")
-        self.anti = SliderRow(_("Anty-strefa martwa (pokonuje strefę martwą gry)"), 0, 50, 1, "%")
+        self.l3_row = setting_row("", self.l3)                   # the caption names the stick's click (refresh)
+        self.l3_caption = self.l3_row.findChild(QLabel)
+        lay.addWidget(self.l3_row)
+        self.dz = SliderRow(_("Strefa martwa"), 0, 50, 1, "%", inline=True)
+        self.outer = SliderRow(_("Pełne wychylenie od"), 50, 100, 1, "%", inline=True)
+        self.curve = SliderRow(_("Krzywa (powyżej 1 = dokładniejsze małe ruchy)"), 0.3, 3, 0.05, "x", inline=True)
+        self.anti = SliderRow(_("Anty-strefa martwa (pokonuje strefę martwą gry)"), 0, 50, 1, "%", inline=True)
         self.dz.changed.connect(lambda v: self._tune(STICK_OF[self._part], dz=r3(v / 100)))
         self.outer.changed.connect(lambda v: self._tune(STICK_OF[self._part], outer=r3(v / 100)))
         self.curve.changed.connect(lambda v: self._tune(STICK_OF[self._part], curve=r3(v)))
         self.anti.changed.connect(lambda v: self._tune(STICK_OF[self._part], anti=r3(v / 100)))
-        self.sdef = button(_("Domyślna reakcja"), small=True)
+        self.sdef = button(_("Domyślna reakcja"))
         self.sdef.clicked.connect(lambda: self._reset_tuning(STICK_OF[self._part]))
         self.stick_adv = Collapsible(_("ZAAWANSOWANE: REAKCJA GAŁKI"), self.dz, self.outer, self.curve, self.anti,
-                                     left(self.sdef))
+                                     self.sdef)
         lay.addSpacing(4)
         lay.addWidget(self.stick_adv)
         lay.addStretch(1)
@@ -340,7 +333,7 @@ class PartPage(QWidget):
 
     def _show_fx(self, fx: dict[str, Any]) -> None:
         """The sliders of the effect mode (the rest hidden) and the hint."""
-        self.fx_hint.setText(_(FX_MODES[fx["mode"]][1]))
+        self.fx_row.setToolTip(plain_tip(_(FX_MODES[fx["mode"]][1])))
         shown = FX_SLIDERS.get(fx["mode"], ())
         for k, row in self.fx.items():
             row.setVisible(k in shown)
@@ -373,12 +366,13 @@ class PartPage(QWidget):
         if name in STICK_OF:
             out = STICK_OF[name]
             e, t = ed.stick(out), ed.tuning(out)
-            self.stick_title.setText(_(STICK_NAME[out]))
+            self.stick_title.setText(_(STICK_NAME[out]).upper())
             self.ssrc.set_data(e["src"])
             for cb, on in ((self.invx, e["inv_x"]), (self.invy, e["inv_y"])):
                 cb.blockSignals(True)
                 cb.setChecked(on)
                 cb.blockSignals(False)
+            assert self.l3_caption is not None
             self.l3_caption.setText(_("Klik gałki ({b}) działa jak").format(b=SHORT[L3_OF[name]]))
             self.l3.set_data(self._target(L3_OF[name]))
             self.dz.set(t["dz"] * 100)
@@ -389,10 +383,7 @@ class PartPage(QWidget):
             self.stack.setCurrentIndex(2)
             return
         trig = name in B.TRIGGERS
-        self.title.setText(_(B.LABELS[name]))
-        pm = pixmap(name, 56)
-        pm.setDevicePixelRatio(2)
-        self.title_icon.setPixmap(pm)
+        self.title.setText(_(B.LABELS[name]).upper())
         self.dst.set_data(self._target(name))
         self.trig.setVisible(trig)
         if trig:
@@ -436,10 +427,10 @@ class OverrideRow(QWidget):
     def __init__(self, caption: str, lo: int, hi: int, fmt: Callable[[float], str]) -> None:
         """Build the check box over the slider (steps of 1 for intensity levels, 5 for percentages)."""
         super().__init__()
-        self.own = QCheckBox(caption)
-        self.row = SliderRow(_("własna wartość"), lo, hi, 1 if hi <= INTENSITY_MAX else 5, fmt=fmt)
+        self.own = ToggleRow(caption)
+        self.row = SliderRow(_("własna wartość"), lo, hi, 1 if hi <= INTENSITY_MAX else 5, fmt=fmt, inline=True)
         lay = _vbox(self)
-        lay.setSpacing(2)
+        lay.setSpacing(4)
         lay.addWidget(self.own)
         lay.addWidget(self.row)
         self.own.toggled.connect(self._toggled)
@@ -474,17 +465,18 @@ class RumblePage(QWidget):
         lay.addWidget(label(_("WIBRACJA Z GRY NA SPUSTACH"), "h2"))
         self.mode = Combo()
         self.mode.changed.connect(lambda v: self._set(on={"inherit": None, "on": True, "off": False}[v]))
-        lay.addWidget(field(_("Wibracja z gry"), self.mode))
+        lay.addWidget(setting_row(_("Wibracja z gry"), self.mode, _(
+            "Namiastka wibracji spustów: L2 drga jak duży silnik pada, R2 jak mały. Na czas wibracji "
+            "zastępuje efekt spustu, po chwili ciszy efekt wraca. Wspólne dla L2 i R2.")))
         gain_lo, _hi, _d = RUMBLE_LIMITS["gain"]
-        self.gain = SliderRow(_("Siła (względem wibracji pada)"), gain_lo, RFX_GAIN_MAX, 10, "%")
-        self.freq = SliderRow(_("Częstotliwość drgań"), 1, TRIG_FREQ_MAX, 1, fmt=lambda v: f"{round(v)} Hz")
+        self.gain = SliderRow(_("Siła (względem wibracji pada)"), gain_lo, RFX_GAIN_MAX, 10, "%", inline=True)
+        self.freq = SliderRow(_("Częstotliwość drgań"), 1, TRIG_FREQ_MAX, 1, fmt=lambda v: f"{round(v)} Hz", inline=True)
         self.gain.changed.connect(lambda v: self._set(gain=round(v)))
         self.freq.changed.connect(lambda v: self._set(freq=round(v)))
         lay.addWidget(self.gain)
         lay.addWidget(self.freq)
-        lay.addWidget(label(_("Namiastka wibracji spustów: L2 drga jak duży silnik pada, R2 jak mały. Na czas wibracji "
-                              "zastępuje efekt spustu, po chwili ciszy efekt wraca. Wspólne dla L2 i R2."), "dim", wrap=True))
         self.warn = label("", wrap=True)
+        set_prop(self.warn, "box", "true")
         lay.addWidget(self.warn)
         lay.addWidget(label(_("SIŁA W TYM PROFILU"), "h2"))
         self.fb_hint = label("", "dim", wrap=True)
@@ -562,37 +554,45 @@ class GyroPage(QWidget):
         al.setContentsMargins(0, 0, 0, 0)
         self.mode = Combo([(k, _(v)) for k, v in GYRO_MODES.items()])
         self.mode.changed.connect(lambda v: self._set(mode=v, relayout=True))
-        al.addWidget(field(_("Tryb"), self.mode))
-        self.off_hint = label(_("Obracaj padem, aby celować: jako prawa gałka (każda gra) albo jako mysz."), "dim", wrap=True)
-        al.addWidget(self.off_hint)
+        self.mode_row = setting_row(_("Tryb"), self.mode, _("Obracaj padem, aby celować: jako prawa gałka (każda gra) albo jako mysz."))
+        al.addWidget(self.mode_row)
         self.body = QWidget()
         bl = _vbox(self.body)
         self.hold = Combo([("always", _("Zawsze")), *input_items(B.INPUTS, text=True)])
         self.hold.changed.connect(lambda v: self._set(hold=v))
-        bl.addWidget(field(_("Aktywne (zawsze albo przy trzymanym przycisku)"), self.hold))
-        self.sens = SliderRow(_("Czułość"), 0.1, 5, 0.05, "x")
+        bl.addWidget(setting_row(_("Aktywne (zawsze albo przy trzymanym przycisku)"), self.hold))
+        self.sens = SliderRow(_("Czułość"), 0.1, 5, 0.05, "x", inline=True)
         self.sens.changed.connect(lambda v: self._set(sens=round(v, 2)))
         bl.addWidget(self.sens)
-        inv = QHBoxLayout()
-        self.invx, self.invy = QCheckBox(_("Odwróć w poziomie")), QCheckBox(_("Odwróć w pionie"))
+        self.invx, self.invy = ToggleRow(_("Odwróć w poziomie")), ToggleRow(_("Odwróć w pionie"))
         self.invx.toggled.connect(lambda on: self._set(inv_x=on))
         self.invy.toggled.connect(lambda on: self._set(inv_y=on))
-        inv.addWidget(self.invx)
-        inv.addWidget(self.invy)
-        inv.addStretch(1)
-        bl.addLayout(inv)
-        self.anti = SliderRow(_("Anty-strefa martwa (małe obroty też ruszają widokiem)"), 0, 50, 1, "%")
+        bl.addWidget(self.invx)
+        bl.addWidget(self.invy)
+        self.anti = SliderRow(_("Anty-strefa martwa (małe obroty też ruszają widokiem)"), 0, 50, 1, "%", inline=True)
         self.anti.changed.connect(lambda v: self._set(anti=r3(v / 100)))
         bl.addWidget(self.anti)
         self.live = label("", "dim")
         bl.addWidget(self.live)
         al.addWidget(self.body)
         self.aim_cat = Collapsible(_("CELOWANIE ŻYROSKOPEM"), aim)
-        lay.addWidget(self.aim_cat)
         self.tilt = TiltSection()           # per pad, not per profile: the tilt of the pad as a stick (rx_gstick_io)
         self.tilt.changed.connect(lambda cfg: runner.set_config(self.ed.slot, cfg, save=False))   # live, no disk
         self.tilt.committed.connect(lambda slot, cfg: runner.set_config(slot, cfg))                # debounced write
         lay.addWidget(self.tilt)
+        # two columns (the panel is wide on this tab): aiming and the basics on the left, the rest of the tilt on the right
+        cols = QHBoxLayout()
+        cols.setSpacing(px(14))
+        left_col, right_col = _vbox(), _vbox()
+        for widget in (self.aim_cat, *self.tilt.cats[:2]):
+            left_col.addWidget(widget)
+        for widget in self.tilt.cats[2:]:
+            right_col.addWidget(widget)
+        left_col.addStretch(1)
+        right_col.addStretch(1)
+        cols.addLayout(left_col, 1)
+        cols.addLayout(right_col, 1)
+        lay.addLayout(cols)
         lay.addStretch(1)
 
     def _set(self, relayout: bool = False, **patch: Any) -> None:
@@ -607,7 +607,6 @@ class GyroPage(QWidget):
         g = self.ed.gyro()
         self.mode.set_data(g["mode"])
         on = g["mode"] != "off"
-        self.off_hint.setVisible(not on)
         self.body.setVisible(on)
         self.hold.set_data(g["hold"])
         self.sens.set(g["sens"])

@@ -14,7 +14,7 @@ from typing import Final
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent,
                            QWheelEvent)
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 import rx_master
 import rx_qt_padart as art
@@ -30,6 +30,7 @@ from rx_qt_widgets import button, label
 MAX_FULL: Final = 4                    # up to this many pads get a full tile; more get compact ones
 TILE_W: Final = 228                    # the widest tile [px at scale 1]
 COMPACT_MIN_W: Final = 112             # a compact tile never gets narrower; the strip scrolls instead
+ONE_ROW_CHIPS_W: Final = 120           # the home bar keeps one row while this much is left for the remap chips
 SLIDE_MS: Final = 300                  # the panel's content slides in this long
 SLIDE_PX: Final = 60                   # ... from this far to the right
 
@@ -364,18 +365,60 @@ class RemapChips(QWidget):
 
 
 class HomeBar(QWidget):
-    """The bar under the stage: the profile on the left, the remap chips in the middle, the view switch on the right."""
+    """The bar under the stage: the profile on the left, the remap chips in the middle, the view switch on the right.
+
+    In a narrow stage (the wide editor panel is open) it takes two rows - the profile on top, the chips and the switch under it -
+    so the window need not grow. The row count follows the width on every resize (the height changes, the width does not, so
+    there is no feedback).
+    """
 
     def __init__(self, profile: QWidget, chips: RemapChips, view: QWidget) -> None:
         """Lay the three parts out in one row."""
         super().__init__()
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(px(T.PC.gap))
-        lay.addWidget(profile)
-        lay.addWidget(chips, 1)
-        lay.addWidget(view)
-        self.setFixedHeight(px(T.PC.footer))
+        self._parts = (profile, chips, view)
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(px(T.PC.gap))
+        self._compact: bool | None = None
+        self._arrange(False)
+
+    def _need(self) -> int:
+        """The width that one row needs: the profile, a few chips and the view switch."""
+        profile, _chips, view = self._parts
+        return int(profile.sizeHint().width() + px(ONE_ROW_CHIPS_W) + view.sizeHint().width() + 2 * px(T.PC.gap))
+
+    def _arrange(self, compact: bool) -> None:
+        """Put the parts in one row or in two."""
+        if compact == self._compact:
+            return
+        self._compact = compact
+        profile, chips, view = self._parts
+        for w in self._parts:
+            self._grid.removeWidget(w)
+        for col in range(3):
+            self._grid.setColumnStretch(col, 0)
+        if compact:
+            self._grid.addWidget(profile, 0, 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
+            self._grid.addWidget(chips, 1, 0)
+            self._grid.addWidget(view, 1, 1)
+            self._grid.setColumnStretch(0, 1)
+            self.setFixedHeight(2 * px(T.PC.footer) + px(T.PC.gap))
+        else:
+            self._grid.addWidget(profile, 0, 0)
+            self._grid.addWidget(chips, 0, 1)
+            self._grid.addWidget(view, 0, 2)
+            self._grid.setColumnStretch(1, 1)
+            self.setFixedHeight(px(T.PC.footer))
+
+    def minimumSizeHint(self) -> QSize:
+        """As narrow as the two-row form."""
+        profile, _chips, view = self._parts
+        return QSize(max(profile.sizeHint().width(), view.sizeHint().width() + px(COMPACT_MIN_W)), px(T.PC.footer))
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """One row while it fits, two rows when it does not."""
+        super().resizeEvent(e)
+        self._arrange(self.width() < self._need())
 
 
 class SidePanel(QFrame):
@@ -404,7 +447,8 @@ class SidePanel(QFrame):
         self.close_btn.setToolTip(_("Zamknij panel"))
         self.close_btn.clicked.connect(self.closed)
         head.addWidget(self.title, 1)
-        head.addWidget(self.close_btn)
+        head.addStretch(0)
+        head.addWidget(self.close_btn, 0, Qt.AlignmentFlag.AlignRight)      # not stretched over the row while the title is hidden
         self.head = QWidget()
         self.head.setLayout(head)
         self.lay.addWidget(self.head)
@@ -421,12 +465,14 @@ class SidePanel(QFrame):
         """One frame of the slide: the panel's content is short on the left and grows into its place (smoothstep)."""
         self.lay.setContentsMargins(px(SLIDE_PX * (1.0 - smooth(v))), 0, 0, 0)
 
-    def show_page(self, index: int, width: int, title: str, closable: bool = True) -> None:
-        """Open (or switch) to a page of the stack with a panel of ``width``."""
+    def show_page(self, index: int, width: int, title: str, closable: bool = True, titled: bool = True) -> None:
+        """Open (or switch) to a page of the stack with a panel of ``width``; a page with ``titled`` False has no title bar of its own."""
         opening = self.page is None
         self.page = index
         self.stack.setCurrentIndex(index)
         self.title.setText(title)
+        self.title.setVisible(titled)
+        self.head.setVisible(titled or closable)             # a page without a title keeps just the close button
         self.close_btn.setVisible(closable)
         self.setFixedWidth(width)
         self.show()

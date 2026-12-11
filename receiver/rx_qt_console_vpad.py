@@ -6,7 +6,7 @@ import threading
 
 from rx_i18n import _
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QApplication, QCheckBox, QLayout, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QLayout, QLineEdit,
                                QWidget)
 
 import rx_vpad
@@ -19,7 +19,7 @@ from rx_config import C, MAX_PADS
 from rx_qt_icons import icon
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, button, field, group, label)
+from rx_qt_widgets import (Combo, ToggleRow, button, field, group, label)
 from rx_settings import (PADS_COUNT, SLOT_GRACE_MS, SLOT_MODES, UiConfig, VpadConfig)
 from rx_qt_console_util import row_of, TabBase
 
@@ -40,13 +40,13 @@ class VpadTab(TabBase):
         self.vpad_restart.setIcon(icon("update"))
         self.vpad_restart.setToolTip(_("Pierwszy start z nową wersją HIDMaestro instaluje jej sterownik - trwa to chwilę."))
         self.vpad_restart.clicked.connect(self.restart.emit)
-        self.vpad_fixed = QCheckBox(_("Stała kolejność graczy"))
+        self.vpad_fixed = ToggleRow(_("Stała kolejność graczy"))
         self.vpad_mode = Combo([(k, _(v)) for k, v in SLOT_MODES.items()])
         self.vpad_grace = NumberInput(*SLOT_GRACE_MS, 100, "ms", presets=(500, 1000, 2000))
         self.vpad_mode.changed.connect(lambda _v: self._vpad_state())
         self.vpad_fixed.toggled.connect(lambda _on: self._vpad_state())
-        self.vpad_mirror = QCheckBox(_("Wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox → Xbox 360)"))
-        self.vpad_auto = QCheckBox(_("Pobieraj HIDMaestro automatycznie (GitHub, przypięta wersja)"))
+        self.vpad_mirror = ToggleRow(_("Wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox → Xbox 360)"))
+        self.vpad_auto = ToggleRow(_("Pobieraj HIDMaestro automatycznie (GitHub, przypięta wersja)"))
         self.vpad_auto.toggled.connect(lambda _on: self._vpad_state())
         self.vpad_check = button(_("Sprawdź teraz"), small=True)
         self.vpad_check.setIcon(icon("update"))
