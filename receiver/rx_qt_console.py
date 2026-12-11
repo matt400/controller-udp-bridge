@@ -61,7 +61,7 @@ from rx_qt_sendercfg import SenderCfgPanel
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
 from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, field, group, icon_label, input_items,
-                           label, left, pair)
+                           label, left, note, pair, show_notes)
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
                          MasterConfig, MouseConfig, SpeakerConfig)
@@ -116,6 +116,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._cap_timer = QTimer(self, singleShot=True, interval=CAPTURE_TIMEOUT_MS)
         self._cap_timer.timeout.connect(self._stop_capture)
         self._build()
+        if not embedded:
+            show_notes(self)        # a pad cannot hover: the window form keeps the descriptions as lines
 
     # ---------- building ----------
     def _build(self) -> None:
@@ -150,9 +152,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         cancel.clicked.connect(self._cancel)
         self.save_btn = button(_("Zapisz"), primary=True)
         self.save_btn.clicked.connect(self._save)
+        # the options' explanations are tooltips; this line says so, and gives way to a status message
+        self.hint = label(_("Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie."), "dim")
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(self.test_btn)
+        row.addWidget(self.hint)
         row.addWidget(self.status, 1)
         row.addWidget(cancel)
         row.addWidget(self.save_btn)
@@ -179,15 +184,13 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.auto_on = ToggleRow(_("Włącz po połączeniu pada master (bez mastera: pierwszego pada)"))
         self.auto_on.setIcon(icon("crown"))
         switching = group(_("PRZEŁĄCZANIE"),
-                          label(_("Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem "
-                                  "a telewizorem. Brak sygnału z pada przez ustawiony czas wraca do trybu rozszerzonego (oba ekrany)."),
-                                "dim", wrap=True),
+                          note(_("Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem "
+                                  "a telewizorem. Brak sygnału z pada przez ustawiony czas wraca do trybu rozszerzonego (oba ekrany).")),
                           field(_("Przycisk pada (podwójne kliknięcie)"), wrap(pick)),
                           pair(field(_("Odstęp między kliknięciami"), self.dbl),
                                field(_("Auto-OFF po braku sygnału z pada"), self.timeout)),
                           self.auto_on,
-                          label(_("Wyłączasz go tym samym podwójnym kliknięciem; zostaje wyłączony do następnego połączenia mastera."),
-                                "dim", wrap=True))
+                          note(_("Wyłączasz go tym samym podwójnym kliknięciem; zostaje wyłączony do następnego połączenia mastera.")))
 
         self.tv_res = Combo(_res_items(TV_RESOLUTIONS))
         self.tv_scale = Combo([(v, f"{v} %" if v else _("— bez zmiany —")) for v in (0, *DPI_VALUES)])
@@ -209,16 +212,16 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.min_target = Combo([(t, _(MINIMIZE_LABELS[t])) for t in MINIMIZE_TARGETS])
         self.minimize.toggled.connect(self.min_target.setEnabled)
         minimize = group(_("MINIMALIZACJA GRY"),
-                         label(_("Przy włączonym trybie konsoli podwójne kliknięcie touchpada (pady bez touchpada: "
+                         note(_("Przy włączonym trybie konsoli podwójne kliknięcie touchpada (pady bez touchpada: "
                                  "Share / View) minimalizuje grę i pokazuje wybrany ekran; to samo ponownie wraca do gry. "
-                                 "Kto może: Ustawienia → Master."), "dim", wrap=True),
+                                 "Kto może: Ustawienia → Master.")),
                          self.minimize,
                          field(_("Zamiast gry pokaż"), self.min_target))
 
         self.keyboard = ToggleRow(_("Klawiatura ekranowa w polach tekstowych"))
         keyboard = group(_("KLAWIATURA EKRANOWA"),
-                         label(_("Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola "
-                                 "tekstowego (pulpit, przeglądarka), i znika, gdy je opuści."), "dim", wrap=True),
+                         note(_("Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola "
+                                 "tekstowego (pulpit, przeglądarka), i znika, gdy je opuści.")),
                          self.keyboard)
 
         self.apps = QPlainTextEdit()
@@ -226,22 +229,20 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         apps_reset = button(_("Przywróć domyślną listę"), small=True)
         apps_reset.clicked.connect(lambda: self.apps.setPlainText("\n".join(DEFAULT_APPS)))
         games = group(_("BLOKADA W GRZE"),
-                      label(_("Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
+                      note(_("Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
                               "w grze podwójne kliknięcie nic nie robi, a włączenie po połączeniu mastera czeka na wyjście z gry. "
-                              "Pusta lista = bez blokady."),
-                            "dim", wrap=True),
+                              "Pusta lista = bez blokady.")),
                       field(_("Dozwolone programy (pulpit, Steam, launchery)"), self.apps),
                       left(apps_reset))
         self.console_view = Combo([("console", _("Console (duże elementy, sterowanie padem)")), ("pc", _("PC (mysz)")),
                                    ("keep", _("Bez zmiany układu"))])
         view = group(_("WIDOK OKNA"),
-                     label(_("Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
-                             "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System."),
-                           "dim", wrap=True),
+                     note(_("Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
+                             "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System.")),
                      field(_("Przy włączeniu trybu konsoli"), self.console_view))
-        note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
+        restart_note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
                        "zmiany profilu (Zapisz w oknie głównym) zostaną utracone."), "dim", wrap=True)
-        return [switching, view, tv, minimize, keyboard, games, note]
+        return [switching, view, tv, minimize, keyboard, games, restart_note]
 
     def _mouse_tab(self) -> list[QWidget | QLayout]:
         """The Mouse tab: cursor sensitivity and the click stabilisation sliders (ranges shared with settings.json)."""
@@ -261,12 +262,11 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         engine = group(_("OBSŁUGA TOUCHPADA"), field(_("Touchpad w trybie myszy obsługuje"), self.tp_engine),
                        self.tp_note, self.tp_info)
         cursor = group(_("KURSOR"),
-                       label(_("Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie."),
-                             "dim", wrap=True),
+                       note(_("Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie.")),
                        self.sens)
         click = group(_("KLIKNIĘCIE"), self.freeze, self.rewind, self.drag,
-                      label(_("0 ms wyłącza daną poprawkę. Gdy kursor wciąż ucieka przy kliknięciu - zwiększ oba czasy; "
-                              "gdy przeciąganie (np. okna) rusza za późno - zmniejsz ostatni suwak."), "dim", wrap=True))
+                      note(_("0 ms wyłącza daną poprawkę. Gdy kursor wciąż ucieka przy kliknięciu - zwiększ oba czasy; "
+                              "gdy przeciąganie (np. okna) rusza za późno - zmniejsz ostatni suwak.")))
         self._own_mouse_widgets: tuple[QWidget, ...] = (cursor, click, dflt)
         return [engine, cursor, click, left(dflt)]
 
@@ -301,13 +301,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.lang = Combo(list(LANGS.items()))
         window = group(_("OKNO"),
                        field(_("Ekran, na którym pojawia się okno DualSense bridge"), self.screen_box),
-                       label(_("Okno otwiera się (z ikony w zasobniku, przy starcie) na środku wybranego ekranu. Gdy tego "
-                               "ekranu nie ma (np. monitor wyłączony w trybie konsoli), okno zostaje na dostępnym ekranie."),
-                             "dim", wrap=True),
+                       note(_("Okno otwiera się (z ikony w zasobniku, przy starcie) na środku wybranego ekranu. Gdy tego "
+                               "ekranu nie ma (np. monitor wyłączony w trybie konsoli), okno zostaje na dostępnym ekranie.")),
                        field(_("Wygląd okna"), self.win_mode),
                        field(_("Rozdzielczość okna"), self.win_res))
         lang = group(_("JĘZYK"), field(_("Język"), self.lang),
-                     label(_("Zmiana języka działa po restarcie receivera."), "dim", wrap=True))
+                     note(_("Zmiana języka działa po restarcie receivera.")))
         return [window, lang]
 
     def _load_window(self, owner: Any) -> None:
@@ -360,9 +359,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.claim = ToggleRow(_("Przejęcie na padzie: PS + R3 przez {s} s").format(s=_claim_s()))
         self.claim.setIcon(icon("r3"))
         who = group(_("PAD MASTER"),
-                    label(_("Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
-                            "pada w oknie głównym albo przytrzymanie PS + R3 na padzie, gdy master nie jest połączony."),
-                    "dim", wrap=True),
+                    note(_("Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
+                            "pada w oknie głównym albo przytrzymanie PS + R3 na padzie, gdy master nie jest połączony.")),
                     field(_("Pad master"), self.master_pad),
                     self.claim)
 
@@ -390,8 +388,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             grid.addWidget(label(_(text) + (_("  (przytrzymaj)") if hold else ""), wrap=True), r, 3)
         grid.setColumnStretch(3, 1)
         actions = group(_("AKCJE: PS + PRZYCISK"), grid,
-                        label(_("Przycisk z kombinacji nie trafia do gry. Akcje z dopiskiem \"przytrzymaj\" wymagają trzymania ok. 1 s "
-                                "(krótka wibracja = trzymaj dalej). Wyłączenie PC daje 10 s na \"shutdown /a\"."), "dim", wrap=True))
+                        note(_("Przycisk z kombinacji nie trafia do gry. Akcje z dopiskiem \"przytrzymaj\" wymagają trzymania ok. 1 s "
+                                "(krótka wibracja = trzymaj dalej). Wyłączenie PC daje 10 s na \"shutdown /a\".")))
         return [who, rights, actions]
 
     # ---------- haptics ----------
@@ -718,6 +716,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def _status(self, text: str, level: str = "") -> None:
         """Show a status message with a level style."""
         self.status.setText(text)
+        self.hint.setVisible(not text)
         set_prop(self.status, "level", level)
 
     def hideEvent(self, e: QHideEvent) -> None:

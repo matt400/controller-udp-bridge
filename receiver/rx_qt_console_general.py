@@ -12,7 +12,7 @@ import rx_general
 from rx_i18n import _
 from rx_qt_console_util import TabBase
 from rx_qt_number import NumberInput
-from rx_qt_widgets import Combo, ToggleRow, field, group, label
+from rx_qt_widgets import Combo, ToggleRow, field, group, note
 from rx_settings import (DSU_CLIENT_LIMITS, PORT_LIMITS, PS_HOLD_LIMITS, SCROLL_LIMITS,
                          STALE_LIMITS, UNPLUG_LIMITS, GeneralConfig, ip_list)
 
@@ -52,10 +52,9 @@ class GeneralTab(TabBase):
         restart = _("Zmiana działa po restarcie receivera.")
         updates = group(_("AKTUALIZACJE"),
                         field(_("Kanał aktualizacji receivera"), self.g_channel),
-                        label(_("Dokąd prowadzi przycisk Aktualizuj na tym komputerze: stable przechodzi tylko na najnowsze wydanie "
+                        note(_("Dokąd prowadzi przycisk Aktualizuj na tym komputerze: stable przechodzi tylko na najnowsze wydanie "
                                 "v* podpisane kluczem z common/allowed_signers, main na gałąź main bez weryfikacji podpisu. Kanał "
-                                "nadajnika ustawia się osobno, w zakładce Nadajnik. Działa od następnego sprawdzenia."),
-                              "dim", wrap=True))
+                                "nadajnika ustawia się osobno, w zakładce Nadajnik. Działa od następnego sprawdzenia.")))
         shortcuts = group(_("SKRÓTY I POTWIERDZENIA"),
                           self.g_ps_mod,
                           field(_("Przytrzymanie PS robi"), self.g_ps_hold),
@@ -65,13 +64,13 @@ class GeneralTab(TabBase):
         timeouts = group(_("BRAK SYGNAŁU"),
                          field(_("Reset stanu pada (przyciski „zawieszone”) po ciszy dłuższej niż"), self.g_stale),
                          field(_("Usunięcie wirtualnego pada po ciszy dłuższej niż"), self.g_unplug),
-                         label(_("Wi-Fi potrafi zająć sekundę - krótsza cisza niż reset stanu nic nie zmienia."), "dim", wrap=True))
+                         note(_("Wi-Fi potrafi zająć sekundę - krótsza cisza niż reset stanu nic nie zmienia.")))
         scroll = group(_("PRZEWIJANIE PANELEM DOTYKOWYM"),
                        field(_("Szybkość przewijania dwoma palcami"), self.g_scroll), self.g_natural)
         network = group(_("SIEĆ I SERWER DSU"),
-                        label(_("Adres i port, na których receiver słucha pada, oraz serwer DSU dla emulatorów. Port pada musi być "
+                        note(_("Adres i port, na których receiver słucha pada, oraz serwer DSU dla emulatorów. Port pada musi być "
                                 "taki sam w nadajniku (port w sender.toml). Zmiany adresów i portów działają po restarcie "
-                                "receivera; limit klientów i lista dozwolonych adresów DSU - od razu."), "dim", wrap=True),
+                                "receivera; limit klientów i lista dozwolonych adresów DSU - od razu.")),
                         field(_("Port pada (UDP)"), self.g_in_port),
                         field(_("Adres, na którym receiver słucha pada (0.0.0.0 = każda sieć)"), self.g_in_bind),
                         field(_("Port serwera DSU (UDP)"), self.g_dsu_port),
@@ -79,7 +78,7 @@ class GeneralTab(TabBase):
                         field(_("Najwięcej klientów DSU naraz"), self.g_dsu_clients),
                         field(_("Dozwolone adresy klientów DSU (po przecinku)"), self.g_dsu_allow))
         start = group(_("OKNO PRZY STARCIE"), self.g_topmost, self.g_tray, self.g_visible, self.g_wait_pad,
-                      label(restart, "dim", wrap=True))
+                      note(restart))
         return [updates, shortcuts, timeouts, scroll, network, start]
 
     def _load_general(self, g: GeneralConfig) -> None:

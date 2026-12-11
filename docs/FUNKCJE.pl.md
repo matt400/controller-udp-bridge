@@ -103,7 +103,8 @@
     w podpowiedzi). Pigułka nadajnika jest w rogu sceny z padem;
   - **Ustawienia** (ikona zębatki, drugie kliknięcie wraca) otwierają się jako strona głównego okna - pasek ikon i pasek
     padów zostają - z sekcjami w jednej do trzech kolumn zależnie od szerokości i przełącznikami zamiast pól wyboru;
-    Zapisz / Anuluj jak dotąd. W pełnym ekranie (tryb TV) zostają osobnym oknem, sterowanym padem;
+    Zapisz / Anuluj jak dotąd. Opisy opcji są podpowiedziami (najedź na wiersz; mówi o tym linijka na dole), listy pokazują wartość po prawej.
+    W pełnym ekranie (tryb TV) zostają osobnym oknem, sterowanym padem, z opisami jako linijkami pod opcjami;
   - wiersze **edytora** są zwarte: przełącznik albo suwak z wartością w jednym wierszu, długie objaśnienia w podpowiedziach,
     karta Gyro i widok Test mają dwie kolumny, wykresy ruchu widoku Test są pod padem;
   - **Diagnostyka** (pierwsza ikona menu bocznego): monitorowanie łącza na żywo w osobnej zakładce. Górna karta to

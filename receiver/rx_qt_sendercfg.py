@@ -25,7 +25,7 @@ from proto import CFGR_NO_KEY, CFGR_OFF
 from rx_i18n import _
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import Combo, Switch, button, group, label
+from rx_qt_widgets import Combo, Switch, button, group, label, note, note_line, pair, plain_tip
 
 REFRESH_MS = 700
 
@@ -193,8 +193,9 @@ class _Row:
         lay.setContentsMargins(0, 0, 0, 6)
         lay.setSpacing(2)
         lay.addLayout(top)
-        lay.addWidget(label(info.text, "dim", wrap=True))
+        lay.addWidget(note_line(info.text))
         lay.addWidget(self.badge)
+        self.widget.setToolTip(plain_tip(info.text))        # the explanation shows on hover, as on the other settings pages
 
     def _make_control(self) -> QWidget:
         """The control for the setting's kind: a switch, a number field or a list."""
@@ -261,15 +262,12 @@ class SenderCfgPanel:
 
     def sections(self) -> list[QWidget]:
         """The page: the status box and one section per group of settings."""
-        bar = QHBoxLayout()
-        bar.addWidget(self.refresh_btn)
-        bar.addWidget(self.reset_all_btn)
-        bar.addStretch(1)
+        bar = pair(self.refresh_btn, self.reset_all_btn)
         head = group(_("USTAWIENIA NADAJNIKA"),
-                     label(_("Zmiany stosują się na nadajniku od razu, bez restartu, i zostają po jego restarcie (plik "
+                     note(_("Zmiany stosują się na nadajniku od razu, bez restartu, i zostają po jego restarcie (plik "
                              "remote_cfg.json na nadajniku; sender.toml nie jest ruszany). Wymagają klucza HMAC po obu stronach "
                              "i protokołu v3. Tu są tylko ustawienia, których nie ma w innych zakładkach; adres, port, klucz i "
-                             "ścieżki plików ustawia się wyłącznie na nadajniku."), "dim", wrap=True),
+                             "ścieżki plików ustawia się wyłącznie na nadajniku.")),
                      self.status, bar)
         out: list[QWidget] = [head]
         for title, names in group_titles():

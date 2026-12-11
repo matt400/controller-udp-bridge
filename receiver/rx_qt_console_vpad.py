@@ -19,7 +19,7 @@ from rx_config import C, MAX_PADS
 from rx_qt_icons import icon
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, ToggleRow, button, field, group, label)
+from rx_qt_widgets import (Combo, ToggleRow, button, field, group, label, note)
 from rx_settings import (PADS_COUNT, SLOT_GRACE_MS, SLOT_MODES, UiConfig, VpadConfig)
 from rx_qt_console_util import row_of, TabBase
 
@@ -67,10 +67,9 @@ class VpadTab(TabBase):
         self._hm_timer = QTimer(self, interval=500)
         self._hm_timer.timeout.connect(self._vpad_state)
         hidmaestro = group(_("WIRTUALNE PADY"),
-                        label(_("HIDMaestro tworzy natywne pady (DualSense, DualShock 4, Xbox 360) sterownikiem w trybie "
+                        note(_("HIDMaestro tworzy natywne pady (DualSense, DualShock 4, Xbox 360) sterownikiem w trybie "
                                 "użytkownika. Wymaga uprawnień administratora i .NET 10: receiver pobiera przypiętą wersję sam "
-                                "i uruchamia się jako administrator. Bez HIDMaestro nie powstaje żaden wirtualny pad."),
-                              "dim", wrap=True),
+                                "i uruchamia się jako administrator. Bez HIDMaestro nie powstaje żaden wirtualny pad.")),
                         self.vpad_auto,
                         field(_("Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)"), self.vpad_dll),
                         self.vpad_limits, self.vpad_now,
@@ -84,26 +83,24 @@ class VpadTab(TabBase):
         shown = group(_("PADY W OKNIE"),
                       field(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
                       self.slot_note,
-                      label(_("Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady "
+                      note(_("Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady "
                               "z listy (także rozłączone); podłączony pad spoza tej liczby też się pojawia. Działa od razu po "
-                              "zapisaniu."), "dim", wrap=True),
+                              "zapisaniu.")),
                       field(_("Liczba padów"), self.pads_mode),
                       self.pads_count_row)
         kind = group(_("RODZAJ PADA W GRZE"),
                      self.vpad_mirror,
-                     label(_("Włączone: pad DualSense widać w grze jako DualSense, DualShock 4 jako DS4, a pady Xbox (i inne, np. "
-                             "Switch Pro) jako Xbox 360 - gra pokazuje właściwe ikony przycisków. Wyłączone: zawsze DualSense."),
-                           "dim", wrap=True))
+                     note(_("Włączone: pad DualSense widać w grze jako DualSense, DualShock 4 jako DS4, a pady Xbox (i inne, np. "
+                             "Switch Pro) jako Xbox 360 - gra pokazuje właściwe ikony przycisków. Wyłączone: zawsze DualSense.")))
         order = group(_("KOLEJNOŚĆ GRACZY"),
                       self.vpad_fixed,
                       field(_("Sposób"), self.vpad_mode),
                       field(_("Czekanie na pad 1 przed padem zastępczym"), self.vpad_grace),
-                      label(_("Gry i Steam numerują pady wg kolejności podłączenia. Gdy pad 2 włączy się pierwszy, "
+                      note(_("Gry i Steam numerują pady wg kolejności podłączenia. Gdy pad 2 włączy się pierwszy, "
                               "czeka ~1 s na pad 1: pady włączone razem powstają po kolei bez żadnego dodatkowego urządzenia "
                               "(Steam Input nic nie widzi). Dopiero gdy pad 1 jest spóźniony, slot 1 dostaje pad zastępczy, "
                               "który pad 1 potem przejmuje. Tryb „czekaj” nie tworzy zastępczego, ale pad 2 może wtedy "
-                              "zostać graczem 1. Który fizyczny pad to pad 1 / 2, pamięta nadajnik (slots.json, wg MAC)."),
-                            "dim", wrap=True))
+                              "zostać graczem 1. Który fizyczny pad to pad 1 / 2, pamięta nadajnik (slots.json, wg MAC).")))
         return [shown, hidmaestro, kind, order]
 
     def _load_vpad(self, v: VpadConfig) -> None:
