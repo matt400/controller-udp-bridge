@@ -223,9 +223,16 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                             "dim", wrap=True),
                       field(_("Dozwolone programy (pulpit, Steam, launchery)"), self.apps),
                       left(apps_reset))
+        self.console_view = Combo([("console", _("Console (duże elementy, sterowanie padem)")), ("pc", _("PC (mysz)")),
+                                   ("keep", _("Bez zmiany układu"))])
+        view = group(_("WIDOK OKNA"),
+                     label(_("Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
+                             "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System."),
+                           "dim", wrap=True),
+                     field(_("Przy włączeniu trybu konsoli"), self.console_view))
         note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
                        "zmiany profilu (Zapisz w oknie głównym) zostaną utracone."), "dim", wrap=True)
-        return [switching, tv, minimize, keyboard, games, note]
+        return [switching, view, tv, minimize, keyboard, games, note]
 
     def _mouse_tab(self) -> list[QWidget | QLayout]:
         """The Mouse tab: cursor sensitivity and the click stabilisation sliders (ranges shared with settings.json)."""
@@ -451,6 +458,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._load_window(owner)
         self.lang.set_data(rx_settings.cur.ui.lang)
         self._load_pads_view(rx_settings.cur.ui)
+        self.console_view.set_data(rx_settings.cur.ui.console_view)
         self.pick.setEnabled(rx_console.ctl is not None)
         self.refresh_async(cfg.audio_tv, cfg.audio_pc)
         self._status("")
@@ -555,7 +563,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                               actions={k: c.currentData() or "" for k, c in self.actions.items()},
                               claim_hold=self.claim.isChecked())
         ui = replace(rx_settings.cur.ui, lang=self.lang.currentData(), pads_mode=self.pads_mode.currentData(),
-                     pads_count=self.pads_count.value())
+                     pads_count=self.pads_count.value(), console_view=self.console_view.currentData())
         return rx_settings.Settings(mouse, master, ui,
                                     LightbarConfig(low_pct=self.low_pct.value(), pads=dict(self._lights)),
                                     self._collect_wol(), rx_settings.cur.log, self._collect_vpad(),

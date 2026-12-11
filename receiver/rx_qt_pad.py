@@ -131,6 +131,11 @@ class PadView(QWidget):
             self.by_name = {p.name: p for p in self.parts}
         self.update()
 
+    def replay_entry(self) -> None:
+        """Fade the drawing in again and let it rise (a layout switch brings the pad in the way a pad change does)."""
+        self._appeared = self.t
+        self.update()
+
     def tick(self, now: float) -> None:
         """One animation frame; nothing moves while the window is hidden or another program (a game) has the focus."""
         if self.isVisible() and self.window().isActiveWindow():

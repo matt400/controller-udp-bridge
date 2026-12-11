@@ -23,6 +23,7 @@ from PySide6.QtGui import QCloseEvent, QHideEvent, QIcon, QKeySequence, QPixmap,
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
+import rx_cnav
 import rx_console
 import rx_diag
 import rx_events as ev
@@ -45,8 +46,10 @@ from rx_qt_bt import BtDrawer, indicator_button
 from rx_qt_diag import DiagPage
 from rx_qt_keys import KeysDrawer
 from rx_qt_console import ConsoleSettings
+from rx_qt_cshell import ConsoleShell
 from rx_qt_icons import icon
 from rx_qt_log import LogPanel
+from rx_qt_mode import ModeSwitch
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
 from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, tile_data
@@ -97,7 +100,7 @@ def make_icon(rgb: tuple[int, int, int]) -> QIcon:
     return ic
 
 
-class MainWindow(UpdateFlow, ScreenPlacement):
+class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     """The main window.
 
     The pad cards, the pad drawing, the profile editor, the Test view, the drawers (Bluetooth, shortcuts), the log and
@@ -107,6 +110,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
     update_progress = Signal(int)         # the update stage (percent) from the update thread
     test_escaped = Signal()               # Options + Create on the pad ended the Test view (the network thread, rx_testmode)
     show_requested = Signal()             # the game was minimised from the pad (rx_minimize worker thread) - window to the front
+    console_changed = Signal(bool)        # the console mode (the TV) switched on / off (rx_console worker thread) - the layout follows
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
 
     def __init__(self, settings: QSettings) -> None:
@@ -188,6 +192,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
             self.split.setSizes([px(560), px(190)])
         self.log_btn.setChecked(settings.value("log_open", "false") in (True, "true"))
         self.log_panel.setVisible(self.log_btn.isChecked())
+        self.restore_ui_mode()
 
     # ---------- building ----------
     def _build(self) -> None:
@@ -197,10 +202,10 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         bar with the profile, the remap chips and the view switch) with the side panel on the right (pad details, profile
         editor or the Test view); the log under a splitter and the drawers over the window.
         """
+        self.init_mode_state()                   # the layout (PC / Console) and the Console button listening, see rx_qt_mode
         root = QWidget()
         root.setObjectName("root")
         root.setFocusPolicy(Qt.FocusPolicy.ClickFocus)   # the startup focus on the background: no focus frame on the first button
-        self.setCentralWidget(root)
         self.root = root
         outer = QVBoxLayout(root)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -243,8 +248,17 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         for d in self.drawers:
             d.opened.connect(lambda on, d=d: self._drawer_opened(d, on))
         self.profile_bar.form_host = root        # the new-profile form floats over the window
+        self._mode_stack(root)
         # the minimum size comes from the layout (rail + the smallest pad drawing) - an explicit minimum smaller than that
         # allowed squeezing the window so that the side panel overlapped the drawing
+
+    def _mode_stack(self, pc: QWidget) -> None:
+        """The central widget: the PC layout (``pc``, the root built above) and the Console layout (rx_qt_cshell), one on top."""
+        self.mode_stack = QStackedWidget()
+        self.mode_stack.addWidget(pc)
+        self.cshell = ConsoleShell(self)
+        self.mode_stack.addWidget(self.cshell)
+        self.setCentralWidget(self.mode_stack)
 
     def _stage_info(self, stage: QWidget) -> None:
         """The sender state and the version in the top-left corner of the stage (the old header's content), the hint at its bottom."""
@@ -303,7 +317,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
                    captions=(_("Diagnostyka"), "Bluetooth", _("Skróty"), _("Dziennik")))
         menu.group(self.fs_btn, self.settings_btn, captions=(_("Pełny ekran"), _("Ustawienia")))
         menu.bottom(self.update_btn, self.restart_btn, self.quit_btn, captions=(_("Aktualizuj"), "Restart", _("Zakończ")))
-        menu.badge.setToolTip("DualSense bridge")
+        menu.badge.setToolTip(_("Przełącz na układ Console (duże elementy, sterowanie padem)"))
+        menu.badge.clicked.connect(lambda: self.set_ui_mode("console"))
         return menu
 
     def _banner(self) -> QFrame:
@@ -426,6 +441,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         lay.setSpacing(px(T.PC.gap))
         self.pad = PadView()
         self.pad.part_clicked.connect(self.on_part)
+        self.pad_lay = lay                       # the Console layout borrows the pad drawing and gives it back here
         lay.addWidget(self.pad, 1)
         self._stage_info(self.pad)
         self.tilt_preview = TiltPreview(self.pad)     # over the pad's top-right corner while a tilt category is expanded
@@ -694,6 +710,12 @@ class MainWindow(UpdateFlow, ScreenPlacement):
             self.settings_dlg.applied.connect(self.slow_tick)
         self.settings_dlg.present()
 
+    def open_settings_page(self, index: int) -> None:
+        """Open the settings window on the tab number ``index`` (the Console layout's Settings categories)."""
+        self.open_settings()
+        if self.settings_dlg is not None and 0 <= index < self.settings_dlg.tabs.count():
+            self.settings_dlg.tabs.setCurrentIndex(index)
+
     def _sender_label(self, online: bool, build: tuple[Any, ...] | None, batt: tuple[int, bool] | None = None) -> None:
         """"● Sender online (87%) · a1b2c3d"; a different version than the receiver -> yellow and a hint to update.
 
@@ -847,6 +869,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
                 and self.isActiveWindow())
         rx_testmode.set_active(test)           # all pads' shortcuts stand still, the master's Options + Create leaves
         on = test and (self.test_panel.block.isChecked() or self.test_panel.selftest.busy)     # the self-test always locks
+        if self.listening and self.isVisible() and not self.isMinimized() and self.isActiveWindow():
+            on = True                          # binding a button in the Console layout: the pressed one must not reach the game
         if self.access_page.wiz is not None and self.isVisible() and not self.isMinimized() and self.isActiveWindow():
             on = True                          # the accessibility wizard: circling the sticks must not move the game
         for i in range(C.NUM_PADS):
@@ -858,6 +882,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         rx_testmode.on_escape = self.test_escaped.emit
         self.show_requested.connect(self.bring_to_front)
         rx_minimize.on_show_receiver = self.show_requested.emit
+        self.console_changed.connect(self.console_mode_changed)       # the console mode (the TV) on / off -> the layout follows
+        rx_console.on_mode = self.console_changed.emit
 
     def _test_escaped(self) -> None:
         """Options + Create from the pad (rx_testmode).
@@ -1024,10 +1050,12 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.pad.set_pad(self.ed.slot, drawing_kind(self.ed.slot))
         self.pad.set_live(pressed, ls, rs, live["l2" + s], live["r2" + s])
         self.pad.tick(now)
+        if self.ui_mode == "console":
+            self.cshell.tick(now)
         if self.view == "test":
             t = self.test_panel.tick(now, live)
             self.pad.set_touch(t["touch"], t["tp"])
-            self._exit_hold(now, "circle" in live["pressed"])
+            self._exit_hold(now, set(live["pressed"]) >= rx_cnav.TEST_EXIT if self.ui_mode == "console" else "circle" in live["pressed"])
         else:
             self.gyro_page.set_live(self.ed.key == live["active"], live["gyro_on"])
         self.access_page.tick(now)             # the wizard runs on the window clock, in whichever view
@@ -1054,12 +1082,16 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         return sorted(set(pressed) | keep), ls, rs
 
     def _exit_hold(self, now: float, held: bool) -> None:
-        """TV mode: a held ○ of the pad under test (which then does not control the window) leaves the Test view."""
-        if not (held and self.fullscreen()):
+        """Leave the Test view with the pad under test (it does not control the window then).
+
+        PC layout in TV mode: ○ held EXIT_HOLD_S. Console layout: L1 + R1 held rx_cnav.TEST_EXIT_S (``held`` says whether they are).
+        """
+        console = self.ui_mode == "console"
+        if not (held and (console or self.fullscreen())):
             self.exit_hold = None
         elif self.exit_hold is None:
             self.exit_hold = now
-        elif now - self.exit_hold >= EXIT_HOLD_S:
+        elif now - self.exit_hold >= (rx_cnav.TEST_EXIT_S if console else EXIT_HOLD_S):
             self.set_view(self.edit_view)
 
     def slow_tick(self) -> None:
@@ -1119,6 +1151,8 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         measure = self.isVisible()               # a window in the tray does not compute the latency medians
         for slot in self.strip.shown:
             self.strip.tiles[slot].set_data(tile_data(slot, now, measure))
+        if self.ui_mode == "console" and measure:
+            self.cshell.refresh(now)
         return low_any, tips
 
     def _warn_low_battery(self, i: int, pct: int) -> None:
