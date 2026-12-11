@@ -22,6 +22,7 @@ from rx_i18n import _
 from rx_qt_style import ACCENT as _ACCENT
 from rx_qt_style import BAD as _BAD
 from rx_qt_style import BG as _BG
+from rx_qt_tokens import ui_font
 from rx_shape import Profile
 
 VIEW_X, VIEW_Y, VIEW_W, VIEW_H = 44, 24, 712, 484     # the drawing's frame (SVG 800x520 coordinates without the empty margins)
@@ -499,11 +500,8 @@ class PadView(QWidget):
     @staticmethod
     @functools.cache
     def _font(px: int, weight: QFont.Weight) -> QFont:
-        """The drawing font (Segoe UI) at a pixel size and weight; built once per combination (painting asks for it every frame)."""
-        f = QFont("Segoe UI")
-        f.setPixelSize(px)
-        f.setWeight(weight)
-        return f
+        """The drawing font at a pixel size and weight; built once per combination (painting asks for it every frame)."""
+        return ui_font(px, weight)
 
     @staticmethod
     def _text(p: QPainter, text: str, cx: float, y: float) -> None:

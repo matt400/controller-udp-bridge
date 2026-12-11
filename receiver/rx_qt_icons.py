@@ -11,9 +11,11 @@ from functools import cache
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
+import rx_qt_tokens as T
 from rx_buttons import LABELS
+from rx_qt_tokens import ui_font
 
-FG, DIM, BODY, GOLD = QColor("#eceef4"), QColor("#8d93a5"), QColor("#2c313e"), QColor("#ffb300")
+FG, DIM, BODY, GOLD = QColor(T.FG), QColor(T.DIM), QColor("#2c313e"), QColor("#ffb300")
 FACE = {"triangle": "#4cd08a", "circle": "#ff6b6b", "cross": "#5b9bff", "square": "#e58bd2"}
 BADGES = {"l1": "L1", "r1": "R1", "l2": "L2", "r2": "R2", "l3": "L3", "r3": "R3"}
 EXTRA_TIPS = {"crown": "Pad master", "mouse": "Touchpad jako mysz", "touchpad": "Touchpad jako dotyk DS4",
@@ -70,11 +72,8 @@ def _face(p: QPainter, name: str) -> None:
 
 
 def _text(p: QPainter, text: str, rect: QRectF, px: int, color: QColor | str = FG, weight: QFont.Weight = QFont.Weight.Bold) -> None:
-    """Draw text centred in rect with the Segoe UI font at a pixel size."""
-    f = QFont("Segoe UI")
-    f.setPixelSize(px)
-    f.setWeight(weight)
-    p.setFont(f)
+    """Draw text centred in rect with the window's font at a pixel size."""
+    p.setFont(ui_font(px, weight))
     p.setPen(QColor(color))
     p.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
@@ -255,7 +254,7 @@ def _backup(p: QPainter) -> None:
     p.setPen(_pen(FG, 1.6))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(QRectF(8.5, 3.5, 11, 14), 2, 2)
-    p.setBrush(QColor("#161922"))
+    p.setBrush(QColor(T.CARD))
     p.drawRoundedRect(QRectF(4.5, 7.5, 11, 13), 2, 2)
     p.drawLine(QPointF(7.5, 12), QPointF(12.5, 12))
     p.drawLine(QPointF(7.5, 15.5), QPointF(12.5, 15.5))
@@ -307,7 +306,7 @@ def _copy(p: QPainter) -> None:
     p.setPen(_pen(FG, 1.6))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(QRectF(9, 4, 10, 12), 2, 2)
-    p.setBrush(QColor("#161922"))
+    p.setBrush(QColor(T.CARD))
     p.drawRoundedRect(QRectF(5, 8, 10, 12), 2, 2)
 
 

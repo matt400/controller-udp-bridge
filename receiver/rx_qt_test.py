@@ -35,6 +35,7 @@ from rx_qt_icons import icon
 from rx_qt_panels import _vbox, scrolled
 from rx_qt_selftest import SelfTestBox
 from rx_qt_style import ACCENT, BORDER, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
+from rx_qt_tokens import ui_font
 from rx_qt_widgets import ConfirmButton, SegmentBar, button, label, section
 from rx_shape import unit
 
@@ -57,11 +58,8 @@ def _nice(v: float) -> float:
 
 @functools.cache
 def _font_px(pixels: int, bold: bool) -> QFont:
-    """The chart font (Segoe UI) at a pixel size; cached - the charts ask for it on every repaint."""
-    f = QFont("Segoe UI")
-    f.setPixelSize(pixels)
-    f.setBold(bold)
-    return f
+    """The chart font at a pixel size; cached - the charts ask for it on every repaint."""
+    return ui_font(pixels, QFont.Weight.Bold if bold else QFont.Weight.Normal)
 
 
 def _font(size: int, bold: bool = False) -> QFont:

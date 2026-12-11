@@ -23,7 +23,7 @@ from proto import (BT_ADAPTER, BT_ADAPTER_USE, BT_LIST, BT_SCAN_MAX_S, BTA_AUTO,
 from rx_i18n import _
 from rx_qt_drawer import SideDrawer
 from rx_qt_icons import pixmap
-from rx_qt_style import ACCENT, BAD, LINE, MUTED, OK, WARN, px, set_prop
+from rx_qt_style import ACCENT, BAD, CARD, LINE, MUTED, OK, WARN, px, set_prop
 from rx_qt_widgets import ConfirmButton, Segmented, button, icon_button, icon_label, label, plain_tip
 
 REFRESH_MS = 250
@@ -47,7 +47,7 @@ def status_icon(level: str) -> QIcon:
         p = QPainter(pm)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = size * 0.19
-        p.setPen(QColor("#161922"))
+        p.setPen(QColor(CARD))
         p.setBrush(QColor(DOT.get(level, MUTED)))
         p.drawEllipse(QRectF(size - 2 * r - 1, size - 2 * r - 1, 2 * r, 2 * r))
         p.end()

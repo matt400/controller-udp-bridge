@@ -1,4 +1,4 @@
-"""Receiver: the window theme (dark, with a PlayStation-blue accent): colours, scaled QSS, the Qt palette.
+"""Receiver: the window theme (dark, with a PlayStation-blue accent): scaled QSS and the Qt palette from the tokens (rx_qt_tokens).
 
 Scale: TV mode (full screen) enlarges fonts, spacing and fixed widths (MainWindow.apply_scale) - a window
 readable from the couch. The QSS is generated for a given scale (qss(scale)); px(n) converts dimensions used in the window code.
@@ -8,9 +8,12 @@ from typing import Any
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QWidget
 
-BG, CARD, CARD_HI, BORDER, TRACK, LINE = "#0e1016", "#161922", "#1b1f2a", "#252a36", "#1f2430", "#323849"
-FG, DIM, MUTED = "#eceef4", "#8d93a5", "#5a6072"
-OK, WARN, BAD, CHARGE, ACCENT, ACCENT_HI = "#3ecf8e", "#ffb547", "#ff6b6b", "#5bc0ff", "#4c8dff", "#6ea2ff"
+import rx_qt_tokens as T
+
+# the window's names for the tokens: BORDER = the card border, LINE = a stronger edge (scroll bar, slider groove), TRACK = a control
+BG, CARD, CARD_HI, BORDER, TRACK, LINE = T.BG, T.CARD, T.ROW, T.LINE, T.ROW, T.TRACK_OFF
+FG, DIM, MUTED = T.FG, T.DIM, T.MUTED
+OK, WARN, BAD, CHARGE, ACCENT, ACCENT_HI = T.OK, T.WARN, T.BAD, T.CHARGE, T.BLUE, T.BLUE_HI
 ARMED = "#d93a3f"      # background of the "are you sure?" button - a darker red, so the white label stays readable
 LEVEL = {"ok": OK, "warn": WARN, "bad": BAD, "charge": CHARGE}     # level from rx_status -> colour
 # latency segments (pad card, rx_latency): Bluetooth, phone, network, PC
@@ -31,14 +34,14 @@ def qss(k: float = 1.0) -> str:
     def p(n: float) -> str:
         return f"{round(n * k)}px"
     return f"""
-* {{ font-family: "Segoe UI Variable Text", "Segoe UI", "Noto Sans", sans-serif; font-size: {p(13)}; color: {FG}; outline: none; }}
+* {{ font-family: {T.CSS_FONTS}; font-size: {p(T.PC.text)}; color: {FG}; outline: none; }}
 QWidget {{ background: transparent; }}
 #root {{ background: {BG}; }}
 QToolTip {{ background: {CARD_HI}; color: {FG}; border: 1px solid {LINE}; border-radius: 6px; padding: {p(6)} {p(8)}; }}
 
 #header {{ background: {CARD}; border-bottom: 1px solid {BORDER}; }}
-#sidebar {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(14)}; }}
-#banner {{ background: #2a2210; border-bottom: 1px solid #5c4a12; }}
+#sidebar {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
+#banner {{ background: {T.WARN_BG}; border-bottom: 1px solid #5c4a12; }}
 #title {{ font-size: {p(16)}; font-weight: 700; letter-spacing: 0.3px; }}
 #hint, .dim {{ color: {DIM}; }}
 QLabel[role="dim"] {{ color: {DIM}; font-size: {p(12)}; }}
@@ -54,24 +57,24 @@ QLabel[level="bad"] {{ color: {BAD}; }}
 QLabel#pill {{ background: {TRACK}; border: 1px solid {BORDER}; border-radius: {p(11)}; padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QLabel#pill[battery="true"] {{ background: transparent; }}     /* BatteryPill paints the track and the charge itself */
 
-QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(14)}; }}
+QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QFrame#card:hover {{ border-color: {LINE}; }}
 QFrame#card[selected="true"] {{ border: 1px solid {ACCENT}; background: {CARD_HI}; }}
 QFrame#card[low="true"] {{ border: 1px solid {BAD}; }}
 QFrame#card[off="true"] {{ background: transparent; border: 1px dashed {BORDER}; }}
-QFrame#row {{ background: {TRACK}; border-radius: {p(8)}; }}
-QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(14)}; }}
+QFrame#row {{ background: {TRACK}; border-radius: {p(T.PC.r_row)}; }}
+QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_panel)}; }}
 QFrame#drawer {{ background: {CARD}; border-left: 1px solid {LINE}; }}
 QWidget#scrim {{ background: rgba(0, 0, 0, 120); }}
 QScrollArea#keys {{ border: 1px solid transparent; border-radius: {p(8)}; }}
 QScrollArea#keys:focus {{ border-color: {ACCENT_HI}; }}
-QFrame#group {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(12)}; }}
-QFrame#tile {{ background: {CARD_HI}; border: 1px solid {BORDER}; border-radius: {p(12)}; }}
+QFrame#group {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
+QFrame#tile {{ background: {CARD_HI}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QScrollArea#diag {{ background: transparent; border: none; }}
 QFrame#hsep {{ background: {BORDER}; min-width: 1px; max-width: 1px; }}
 QFrame#vsep {{ background: {BORDER}; min-height: 1px; max-height: 1px; }}
 
-QPushButton {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(8)}; padding: {p(6)} {p(14)}; }}
+QPushButton {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(T.PC.r_row)}; padding: {p(6)} {p(14)}; }}
 QPushButton:hover:!disabled {{ border-color: {ACCENT}; }}
 QPushButton:focus {{ border-color: {ACCENT_HI}; }}
 QPushButton:disabled {{ color: {MUTED}; border-color: {BORDER}; }}
@@ -83,7 +86,7 @@ QPushButton[armed="true"], QPushButton[primary="true"][armed="true"] {{
 QPushButton[armed="true"]:hover {{ background: {BAD}; border-color: {BAD}; }}
 QPushButton[small="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QPushButton[small="true"]:checked {{ border-color: {ACCENT}; color: {ACCENT_HI}; }}
-QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(8)}; padding: {p(5)}; }}
+QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(5)}; }}
 QPushButton[iconic="true"]:hover:!disabled {{ background: {TRACK}; border-color: {LINE}; }}
 QPushButton[iconic="true"]:focus {{ border-color: {ACCENT_HI}; }}
 QPushButton[iconic="true"][armed="true"] {{ background: {ARMED}; color: #ffffff; border-color: {ARMED}; padding: {p(5)} {p(10)}; }}
@@ -99,19 +102,19 @@ QPushButton#fold:hover {{ color: {FG}; }}
 QPushButton#fold:focus {{ color: {ACCENT_HI}; }}
 QFrame#segment {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(10)}; }}
 QPushButton[seg="true"] {{ background: transparent; border: none; border-radius: {p(7)}; padding: {p(5)} {p(12)}; color: {DIM}; }}
-QPushButton[seg="true"]:hover:!checked {{ color: {FG}; background: #262b38; }}
+QPushButton[seg="true"]:hover:!checked {{ color: {FG}; background: {T.FOCUS}; }}
 QPushButton[seg="true"]:checked {{ background: {ACCENT}; color: #ffffff; font-weight: 600; }}
-QPushButton[nav="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(8)}; padding: {p(9)} {p(12)};
+QPushButton[nav="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(9)} {p(12)};
                           color: {DIM}; text-align: left; }}
 QPushButton[nav="true"]:hover:!checked {{ color: {FG}; background: {TRACK}; }}
-QPushButton[nav="true"]:checked {{ background: {TRACK}; color: {FG}; border-color: {LINE}; font-weight: 600; }}
+QPushButton[nav="true"]:checked {{ background: {T.SELECTED}; color: {FG}; border-color: {T.SELECTED}; font-weight: 600; }}
 QPushButton[nav="true"]:focus {{ border-color: {ACCENT_HI}; }}
 QToolButton {{ background: transparent; border: none; color: {DIM}; font-size: {p(16)}; padding: 0 {p(4)}; }}
 QToolButton:hover {{ color: {BAD}; }}
 QToolButton#crown {{ padding: 0 {p(2)}; border-radius: {p(6)}; }}
 QToolButton#crown:hover {{ background: {TRACK}; }}
 
-QComboBox, QLineEdit, QPlainTextEdit {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(8)};
+QComboBox, QLineEdit, QPlainTextEdit {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(T.PC.r_ctl)};
                        padding: {p(6)} {p(10)}; selection-background-color: {ACCENT}; selection-color: #ffffff; }}
 QComboBox:hover, QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
 QComboBox:focus, QComboBox:on {{ border-color: {ACCENT_HI}; }}
@@ -125,7 +128,7 @@ QComboBox QAbstractItemView {{ background: {CARD_HI}; border: 1px solid {LINE}; 
 QCompleter QAbstractItemView, QListView {{ background: {CARD_HI}; border: 1px solid {LINE}; }}
 
 QCheckBox {{ spacing: {p(8)}; }}
-QCheckBox::indicator {{ width: {p(16)}; height: {p(16)}; border-radius: {p(4)}; border: 1px solid #4a5062; background: {TRACK}; }}
+QCheckBox::indicator {{ width: {p(16)}; height: {p(16)}; border-radius: {p(4)}; border: 1px solid {T.LINE_HI}; background: {TRACK}; }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QCheckBox:focus {{ color: {ACCENT_HI}; }}
 QCheckBox:disabled, QLabel:disabled {{ color: {MUTED}; }}
@@ -153,7 +156,7 @@ QTabBar::tab:selected {{ background: {TRACK}; color: {FG}; border-color: {LINE};
 QScrollArea {{ border: none; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: {p(8)}; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {LINE}; border-radius: {p(4)}; min-height: {p(24)}; }}
-QScrollBar::handle:vertical:hover {{ background: #4a5062; }}
+QScrollBar::handle:vertical:hover {{ background: {T.LINE_HI}; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 QMenu {{ background: {CARD_HI}; border: 1px solid {LINE}; padding: {p(4)}; border-radius: {p(8)}; }}
