@@ -4,32 +4,35 @@
 
 > **Work in progress.** This is not a stable program yet: expect bugs and breaking changes.
 
-A UDP bridge that carries game controllers to a Windows PC over the local network: DualSense (PS5), DualShock 4,
-Xbox and Switch Pro. On the PC each one shows up as a virtual pad (through HIDMaestro): a DualSense as a
-DualSense, a DualShock 4 as a DualShock 4, Xbox and Switch Pro as an Xbox 360 pad. The DualSense gets the most: buttons, sticks,
-gyro, touchpad, and in the other direction rumble, the lightbar, adaptive triggers, haptics and the speaker.
+A UDP bridge that carries DualSense (PS5), DualShock 4, Xbox and Switch Pro controllers to a Windows PC over the local
+network. A pad connects over Bluetooth to the **sender** (a small Linux device nearby, e.g. a Raspberry Pi or an old
+phone), and on the PC it shows up as a virtual pad (through HIDMaestro). With a long video cable to the TV, the PC can
+sit in another room while you play from the couch.
 
-A pad connects over Bluetooth to the **sender**, a small Linux device nearby, e.g. a Raspberry Pi or an old phone
-running postmarketOS. The sender forwards every change of the pad's state to the PC immediately.
-
-I use it together with an HDMI 2.1 AOC cable: picture and sound go from the PC to the TV over the cable, the pad goes
-through this bridge. This way the PC can sit in another room while you play from the couch in front of the TV.
-
-The PC has a window that controls everything, including from the pad itself:
-- switching picture and sound to the TV with a single shortcut (console mode),
-- remapping buttons, sticks and gyro, with per-pad and per-game profiles,
-- touchpad as a mouse,
-- pairing pads with the sender without walking over to it,
-- a master pad that is allowed more (e.g. when kids are playing).
-
-![Receiver window: pads with battery and latency, the pad drawing for remapping](docs/img/main.png)
-
-More screenshots: [docs/FEATURES.md](docs/FEATURES.md#screenshots).
+The receiver window handles console mode (picture and sound on the TV), remapping with per-pad and per-game profiles,
+touchpad as a mouse, pairing pads and a master pad.
 
 ```
       Pad ──Bluetooth──> sender (sender/) ──network, UDP 5005──> PC (receiver/) ──> virtual DualSense / DS4 / Xbox 360 ──> games
                                                                         └──> DSU server (gyro for emulators)
 ```
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Main window: pads with battery and latency, click a part to remap it](docs/img/main.png) | ![R2: adaptive trigger effect](docs/img/remap_trigger.png) |
+| Main window: pads with battery and latency, click a part to remap it | R2: adaptive trigger effect |
+| ![Test view: live inputs, gyro, stick drift](docs/img/test_view.png) | ![Pad self-test](docs/img/selftest.png) |
+| Test view: live inputs, gyro, stick drift | Pad self-test |
+| ![Pairing pads from the PC](docs/img/bt_drawer.png) | ![Diagnostics: network and Bluetooth links](docs/img/diagnostics.png) |
+| Pairing pads from the PC | Diagnostics: network and Bluetooth links |
+| ![Settings → Console mode](docs/img/settings_console.png) | ![Settings → Master](docs/img/settings_master.png) |
+| Settings → Console mode | Settings → Master |
+| ![Settings → Pads](docs/img/settings_pads.png) | ![Settings → Sender](docs/img/settings_sender.png) |
+| Settings → Pads | Settings → Sender |
+| ![On-screen keyboard (console mode)](docs/img/osk.png) |  |
+| On-screen keyboard (console mode) |  |
 
 ## What you need
 
@@ -80,19 +83,11 @@ python receiver_controller.py --autostart on
 python receiver_controller.py
 ```
 
-- **Virtual pads:** the receiver downloads [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro)
-  (native DualSense, DualShock 4 and Xbox 360 pads, actively developed) by itself (~56 MB, shortly after the first
-  start), in the version pinned in the repo; newer versions arrive with updates. HIDMaestro needs **.NET 10**
-  (Settings → Pads offers to install it) and **administrator rights**, so the
-  receiver runs as administrator. The UAC prompt appears only on the first start: after that the receiver starts
-  through a Task Scheduler task with highest privileges (`DualSenseBridgeAdmin`, same for autostart). `--no-elevate`
-  turns off just the elevation (then no virtual pad is created).
-- HIDMaestro is the only virtual pad driver. If it cannot work, games see no pad: the window says why (the pad card,
-  Settings → Pads, the event log) and the pad tries again on its next connection.
-- On the first start Windows Firewall asks for network access. Allow it on **private networks** (UDP 5005).
-- `--autostart on` starts the receiver right after you log in to Windows (`--autostart off` turns it off).
-- The receiver lives in the system tray. Click its icon to open the window.
-- Note the PC's IP address (`ipconfig` → "IPv4 Address", e.g. `192.168.1.10`). The sender will need it.
+- The receiver runs as administrator and downloads [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro) by itself.
+  HIDMaestro needs **.NET 10**: if it is missing, Settings → Pads copies the install command, which you run in a normal
+  terminal. With `--no-elevate` no virtual pad is created.
+- Allow the receiver through Windows Firewall on **private networks** (UDP 5005).
+- The receiver lives in the system tray. Note the PC's IP address (`ipconfig`), the sender needs it.
 
 ### 2. Sender (Linux)
 
@@ -121,41 +116,23 @@ Removing the service: `sudo ./install-service.sh --remove`.
 2. On the pad hold **Create + PS** until the lightbar starts blinking fast.
 3. Click **Pair** next to the pad in the list.
 
-After that just turn the pad on with the PS button and it connects by itself. It appears in the window and in games.
-Player order is fixed: pad 2 won't become player 1, even if you
-turn it on first.
+After that the PS button is enough: the pad connects by itself.
 
-## First steps
+### 4. Secure the link
 
-- **Pad shortcuts:** the pad icon in the side menu shows all shortcuts (e.g. PS + Share = screenshot).
-- **Console mode** (picture and sound on the TV): in Settings → Console mode pick the TV and PC audio devices. The mode
-  turns on when the master pad connects, and pressing R2 twice switches it (not during a game).
-- **Remapping:** click a button or stick on the pad drawing in the window. **Save** stores the profile.
-- **Full screen** (F11 or the icon) is TV mode: a larger window you control with the pad.
+In the window: Settings → Security → **Pair with the sender**, hold **Create + Options** on a pad, then press the button
+sequence shown there. Details: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Updating
 
-The **Update** button in the window gets the new version on both the PC and the sender and restarts both sides.
-Settings and profiles are kept, and the receiver makes a backup of them (Settings → Backups). By default only signed
-release tags are installed (`update_channel = "stable"`); until the repository ships a signing key in
-`common/allowed_signers`, set `update_channel = "main"` in `receiver.toml` and `sender.toml` to follow the main branch
-(unverified). A new version that fails to start is rolled back by itself (see [docs/SECURITY.md](docs/SECURITY.md#updates)).
-
-For everyday use see the recommended setup in [docs/CONFIGURATION.md](docs/CONFIGURATION.md#recommended-setup-daily-driver)
-(paired key, `in_bind`, a firewall rule for the private network only, the update channel).
+The **Update** button updates and restarts both the PC and the sender. By default (`update_channel = "stable"`) only
+signed release tags are installed, and **no release has been published yet**: to get updates, set
+`update_channel = "main"` (unverified) in `receiver.toml` and `sender.toml`. More:
+[docs/SECURITY.md](docs/SECURITY.md#updates).
 
 ## Problems
 
-Most common:
-- **The pad doesn't show up in games:** the pad card and Settings → Pads show what is missing (HIDMaestro still
-  downloading, .NET 10 or administrator rights).
-- **"Sender offline" in the window:** wrong `host` in `sender.toml`, Windows Firewall (UDP 5005), or the sender is on
-  a different network.
-- **Latency spikes:** the sender is on Wi-Fi. Connect it with a cable.
-
-Secure the link: Settings → Security → **Pair with the sender**, hold Create + Options on a pad, then press the button sequence shown there (or set the same `key` on both sides): [docs/SECURITY.md](docs/SECURITY.md).
-
-Full list: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## More
 
