@@ -214,7 +214,7 @@ dlg.save_btn.click(); pump()
 v = rx_settings.cur.vpad
 assert (v.fixed_slots, v.hm_dll, v.hm_auto) == (False, "D:\\HM", False), v
 assert json.load(open(C.SETTINGS_PATH))["vpad"] == {"fixed_slots": False, "slot_mode": "placeholder",
-                                                     "slot_grace_ms": 1000, "hm_dll": "D:\\HM", "hm_auto": False, "mirror": True}
+                                                     "slot_grace_ms": 1000, "hm_dll": "D:\\HM", "hm_auto": False, "mirror": True, "slot_count": 4}
 assert S.restart is False, "pads work without a restart"
 rx_settings.apply(rx_settings.defaults())
 ok("Settings -> Pads: DLL / order saved at once, restart as administrator when it is missing")

@@ -650,7 +650,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.SETTINGS_PATH, err=e), "bad")
             return
         lang_changed = new.ui.lang != rx_settings.cur.ui.lang
-        restart_changed = self._restart_changed(new.general)     # a socket address / port or a window start option
+        # a socket address / port, a window start option or the slot count
+        restart_changed = self._restart_changed(new.general) or self._slots_changed(new.vpad)
         rx_settings.apply(new)
         owner = self.parent()
         if hasattr(owner, "set_screen_choice"):

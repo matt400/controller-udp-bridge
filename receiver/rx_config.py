@@ -26,8 +26,8 @@ DEFAULTS: dict[str, Any] = {
     "dsu_bind": "127.0.0.1", # DSU server address: this computer only; "0.0.0.0" = the emulator runs on another device in the network
     "dsu_max_clients": 4,    # the most DSU subscribers at once (each gets a stream of up to dsu_hz packets/s)
     "dsu_allow": [],         # with dsu_bind open to the network: only these client IPs (e.g. ["192.168.1.30"]); [] = any
-    "pads": 4,               # number of slots (max 4); virtual pads are created only for connected pads (which cards the
-                             # window shows: Settings -> Pads - only connected ones, or a fixed number)
+    "pads": 4,               # number of slots (1-8); virtual pads are created only for connected pads. Set here or with --pads it
+                             # overrides Settings -> Pads -> slot count
     "mouse_pads": [0],       # which controllers start in mouse mode (when there is a master pad: the master has the mouse)
     "pad_hz": 1000,          # max rate of virtual pad reports (merging bursts of packets, like the sender's pad_min_dt = 1 ms);
                              # the report is sent at once from the network thread, too early -> the slot thread sends it later; 0 = no limit
@@ -148,7 +148,7 @@ def record_interpreter(path: str = INTERPRETER_FILE) -> bool:
 
 LOG_ROTATE_BYTES: Final = 1_000_000   # a log larger than this is moved to <log>.1 (at startup and while running)
 WINDOWLESS_LOG: Final = "receiver.log"  # log_file when none is set and there is no console (pythonw: the autostart)
-MAX_PADS: Final = 4
+MAX_PADS: Final = 8
 MIN_PS_HOLD_S: Final = 0.3            # a shorter PS hold would fire by accident
 RGB_LEN: Final = 3
 COLOR_MAX: Final = 255
@@ -220,7 +220,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                                      "if present; --config \"\" = no file)")
     ap.add_argument("--allow", help="accept packets only from this IP")
     ap.add_argument("--key", help="shared HMAC key (packet authentication)")
-    ap.add_argument("--pads", type=int, help="number of pad slots (1-4)")
+    ap.add_argument("--pads", type=int, help="number of pad slots (1-8)")
     ap.add_argument("--remap-file", dest="remap_file", help="remap profiles file (default: remap.json)")
     ap.add_argument("--stats", action="store_true", default=None, help="print packet statistics")
     ap.add_argument("--no-gui", action="store_true", default=None, help="run without the window")
@@ -237,7 +237,10 @@ def _merge_settings(args: argparse.Namespace) -> tuple[dict[str, Any], str | Non
     """
     cfg = dict(DEFAULTS)
     config = default_config() if args.config is None else args.config
-    cfg.update(load_config(config, DEFAULTS))
+    from_file = load_config(config, DEFAULTS)
+    cfg.update(from_file)
+    # who fixed the slot count ("" = nobody, so Settings -> Pads decides); the window locks its field and names the source
+    C.PADS_SOURCE = "--pads" if args.pads is not None else "receiver.toml" if "pads" in from_file else ""
     for k in ("allow", "key", "pads", "stats", "remap_file"):
         v = getattr(args, k)
         if v is not None:
@@ -331,6 +334,25 @@ def _open_log(log_file: str, script_dir: str) -> None:
         C.log_handle = None
 
 
+def _apply_slots(cfg: dict[str, Any]) -> None:
+    """Fill C with the slot count and the slots that start in the mouse mode."""
+    C.NUM_PADS = max(1, min(MAX_PADS, int(cfg["pads"])))
+    given = list(cfg["mouse_pads"])
+    C.MOUSE_PADS = {p for p in given if isinstance(p, int) and not isinstance(p, bool) and 0 <= p < C.NUM_PADS}    # a text is no slot
+    if len(C.MOUSE_PADS) != len({repr(p) for p in given}):
+        print(f"Note: mouse_pads restricted to slots 0..{C.NUM_PADS - 1} -> {sorted(C.MOUSE_PADS)}")
+
+
+def use_saved_slots(count: int) -> None:
+    """Take the slot count from settings.json unless receiver.toml or --pads fixed it.
+
+    Only before the per-slot lists and threads are created: they keep their size until the next start.
+    """
+    if not C.PADS_SOURCE:
+        C.cfg["pads"] = count          # kept in C.cfg: a later refresh() computes the same number
+        _apply_slots(C.cfg)
+
+
 def _apply_network(cfg: dict[str, Any]) -> None:
     """Fill C with the network, DSU and report-rate settings."""
     C.IN_PORT = int(cfg["in_port"])
@@ -339,11 +361,7 @@ def _apply_network(cfg: dict[str, Any]) -> None:
     C.DSU_BIND = str(cfg["dsu_bind"] or DEFAULT_DSU_BIND)
     C.DSU_MAX_CLIENTS = max(1, int(cfg["dsu_max_clients"]))
     C.DSU_ALLOW = frozenset(str(a) for a in cfg["dsu_allow"])
-    C.NUM_PADS = max(1, min(MAX_PADS, int(cfg["pads"])))
-    given = list(cfg["mouse_pads"])
-    C.MOUSE_PADS = {p for p in given if isinstance(p, int) and not isinstance(p, bool) and 0 <= p < C.NUM_PADS}    # a text is no slot
-    if len(C.MOUSE_PADS) != len({repr(p) for p in given}):
-        print(f"Note: mouse_pads restricted to slots 0..{C.NUM_PADS - 1} -> {sorted(C.MOUSE_PADS)}")
+    _apply_slots(cfg)
     C.PAD_HZ = max(0.0, float(cfg["pad_hz"]))
     C.DSU_HZ = max(0.0, float(cfg["dsu_hz"]))
     C.DSU_TX_INTERVAL = float(cfg["dsu_tx_interval"])

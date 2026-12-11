@@ -59,7 +59,7 @@ from types import ModuleType
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
 
 import rx_config
-from rx_config import C
+from rx_config import C, use_saved_slots
 
 
 def _startup_events(rx_winapi: ModuleType) -> None:
@@ -215,9 +215,11 @@ def _init_modules() -> None:
     import rx_testmode
     import rx_winapi
 
+    saved = rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT, rx_general.from_cfg(C.cfg)))
+    use_saved_slots(saved.vpad.slot_count)           # before S.init: every per-slot list and thread is sized by C.NUM_PADS
     S.init(rx_buttons.RemapStore(C.REMAP_PATH))
     rx_settings.on_change(rx_general.on_change)      # before the first apply: the saved options reach C.* before sockets and window
-    rx_settings.apply(rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT, rx_general.from_cfg(C.cfg))))
+    rx_settings.apply(saved)
     rx_i18n.set_lang(rx_settings.cur.ui.lang)     # window and notification language (Settings -> Window)
     rx_diag.init(C.NUM_PADS)
     rx_mouse.init(C.NUM_PADS)

@@ -1313,8 +1313,15 @@ EN: Final[dict[str, str]] = {
     "rozłączone); podłączony pad spoza tej liczby też się pojawia. Działa od razu po zapisaniu.":
         "Dynamic: the left column shows only connected pads. Fixed: the first pads of the list are always shown (also "
         "disconnected ones); a connected pad beyond that number appears too. Takes effect right after saving.",
-    "Liczba slotów w receiverze: {n} (opcja pads w receiver.toml albo --pads) - więcej wymaga zmiany tej wartości i restartu.":
-        "Slots in the receiver: {n} (the pads option in receiver.toml or --pads) - more needs that value changed and a restart.",
+    "Liczba slotów (najwięcej padów naraz)": "Slot count (most pads at once)",
+    "Ustawione przez {source} - tutaj nie da się tego zmienić.": "Set by {source} - it cannot be changed here.",
+    "Działa po restarcie receivera. Nadajnik ma własny limit (zakładka Nadajnik). Serwer DSU obsługuje tylko pady 1-4, "
+    "a gry XInput widzą najwyżej 4 pady Xbox.":
+        ("Applies after a receiver restart. The sender has its own limit (Sender tab). The DSU server serves only pads 1-4, "
+         "and XInput games see at most 4 Xbox pads."),
+    "Więcej niż 4 pady Xbox: gry XInput mogą nie widzieć któregoś z nich.":
+        "More than 4 Xbox pads: XInput games may not see one of them.",
+    "Ponad 4 pady Xbox - gra może go nie widzieć": "Over 4 Xbox pads - a game may not see it",
     "Diagnostyka": "Diagnostics",
     "Zamknij diagnostykę": "Close diagnostics",
     "Opóźnienie, jitter i straty pakietów w sieci oraz jakość łącza Bluetooth każdego pada na żywo":

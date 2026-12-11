@@ -23,7 +23,7 @@ PROTOCOL_VERSION: Final = 1001
 EVENT_VERSION: Final = 0x100000
 EVENT_INFO: Final = 0x100001
 EVENT_DATA: Final = 0x100002
-MAX_SLOTS_QUERY: Final = 4         # a slot-info request lists at most this many slots
+DSU_SLOTS: Final = 4               # the protocol has slots 0..3: pads 5-8 are not served; a slot-info request lists at most these
 CLIENT_HDR_LEN: Final = 20         # "DSUC" + version + length + crc + client id + event number
 INFO_COUNT_END: Final = 24         # the slot-info request: 4 bytes of count after the header, then one byte per slot
 RECV_SIZE: Final = 2048
@@ -92,12 +92,17 @@ def dsu_pkt(event: int, payload: bytes) -> bytes:
     return DSU_HDR_EVENT.pack(b"DSUS", PROTOCOL_VERSION, length, crc, SERVER_ID, event) + payload
 
 
+def served() -> int:
+    """The number of pad slots the DSU server describes."""
+    return min(int(C.NUM_PADS), DSU_SLOTS)
+
+
 def shared(slot: int) -> bytes:
     """Return the shared part of a slot description (slot, connection state, model, connection type, MAC, battery).
 
-    Slots beyond NUM_PADS look like "not connected".
+    Slots beyond served() look like "not connected".
     """
-    if slot < C.NUM_PADS:
+    if slot < served():
         state = STATE_CONNECTED if S.alive[slot] else STATE_DISCONNECTED
         return DSU_INFO.pack(slot, state, MODEL_FULL_GYRO, CONNECTION_BLUETOOTH, S.MACS[slot], S.states[slot].batt_dsu)
     return DSU_INFO.pack(slot, 0, 0, 0, bytes(6), 0)
@@ -170,7 +175,7 @@ def _handle_request(sock: socket.socket, data: bytes, addr: tuple[str, int]) -> 
         sock.sendto(dsu_pkt(EVENT_VERSION, struct.pack("<H", PROTOCOL_VERSION)), addr)
     elif event == EVENT_INFO:
         count = struct.unpack_from("<i", data, CLIENT_HDR_LEN)[0] if len(data) >= INFO_COUNT_END else 0
-        for slot in data[INFO_COUNT_END:INFO_COUNT_END + clamp(count, 0, MAX_SLOTS_QUERY)]:
+        for slot in data[INFO_COUNT_END:INFO_COUNT_END + clamp(count, 0, DSU_SLOTS)]:
             sock.sendto(dsu_pkt(EVENT_INFO, shared(slot) + b"\x00"), addr)
     elif event == EVENT_DATA:
         _subscribe(addr)
@@ -297,7 +302,7 @@ def _send(sock: socket.socket, pkts: list[bytes], clients: list[tuple[str, int]]
 
 def tx_thread(sock: socket.socket) -> None:
     """Send data to subscribers after a state change (at most dsu_hz), and without changes every dsu_tx_interval."""
-    tx = _TxState(C.NUM_PADS)
+    tx = _TxState(served())
     interval = 1.0 / C.DSU_HZ if C.DSU_HZ else 0.0
     last = 0.0
     boost_thread()
@@ -334,5 +339,5 @@ def start() -> None:
         print(f"DSU server on {C.DSU_BIND}:{C.DSU_PORT} - reachable from the network (dsu_bind), clients: {allowed}")
     # the receive thread checks S.stop; closing the socket from another thread does not interrupt recvfrom on Linux
     sock.settimeout(0.25)
-    print(f"DSU server on UDP {C.DSU_PORT} (slots 0..{C.NUM_PADS - 1}).")
+    print(f"DSU server on UDP {C.DSU_PORT} (slots 0..{served() - 1}).")
     _threads[:] = [S.start_thread("dsu rx", rx_thread, sock), S.start_thread("dsu tx", tx_thread, sock)]

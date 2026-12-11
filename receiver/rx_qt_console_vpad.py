@@ -10,11 +10,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QLayout, QLineEdit,
                                QWidget)
 
 import rx_vpad
+import rx_settings
 import rx_hm
 import rx_hm_update
 import rx_update
 import rx_winapi
-from rx_config import C
+from rx_config import C, MAX_PADS
 from rx_qt_icons import icon
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
@@ -78,15 +79,16 @@ class VpadTab(TabBase):
         self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
         self.pads_count = NumberInput(PADS_COUNT[0], min(PADS_COUNT[1], C.NUM_PADS))
         self.pads_count_row = field(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
+        self.slot_count = NumberInput(1, MAX_PADS)
+        self.slot_note = label("", "dim", wrap=True)
         shown = group(_("PADY W OKNIE"),
+                      field(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
+                      self.slot_note,
                       label(_("Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady "
                               "z listy (także rozłączone); podłączony pad spoza tej liczby też się pojawia. Działa od razu po "
                               "zapisaniu."), "dim", wrap=True),
                       field(_("Liczba padów"), self.pads_mode),
                       self.pads_count_row)
-        if PADS_COUNT[1] > C.NUM_PADS:
-            shown.layout().addWidget(label(_("Liczba slotów w receiverze: {n} (opcja pads w receiver.toml albo --pads) - "
-                                             "więcej wymaga zmiany tej wartości i restartu.").format(n=C.NUM_PADS), "dim", wrap=True))
         kind = group(_("RODZAJ PADA W GRZE"),
                      self.vpad_mirror,
                      label(_("Włączone: pad DualSense widać w grze jako DualSense, DualShock 4 jako DS4, a pady Xbox (i inne, np. "
@@ -112,7 +114,22 @@ class VpadTab(TabBase):
         self.vpad_grace.setValue(v.slot_grace_ms)
         self.vpad_mirror.setChecked(v.mirror)
         self.vpad_auto.setChecked(v.hm_auto)
+        self._load_slot_count(v)
         self._vpad_state()
+
+    def _load_slot_count(self, v: VpadConfig) -> None:
+        """Show the slot count: the saved one, or the running one (locked) when receiver.toml / --pads fixed it."""
+        source = C.PADS_SOURCE
+        self.slot_count.setValue(C.NUM_PADS if source else v.slot_count)
+        self.slot_count.setEnabled(not source)
+        self.slot_note.setText(
+            _("Ustawione przez {source} - tutaj nie da się tego zmienić.").format(source=source) if source else
+            _("Działa po restarcie receivera. Nadajnik ma własny limit (zakładka Nadajnik). Serwer DSU obsługuje tylko "
+              "pady 1-4, a gry XInput widzą najwyżej 4 pady Xbox."))
+
+    def _slots_changed(self, v: VpadConfig) -> bool:
+        """True when the saved slot count is not the running one and a restart would apply it."""
+        return not C.PADS_SOURCE and v.slot_count != C.NUM_PADS
 
     def _load_pads_view(self, ui: UiConfig) -> None:
         """Fill the "pads in the window" group from the UI settings (the count field only matters for the fixed mode)."""
@@ -208,13 +225,15 @@ class VpadTab(TabBase):
         self._vpad_limits()
         self._haptics_hm_state()
         self._touchpad_state()
+        if over := rx_vpad.over_xinput():
+            lines.append(_("Więcej niż 4 pady Xbox: gry XInput mogą nie widzieć któregoś z nich."))
         if why := rx_vpad.no_hm_reason():
             lines.append(why)
         need_admin = not rx_winapi.is_admin()
         if need_admin:
             lines.append(_("Receiver działa bez uprawnień administratora - HIDMaestro nie utworzy padów."))
         self.vpad_now.setText("\n".join(lines))
-        set_prop(self.vpad_now, "level", "warn" if need_admin or why else "")
+        set_prop(self.vpad_now, "level", "warn" if need_admin or why or over else "")
         self.vpad_admin.setVisible(need_admin)
         again = rx_hm_update.restart_tag()
         self.vpad_restart.setVisible(bool(again))
@@ -245,4 +264,6 @@ class VpadTab(TabBase):
         """-> the VpadConfig described by the Pads tab."""
         return VpadConfig(fixed_slots=self.vpad_fixed.isChecked(),
                           slot_mode=self.vpad_mode.currentData(), slot_grace_ms=self.vpad_grace.value(),
-                          hm_dll=self.vpad_dll.text().strip(), hm_auto=self.vpad_auto.isChecked(), mirror=self.vpad_mirror.isChecked())
+                          hm_dll=self.vpad_dll.text().strip(), hm_auto=self.vpad_auto.isChecked(), mirror=self.vpad_mirror.isChecked(),
+                          # a locked field shows the toml / --pads value - the saved choice stays for when that is removed
+                          slot_count=rx_settings.cur.vpad.slot_count if C.PADS_SOURCE else self.slot_count.value())

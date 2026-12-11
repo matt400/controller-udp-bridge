@@ -101,6 +101,7 @@ hm_note: str | None = None   # the last reason HIDMaestro could not load (window
 _hm_warned: str | None = None   # this reason has already reached the console (no repeats on every connection)
 
 LABELS: Final = {"ds5": "DualSense", "ds4": "DualShock 4", "x360": "Xbox 360"}   # the kinds by name (console, self-test report)
+XINPUT_SLOTS: Final = 4   # XInput numbers at most four pads; HIDMaestro creates more Xbox 360 pads, XInput games may not see them
 KIND_WAIT_S = 0.1      # how long a connecting pad's slot waits for the padkind packet (it follows the ident packet within milliseconds)
 
 
@@ -117,6 +118,11 @@ def init() -> None:
     errors[:] = [""] * n
     interval = 1.0 / C.PAD_HZ if C.PAD_HZ else 0.0
     S.push = push
+
+
+def over_xinput() -> bool:
+    """More virtual Xbox 360 pads are plugged than XInput can show."""
+    return kinds.count("x360") > XINPUT_SLOTS
 
 
 def push(idx: int) -> None:
@@ -423,6 +429,9 @@ def _publish(idx: int, pad: Any, kind: str) -> Out:
     S.slots_touched()     # higher slots waiting for their turn (wait_turn) go on; also sets S.wake[idx]: the current state goes out
     role = "" if S.want[idx].is_set() else " (placeholder - keeps player order)"
     print(f"Controller {idx}: virtual {LABELS[kind]} plugged in{role}")
+    if kind == "x360" and over_xinput():
+        print(f"Controller {idx}: more than {XINPUT_SLOTS} virtual Xbox 360 pads - XInput games may not see all of them")
+        ev.warn(_("Więcej niż 4 pady Xbox: gry XInput mogą nie widzieć któregoś z nich."))
     S.wake[idx].set()   # send the current state at once
     return o
 
