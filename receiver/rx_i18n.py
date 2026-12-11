@@ -510,6 +510,10 @@ EN: Final[dict[str, str]] = {
     "Master": "Master",
     "Okno": "Window",
     "Przetestuj": "Test",
+    "Ekran trybu konsoli": "Console mode screen",
+    "Listę edytuje się w trybie PC.": "The list is edited in PC mode.",
+    "Tekst wpisuje się w trybie PC (klawiatura ekranowa dla pada jest osobnym krokiem).":
+        "Text is typed in PC mode (an on-screen keyboard for the pad is a separate step).",
     "Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie.": "Option descriptions: hover over a row to see the explanation.",
     "Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego":
         "Turns console mode on for a few seconds with the values from this window, then back to extended mode",

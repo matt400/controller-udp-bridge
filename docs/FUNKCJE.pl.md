@@ -125,7 +125,9 @@
     **PS + Options przez 1,5 s**): duże elementy na kanapę, sterowane wyłącznie padem. Ekran główny = pad prawie na cały
     ekran i jeden duży wiersz („✕ działa jak ‹ ○ ›”); ✕ przypisuje następny naciśnięty przycisk (Options przez 1,2 s
     albo 5 s ciszy anuluje), ○ otwiera zakładki (Pad, Ustawienia, Diagnostyka, Bluetooth, Skróty, Dziennik, System:
-    **L1 / R1**), **L2 / R2** przełączają pad. „Wróć do trybu PC” to pierwszy wiersz zakładki System. Z widoku Test
+    **L1 / R1**), **L2 / R2** przełączają pad. Każda opcja okna ustawień jest dużym wierszem w zakładce Ustawienia (‹ wartość › krzyżakiem,
+    opis pod listą; pola tekstowe pokazują tekst, wpisuje się je w trybie PC); **Options** zapisuje.
+    „Wróć do trybu PC” to pierwszy wiersz zakładki System. Z widoku Test
     wychodzisz, przytrzymując **L1 + R1 przez 1,5 s**. Układ domyślnie idzie za trybem konsoli (TV); `console_view`
     wybiera, co robi okno po jego włączeniu: `console`, `pc` albo `keep`. Mysz i pad nie walczą o fokus: obwódka
     pojawia się dopiero po naciśnięciu na padzie;

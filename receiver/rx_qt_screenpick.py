@@ -124,6 +124,15 @@ class ScreenPicker(QWidget):
         self.map.place()
         self._pick(current)
 
+    def choices(self) -> list[tuple[str, str]]:
+        """(id, text) of what can be picked: Automatic first, then every screen of the map (for a pad, which has no mouse)."""
+        auto = _("Automatycznie (drugi ekran, jak w Windows)")
+        return [("", auto)] + [(m.id, f"{n} · {m.name or m.id}") for n, m in enumerate(self.map.monitors, 1)]
+
+    def pick(self, monitor_id: str) -> None:
+        """Pick a screen (or "" = Automatic) as a click on the map does."""
+        self._pick(monitor_id)
+
     def _pick(self, monitor_id: str) -> None:
         self._value = monitor_id
         self.auto.setChecked(not monitor_id)

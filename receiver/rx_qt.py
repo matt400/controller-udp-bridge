@@ -97,6 +97,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     test_escaped = Signal()               # Options + Create on the pad ended the Test view (the network thread, rx_testmode)
     show_requested = Signal()             # the game was minimised from the pad (rx_minimize worker thread) - window to the front
     console_changed = Signal(bool)        # the console mode (the TV) switched on / off (rx_console worker thread) - the layout follows
+    _settings_model: ConsoleSettings | None = None    # the settings window kept hidden for the Console layout's rows
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
 
     def __init__(self, settings: QSettings) -> None:
@@ -700,11 +701,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             dlg.deleteLater()
             self.settings_dlg = dlg = None
         if dlg is None:
-            self.settings_dlg = dlg = ConsoleSettings(self, embedded=embedded)
-            dlg.saved.connect(self.restart)
-            dlg.elevate.connect(lambda: self.restart(admin=True))
-            dlg.restart.connect(self.restart)
-            dlg.applied.connect(self.slow_tick)
+            self.settings_dlg = dlg = self._new_settings(embedded)
             if embedded:
                 dlg.dismissed.connect(self.close_settings)
                 self.main_stack.addWidget(dlg)
@@ -714,6 +711,26 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
                 self.diag_btn.setChecked(False)
             self.main_stack.setCurrentWidget(dlg)
             self.settings_btn.setChecked(True)
+
+    def _new_settings(self, embedded: bool) -> ConsoleSettings:
+        """A settings window wired to this window (saving restarts the receiver when something needs it)."""
+        dlg = ConsoleSettings(self, embedded=embedded)
+        dlg.saved.connect(self.restart)
+        dlg.elevate.connect(lambda: self.restart(admin=True))
+        dlg.restart.connect(self.restart)
+        dlg.applied.connect(self.slow_tick)
+        return dlg
+
+    def settings_model(self) -> ConsoleSettings:
+        """The settings window the Console layout reads and writes: the page form, made on first use and kept hidden."""
+        if self._settings_model is None:
+            self._settings_model = self._new_settings(True)
+            self._settings_model.hide()         # explicitly hidden: showing the main window again must not reveal it
+        return self._settings_model
+
+    def settings_model_or_none(self) -> ConsoleSettings | None:
+        """The hidden settings window, or None before the Console layout first needed it."""
+        return self._settings_model
 
     def close_settings(self) -> None:
         """Leave the embedded settings page for the pad view (the changes that were not saved are dropped, as a closed window does)."""

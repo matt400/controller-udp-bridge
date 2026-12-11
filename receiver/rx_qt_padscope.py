@@ -24,6 +24,7 @@ class PadScope(QWidget):
         """Build the row: pad list, "Default settings" checkbox, reset button, and the hint line."""
         super().__init__()
         self.pads = Combo()
+        self.pads.setProperty("ccaption", _("Pad"))     # the caption of the Console layout's row
         self.pads.changed.connect(self._picked)
         self.use_default = ToggleRow(_("Ustawienia domyślne"))
         self.use_default.setToolTip(_("Włączone: edytujesz ustawienia, które dostają pady bez własnego. Wyłączone: edytujesz wybrany pad."))

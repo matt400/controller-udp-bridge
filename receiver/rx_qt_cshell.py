@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 
 import rx_buttons as B
 import rx_cnav
+import rx_qt_cdlg as cdlg
 import rx_qt_cpages as pages
 import rx_qt_padart as art
 import rx_qt_tokens as T
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
 K: Final = T.CONSOLE
 ROW_H, STEP, PILL_H = 54, 62, 32           # a row, the distance between rows, a hint pill [px at scale 1]
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
+FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
 GRID_COLS: Final = 4
 SOURCES: Final = ("mouse", "pad")
 INPUT_EVENTS: Final = frozenset({QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress})
@@ -459,6 +461,8 @@ class ConsoleShell(QWidget):
         self.listen: rx_cnav.Listen | None = None
         self.armed_until = 0.0
         self._head_slot = -1                       # the pad the home header shows now
+        self.settings_loaded = False               # the Settings tab holds the running configuration's values (loaded on opening)
+        self.flash: tuple[str, str, float] | None = None    # (text, level, until) of the result of Save, shown in the footer
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         root = QVBoxLayout(self)
@@ -539,6 +543,7 @@ class ConsoleShell(QWidget):
 
     def leave(self) -> None:
         """The layout switched off: the window takes the pad drawing back."""
+        self._settings_scope(False)
         if self.listen is not None:
             self.listen = None
             self.win.listening = False
@@ -588,6 +593,7 @@ class ConsoleShell(QWidget):
     def open_home(self, mode: str) -> None:
         """Go to the home screen (remap, or the Test view)."""
         self.home_mode, self.pane = mode, "home"
+        self._settings_scope(False)
         if mode == "test" and self.win.view != "test":
             self.win.set_view("test")
         elif mode == "remap" and self.win.view == "test":
@@ -607,9 +613,26 @@ class ConsoleShell(QWidget):
         self.stack.setCurrentIndex(1)
         self.set_tab(self.tab)
 
+    def _settings_scope(self, on: bool) -> None:
+        """Entering the Settings tab loads the options from the running configuration (once); leaving it drops what was not saved."""
+        if on and not self.settings_loaded:
+            cdlg.begin(self.win)
+            self.settings_loaded = True
+        elif not on and self.settings_loaded:
+            cdlg.stop(self.win)
+            self.settings_loaded = False
+
+    def save_settings(self) -> None:
+        """Options on the Settings tab: the settings window's own Save; its message shows in the footer for a few seconds."""
+        text, level = cdlg.save(self.win)
+        if text:
+            self.flash = (text, level, time.monotonic() + FLASH_S)
+        self._footer()
+
     def set_tab(self, i: int) -> None:
         """Select a tab (wraps at the ends are not made: the bar stops at the first and last tab)."""
         self.tab = max(0, min(len(pages.TABS) - 1, i))
+        self._settings_scope(pages.TABS[self.tab] == "settings")
         self.cats = pages.categories(self.win, pages.TABS[self.tab])
         self.cat_list.rows = [Row("button", c.name) for c in self.cats]
         self.cat_list.sel = min(self.cat_sel.get(pages.TABS[self.tab], 0), max(0, len(self.cats) - 1))
@@ -735,7 +758,15 @@ class ConsoleShell(QWidget):
                  (f"{g['l1']} {g['r1']}", _("Zakładka")), pads]
         if pages.TABS[self.tab] == "system":
             hints.append((f"PS + {g['options']} 1.5 s", _("Tryb PC")))
-        self.footer.set_state(hints)
+        if pages.TABS[self.tab] == "settings":
+            hints.append((g["options"], _("Zapisz")))
+        note = ""
+        if self.flash is not None:
+            if time.monotonic() < self.flash[2]:
+                note = self.flash[0]
+            else:
+                self.flash = None
+        self.footer.set_state(hints, note)
 
     # ---------- listening ----------
     def start_listen(self) -> None:
@@ -816,6 +847,8 @@ class ConsoleShell(QWidget):
             cat = self.cat()
             if cat is not None and cat.reset is not None:
                 cat.reset()
+        elif name == "options" and pages.TABS[self.tab] == "settings":
+            self.save_settings()
 
     def _move(self, step: int) -> None:
         """Up / down in the focused column (a pad overview moves by a card row)."""
