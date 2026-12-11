@@ -1,4 +1,4 @@
-"""Receiver: the settings window (tray -> Settings, or a button in the window header).
+"""Receiver: the settings (the gear icon, or the tray): a page of the main window, in full screen a window of its own.
 
 Twelve tabs, in a column on the left (horizontal text, one under another):
 
@@ -36,9 +36,10 @@ from dataclasses import replace
 from typing import Any
 
 from rx_i18n import _
-from PySide6.QtCore import QPoint, QRect, QSettings, QSize, QTimer, Signal
+from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QHideEvent, QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLayout, QPlainTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QHBoxLayout, QLayout, QPlainTextEdit, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 import rx_audio
 import rx_console
@@ -59,7 +60,7 @@ from rx_qt_screens import FIT_MARGIN, parse_size
 from rx_qt_sendercfg import SenderCfgPanel
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SideTabs, SliderRow, button, field, group, icon_label, input_items,
+from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, field, group, icon_label, input_items,
                            label, left, pair)
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
@@ -88,16 +89,24 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     elevate = Signal()          # Pads: restart the receiver as administrator (HIDMaestro)
     restart = Signal()          # Pads: restart the receiver to load another HIDMaestro version (a newer one, or the rollback)
     applied = Signal()          # mouse / master saved and in effect (no restart) - the window refreshes the pad cards
+    dismissed = Signal()        # Cancel in the embedded form: the window goes back to the pad view
     captured = Signal(str)      # the button name from the network thread (Qt queues it to the window thread)
     outputs_listed = Signal(object)     # (generation, tv, pc, names, error) from the audio listing thread
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs."""
+    def __init__(self, parent: QWidget | None = None, embedded: bool = False) -> None:
+        """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs.
+
+        ``embedded``: a page of the main window (PC mode) instead of a window of its own - no frame, no placement.
+        """
         super().__init__(parent)
+        self.embedded = embedded
         self.setObjectName("root")
         self.setWindowTitle(_("Ustawienia"))
-        self.setMinimumWidth(720)
-        self.resize(PREF_SIZE)
+        if embedded:
+            self.setWindowFlags(Qt.WindowType.Widget)
+        else:
+            self.setMinimumWidth(720)
+            self.resize(PREF_SIZE)
         self._frame: QSize | None = None    # the window frame (title bar), known after the first showing
         # the main window's receiver_ui.ini: remembers which pad / "Default settings" entry the per-pad tabs showed last
         ui = getattr(parent, "settings", None)
@@ -112,7 +121,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def _build(self) -> None:
         """Build the tab widget (one page per settings area) and the bottom row: Test (console tab only), the status, Cancel and Save."""
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 12, 18, 12)
+        lay.setContentsMargins(*((0, 0, 0, 0) if self.embedded else (18, 12, 18, 12)))
         lay.setSpacing(8)
         self.tabs = SideTabs()
         self.tabs.addTab(page(self._console_tab()), icon("tv"), _("Tryb konsoli"))
@@ -137,8 +146,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.test_btn.setIcon(icon("tv"))
         self.test_btn.setToolTip(_("Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego"))
         self.test_btn.clicked.connect(self._test)
-        cancel = button(_("Anuluj"))
-        cancel.clicked.connect(self.close)
+        self.cancel_btn = cancel = button(_("Anuluj"))
+        cancel.clicked.connect(self._cancel)
         self.save_btn = button(_("Zapisz"), primary=True)
         self.save_btn.clicked.connect(self._save)
         row = QHBoxLayout()
@@ -167,7 +176,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         pick.addWidget(self.pick)
         self.dbl = NumberInput(rx_console.MIN_DOUBLE_CLICK_MS, 2000, 50, "ms", presets=(300, 400, 600))
         self.timeout = NumberInput(5, 3600, 5, "s", presets=(30, 60, 300))
-        self.auto_on = QCheckBox(_("Włącz po połączeniu pada master (bez mastera: pierwszego pada)"))
+        self.auto_on = ToggleRow(_("Włącz po połączeniu pada master (bez mastera: pierwszego pada)"))
         self.auto_on.setIcon(icon("crown"))
         switching = group(_("PRZEŁĄCZANIE"),
                           label(_("Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem "
@@ -195,7 +204,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                    left(refresh),
                    field(_("Ekran przy starcie receivera"), self.startup))
 
-        self.minimize = QCheckBox(_("Minimalizacja gry z pada"))
+        self.minimize = ToggleRow(_("Minimalizacja gry z pada"))
         self.minimize.setIcon(icon("tv"))
         self.min_target = Combo([(t, _(MINIMIZE_LABELS[t])) for t in MINIMIZE_TARGETS])
         self.minimize.toggled.connect(self.min_target.setEnabled)
@@ -206,7 +215,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                          self.minimize,
                          field(_("Zamiast gry pokaż"), self.min_target))
 
-        self.keyboard = QCheckBox(_("Klawiatura ekranowa w polach tekstowych"))
+        self.keyboard = ToggleRow(_("Klawiatura ekranowa w polach tekstowych"))
         keyboard = group(_("KLAWIATURA EKRANOWA"),
                          label(_("Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola "
                                  "tekstowego (pulpit, przeglądarka), i znika, gdy je opuści."), "dim", wrap=True),
@@ -326,7 +335,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         """Fill the screen choice with the connected screens (and the stored one if it is not connected now)."""
         from PySide6.QtGui import QGuiApplication
         from rx_qt_screens import screens
-        owner = self.parent()
+        owner = self.owner()
         cur = owner.screen_choice() if hasattr(owner, "screen_choice") else ""
         items: list[tuple[Any, ...]] = [("", _("Tam, gdzie okno było ostatnio"))]       # (key, label[, icon])
         for n, (key, sc) in enumerate(screens(), 1):
@@ -348,7 +357,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.master_pad = Combo()
         self._master_touched = False
         self.master_pad.changed.connect(lambda _v: setattr(self, "_master_touched", True))
-        self.claim = QCheckBox(_("Przejęcie na padzie: PS + R3 przez {s} s").format(s=_claim_s()))
+        self.claim = ToggleRow(_("Przejęcie na padzie: PS + R3 przez {s} s").format(s=_claim_s()))
         self.claim.setIcon(icon("r3"))
         who = group(_("PAD MASTER"),
                     label(_("Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
@@ -360,7 +369,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.features = {}
         boxes = []
         for k, (text, ic) in MASTER_FEATURES.items():
-            cb = QCheckBox(_(text))
+            cb = ToggleRow(_(text))
             cb.setIcon(icon(ic))
             self.features[k] = cb
             boxes.append(cb)
@@ -389,8 +398,22 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     # ---------- lightbar ----------
     # ---------- Wake-on-LAN ----------
     # ---------- data ----------
+    def _cancel(self) -> None:
+        """Cancel: close the window, or (embedded) ask the main window to go back to the pad view."""
+        if self.embedded:
+            self.dismissed.emit()
+        else:
+            self.close()
+
     def present(self) -> None:
-        """Show the window; a freshly opened one holds the running configuration's values (not a previous, cancelled edit)."""
+        """Show the window; a freshly opened one holds the running configuration's values (not a previous, cancelled edit).
+
+        Embedded, the main window shows the page itself (``dismissed`` / its settings button bring it back); here only the values
+        are loaded.
+        """
+        if self.embedded:
+            self.reload()
+            return
         if not self.isVisible():
             self.reload()
             self._fit()
@@ -410,7 +433,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         if self.isVisible():
             self._frame = self.frameGeometry().size() - self.geometry().size()
         frame = self._frame if self._frame is not None else FRAME_GUESS
-        owner = self.parent()
+        owner = self.owner()
         scr = (owner.screen() if owner is not None else None) or self.screen() or QApplication.primaryScreen()
         area = scr.availableGeometry()
         size = PREF_SIZE.boundedTo(area.size() - frame - QSize(FIT_MARGIN, FIT_MARGIN)).expandedTo(self.minimumSizeHint())
@@ -454,7 +477,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.tv_res.set_data("{}x{}".format(*res))
         self.tv_scale.set_data(cfg.tv_scale)
         self.apps.setPlainText("\n".join(cfg.allowed_apps))
-        owner = self.parent()
+        owner = self.owner()
         self._load_window(owner)
         self.lang.set_data(rx_settings.cur.ui.lang)
         self._load_pads_view(rx_settings.cur.ui)
@@ -661,7 +684,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         # a socket address / port, a window start option or the slot count
         restart_changed = self._restart_changed(new.general) or self._slots_changed(new.vpad)
         rx_settings.apply(new)
-        owner = self.parent()
+        owner = self.owner()
         if hasattr(owner, "set_screen_choice"):
             # both setters re-place the window and raise it, so call them only for what actually changed
             screen = self.screen_box.currentData() or ""
@@ -688,6 +711,10 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._stop_capture()
         self.saved.emit()
 
+    def owner(self) -> Any:
+        """The main window: the parent of the dialog form, the window holding the page when embedded."""
+        return self.window() if self.embedded else self.parentWidget()
+
     def _status(self, text: str, level: str = "") -> None:
         """Show a status message with a level style."""
         self.status.setText(text)
@@ -696,6 +723,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def hideEvent(self, e: QHideEvent) -> None:
         """On hiding: stop a pad button capture, the HIDMaestro status timer, the Sender tab's refresh and a running pairing."""
         super().hideEvent(e)
+        if not isValid(self._hm_timer):       # the page hides while the window is being destroyed: its children are gone
+            return
         if self._cap_timer.isActive():
             self._stop_capture()
         self._hm_timer.stop()

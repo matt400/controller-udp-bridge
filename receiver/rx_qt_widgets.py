@@ -1,8 +1,9 @@
 """Receiver: small window widgets.
 
-A slider with a value, a button with confirmation, an animated progress ring, a battery bar, a switch, a collapsible
-"Advanced" section, tabs in a column on the left, a frame floating over the pad drawing (the live previews), a latency
-segment bar, the sender pill that shows the sender device's battery.
+A slider with a value (also inline in a row), a button with confirmation, an animated progress ring, a battery bar, a switch and
+its row (``ToggleRow``, ``setting_row`` for any control, ``titled`` for a heading block), a collapsible "Advanced" section, tabs
+in a column on the left, a frame floating over the pad drawing (the live previews), a latency segment bar, the sender pill that
+shows the sender device's battery.
 """
 import html
 import math
@@ -11,11 +12,11 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSlider,
-                               QStackedWidget, QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
+                               QSlider, QStackedWidget, QToolTip, QVBoxLayout, QWidget)
 
-from rx_qt_style import ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
+from rx_qt_style import ACCENT, ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:
@@ -114,6 +115,19 @@ def group(title: str, *items: QWidget | QLayout) -> QFrame:
     return box
 
 
+def titled(title: str, frame: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
+    """A block of the PC panels without a frame: a small caps heading, then the content added to the returned layout.
+
+    `frame` lets the caller keep its own widget as the block (e.g. one that is shown or hidden as a whole).
+    """
+    box = frame if frame is not None else QWidget()
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(px(8))
+    lay.addWidget(label(title, "h2"))
+    return box, lay
+
+
 def section(icon_name: str, title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
     """A card of a narrow side panel: an icon + heading row, then the content added to the returned layout.
 
@@ -160,6 +174,121 @@ def field(caption: str, widget: QWidget) -> QWidget:
     lay.addWidget(label(caption, "dim", wrap=True))
     lay.addWidget(widget)
     return w
+
+
+def setting_row(caption: str, control: QWidget, tip: str = "") -> QFrame:
+    """One row of the PC editor: the caption on the left, the control (a list, a button) on the right; ``tip`` shows on hover."""
+    row = QFrame()
+    row.setObjectName("row")
+    lay = QHBoxLayout(row)
+    lay.setContentsMargins(px(12), px(4), px(8), px(4))
+    lay.setSpacing(px(10))
+    lay.addWidget(label(caption, wrap=True), 1)
+    control.setMinimumWidth(px(140))
+    control.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+    lay.addWidget(control)
+    if tip:
+        row.setToolTip(plain_tip(tip))
+    return row
+
+
+class Switch(QCheckBox):
+    """An on / off switch: a pill with a knob. A QCheckBox underneath, so ``toggled``, ``isChecked`` and ``setChecked`` work as usual."""
+
+    W, H = 36, 20
+
+    def __init__(self) -> None:
+        """An unchecked switch that takes the keyboard / pad focus like a button."""
+        super().__init__()
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self) -> QSize:
+        """The pill at the current scale."""
+        return QSize(px(self.W), px(self.H))
+
+    def hitButton(self, pos: QPoint) -> bool:
+        """The whole pill reacts, not just the (invisible) indicator."""
+        return bool(self.rect().contains(pos))
+
+    def paintEvent(self, e: QPaintEvent) -> None:
+        """The track (accent when on), the knob and a ring while focused."""
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        on, live = self.isChecked(), self.isEnabled()
+        track = QColor(ACCENT if on else LINE)
+        if not live:
+            track = QColor(MUTED if on else LINE)
+            track.setAlphaF(0.6)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QPen(QColor(ACCENT_HI), 1.5) if self.hasFocus() else Qt.PenStyle.NoPen)
+        p.setBrush(track)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        d = r.height() - 6
+        x = r.right() - 3 - d if on else r.left() + 3
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ffffff") if live else QColor(DIM))
+        p.drawEllipse(QRectF(x, r.top() + 3, d, d))
+
+
+class ToggleRow(QFrame):
+    """A row of the PC editor with a switch: the caption on the left, the switch on the right (a click anywhere on the row toggles it).
+
+    Has the QCheckBox calls the editor pages use (``toggled``, ``isChecked``, ``setChecked``, ``click``), so it replaces one as it is.
+    """
+
+    toggled = Signal(bool)
+
+    def __init__(self, caption: str, tip: str = "") -> None:
+        """A row with the caption and a switch (off); ``tip`` = the description on hover."""
+        super().__init__()
+        self.setObjectName("row")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.title = label(caption, wrap=True)
+        self.switch = Switch()
+        self.pic = QLabel()                    # the small picture in front of the caption (setIcon), hidden without one
+        self.pic.hide()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(px(12), px(6), px(10), px(6))
+        lay.setSpacing(px(10))
+        lay.addWidget(self.pic)
+        lay.addWidget(self.title, 1)
+        lay.addWidget(self.switch)
+        self.switch.toggled.connect(self.toggled)
+        if tip:
+            self.setToolTip(plain_tip(tip))
+
+    def isChecked(self) -> bool:
+        """Whether the switch is on."""
+        return bool(self.switch.isChecked())
+
+    def toggle(self) -> None:
+        """Flip the switch (as QCheckBox.toggle)."""
+        self.switch.toggle()
+
+    def setIcon(self, ic: QIcon) -> None:
+        """Show an icon in front of the caption (as QCheckBox.setIcon)."""
+        self.pic.setPixmap(ic.pixmap(px(20), px(20)))
+        self.pic.show()
+
+    def text(self) -> str:
+        """The caption."""
+        return self.title.text()
+
+    def setChecked(self, on: bool) -> None:
+        """Set the switch (emits ``toggled`` when it changed, unless signals are blocked on this row)."""
+        self.switch.setChecked(on)
+
+    def click(self) -> None:
+        """Toggle as a click would."""
+        self.switch.click()
+
+    def mouseReleaseEvent(self, e: QMouseEvent) -> None:
+        """A click on the caption toggles too (the switch itself is a small target)."""
+        if e.button() == Qt.MouseButton.LeftButton and self.isEnabled() and self.rect().contains(e.position().toPoint()):
+            self.switch.click()
+        super().mouseReleaseEvent(e)
 
 
 def input_items(names: Iterable[str], text: bool = False) -> list[tuple[str, str, str]]:
@@ -254,20 +383,37 @@ class _Slider(_FocusWheel, QSlider):
     """A slider that reacts to the wheel only when focused, so scrolling a panel does not change values."""
 
 
-class SliderRow(QWidget):
-    """A caption + value above a slider. Values are in display units; unit: "%", "x" (e.g. 1.25×), "ms" or ""."""
+class SliderRow(QFrame):
+    """A caption + value above a slider (or, ``inline``, one row of the PC editor: caption, slider and value side by side).
+
+    Values are in display units; unit: "%", "x" (e.g. 1.25×), "ms" or "".
+    """
 
     changed = Signal(float)      # only after a user move, not after set()
 
-    def __init__(self, caption: str, lo: float, hi: float, step: float, unit: str = "", fmt: Callable[[float], str] | None = None) -> None:
+    def __init__(self, caption: str, lo: float, hi: float, step: float, unit: str = "", fmt: Callable[[float], str] | None = None,
+                 inline: bool = False) -> None:
         """A slider over lo..hi (display units) in steps of `step`; `fmt` replaces the unit in the value text."""
         super().__init__()
         self.lo, self.step, self.unit, self.fmt = lo, step, unit, fmt   # fmt(v) -> the value text (instead of unit)
-        self.title, self.val = label(caption, "dim", wrap=True), label("", "val")
+        self.title, self.val = label(caption, None if inline else "dim", wrap=True), label("", "val")
         self.slider = _Slider(Qt.Orientation.Horizontal)
         self.slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.slider.setRange(0, round((hi - lo) / step))
         self.slider.valueChanged.connect(self._moved)
+        if inline:
+            self.setObjectName("row")
+            row = QHBoxLayout(self)
+            row.setContentsMargins(px(12), px(5), px(10), px(5))
+            row.setSpacing(px(10))
+            self.slider.setMinimumWidth(px(84))
+            self.slider.setMaximumWidth(px(100))
+            self.val.setMinimumWidth(px(46))
+            self.val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(self.title, 1)
+            row.addWidget(self.slider)
+            row.addWidget(self.val)
+            return
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)

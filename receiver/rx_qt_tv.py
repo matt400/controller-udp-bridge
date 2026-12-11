@@ -65,7 +65,7 @@ def move_focus(root: QWidget, forward: bool, scope: QWidget | None = None) -> QW
     if focus is not None and focus.window() is root:
         start = focus
     w = start
-    for _ in range(1000):
+    for _ in range(20000):
         nxt = w.nextInFocusChain() if forward else w.previousInFocusChain()
         if nxt is None or nxt is start:      # around the whole chain (or a widget outside any chain)
             return None

@@ -68,20 +68,6 @@ from rx_qt_widgets import (PREVIEW_GAP, BatteryPill, ConfirmButton, ProgressRing
 
 LIVE_MS, SLOW_MS, APPLY_MS = 33, 400, 150
 NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers the profile status
-TAB_EDGE = 5            # [px] the editor tabs sit this close to the left edge of the right column; the rest is indented by the difference
-TAB_INDENT = 14 - TAB_EDGE
-
-
-def _indent(host: QWidget | QVBoxLayout) -> QVBoxLayout:
-    """A vertical box with the left indent that keeps the column's content where the 14 px margin put it (the tabs go further left).
-
-    `host` is a widget (the box becomes its layout) or a layout (the box is added to it).
-    """
-    box = QVBoxLayout(host) if isinstance(host, QWidget) else QVBoxLayout()
-    box.setContentsMargins(px(TAB_INDENT), 0, 0, 0)
-    if not isinstance(host, QWidget):
-        host.addLayout(box)
-    return box
 
 
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
@@ -262,7 +248,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def _stage_info(self, stage: QWidget) -> None:
         """The sender state and the version in the top-left corner of the stage (the old header's content), the hint at its bottom."""
-        box = QWidget(stage)
+        box = self.stage_box = QWidget(stage)       # hidden in the Test view: the stage is small there and the pill would cover L2
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(px(8))
@@ -299,7 +285,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.fs_btn = icon_button("fullscreen", _("Pełny ekran (F11)"))
         self.fs_btn.clicked.connect(self.toggle_fullscreen)
         self.settings_btn = icon_button("gear", _("Ustawienia") + " - " + _("Tryb konsoli, mysz touchpada, pad master, okno, język"))
-        self.settings_btn.clicked.connect(self.open_settings)
+        self.settings_btn.setCheckable(True)
+        self.settings_btn.clicked.connect(self.toggle_settings)
         self.update_btn = ConfirmButton(_("Aktualizuj"), _("Aktualizować?"), iconic="update", compact=True,
                                         tip=_("Aktualizuj") + " - " + _("Pobiera nową wersję z GitHuba (git pull) dla "
                                                                         "receivera i nadajnika; oba uruchamiają się od nowa"))
@@ -439,6 +426,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """The centre: the pad stage and, under it, the bar with the profile, the remap chips and the Result / Physical / Test switch."""
         lay = QVBoxLayout()
         lay.setSpacing(px(T.PC.gap))
+        self.center_lay = lay
         self.pad = PadView()
         self.pad.part_clicked.connect(self.on_part)
         self.pad_lay = lay                       # the Console layout borrows the pad drawing and gives it back here
@@ -462,7 +450,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         return lay
 
     def _build_tabs(self) -> None:
-        """The profile editor's tabs (Selected, Rumble, Gyro, Accessibility, Changes), vertical on the left edge of the column."""
+        """The profile editor's tabs (Selected, Rumble, Gyro, Accessibility, Changes): pills in a row on top of the column."""
         self.part_page, self.rumble_page, self.gyro_page = PartPage(self.ed), RumblePage(self.ed), GyroPage(self.ed)
         self.changes_page = ChangesPage(self.ed)
         self.access_page = AccessPanel()        # per pad, not per profile; its range ring is drawn in the Test view's stick scope
@@ -470,9 +458,9 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.access_page.busy_changed.connect(lambda _busy: self.sync_block())     # the wizard locks the output to the game
         self.access_scroll = scrolled(self.access_page)
         self.tabs = QTabWidget()
-        self.tabs.setTabPosition(QTabWidget.TabPosition.West)       # vertical tabs on the left edge of the column
-        self.tabs.tabBar().setExpanding(False)                       # packed at the top, not stretched over the whole height
+        self.tabs.tabBar().setExpanding(False)                       # packed on the left, not stretched over the whole width
         self.tabs.tabBar().setDrawBase(False)
+        self.tabs.tabBar().setUsesScrollButtons(False)
         for page, name in ((self.part_page, _("Wybrane")), (self.rumble_page, _("Wibracje")), (self.gyro_page, _("Gyro")),
                            (self.access_scroll, _("Dostępność")), (self.changes_page, _("Zmiany"))):
             self.tabs.addTab(page, name)
@@ -490,7 +478,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.right_stack = panel.stack           # 0 = the editor, 1 = the Test panel, 2 = the pad details
         edit = QWidget()
         lay = QVBoxLayout(edit)
-        lay.setContentsMargins(px(TAB_EDGE), 0, px(14), px(14))      # the tabs nearly touch the left edge, the rest is indented
+        lay.setContentsMargins(px(12), px(12), px(12), px(12))
         lay.setSpacing(px(10))
         self.right_stack.addWidget(edit)
         self.test_panel = TestPanel(str(self.settings.value("test_block", "true")).lower() == "true")
@@ -498,15 +486,17 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.test_panel.selftest.busy_changed.connect(lambda _busy: self.sync_block())
         test_box = QWidget()
         test_lay = QVBoxLayout(test_box)
-        test_lay.setContentsMargins(px(TAB_EDGE), 0, px(14), px(14))
+        test_lay.setContentsMargins(px(14), px(8), px(14), px(14))
         self.test_hint = label("", "dim", wrap=True)      # what the Test view does and how to leave it (it used to sit under the pad)
-        _indent(test_lay).addWidget(self.test_hint)
-        _indent(test_lay).addWidget(self.test_panel, 1)
+        test_lay.addWidget(self.test_hint)
+        test_lay.addWidget(self.test_panel, 1)
         self.right_stack.addWidget(test_box)
+        self.center_lay.insertWidget(1, self.test_panel.motion_card)     # the motion charts under the pad drawing (Test view only)
+        self.test_panel.motion_card.hide()
         self._build_tabs()
         lay.addWidget(self.tabs, 1)
         self.status = label("", wrap=True)
-        _indent(lay).addWidget(self.status)
+        lay.addWidget(self.status)
         row = QHBoxLayout()
         row.setSpacing(px(8))
         self.save_btn = button(_("Zapisz"), primary=True)
@@ -517,7 +507,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.revert_btn.clicked.connect(self.revert)
         row.addWidget(self.save_btn, 1)
         row.addWidget(self.revert_btn)
-        _indent(lay).addLayout(row)
+        lay.addLayout(row)
         self.right_stack.addWidget(self._details_page())
         return panel
 
@@ -546,10 +536,10 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def open_panel(self, page: str) -> None:
         """Open the side panel on a page: "edit", "test" or "details"."""
-        index, title, width = {"edit": (0, _("Edytor profilu"), T.PC.editor), "test": (1, _("Test"), T.PC.editor),
+        index, title, width = {"edit": (0, _("Edytor profilu"), self._editor_width()), "test": (1, _("Test"), T.PC.editor_wide),
                                "details": (2, _("Szczegóły pada"), T.PC.panel)}[page]
         self.panel_page = page
-        self.right_col.show_page(index, px(width), title, closable=page != "test")
+        self.right_col.show_page(index, px(width), title, closable=page != "test", titled=page != "edit")
 
     def close_panel(self) -> None:
         """Close the side panel (not in the Test view, where the panel is the view) and drop the selected pad part."""
@@ -701,14 +691,41 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.settings.sync()
 
     def open_settings(self) -> None:
-        """Open the settings window (created on first use)."""
-        if self.settings_dlg is None:
-            self.settings_dlg = ConsoleSettings(self)
-            self.settings_dlg.saved.connect(self.restart)
-            self.settings_dlg.elevate.connect(lambda: self.restart(admin=True))
-            self.settings_dlg.restart.connect(self.restart)
-            self.settings_dlg.applied.connect(self.slow_tick)
-        self.settings_dlg.present()
+        """Open the settings (created on first use): a page of this window, or a window of its own (full screen, Console layout)."""
+        embedded = not self.fullscreen() and self.ui_mode != "console"
+        dlg = self.settings_dlg
+        if dlg is not None and dlg.embedded != embedded:       # the other form was asked for (full screen was switched): build it anew
+            dlg.hide()
+            self.main_stack.removeWidget(dlg)
+            dlg.deleteLater()
+            self.settings_dlg = dlg = None
+        if dlg is None:
+            self.settings_dlg = dlg = ConsoleSettings(self, embedded=embedded)
+            dlg.saved.connect(self.restart)
+            dlg.elevate.connect(lambda: self.restart(admin=True))
+            dlg.restart.connect(self.restart)
+            dlg.applied.connect(self.slow_tick)
+            if embedded:
+                dlg.dismissed.connect(self.close_settings)
+                self.main_stack.addWidget(dlg)
+        dlg.present()
+        if embedded:
+            if self.diag_btn.isChecked():
+                self.diag_btn.setChecked(False)
+            self.main_stack.setCurrentWidget(dlg)
+            self.settings_btn.setChecked(True)
+
+    def close_settings(self) -> None:
+        """Leave the embedded settings page for the pad view (the changes that were not saved are dropped, as a closed window does)."""
+        self.main_stack.setCurrentIndex(0)
+        self.settings_btn.setChecked(False)
+
+    def toggle_settings(self) -> None:
+        """The Settings icon: open the page, or - while it is shown - go back."""
+        if self.settings_dlg is not None and self.settings_dlg.embedded and self.main_stack.currentWidget() is self.settings_dlg:
+            self.close_settings()
+        else:
+            self.open_settings()
 
     def open_settings_page(self, index: int) -> None:
         """Open the settings window on the tab number ``index`` (the Console layout's Settings categories)."""
@@ -789,6 +806,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def show_diag(self, on: bool) -> None:
         """The Diagnostics icon: swap the pad drawing + editor for the diagnostics tab (and back)."""
+        if on:
+            self.settings_btn.setChecked(False)
         self.main_stack.setCurrentIndex(1 if on else 0)
         if on:
             self.diag_page.refresh()
@@ -796,8 +815,17 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
                                  _("Diagnostyka") + " - " + _("Opóźnienie, jitter i straty pakietów w sieci oraz jakość "
                                                               "łącza Bluetooth każdego pada na żywo"))
 
+    def _editor_width(self) -> int:
+        """The editor panel's width [px at scale 1]: the Gyro tab has many options, so it gets two columns."""
+        return T.PC.editor_wide if self.tabs.currentWidget() is self.gyro_page else T.PC.editor
+
     def on_tab(self, i: int) -> None:
-        """Another editor tab: entering Dostępność reloads the stored values, leaving it saves an edit and stops the wizard."""
+        """Another editor tab: sets the panel width (Gyro = two columns).
+
+        Entering Dostępność reloads the stored values, leaving it saves an edit and stops the wizard.
+        """
+        if self.panel_page == "edit":
+            self.right_col.setFixedWidth(px(self._editor_width()))
         if self.tabs.widget(i) is self.access_scroll:
             self.access_page.refresh()
         else:
@@ -858,6 +886,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
                     self.close_panel()
         self.pad_hint.setText("" if test else hint)
         self.test_hint.setText(hint if test else "")
+        self.test_panel.motion_card.setVisible(test)
+        self.stage_box.setVisible(not test)
 
     def sync_block(self) -> None:
         """The output lock to the game.

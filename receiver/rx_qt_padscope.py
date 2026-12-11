@@ -7,10 +7,10 @@ keeps the data and decides when an entry comes into being (a copy of the default
 from collections.abc import Sequence
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from rx_i18n import _
-from rx_qt_widgets import Combo, icon_button, label
+from rx_qt_widgets import Combo, ToggleRow, icon_button, label
 from rx_settings import DEFAULT_PAD
 
 
@@ -25,7 +25,7 @@ class PadScope(QWidget):
         super().__init__()
         self.pads = Combo()
         self.pads.changed.connect(self._picked)
-        self.use_default = QCheckBox(_("Ustawienia domyślne"))
+        self.use_default = ToggleRow(_("Ustawienia domyślne"))
         self.use_default.setToolTip(_("Włączone: edytujesz ustawienia, które dostają pady bez własnego. Wyłączone: edytujesz wybrany pad."))
         self.use_default.toggled.connect(self._toggled)
         self.drop = icon_button("reset", _("Przywróć ustawienia domyślne dla tego pada"), 16)

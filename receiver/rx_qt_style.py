@@ -65,6 +65,9 @@ QFrame#card[selected="true"] {{ border: 1px solid {ACCENT}; background: {CARD_HI
 QFrame#card[low="true"] {{ border: 1px solid {BAD}; }}
 QFrame#card[off="true"] {{ background: transparent; border: 1px dashed {BORDER}; }}
 QFrame#row {{ background: {TRACK}; border-radius: {p(T.PC.r_row)}; }}
+QFrame#row QComboBox {{ background: {BG}; border-color: {BG}; }}
+QFrame#row QComboBox:hover, QFrame#row QComboBox:focus {{ border-color: {ACCENT}; }}
+QLabel[box="true"] {{ border: 1px solid {WARN}; background: {T.WARN_BG}; border-radius: {p(T.PC.r_row)}; padding: {p(8)} {p(10)}; }}
 QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_panel)}; }}
 QFrame#drawer {{ background: {CARD}; border-left: 1px solid {LINE}; }}
 QWidget#scrim {{ background: rgba(0, 0, 0, 120); }}
@@ -149,11 +152,10 @@ QSlider::handle:horizontal:hover, QSlider::handle:horizontal:focus {{ border-col
 
 QTabWidget::pane {{ border: none; }}
 QTabBar {{ background: transparent; }}
-QTabBar::tab {{ background: transparent; color: {DIM}; padding: {p(6)} {p(12)}; margin-right: {p(4)}; border-radius: {p(8)};
-               border: 1px solid transparent; }}
-QTabBar::tab:left {{ margin: 0 {p(10)} {p(2)} 0; padding: {p(8)} {p(4)}; font-size: {p(12)}; }}
+QTabBar::tab {{ background: transparent; color: {DIM}; padding: {p(5)} {p(8)}; margin-right: {p(1)}; border-radius: {p(14)};
+               font-size: {p(12)}; border: 1px solid transparent; font-weight: 600; }}
 QTabBar::tab:hover {{ color: {FG}; background: {TRACK}; }}
-QTabBar::tab:selected {{ background: {TRACK}; color: {FG}; border-color: {LINE}; font-weight: 600; }}
+QTabBar::tab:selected {{ background: {ACCENT}; color: {T.WHITE}; border-color: {ACCENT}; }}
 
 QScrollArea {{ border: none; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: {p(8)}; margin: 0; }}

@@ -88,7 +88,7 @@ ok("pad cards: link, battery, low level, game profile, power-off on the second c
 # ---------- click on a part -> editor; sliders work live ----------
 S.set_game(None)
 click_part("right_stick"); assert win.part == "right_stick" and win.part_page.stack.currentIndex() == 2
-click_part("r2"); assert win.part_page.stack.currentIndex() == 1 and win.part_page.title.text() == "R2 (trigger)" and win.part_page.trig.isVisible()
+click_part("r2"); assert win.part_page.stack.currentIndex() == 1 and win.part_page.title.text() == "R2 (TRIGGER)" and win.part_page.trig.isVisible()
 # trigger effect: mode (pad profile: no "as in the pad profile"), mode sliders, profile, badge, warnings
 pp, rp = win.part_page, win.rumble_page
 modes = [pp.fx_mode.itemData(k) for k in range(pp.fx_mode.count())]
@@ -156,7 +156,7 @@ win.tabs.setCurrentIndex(2)
 gp = win.gyro_page   # the aiming settings sit in a category that starts collapsed
 assert not gp.aim_cat.is_open()
 gp.aim_cat.set_open(True)
-assert not gp.body.isVisibleTo(gp) and gp.off_hint.isVisibleTo(gp)
+assert not gp.body.isVisibleTo(gp) and gp.mode_row.toolTip(), "off: the options are hidden, the hint is the row's tooltip"
 win.gyro_page.mode.changed.emit("stick"); win.gyro_page.hold.changed.emit("l2"); pump(20)
 assert gp.body.isVisibleTo(gp) and gp.anti.isVisibleTo(gp)
 win.gyro_page.sens.slider.setValue(round((1.75 - 0.1) / 0.05)); pump(300)

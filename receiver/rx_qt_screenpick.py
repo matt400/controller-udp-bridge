@@ -8,12 +8,13 @@ from collections.abc import Sequence
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QResizeEvent
-from PySide6.QtWidgets import QButtonGroup, QCheckBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QPushButton, QVBoxLayout, QWidget
 
 import rx_display
 from rx_display import Monitor
 from rx_i18n import _
 from rx_qt_style import ACCENT, ACCENT_HI, LINE, TRACK
+from rx_qt_widgets import ToggleRow
 
 MAP_HEIGHT = 150
 GAP = 6                           # px between two neighbouring rectangles
@@ -79,8 +80,8 @@ class ScreenPicker(QWidget):
         """An empty picker; load() fills it."""
         super().__init__()
         self._value = ""
-        self.auto = QCheckBox(_("Automatycznie (drugi ekran, jak w Windows)"))
-        self.auto.clicked.connect(lambda _on: self._pick(""))
+        self.auto = ToggleRow(_("Automatycznie (drugi ekran, jak w Windows)"))
+        self.auto.switch.clicked.connect(lambda _on: self._pick(""))
         self.map = _Map()
         self._group = QButtonGroup(self)
         self._group.setExclusive(False)

@@ -16,15 +16,15 @@ from typing import Any
 
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
 import rx_buttons as B
 import rx_gstick as G
 from rx_gstick_io import runner
 from rx_i18n import _
 from rx_qt_style import ACCENT, BAD, CARD, LINE
-from rx_qt_widgets import (PREVIEW_IDLE, PREVIEW_VIEW_PX, Collapsible, Combo, PreviewFrame, SliderRow, button, draw_output_marker,
-                           field, input_items, label)
+from rx_qt_widgets import (PREVIEW_IDLE, PREVIEW_VIEW_PX, Collapsible, Combo, PreviewFrame, SliderRow, ToggleRow, button,
+                           draw_output_marker, input_items, label, setting_row)
 
 MSG_S = 4.0
 SAVE_DELAY_MS = 300      # settings are written this long after the last edit (a slider drag = one write)
@@ -105,49 +105,41 @@ class TiltSection(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
         # every category is a collapsed section; the live preview is its own one, so it only runs while it is open
-        self.on = QCheckBox(_("Włącz (dla tego pada)"))
+        self.on = ToggleRow(_("Włącz (dla tego pada)"), _("Przechyl pada: przód w dół = gałka w górę, na bok = gałka w bok. Gałka na "
+                                                           "rysunku pada porusza się razem z nim."))
         self.on.toggled.connect(lambda v: self._set(enabled=v))
         self.target = Combo([(k, _(v)) for k, v in G.TARGETS.items()])
         self.target.changed.connect(lambda v: self._set(target=v))
         self.clutch = Combo([("always", _("Zawsze")), *input_items(B.INPUTS, text=True)])
         self.clutch.changed.connect(lambda v: self._set(clutch=v))
-        inv = QHBoxLayout()
-        self.inv_p, self.inv_r = QCheckBox(_("Odwróć pitch")), QCheckBox(_("Odwróć roll"))
+        self.inv_p, self.inv_r = ToggleRow(_("Odwróć pitch")), ToggleRow(_("Odwróć roll"))
         self.inv_p.toggled.connect(lambda v: self._set(invert_pitch=v))
         self.inv_r.toggled.connect(lambda v: self._set(invert_roll=v))
-        inv.addWidget(self.inv_p)
-        inv.addWidget(self.inv_r)
-        inv.addStretch(1)
         self.cal = button(_("Ustaw środek"))
         self.cal.setToolTip(_("Bieżące położenie pada staje się środkiem (0, 0) - trzymaj pada nieruchomo"))
         self.cal.clicked.connect(self._calibrate)
-        self.cal_reset = button(_("Zeruj środek"), small=True)
+        self.cal_reset = button(_("Zeruj środek"))
         self.cal_reset.clicked.connect(lambda: self._set(center=None))
-        cal_row = QHBoxLayout()
-        cal_row.addWidget(self.cal, 1)
-        cal_row.addWidget(self.cal_reset)
         self.cal_note = label("", "dim", wrap=True)
         self.sl: dict[str, SliderRow] = {}
         self.curve = Combo([(k, _(v)) for k, v in G.CURVES.items()])
         self.curve.changed.connect(lambda v: self._set(curve=v))
         self.sprint = Combo([("none", _("Brak")), *input_items([n for n in G.SPRINTS if n != "none"], text=True)])
         self.sprint.changed.connect(lambda v: self._set(sprint=v))
-        self.focus = QCheckBox(_("Zeruj po zmianie okna"))
-        self.focus.setToolTip(_("Zeruje gałkę, gdy na pierwszym planie zmieni się program"))
+        self.focus = ToggleRow(_("Zeruj po zmianie okna"), _("Zeruje gałkę, gdy na pierwszym planie zmieni się program"))
         self.focus.toggled.connect(lambda v: self._set(focus_release=v))
         self.feedback = Combo([(k, _(v)) for k, v in G.FEEDBACKS.items()])
         self.feedback.changed.connect(lambda v: self._set(feedback=v))
         self.cats = [
-            Collapsible(_("PRZECHYŁ: PODSTAWOWE"), self.on,
-                        label(_("Przechyl pada: przód w dół = gałka w górę, na bok = gałka w bok. Gałka na rysunku pada porusza się "
-                                "razem z nim."), "dim", wrap=True), field(_("Zastępuje wejście pada"), self.target),
-                        field(_("Aktywne (sprzęgło)"), self.clutch), inv, cal_row, self.cal_note),
+            Collapsible(_("PRZECHYŁ: PODSTAWOWE"), self.on, setting_row(_("Zastępuje wejście pada"), self.target),
+                        setting_row(_("Aktywne (sprzęgło)"), self.clutch), self.inv_p, self.inv_r, self.cal, self.cal_reset,
+                        self.cal_note),
             Collapsible(_("PRZECHYŁ: ZAKRES I FILTR"), self._slider("deadzone"), self._slider("outer"), self._slider("smoothing"),
-                        self._slider("ratio"), field(_("Krzywa odpowiedzi"), self.curve)),
+                        self._slider("ratio"), setting_row(_("Krzywa odpowiedzi"), self.curve)),
             Collapsible(_("PRZECHYŁ: AUTOMATYKA"), self._slider("idle_s"), self._slider("delta"),
-                        field(_("Przycisk na skraju zakresu"), self.sprint), self._slider("sprint_at"), self.focus),
+                        setting_row(_("Przycisk na skraju zakresu"), self.sprint), self._slider("sprint_at"), self.focus),
             Collapsible(_("PRZECHYŁ: SYGNAŁ ZWROTNY"),
-                        field(_("Sygnał przy skraju zakresu i powrocie do środka"), self.feedback)),
+                        setting_row(_("Sygnał przy skraju zakresu i powrocie do środka"), self.feedback)),
         ]
         for c in self.cats:
             lay.addWidget(c)
@@ -160,7 +152,7 @@ class TiltSection(QWidget):
                     "delta": (_("Najmniejsza wysyłana zmiana"), "%", 0.1), "sprint_at": (_("Przycisk od tylu % zasięgu"), "%", 1)}
         caption, unit, step = captions[name]
         lo, hi = G.LIMITS[name]
-        row = SliderRow(caption, lo, hi, step, fmt=self._fmt(unit))
+        row = SliderRow(caption, lo, hi, step, fmt=self._fmt(unit), inline=True)
         row.changed.connect(lambda v, n=name: self._set(**{n: round(v, 3)}))
         self.sl[name] = row
         return row

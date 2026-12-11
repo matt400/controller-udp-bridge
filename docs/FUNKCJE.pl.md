@@ -101,6 +101,11 @@
     Bluetooth, skróty pada, dziennik zdarzeń | pełny ekran, ustawienia | (na dole) aktualizuj, restart, zakończ - opis
     w podpowiedzi. Aktualizacja, restart i zakończenie nadal wymagają drugiego kliknięcia (czerwony przycisk, pytanie
     w podpowiedzi). Pigułka nadajnika jest w rogu sceny z padem;
+  - **Ustawienia** (ikona zębatki, drugie kliknięcie wraca) otwierają się jako strona głównego okna - pasek ikon i pasek
+    padów zostają - z sekcjami w jednej do trzech kolumn zależnie od szerokości i przełącznikami zamiast pól wyboru;
+    Zapisz / Anuluj jak dotąd. W pełnym ekranie (tryb TV) zostają osobnym oknem, sterowanym padem;
+  - wiersze **edytora** są zwarte: przełącznik albo suwak z wartością w jednym wierszu, długie objaśnienia w podpowiedziach,
+    karta Gyro i widok Test mają dwie kolumny, wykresy ruchu widoku Test są pod padem;
   - **Diagnostyka** (pierwsza ikona menu bocznego): monitorowanie łącza na żywo w osobnej zakładce. Górna karta to
     łącze sieciowe z nadajnikiem: opóźnienie (RTT), jitter (RFC 3550, z pingów nadajnika, bez wspólnego zegara),
     utrata pakietów (luki w numeracji) z sumami utraconych / spóźnionych / zdublowanych, pakiety stanu na sekundę.

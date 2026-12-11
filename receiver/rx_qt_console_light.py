@@ -5,7 +5,7 @@ from typing import Any
 
 from rx_i18n import _
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QHBoxLayout, QLayout, QLineEdit,
+from PySide6.QtWidgets import (QColorDialog, QHBoxLayout, QLayout, QLineEdit,
                                QWidget)
 
 import rx_lightbar
@@ -16,7 +16,7 @@ from rx_qt_icons import icon
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, button, field, group, icon_button, icon_label, input_items,
+from rx_qt_widgets import (Combo, ToggleRow, button, field, group, icon_button, icon_label, input_items,
                            label, pair)
 from rx_settings import (DEFAULT_PAD, LIGHT_MODES, LOW_PCT, WOL_BUTTONS, WOL_HOLD_MS, LightbarConfig,
                          PadLight, WolConfig)
@@ -53,9 +53,9 @@ class LightWolTabs(TabBase):
         colors.setSpacing(8)
         colors.addWidget(self.light_color, 1)
         colors.addWidget(reset_color)
-        self.light_blink = QCheckBox(_("Miganie na czerwono przy niskiej baterii (także w grze)"))
+        self.light_blink = ToggleRow(_("Miganie na czerwono przy niskiej baterii (także w grze)"))
         self.light_blink.toggled.connect(self._light_edited)
-        self.light_game = QCheckBox(_("Gra może zmienić kolor (tylko w trakcie gry; wyłączone = zawsze ten kolor)"))
+        self.light_game = ToggleRow(_("Gra może zmienić kolor (tylko w trakcie gry; wyłączone = zawsze ten kolor)"))
         self.light_game.toggled.connect(self._light_edited)
         pad = group(_("KOLOR LIGHTBARA"),
                     label(_("Poza grą (pulpit, Steam, launchery - lista w Trybie konsoli) zawsze świeci ten kolor. W grze "
@@ -135,7 +135,7 @@ class LightWolTabs(TabBase):
 
     def _wol_tab(self) -> list[QWidget | QLayout]:
         """The Wake-on-LAN tab: enable, the pad combination and hold time, and the MAC / broadcast addresses."""
-        self.wol_on = QCheckBox(_("Budzenie komputera z pada"))
+        self.wol_on = ToggleRow(_("Budzenie komputera z pada"))
         self.wol_on.setIcon(icon("wake"))
         self.wol_btn = Combo(input_items(WOL_BUTTONS, text=True))
         self.wol_hold = NumberInput(*WOL_HOLD_MS, 100, "ms", presets=(500, 1000, 2000))

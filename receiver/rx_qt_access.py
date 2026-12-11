@@ -14,7 +14,7 @@ import time
 from typing import Any
 
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 import rx_access as A
 import rx_profiles as P
@@ -23,7 +23,7 @@ import rx_state as S
 from rx_editor import STICK_NAME
 from rx_i18n import _
 from rx_qt_style import ACCENT, LINE, px, set_prop
-from rx_qt_widgets import Combo, ConfirmButton, SegmentBar, SliderRow, button, field, label
+from rx_qt_widgets import Combo, ConfirmButton, SegmentBar, SliderRow, ToggleRow, button, field, label
 
 SAVE_MS = 300                      # a slider edit is saved this long after the last move (one write per drag)
 CHOICES = (("right", "Prawa gałka"), ("left", "Lewa gałka"), ("both", "Obie gałki"))
@@ -60,7 +60,7 @@ class AccessPanel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
 
-        self.on = QCheckBox(_("Tryb dostępności tego pada"))
+        self.on = ToggleRow(_("Tryb dostępności tego pada"))
         self.on.setToolTip(_("Zasięg, strefa martwa, krzywa i tłumienie drżenia gałek tego pada - działa od razu we wszystkich "
                              "jego profilach (także profilach gier). Po wyłączeniu ustawienia zostają zapisane."))
         self.on.toggled.connect(self._toggled)
