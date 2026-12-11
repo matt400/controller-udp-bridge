@@ -5,7 +5,7 @@ from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from rx_i18n import _
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QEvent, QSettings, Qt
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLayout, QScrollArea, QVBoxLayout, QWidget
 
@@ -61,11 +61,22 @@ class Columns(QWidget):
             col.addStretch(1)
             self._row.addLayout(col, 1)
 
-    def resizeEvent(self, e: QResizeEvent) -> None:
-        """A different number of columns fits: lay the sections out again."""
-        super().resizeEvent(e)
+    def _refit(self) -> None:
+        """Lay the sections out again when a different number of columns fits."""
         if (n := self._count()) != len(self._cols):
             self._flow(n)
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """The width changed: a different number of columns may fit."""
+        super().resizeEvent(e)
+        self._refit()
+
+    def event(self, e: QEvent) -> bool:
+        """A section's content changed (a status text came, a row appeared): its minimum width may have changed too."""
+        done = super().event(e)
+        if e.type() == QEvent.Type.LayoutRequest:
+            self._refit()
+        return done
 
 
 def page(items: Sequence[QWidget | QLayout]) -> QScrollArea:

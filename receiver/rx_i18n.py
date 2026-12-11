@@ -510,6 +510,7 @@ EN: Final[dict[str, str]] = {
     "Master": "Master",
     "Okno": "Window",
     "Przetestuj": "Test",
+    "Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie.": "Option descriptions: hover over a row to see the explanation.",
     "Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego":
         "Turns console mode on for a few seconds with the values from this window, then back to extended mode",
     "Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem a telewizorem. "

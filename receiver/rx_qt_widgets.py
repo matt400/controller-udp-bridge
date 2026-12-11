@@ -8,13 +8,15 @@ shows the sender device's battery.
 import html
 import math
 import time
+from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
-                               QSlider, QStackedWidget, QToolTip, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
+                               QPushButton, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox, QStylePainter, QToolTip,
+                               QVBoxLayout, QWidget, QWidgetItem)
 
 from rx_qt_style import ACCENT, ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
 
@@ -98,20 +100,70 @@ def icon_label(name: str, size: int = 22) -> QLabel:
     return lb
 
 
-def group(title: str, *items: QWidget | QLayout) -> QFrame:
-    """A settings window section: a frame with a title and its content (widgets or layouts) one under another."""
+@dataclass(frozen=True, slots=True)
+class Note:
+    """The explanation of an option: not a visible line but the tooltip of the row above it (see ``note``)."""
+
+    text: str
+
+
+def note(text: str) -> Note:
+    """An option description for ``group``: it becomes the tooltip of the row before it (of the whole section when it comes first).
+
+    The same text is also built as a hidden line in its old place: a pad has no mouse to hover with, so the window form
+    used in full screen and in the Console layout shows these lines (``show_notes``) and nothing is lost there.
+    """
+    return Note(text)
+
+
+def note_line(text: str) -> QLabel:
+    """The hidden line of a description (see ``note``); ``show_notes`` shows it where hovering is not possible."""
+    lb = label(text, "dim", wrap=True)
+    lb.setProperty("note", True)
+    lb.hide()
+    return lb
+
+
+def show_notes(root: QWidget) -> None:
+    """Show the description lines under ``root`` (the window form that is driven by a pad, not by hovering)."""
+    for lb in root.findChildren(QLabel):
+        if lb.property("note"):
+            lb.show()
+
+
+def _add_tip(target: QWidget, text: str) -> None:
+    """Append ``text`` to the tooltip of ``target``; the raw texts are kept so the tooltip is rebuilt as plain text each time."""
+    notes: list[str] = target.property("notes") or []
+    notes = [*notes, text]
+    target.setProperty("notes", notes)
+    target.setToolTip(plain_tip("\n\n".join(notes)))
+
+
+def group(title: str, *items: QWidget | QLayout | Note) -> QFrame:
+    """A settings window section: a frame with a title and its content (widgets or layouts) one under another.
+
+    A ``note`` is not drawn: its text is the tooltip of the item before it (all widgets of a layout), or of the whole section
+    when it comes first, so the page shows only the options and the explanation appears on hover.
+    """
     box = QFrame()
     box.setObjectName("group")
     lay = QVBoxLayout(box)
     lay.setContentsMargins(14, 12, 14, 14)
     lay.setSpacing(10)
     if title:
-        lay.addWidget(label(title, "h2"))
+        lay.addWidget(label(title, "h2", wrap=True))      # a long title wraps instead of widening the column
+    last: list[QWidget] = []
     for it in items:
-        if isinstance(it, QWidget):
+        if isinstance(it, Note):
+            for w in last or [box]:
+                _add_tip(w, it.text)
+            lay.addWidget(note_line(it.text))
+        elif isinstance(it, QWidget):
             lay.addWidget(it)
+            last = [it]
         else:
             lay.addLayout(it)
+            last = [w for item in map(it.itemAt, range(it.count())) if item is not None and (w := item.widget()) is not None]
     return box
 
 
@@ -147,13 +199,87 @@ def section(icon_name: str, title: str, frame: QFrame | None = None) -> tuple[QF
     return box, lay
 
 
-def pair(a: QWidget, b: QWidget) -> QHBoxLayout:
-    """Two fields side by side, equal width."""
-    row = QHBoxLayout()
-    row.setSpacing(12)
-    row.addWidget(a, 1, Qt.AlignmentFlag.AlignTop)      # captions stay level when one side is taller (helper line)
-    row.addWidget(b, 1, Qt.AlignmentFlag.AlignTop)
-    return row
+class _PairLayout(QLayout):
+    """Two fields side by side, equal width; one under the other when the column is too narrow for both.
+
+    A layout of its own (not a widget that switches direction when resized): the height follows the width through
+    ``heightForWidth``, so the parent never works with a stale size, and the minimum width is that of the wider field,
+    which lets a settings section stay narrow enough for three columns.
+    """
+
+    GAP = 12
+
+    def __init__(self, a: QWidget, b: QWidget) -> None:
+        """Hold both fields."""
+        super().__init__()
+        self._items = [QWidgetItem(a), QWidgetItem(b)]
+        self.addChildWidget(a)
+        self.addChildWidget(b)
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def count(self) -> int:
+        """Number of items (two)."""
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:
+        """The item at ``index`` or None."""
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:
+        """Remove and return the item at ``index``."""
+        return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+    def addItem(self, item: QLayoutItem) -> None:
+        """Items are fixed at construction; this only satisfies the interface."""
+
+    def _stacked_at(self, width: int) -> bool:
+        """Whether the fields go one under the other at this width."""
+        return bool(width < sum(it.minimumSize().width() for it in self._items) + self.GAP)
+
+    @staticmethod
+    def _height(item: QLayoutItem, width: int) -> int:
+        """The height a field wants at this width (a wrapped caption grows when the field gets narrower)."""
+        return int(item.heightForWidth(width) if item.hasHeightForWidth() else item.sizeHint().height())
+
+    def hasHeightForWidth(self) -> bool:
+        """The height depends on the direction, which depends on the width."""
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        """The height in the direction chosen for ``width``."""
+        a, b = self._items
+        if self._stacked_at(width):
+            return self._height(a, width) + self._height(b, width) + self.GAP
+        half = (width - self.GAP) // 2
+        return max(self._height(a, half), self._height(b, half))
+
+    def sizeHint(self) -> QSize:
+        """The side-by-side size."""
+        a, b = self._items[0].sizeHint(), self._items[1].sizeHint()
+        return QSize(a.width() + b.width() + self.GAP, max(a.height(), b.height()))
+
+    def minimumSize(self) -> QSize:
+        """The wider field's width: narrower than that they cannot go, but they can stack."""
+        a, b = self._items[0].minimumSize(), self._items[1].minimumSize()
+        return QSize(max(a.width(), b.width()), max(a.height(), b.height()))
+
+    def setGeometry(self, rect: QRect) -> None:
+        """Place the fields, equal width, tops aligned."""
+        super().setGeometry(rect)
+        a, b = self._items
+        if self._stacked_at(rect.width()):
+            ha = self._height(a, rect.width())
+            a.setGeometry(QRect(rect.x(), rect.y(), rect.width(), ha))
+            b.setGeometry(QRect(rect.x(), rect.y() + ha + self.GAP, rect.width(), self._height(b, rect.width())))
+            return
+        half = (rect.width() - self.GAP) // 2
+        a.setGeometry(QRect(rect.x(), rect.y(), half, self._height(a, half)))
+        b.setGeometry(QRect(rect.x() + half + self.GAP, rect.y(), half, self._height(b, half)))
+
+
+def pair(a: QWidget, b: QWidget) -> QLayout:
+    """Two fields side by side, equal width (one under the other in a narrow column)."""
+    return _PairLayout(a, b)
 
 
 def left(widget: QWidget) -> QHBoxLayout:
@@ -362,21 +488,40 @@ class Combo(QComboBox):
         return bool(self.view().isVisible())
 
     def paintEvent(self, e: QPaintEvent) -> None:
-        """The styled box, then the chevron: a style sheet that sizes the drop-down leaves Qt with no arrow of its own."""
-        super().paintEvent(e)
+        """The styled box, the current item right-aligned (as in the mock-ups), then the chevron.
+
+        A style sheet that sizes the drop-down leaves Qt with no arrow of its own, and Qt draws the text on the left, so the
+        box is drawn without text and the icon and the text are placed here.
+        """
+        sp = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        text, icon = opt.currentText, opt.currentIcon
+        opt.currentText, opt.currentIcon = "", QIcon()
+        sp.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt)
+        field = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, opt, QStyle.SubControl.SC_ComboBoxEditField, self)
+        field.setRight(self.width() - px(24))               # the chevron's strip stays free
         if not self.isEnabled():
             colour = MUTED
         else:
             colour = ACCENT_HI if self.is_open() or self.hasFocus() else FG if self.underMouse() else DIM
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        sp.setPen(QColor(MUTED if not self.isEnabled() else FG))
+        if not icon.isNull():
+            side = self.iconSize().height()
+            icon.paint(sp, QRect(field.left(), field.center().y() - side // 2, side, side),
+                       mode=QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
+            field.setLeft(field.left() + side + px(6))
+        shown = text if text else self.placeholderText() if self.currentIndex() < 0 else ""
+        sp.drawText(field, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                    QFontMetrics(self.font()).elidedText(shown, Qt.TextElideMode.ElideRight, field.width()))
+        sp.setRenderHint(QPainter.RenderHint.Antialiasing)
         pen = QPen(QColor(colour), max(1.5, px(2) * 0.9))
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        p.setPen(pen)
+        sp.setPen(pen)
         x, y, r = self.width() - px(15), self.height() / 2, px(4)
         tip = -r / 2 if self.is_open() else r / 2
-        p.drawPolyline([QPointF(x - r, y - tip), QPointF(x, y + tip), QPointF(x + r, y - tip)])
+        sp.drawPolyline([QPointF(x - r, y - tip), QPointF(x, y + tip), QPointF(x + r, y - tip)])
 
 
 class _Slider(_FocusWheel, QSlider):

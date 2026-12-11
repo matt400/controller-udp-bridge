@@ -17,7 +17,7 @@ from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
 from rx_qt_widgets import (Combo, ToggleRow, button, field, group, icon_button, icon_label, input_items,
-                           label, pair)
+                           label, note, pair)
 from rx_settings import (DEFAULT_PAD, LIGHT_MODES, LOW_PCT, WOL_BUTTONS, WOL_HOLD_MS, LightbarConfig,
                          PadLight, WolConfig)
 from rx_qt_console_util import TabBase, wrap
@@ -37,8 +37,8 @@ class LightWolTabs(TabBase):
         self.low_pct = NumberInput(*LOW_PCT, 1, "%", presets=(10, 20, 30))
         low = group(_("NISKA BATERIA"),
                     field(_("Próg niskiej baterii"), self.low_pct),
-                    label(_("Ten sam próg ma ostrzeżenie na karcie pada i powiadomienie z zasobnika. Ładujący się pad "
-                            "nie miga."), "dim", wrap=True))
+                    note(_("Ten sam próg ma ostrzeżenie na karcie pada i powiadomienie z zasobnika. Ładujący się pad "
+                            "nie miga.")))
         self.light_scope = PadScope()
         self.light_scope.changed.connect(self._light_scope_changed)
         self.light_scope.reset.connect(self._reset_light_pad)
@@ -58,9 +58,9 @@ class LightWolTabs(TabBase):
         self.light_game = ToggleRow(_("Gra może zmienić kolor (tylko w trakcie gry; wyłączone = zawsze ten kolor)"))
         self.light_game.toggled.connect(self._light_edited)
         pad = group(_("KOLOR LIGHTBARA"),
-                    label(_("Poza grą (pulpit, Steam, launchery - lista w Trybie konsoli) zawsze świeci ten kolor. W grze "
+                    note(_("Poza grą (pulpit, Steam, launchery - lista w Trybie konsoli) zawsze świeci ten kolor. W grze "
                             "może go zastąpić kolor gry, chyba że wyłączysz „Gra może zmienić kolor”. Miganie przy niskiej "
-                            "baterii działa zawsze, a potwierdzenia (np. złoty błysk mastera) są na wierzchu."), "dim", wrap=True),
+                            "baterii działa zawsze, a potwierdzenia (np. złoty błysk mastera) są na wierzchu.")),
                     pair(field(_("Tryb"), self.light_mode), field(_("Kolor"), wrap(colors))),
                     self.light_game, self.light_blink)
         return [group("", self.light_scope), pad, low]
@@ -149,18 +149,17 @@ class LightWolTabs(TabBase):
         self.wol_bcast.setPlaceholderText("auto")
         self.wol_seen = label("", "dim", wrap=True)
         how = group(_("WAKE-ON-LAN"),
-                    label(_("Gdy komputer nie odpowiada (wyłączony / uśpiony), przytrzymanie tej kombinacji na padzie wysyła "
+                    note(_("Gdy komputer nie odpowiada (wyłączony / uśpiony), przytrzymanie tej kombinacji na padzie wysyła "
                             "z nadajnika magic packet. Przy działającym komputerze kombinacja idzie do receivera jak zwykle "
-                            "(np. pauza mastera), więc nic nie koliduje. Pad potwierdza wysłanie białym błyskiem, błąd - czerwonym."),
-                          "dim", wrap=True),
+                            "(np. pauza mastera), więc nic nie koliduje. Pad potwierdza wysłanie białym błyskiem, błąd - czerwonym.")),
                     self.wol_on,
                     pair(field(_("Kombinacja na padzie"), wrap(combo)), field(_("Przytrzymanie"), self.wol_hold)))
         addr = group(_("ADRESY"),
                      pair(field(_("MAC karty sieciowej komputera"), self.wol_mac), field(_("Adres broadcast"), self.wol_bcast)),
                      self.wol_seen,
-                     label(_("Puste = automatycznie: nadajnik zapamiętuje MAC komputera z tablicy ARP nadajnika, póki komputer "
+                     note(_("Puste = automatycznie: nadajnik zapamiętuje MAC komputera z tablicy ARP nadajnika, póki komputer "
                              "działa, i wysyła na broadcast swojej sieci. Komputer musi mieć włączony Wake-on-LAN w BIOS / UEFI "
-                             "i we właściwościach karty sieciowej (najlepiej przewodowej)."), "dim", wrap=True))
+                             "i we właściwościach karty sieciowej (najlepiej przewodowej).")))
         return [how, addr]
 
     def _load_wol(self, w: WolConfig) -> None:

@@ -19,7 +19,7 @@ from rx_config import C
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, field, group, label, pair)
+from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, field, group, label, note, pair)
 from rx_editor import level_text
 from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, RV_FREQ, RV_GAIN, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
@@ -72,35 +72,35 @@ class HapticsTab(TabBase):
         for row in self.eq_rows:
             row.changed.connect(self._eq_moved)
         power = group(_("INTENSYWNOŚĆ"),
-                      label(_("100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
-                              "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje)."), "dim", wrap=True),
+                      note(_("100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
+                              "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).")),
                       self.vib_level, self.trig_level,
                       self.rv_on, self.rv_gain, self.rv_freq,
-                      label(_("Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry "
-                              "może ją włączyć albo wyłączyć po swojemu."), "dim", wrap=True))
+                      note(_("Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry "
+                              "może ją włączyć albo wyłączyć po swojemu.")))
         box = group(_("HAPTYKA GRY"),
-                    label(_("Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga "
+                    note(_("Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga "
                             "wirtualnego pada USB (profil composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: "
                             "pierwsze włączenie instaluje sterownik jądra (usbip-win2), a Windows dodaje urządzenie dźwiękowe "
-                            "„Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian)."), "dim", wrap=True),
+                            "„Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).")),
                     self.hap_on,
                     self.hap_gain,
                     field(_("Próba"), self.hap_test),
                     self.hap_note,
-                    label(_("Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu."), "dim", wrap=True))
+                    note(_("Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu.")))
         speaker = group(_("GŁOŚNIK PADA"),
-                        label(_("Dźwięk gry z wyjścia „Wireless Controller” (kanały 1-2) gra na głośniku pada przez nadajnik "
+                        note(_("Dźwięk gry z wyjścia „Wireless Controller” (kanały 1-2) gra na głośniku pada przez nadajnik "
                                 "(Bluetooth, kodek Opus). Potrzebuje tego samego wirtualnego pada USB co haptyka, nadajnika w wersji "
                                 "z głośnikiem i biblioteki libopus na nadajniku. Jest wyłączony domyślnie. Ustawienia pada wyżej "
-                                "(własne lub domyślne) dotyczą też głośnika."), "dim", wrap=True),
+                                "(własne lub domyślne) dotyczą też głośnika.")),
                         self.spk_on,
                         pair(field(_("Głośność"), self.spk_gain), field(_("Próba"), self.spk_test)),
                         self.spk_note,
                         field(_("Korektor (equalizer)"), self.eq_preset),
                         *self.eq_rows,
-                        label(_("Korektor działa na dźwięk gry przed wysłaniem na głośnik pada i ma to samo ustawienie "
-                                "własne / domyślne co pad. Test głośnika gra z pokazanymi ustawieniami."), "dim", wrap=True),
-                        label(_("Zmiana włączenia działa po ponownym połączeniu pada; głośność - od razu."), "dim", wrap=True))
+                        note(_("Korektor działa na dźwięk gry przed wysłaniem na głośnik pada i ma to samo ustawienie "
+                                "własne / domyślne co pad. Test głośnika gra z pokazanymi ustawieniami.")),
+                        note(_("Zmiana włączenia działa po ponownym połączeniu pada; głośność - od razu.")))
         return [group("", self.hap_scope), self.hap_hm_note, power, box, speaker]
 
     def _haptics_scope_changed(self, key: str) -> None:

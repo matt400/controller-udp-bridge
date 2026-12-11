@@ -105,7 +105,8 @@
     pill sits in the corner of the pad stage;
   - **Settings** (the gear icon, a second click goes back) open as a page of the main window - the icon rail and the pad strip
     stay - with the sections in one to three columns by width and switches instead of check boxes; Save / Cancel as before.
-    In full screen (TV mode) they stay a window of their own, driven by the pad;
+    The option descriptions are tooltips (hover a row; the line at the bottom says so), lists show their value on the right.
+    In full screen (TV mode) they stay a window of their own, driven by the pad, with the descriptions as lines under the options;
   - the **editor** rows are compact: a switch or a slider and its value in one row, long explanations in tooltips, the Gyro
     tab and the Test view use two columns, the motion charts of the Test view sit under the pad;
   - **Diagnostics** (first icon of the side menu): live link monitoring in a separate tab. The top card is the
