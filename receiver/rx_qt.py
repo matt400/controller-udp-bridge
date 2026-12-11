@@ -49,7 +49,7 @@ from rx_qt_icons import icon
 from rx_qt_log import LogPanel
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
-from rx_qt_pad import PadView
+from rx_qt_pad import PadView, drawing_kind
 from rx_qt_padcard import PadCard, n_changes
 from rx_qt_panels import ChangesPage, GyroPage, PartPage, ProfileBar, RumblePage, scrolled
 from rx_qt_screens import ScreenPlacement, parse_size
@@ -947,6 +947,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         self.part_page.refresh()
         self.rumble_page.refresh()
         self.gyro_page.refresh()
+        self.pad.set_pad(self.ed.slot, drawing_kind(self.ed.slot))   # first: another pad's arrows do not grow
         self.pad.set_profile(self.ed.prof)
         self.update_changes()
         self.update_status()
@@ -993,7 +994,9 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         pressed, ls, rs = live["pressed" + s], live["ls" + s], live["rs" + s]
         if live["tilt"] and not s:             # the tilt drives an input: draw what the game gets for it, not the pad's own input
             pressed, ls, rs = self._with_tilt(live, pressed, ls, rs)
+        self.pad.set_pad(self.ed.slot, drawing_kind(self.ed.slot))
         self.pad.set_live(pressed, ls, rs, live["l2" + s], live["r2" + s])
+        self.pad.tick(now)
         if self.view == "test":
             t = self.test_panel.tick(now, live)
             self.pad.set_touch(t["touch"], t["tp"])
