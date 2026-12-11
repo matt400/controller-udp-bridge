@@ -1,0 +1,82 @@
+"""The pad view: arrows from a profile, a drawing per pad kind, the hover bubble, and when animation runs."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from rxenv import S
+import rx_i18n
+
+rx_i18n.set_lang("en")
+from PySide6.QtCore import QPointF
+from PySide6.QtWidgets import QApplication
+
+from chk import check, fails
+from proto import PK_DS4, PK_OTHER, PK_XBOX
+
+app = QApplication.instance() or QApplication([])
+import rx_qt_arrows as arrows
+import rx_qt_padart as A
+from rx_qt_pad import GROW_S, PadView, drawing_kind
+
+found = arrows.links({"cross": "circle", "circle": "cross", "dpad_up": "triangle", "l1": None})
+check([(x.src, x.dst, x.swap) for x in found] == [("cross", "circle", True), ("dpad_up", "triangle", False), ("l1", None, False)],
+      "a swap is one link, a disabled button keeps its own")
+check(len({x.colour for x in found}) == 3, "each link has its colour")
+
+for family, vendor, kind in ((None, 0, A.DUALSENSE), (PK_DS4, 0, A.DS4), (PK_XBOX, 0, A.XBOX), (PK_OTHER, 0x057E, A.SWITCH),
+                             (PK_OTHER, 0x1234, A.XBOX)):
+    S.pad_kind[0], S.pad_vendor[0] = None if family is None else (family, 0), vendor
+    check(drawing_kind(0) == kind, f"family {family}, vendor {vendor:#x} -> {kind}")
+
+view = PadView()
+view.resize(900, 560)
+
+
+def profile(**buttons: str | None) -> dict[str, object]:
+    return {"buttons": buttons, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}}
+
+
+for kind in A.MODELS:
+    view.set_pad(0, kind)
+    view.t += 10
+    view.grab()
+    missed = [p.name for p in view.parts if view._hit(QPointF(view._tf.map(p.path.boundingRect().center()))) != p.name]
+    check(not missed, f"{kind}: every part is hit in its middle {missed}")
+
+view.set_pad(0, A.XBOX)
+view.t += 10
+view.set_profile(profile(cross="circle", l1=None))
+check(not view.born, "the arrows of a newly shown pad are just there")
+view.set_profile(profile(cross="circle", l1=None, square="r2"))
+check(list(view.born) == [("square", "r2")], "a new remap grows")
+view.t += GROW_S + 0.1
+view.grab()
+check(not view.born and view._arrow_cache is not None, "grown arrows are drawn from the cache")
+cached = view._arrow_cache
+view.t += 0.5
+view.grab()
+check(view._arrow_cache is cached, "animation frames do not rebuild the arrows")
+
+view.set_pad(0, A.SWITCH)
+view.set_pad(0, A.XBOX)
+view.set_profile(profile(cross="circle", l1=None, square="r2", r1="l1"))
+check(("r1", "l1") in view.born, "after only the pad kind changed, an edit still grows")
+view.t += GROW_S + 0.1
+
+view.hover = "cross"
+check(view.bubble_text() == "A  →  B", f"the bubble uses the pad's own names: {view.bubble_text()}")
+view.hover = "l1"
+check(view.bubble_text() == "LB  →  disabled", "a disabled button says so")
+view.hover = "left_stick"
+check(view.bubble_text().startswith("Left stick"), "a stick that is not remapped describes itself")
+view.set_test(True)
+view.hover = "cross"
+check(view.bubble_text() == "", "no bubble in the Test view")
+
+view.set_test(False)
+before = view.t
+view.tick(before + 5)
+check(view.t == before, "a hidden window does not animate")
+
+sys.exit(1 if fails else 0)
