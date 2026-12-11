@@ -58,8 +58,9 @@ from rx_qt_screenpick import ScreenPicker
 from rx_qt_screens import FIT_MARGIN, parse_size
 from rx_qt_sendercfg import SenderCfgPanel
 from rx_qt_style import set_prop
+from rx_qt_number import NumberInput
 from rx_qt_widgets import (Combo, SideTabs, SliderRow, button, field, group, icon_label, input_items,
-                           label, left, pair, spinbox)
+                           label, left, pair)
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
                          MasterConfig, MouseConfig, SpeakerConfig)
@@ -164,8 +165,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         pick.addWidget(self.pick_icon)
         pick.addWidget(self.pick_name, 1)
         pick.addWidget(self.pick)
-        self.dbl = spinbox(rx_console.MIN_DOUBLE_CLICK_MS, 2000, 50, " ms")
-        self.timeout = spinbox(5, 3600, 5, " s")
+        self.dbl = NumberInput(rx_console.MIN_DOUBLE_CLICK_MS, 2000, 50, "ms", presets=(300, 400, 600))
+        self.timeout = NumberInput(5, 3600, 5, "s", presets=(30, 60, 300))
         self.auto_on = QCheckBox(_("Włącz po połączeniu pada master (bez mastera: pierwszego pada)"))
         self.auto_on.setIcon(icon("crown"))
         switching = group(_("PRZEŁĄCZANIE"),
@@ -230,8 +231,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         """The Mouse tab: cursor sensitivity and the click stabilisation sliders (ranges shared with settings.json)."""
         lim = MOUSE_LIMITS                  # the same ranges as settings.json - saving does not clip values
         self.sens = SliderRow(_("Czułość kursora"), *lim["sens"], 0.05, "x")
-        self.freeze = SliderRow(_("Kursor stoi po wciśnięciu i puszczeniu kliku [ms]"), *lim["click_freeze_ms"], 10)
-        self.rewind = SliderRow(_("Cofnij ruch sprzed kliknięcia [ms] (docisk palca przesuwa kursor)"), *lim["click_rewind_ms"], 5)
+        self.freeze = SliderRow(_("Kursor stoi po wciśnięciu i puszczeniu kliku"), *lim["click_freeze_ms"], 10, "ms")
+        self.rewind = SliderRow(_("Cofnij ruch sprzed kliknięcia (docisk palca przesuwa kursor)"), *lim["click_rewind_ms"], 5, "ms")
         self.drag = SliderRow(_("Przeciąganie z wciśniętym klikiem zaczyna się po (jednostki touchpada)"), *lim["drag_threshold"], 5)
         dflt = button(_("Domyślne"), small=True)
         dflt.clicked.connect(lambda: self._load_mouse(MouseConfig(sens=C.MOUSE_SENS)))

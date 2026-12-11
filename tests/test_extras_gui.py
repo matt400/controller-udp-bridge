@@ -47,7 +47,7 @@ lines = win.log_panel.view.toPlainText().splitlines()
 old_i = next(k for k, l in enumerate(lines) if l.endswith("pad połączony z nadajnikiem"))
 assert old_i < next(k for k, l in enumerate(lines) if l.endswith("nowy wpis")) and lines[-1].endswith("nowy wpis"), \
     ("an older sender event inserted by time, not at the end", lines)
-win.log_panel.limit.setValue(50); win.log_panel.limit.editingFinished.emit(); pump()
+win.log_panel.limit.setValue(50); pump()
 for k in range(80):
     ev.info(f"wpis {k}")
 win.slow_tick(); pump()

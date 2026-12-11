@@ -16,7 +16,8 @@ import rx_settings
 from rx_config import C
 from rx_i18n import _
 from rx_qt_style import BAD, FG, WARN, px
-from rx_qt_widgets import Combo, ConfirmButton, icon_button, icon_label, label, spinbox
+from rx_qt_number import NumberInput
+from rx_qt_widgets import Combo, ConfirmButton, icon_button, icon_label, label
 from rx_settings import LOG_LEVELS, LOG_LINES
 
 COLOR = {"info": FG, "warn": WARN, "error": BAD}
@@ -46,9 +47,9 @@ class LogPanel(QFrame):
         self.sender_btn = icon_button("phone", "", 18)
         self.sender_btn.setCheckable(True)
         self.sender_btn.toggled.connect(lambda on: self._save(sender=on))
-        self.limit = spinbox(*LOG_LINES, step=100, suffix=_(" linii"))
+        self.limit = NumberInput(*LOG_LINES, 100, _(" linii"), steppers=False)
         self.limit.setToolTip(_("Limit linii w panelu (starsze znikają)"))
-        self.limit.editingFinished.connect(lambda: self._save(max_lines=self.limit.value()))
+        self.limit.changed.connect(lambda v: self._save(max_lines=v))
         copy = icon_button("copy", _("Kopiuj widoczne wpisy do schowka"), 18)
         copy.clicked.connect(self.copy)
         self.clear_btn = ConfirmButton(_("Wyczyść"), _("Wyczyścić?"), iconic="trash", tip=_("Wyczyść dziennik"))
@@ -74,7 +75,9 @@ class LogPanel(QFrame):
         self.sender_btn.setChecked(cfg.sender)
         self.sender_btn.blockSignals(False)
         self._sender_tip(cfg.sender)
+        self.limit.blockSignals(True)
         self.limit.setValue(cfg.max_lines)
+        self.limit.blockSignals(False)
 
     def _sender_tip(self, on: bool) -> None:
         """Set the tooltip of the sender-events toggle according to its state."""

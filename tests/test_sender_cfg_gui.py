@@ -4,12 +4,13 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
-from PySide6.QtWidgets import QApplication, QCheckBox, QDoubleSpinBox, QSpinBox
+from PySide6.QtWidgets import QApplication, QCheckBox
 import cfgspec
 import rx_qt_sendercfg as P
 import rx_sender_cfg as SC
 import rx_settings
 from proto import Codec, CFGR_NO_KEY
+from rx_qt_number import NumberInput
 from rx_qt_widgets import Combo
 from chk import check, fails
 
@@ -29,7 +30,7 @@ check(all(cfgspec.check(cfgspec.SPECS[cfgspec.BY_KEY[n]], i.default) is not None
 panel = P.SenderCfgPanel()
 sections = panel.sections()
 check(len(sections) == 1 + len(groups), "page: a header and one section per group")
-WIDGET = {cfgspec.KIND_BOOL: QCheckBox, cfgspec.KIND_CHOICE: Combo, cfgspec.KIND_INT: QSpinBox, cfgspec.KIND_FLOAT: QDoubleSpinBox}
+WIDGET = {cfgspec.KIND_BOOL: QCheckBox, cfgspec.KIND_CHOICE: Combo, cfgspec.KIND_INT: NumberInput, cfgspec.KIND_FLOAT: NumberInput}
 wrong = [name for name, row in panel.rows.items() if not isinstance(row.control, WIDGET[row.spec.kind])]
 check(not wrong, f"controls match the setting kind (wrong kind: {wrong})")
 

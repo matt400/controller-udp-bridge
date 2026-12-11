@@ -17,7 +17,8 @@ import rx_winapi
 from rx_config import C
 from rx_qt_icons import icon
 from rx_qt_style import set_prop
-from rx_qt_widgets import (Combo, button, field, group, label, spinbox)
+from rx_qt_number import NumberInput
+from rx_qt_widgets import (Combo, button, field, group, label)
 from rx_settings import (PADS_COUNT, SLOT_GRACE_MS, SLOT_MODES, UiConfig, VpadConfig)
 from rx_qt_console_util import row_of, TabBase
 
@@ -40,7 +41,7 @@ class VpadTab(TabBase):
         self.vpad_restart.clicked.connect(self.restart.emit)
         self.vpad_fixed = QCheckBox(_("Stała kolejność graczy"))
         self.vpad_mode = Combo([(k, _(v)) for k, v in SLOT_MODES.items()])
-        self.vpad_grace = spinbox(*SLOT_GRACE_MS, 100, " ms")
+        self.vpad_grace = NumberInput(*SLOT_GRACE_MS, 100, "ms", presets=(500, 1000, 2000))
         self.vpad_mode.changed.connect(lambda _v: self._vpad_state())
         self.vpad_fixed.toggled.connect(lambda _on: self._vpad_state())
         self.vpad_mirror = QCheckBox(_("Wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox → Xbox 360)"))
@@ -75,7 +76,7 @@ class VpadTab(TabBase):
                         row_of(self.vpad_check, self.vpad_deps, self.vpad_net, self.vpad_admin, self.vpad_restart))
         self.pads_mode = Combo([("dynamic", _("Dynamiczna: tylko podłączone pady")), ("fixed", _("Stała: zawsze te same sloty"))])
         self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
-        self.pads_count = spinbox(PADS_COUNT[0], min(PADS_COUNT[1], C.NUM_PADS))
+        self.pads_count = NumberInput(PADS_COUNT[0], min(PADS_COUNT[1], C.NUM_PADS))
         self.pads_count_row = field(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
         shown = group(_("PADY W OKNIE"),
                       label(_("Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady "

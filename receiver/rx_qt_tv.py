@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlid
 import rx_buttons as B
 import rx_pairing
 import rx_state as S
+from rx_qt_number import NumberField
 from rx_config import C, keyless
 
 if TYPE_CHECKING:
@@ -200,13 +201,16 @@ class PadNav:
     def _direction(self, root: QWidget, fw: QWidget | None, name: str, scope: QWidget | None = None) -> None:
         """A D-pad direction.
 
-        Left / right adjust sliders, tabs, the pad drawing and combo boxes; up / down scroll item views and shortcut lists;
+        Left / right adjust sliders, tabs, the pad drawing, number fields and combo boxes; up / down scroll item views and shortcut lists;
         everything else (and the edges) moves the focus in the focus chain.
         """
         side = name in ("dpad_left", "dpad_right")
         from rx_qt_pad import PadView
         if side and isinstance(fw, (QAbstractSlider, QTabBar, PadView)):
             _key(fw, ARROW[name])
+            return
+        if side and isinstance(fw, NumberField):
+            fw.step_by(1 if name == "dpad_right" else -1)
             return
         if side and isinstance(fw, QComboBox) and fw.count():
             i = max(0, min(fw.count() - 1, fw.currentIndex() + (1 if name == "dpad_right" else -1)))

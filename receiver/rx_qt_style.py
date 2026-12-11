@@ -82,6 +82,7 @@ QPushButton[armed="true"], QPushButton[primary="true"][armed="true"] {{
     background: {ARMED}; color: #ffffff; border-color: {ARMED}; font-weight: 600; }}
 QPushButton[armed="true"]:hover {{ background: {BAD}; border-color: {BAD}; }}
 QPushButton[small="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
+QPushButton[small="true"]:checked {{ border-color: {ACCENT}; color: {ACCENT_HI}; }}
 QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(8)}; padding: {p(5)}; }}
 QPushButton[iconic="true"]:hover:!disabled {{ background: {TRACK}; border-color: {LINE}; }}
 QPushButton[iconic="true"]:focus {{ border-color: {ACCENT_HI}; }}
@@ -110,12 +111,15 @@ QToolButton:hover {{ color: {BAD}; }}
 QToolButton#crown {{ padding: 0 {p(2)}; border-radius: {p(6)}; }}
 QToolButton#crown:hover {{ background: {TRACK}; }}
 
-QComboBox, QLineEdit, QSpinBox, QPlainTextEdit {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(8)};
+QComboBox, QLineEdit, QPlainTextEdit {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(8)};
                        padding: {p(6)} {p(10)}; selection-background-color: {ACCENT}; selection-color: #ffffff; }}
-QComboBox:hover, QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
-QComboBox:disabled, QLineEdit:disabled, QSpinBox:disabled {{ color: {MUTED}; background: transparent; border-color: {BORDER}; }}
-QSpinBox::up-button, QSpinBox::down-button {{ width: {p(18)}; border: none; background: transparent; }}
-QComboBox::drop-down {{ border: none; width: {p(22)}; }}
+QComboBox:hover, QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
+QComboBox:focus, QComboBox:on {{ border-color: {ACCENT_HI}; }}
+QLineEdit[bad="true"] {{ border-color: {BAD}; }}
+QComboBox:disabled, QLineEdit:disabled {{ color: {MUTED}; background: transparent; border-color: {BORDER}; }}
+QComboBox {{ padding-right: {p(4)}; }}
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; border: none; width: {p(24)}; }}
+QComboBox::down-arrow {{ image: none; width: 0; height: 0; }}      /* Combo paints the chevron */
 QComboBox QAbstractItemView {{ background: {CARD_HI}; border: 1px solid {LINE}; selection-background-color: {ACCENT};
                               selection-color: #ffffff; outline: none; padding: {p(3)}; }}
 QCompleter QAbstractItemView, QListView {{ background: {CARD_HI}; border: 1px solid {LINE}; }}
