@@ -281,8 +281,9 @@
   - **Lightbar:** colour per pad / default, mode, blinking, low battery threshold (immediately). The pad list sits at the top of the tab with a **Default settings** checkbox: on = you edit what pads without their own setting get, off = you edit the chosen pad (its first change makes a copy of the defaults; the reset button next to the list drops the pad's own setting);
   - **Haptics and speaker:** game HD haptics and the pad's speaker per pad (same pad bar at the top) - enable, strength / volume, speaker equalizer, test (strength, volume and equalizer immediately, enable on the pad's reconnect);
   - **Wake-on-LAN:** enable, the button paired with PS, hold time, MAC and broadcast (empty = automatic);
-  - **Pads:** which pad cards the window shows - dynamic (only connected) or a fixed number of slots (1-4, takes effect
-    immediately; the slots themselves are set by `pads` in `receiver.toml`, 4 by default) - plus HIDMaestro (download,
+  - **Pads:** which pad cards the window shows - dynamic (only connected) or a fixed number of slots (1-8, takes effect
+    immediately); the slot count (1-8, 4 by default, after a restart; `pads` in `receiver.toml` / `--pads` override it; DSU serves
+    pads 1-4 and XInput games see at most 4 Xbox pads) - plus HIDMaestro (download,
     own DLL, .NET 10, what works now and why not), the kind of pad in the game and the fixed player order;
   - **Window:** the screen the window appears on (always centred; when the screen is missing - on an available one),
     window filling the screen, window with a chosen resolution, or full screen (also F11 and the side menu button), language: Polski / English (takes effect after a restart).

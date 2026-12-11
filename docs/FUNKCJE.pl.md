@@ -276,8 +276,9 @@
   - **Lightbar:** kolor per pad / domyślny, tryb, miganie, próg niskiej baterii (od razu). Lista padów jest na samej górze zakładki z checkboxem **Ustawienia domyślne**: włączony = edytujesz to, co dostają pady bez własnego ustawienia, wyłączony = edytujesz wybrany pad (pierwsza zmiana robi kopię domyślnych; przycisk obok listy kasuje własne ustawienie pada);
   - **Haptyka i głośnik:** haptyka gry i głośnik pada per pad (ten sam pasek wyboru pada na górze) - włączenie, siła / głośność, korektor głośnika, test (siła, głośność i korektor od razu, włączenie po ponownym połączeniu pada);
   - **Wake-on-LAN:** włączenie, przycisk do pary z PS, czas przytrzymania, MAC i broadcast (puste = automatycznie);
-  - **Pady:** które karty padów pokazuje okno - dynamicznie (tylko podłączone) albo stała liczba slotów (1-4, działa
-    od razu; same sloty ustawia `pads` w `receiver.toml`, domyślnie 4) - oraz HIDMaestro (pobieranie,
+  - **Pady:** które karty padów pokazuje okno - dynamicznie (tylko podłączone) albo stała liczba slotów (1-8, działa
+    od razu); liczba slotów (1-8, domyślnie 4, po restarcie; `pads` w `receiver.toml` / `--pads` mają pierwszeństwo; DSU obsługuje
+    pady 1-4, a gry XInput widzą najwyżej 4 pady Xbox) - oraz HIDMaestro (pobieranie,
     własna DLL, .NET 10, co działa teraz i dlaczego nie), rodzaj pada w grze i stała kolejność graczy;
   - **Okno:** ekran, na którym pojawia się okno (zawsze na środku; gdy ekranu nie ma - na dostępnym), okno na cały ekran, okno o wybranej
     rozdzielczości albo pełny ekran (też F11 i przycisk w menu bocznym), język: polski / English (zmiana po restarcie). Po przełączeniu ekranów

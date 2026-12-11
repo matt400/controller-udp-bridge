@@ -20,7 +20,7 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QIcon, QKeySequence, QPixmap, QShortcut, QShowEvent
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QPushButton, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QPushButton, QScrollArea, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 import rx_console
@@ -410,28 +410,44 @@ class MainWindow(UpdateFlow, ScreenPlacement):
         head.addStretch(1)
         head.addWidget(self.pads_toggle)
         lay.addLayout(head)
+        # the cards scroll: up to eight of them must not make the window taller than the screen
+        inner = QWidget()
+        pads = QVBoxLayout(inner)
+        pads.setContentsMargins(0, 0, 0, 0)
+        pads.setSpacing(px(12))
+        self.pads_scroll = QScrollArea()
+        self.pads_scroll.setWidgetResizable(True)
+        self.pads_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.pads_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.pads_scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)      # TV mode walks the cards, not the scroll area
+        self.pads_scroll.setWidget(inner)
+        inner.setAutoFillBackground(False)
+        lay.addWidget(self.pads_scroll, 1)
         self.cards = [PadCard(i) for i in range(C.NUM_PADS)]
         for c in self.cards:
             c.clicked.connect(self._card_clicked)
             c.master_changed.connect(self.slow_tick)
-            lay.addWidget(c)
+            pads.addWidget(c)
         self.minis: dict[int, QPushButton] = {}       # the folded column: a button per pad (the number), a click = edit this pad
         for i in range(C.NUM_PADS):
             b = button(str(i + 1), small=True)
             b.setToolTip(_("Pad {n}").format(n=i + 1))
             b.clicked.connect(lambda _checked=False, slot=i: self.select_pad(slot))
             self.minis[i] = b
-            lay.addWidget(b)
+            pads.addWidget(b)
         self.pads_empty = label(_("Brak podłączonych padów"), "dim", wrap=True)
-        lay.addWidget(self.pads_empty)
-        lay.addStretch(1)
+        pads.addWidget(self.pads_empty)
+        pads.addStretch(1)
+        self.pads_scroll.verticalScrollBar().rangeChanged.connect(lambda _lo, _hi: self._style_pads_toggle())
         self._style_pads_toggle()
         return w
 
     def _style_pads_toggle(self) -> None:
         """The column width, the title and the fold button's icon / tooltip for the current state (folded or not)."""
         on = self.pads_collapsed
-        self.left_col.setFixedWidth(px(LEFT_COLLAPSED_W if on else LEFT_W))
+        # a scroll bar gets room of its own: the cards keep their full width instead of being cut off under it
+        bar = self.pads_scroll.verticalScrollBar()
+        self.left_col.setFixedWidth(px(LEFT_COLLAPSED_W if on else LEFT_W) + (bar.sizeHint().width() if bar.maximum() > 0 else 0))
         self.pads_title.setVisible(not on)
         self.pads_toggle.setIcon(icon("expand" if on else "collapse"))
         self.pads_toggle.setToolTip(_("Rozwiń kolumnę padów") if on else _("Zwiń kolumnę padów"))
@@ -790,6 +806,7 @@ class MainWindow(UpdateFlow, ScreenPlacement):
             c.set_selected(c.slot == slot)
         for i, b in self.minis.items():
             set_prop(b, "primary", i == slot)
+        self.pads_scroll.ensureWidgetVisible(self.minis[slot] if self.pads_collapsed else self.cards[slot], 0, 0)
         self.test_panel.set_slot(slot)
         self.access_page.set_slot(slot)
         self.sync_block()

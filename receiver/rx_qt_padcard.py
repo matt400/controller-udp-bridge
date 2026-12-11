@@ -273,8 +273,9 @@ class PadCard(QFrame):
         master = rx_master.is_master(i)
         kind = rx_vpad.kinds[i] if i < len(rx_vpad.kinds) else None
         no_vpad = rx_vpad.errors[i] if alive and not S.plugged[i] and i < len(rx_vpad.errors) else ""
+        hidden = kind == "x360" and rx_vpad.over_xinput()
         key = (alive, want, pct, flags, S.plugged[i], kind, S.mouse_mode[i], S.profile_changes(i), S.active[i],
-               master, S.pad_id[i], S.sender_info[i], ST.low_pct(), no_vpad)
+               master, S.pad_id[i], S.sender_info[i], ST.low_pct(), no_vpad, hidden)
         if key == self._key:
             return low                        # nothing changed - do not touch the widgets
         self._key = key
@@ -282,7 +283,7 @@ class PadCard(QFrame):
         self._show_connection(alive, want, master, low)
         self._show_battery(pct, bool(flags & 1), low)
         self._show_mode(kind)
-        self._show_note(alive, no_vpad)
+        self._show_note(alive, no_vpad, hidden)
         if shown:
             self._update_latency(now)
         return low
@@ -306,13 +307,16 @@ class PadCard(QFrame):
         set_prop(self.dot, "level", "ok" if alive else "warn")
         self.dot.setToolTip(self.status.text().strip("●○ "))
 
-    def _show_note(self, alive: bool, no_vpad: str) -> None:
+    def _show_note(self, alive: bool, no_vpad: str, hidden: bool) -> None:
         """The warning line (rumble status, or no virtual pad, which outweighs it) and the rumble button's tooltip."""
         text, level, tip = ST.rumble_status(self.slot)
         note, note_level, note_tip = text, level, tip
         if no_vpad:                           # no virtual pad at all outweighs any rumble note: the game sees nothing
             note, note_level = _("Brak wirtualnego pada - gra go nie widzi"), "bad"
             note_tip = _("{why}\nPad spróbuje ponownie przy następnym połączeniu.").format(why=no_vpad)
+        elif hidden:
+            note, note_level = _("Ponad 4 pady Xbox - gra może go nie widzieć"), "warn"
+            note_tip = _("Więcej niż 4 pady Xbox: gry XInput mogą nie widzieć któregoś z nich.")
         problem = alive and note_level in ("bad", "warn")
         self.warn.setText("⚠  " + note if problem else "")
         self.warn.setToolTip(plain_tip(note_tip))      # may hold the HIDMaestro / .NET error text

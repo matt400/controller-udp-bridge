@@ -34,6 +34,7 @@ import rx_eq
 from proto import INTENSITY_MAX, mac_bytes, mac_text
 from fileio import read_json_object, write_json
 from rx_buttons import BUTTON_CODES
+from rx_config import MAX_PADS
 from rx_shape import RUMBLE_DEF, RUMBLE_LIMITS
 from rx_i18n import _
 
@@ -189,7 +190,7 @@ MasterConfig.V = {"pad": _text, "when_absent": _choice(ABSENT), "only_master": _
 
 
 PADS_MODES: Final = ("dynamic", "fixed")
-PADS_COUNT: Final = (1, 4)
+PADS_COUNT: Final = (1, MAX_PADS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,12 +362,14 @@ class VpadConfig:
     hm_dll: str = ""
     hm_auto: bool = True          # download and update HIDMaestro from GitHub (only without an own hm_dll path)
     mirror: bool = True           # the virtual pad follows the physical one: DS4 -> DS4, Xbox / other -> Xbox 360; off: a DualSense
+    slot_count: int = 4           # pad slots, read once at the start; receiver.toml "pads" / --pads override it
 
     V: ClassVar[Validators]
 
 
 VpadConfig.V = {"fixed_slots": _bool, "slot_mode": _choice(SLOT_MODES),
-                "slot_grace_ms": _num(*SLOT_GRACE_MS), "hm_dll": _path, "hm_auto": _bool, "mirror": _bool}
+                "slot_grace_ms": _num(*SLOT_GRACE_MS), "hm_dll": _path, "hm_auto": _bool, "mirror": _bool,
+                "slot_count": _whole(1, MAX_PADS)}
 
 
 # ---------------- game haptics ----------------
