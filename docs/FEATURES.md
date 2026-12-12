@@ -125,7 +125,7 @@
     pad, PS held - regular shortcuts;
   - **Console layout** (the PC / Console badge in the side menu, **Settings → Console mode → Window view**, or
     **PS + Options held 1.5 s** to go back): big elements for the couch, driven only by the pad. Home = the pad almost
-    full screen with one big row ("✕ works like ‹ ○ ›"); ✕ binds the next pressed button (Options held 1.2 s or 5 s of
+    full screen with one big row ("✕ works like ‹ ○ ›": D-pad left / right change the target, the left stick picks another pad button); ✕ binds the next pressed button (Options held 1.2 s or 5 s of
     silence cancels), ○ opens the tabs (Pad, Settings, Diagnostics, Bluetooth, Shortcuts, Log, System: **L1 / R1**),
     **L2 / R2** switch the pad. Every option of the settings window is a big row on the Settings tab (‹ value › with the
     D-pad, the explanation under the list; text boxes show their text and are typed in PC mode); **Options** saves.

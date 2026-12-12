@@ -35,12 +35,15 @@ import rx_pairing
 import rx_state as S
 from rx_qt_number import NumberField
 from rx_config import C, keyless
+from rx_padstate import CENTER
 
 if TYPE_CHECKING:
     from rx_qt import MainWindow
 
 REPEAT_DELAY_S, REPEAT_EVERY_S = 0.40, 0.12
 DIRS = ("dpad_up", "dpad_down", "dpad_left", "dpad_right")
+STICK_DIRS = ("stick_up", "stick_down", "stick_left", "stick_right")     # the left stick as directions (Console: pad button assignment)
+STICK_NAV = 64                      # how far from the centre (of 0..255) the stick counts as a direction
 ARROW = {"dpad_up": Qt.Key.Key_Up, "dpad_down": Qt.Key.Key_Down, "dpad_left": Qt.Key.Key_Left, "dpad_right": Qt.Key.Key_Right}
 
 
@@ -83,6 +86,20 @@ def move_focus(root: QWidget, forward: bool, scope: QWidget | None = None) -> QW
     return None
 
 
+def stick_dirs(lx: int, ly: int) -> set[str]:
+    """The directions the left stick is pushed in (raw 0..255 values, centre 128), as the names the Console layout acts on."""
+    out: set[str] = set()
+    if lx - CENTER >= STICK_NAV:
+        out.add("stick_right")
+    elif CENTER - lx >= STICK_NAV:
+        out.add("stick_left")
+    if ly - CENTER >= STICK_NAV:
+        out.add("stick_down")
+    elif CENTER - ly >= STICK_NAV:
+        out.add("stick_up")
+    return out
+
+
 class PadNav:
     """Called from MainWindow.live_tick (30 Hz): press edges -> actions in the window."""
 
@@ -99,12 +116,17 @@ class PadNav:
         if rx_pairing.active() or self.win.listening:
             return frozenset()         # the pairing sequence / a button to bind is being pressed on a pad: not navigation
         testing = self.win.view == "test"
+        shell = getattr(self.win, "cshell", None)
+        # the stick walks the pad's parts on the assignment screen only
+        stick = shell is not None and self.win.ui_mode == "console" and shell.pane == "home" and shell.home_mode == "remap"
         for i in range(C.NUM_PADS):
             if testing and i == self.win.ed.slot:
                 continue               # Test view: the tested pad does not control the window (exit: hold circle)
             if S.alive[i]:
                 raw = S.states[i].raw
                 out |= B.pressed_inputs(*raw)
+                if stick:
+                    out |= stick_dirs(*S.states[i].rawst[:2])
         return frozenset(out)
 
     def target(self) -> QWidget | None:
@@ -145,7 +167,7 @@ class PadNav:
             if d not in pressed:
                 del self.held[d]
         for name in new:
-            if name in DIRS:
+            if name in DIRS or name in STICK_DIRS:
                 self.held[name] = now + REPEAT_DELAY_S
             self.act(root, name)
         for d, t in list(self.held.items()):
