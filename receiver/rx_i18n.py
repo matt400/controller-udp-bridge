@@ -86,6 +86,10 @@ EN: Final[dict[str, str]] = {
     "Utracone pakiety": "Lost packets",
     "WIDOK OKNA": "WINDOW VIEW",
     "Wróć do trybu PC": "Back to PC mode",
+    "Wyłącz tryb konsoli (TV)": "Turn off console mode (TV)",
+    "z okna": "from the window",
+    "Wraca do ekranu i dźwięku komputera; ten sam efekt co dwuklik przycisku trybu na padzie.": (
+        "Back to the PC screen and sound; the same as double-clicking the mode button on the pad."),
     "Wstecz": "Back",
     "Wszystkie pady": "All pads",
     "Wybierz": "Select",

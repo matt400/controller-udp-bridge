@@ -584,6 +584,11 @@ class Console:
         """ON with the given (not yet saved) settings, after TEST_S seconds OFF with the same ones."""
         self._jobs.put(lambda: self._test(cfg))
 
+    def switch_off(self, why: str) -> None:
+        """Turn the console mode off from the window (queued on the worker: the screen switch must not block the GUI thread)."""
+        self._pending = None
+        self._jobs.put(lambda: self._apply(False, why=why) if self.on else None)
+
     def close(self, restart: bool = False) -> None:
         """Closing the receiver.
 
@@ -634,6 +639,12 @@ def is_on() -> bool:
     leave the mode on forever).
     """
     return ctl is not None and ctl.on and ctl._revert is None
+
+
+def switch_off(why: str) -> None:
+    """Turn the console mode (the TV) off, e.g. from the Console layout's System tab - see Console.switch_off."""
+    if ctl is not None:
+        ctl.switch_off(why)
 
 
 def power_off(why: str) -> bool:
