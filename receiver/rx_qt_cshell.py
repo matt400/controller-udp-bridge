@@ -26,6 +26,7 @@ import rx_qt_cdlg as cdlg
 import rx_qt_ccal
 import rx_qt_cpair
 import rx_qt_cpages as pages
+import rx_qt_diag
 import rx_qt_padart as art
 import rx_qt_tokens as T
 import rx_state as S
@@ -178,16 +179,29 @@ class RowList(QWidget):
             self._row(p, i, QRectF(0, y, self.width(), px(ROW_H)))
             y += px(STEP)
 
-    def _row(self, p: QPainter, i: int, r: QRectF) -> None:
-        """One row in its kind's look; the selected one is filled, and with the pad focus it gets the thick white outline."""
-        row, on = self.rows[i], i == self.sel
+    def _plain(self, p: QPainter, row: Row, on: bool, r: QRectF) -> None:
+        """The rows that are not controls: a chart (and the gap under it), an info line, a heading."""
+        if row.kind == "gap":
+            return                     # the lower part of the chart row above
+        if row.kind == "chart":
+            self._chart(p, row, r)
+            return
         if row.kind == "info":
             _text(p, r.adjusted(px(14), 0, -px(6), 0), row.text, K.text, TONES.get(row.tone, T.DIM) if row.tone else T.FG)
+            if row.value:              # the statistics of a metric, at the right end of its line
+                _text(p, r.adjusted(0, 0, -px(14), 0), row.value, K.text - 4, T.DIM, False, Qt.AlignmentFlag.AlignRight)
             if on and self.browse:
                 _box(p, r, None, T.LINE_HI, K.r_row, 1)
             return
         if row.kind == "title":
             _text(p, r.adjusted(px(14), 0, 0, 0), row.text.upper(), K.text - 3, T.DIM, True)
+            return
+
+    def _row(self, p: QPainter, i: int, r: QRectF) -> None:
+        """One row in its kind's look; the selected one is filled, and with the pad focus it gets the thick white outline."""
+        row, on = self.rows[i], i == self.sel
+        if row.kind in ("gap", "chart", "info", "title"):
+            self._plain(p, row, on, r)
             return
         if self.categories:
             fill = T.SELECTED if on else None
@@ -206,6 +220,14 @@ class RowList(QWidget):
             self._switch(p, r, row.on)
         elif row.kind == "value":
             _text(p, r.adjusted(0, 0, -px(18), 0), f"‹   {row.value}   ›", K.text + 2, T.CYAN, True, Qt.AlignmentFlag.AlignRight)
+
+    @staticmethod
+    def _chart(p: QPainter, row: Row, r: QRectF) -> None:
+        """A chart row: the chart of the last minute over the row and the "gap" row under it."""
+        box = QRectF(r.left(), r.top(), r.width(), px(STEP) * pages.CHART_STEPS - px(STEP - ROW_H))
+        floor, zero, fixed = row.scale
+        colour = QColor(TONES.get(row.tone, T.CYAN))
+        rx_qt_diag.paint_chart(p, box, list(row.plot), colour, floor, zero, fixed, font_px=K.text - 4)
 
     @staticmethod
     def _switch(p: QPainter, r: QRectF, on: bool) -> None:

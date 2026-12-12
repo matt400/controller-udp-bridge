@@ -112,7 +112,7 @@
     utrata pakietów (luki w numeracji) z sumami utraconych / spóźnionych / zdublowanych, pakiety stanu na sekundę.
     Niżej karta każdego podłączonego pada: częstotliwość raportów przez Bluetooth, sygnał (RSSI) i jakość łącza
     odczytane przez kontroler Bluetooth nadajnika, czas połączenia pada i liczba ponownych połączeń. Każda wartość ma
-    wykres z ostatniej minuty oraz min / śr / max; zielony / bursztynowy / czerwony oznacza stan. Czas połączenia widać
+    wykres z ostatniej minuty (z przerywaną średnią i osią czasu) oraz min / śr / p95 / max (układ Console pokazuje te same liczby i wykresy jako wiersze zakładki Diagnostyka); zielony / bursztynowy / czerwony oznacza stan. Czas połączenia widać
     też małym tekstem na karcie pada. RSSI i jakość łącza przychodzą w nowym pakiecie `btlink` (nadajnik pyta kontroler
     poleceniami HCI Read RSSI / Read Link Quality, wymaga roota); starszy nadajnik albo kontroler bez tych poleceń
     pokazuje kreskę. RSSI jest w dBm, tak jak podaje kontroler (powyżej -65 zielone, poniżej -80 czerwone); wiele
