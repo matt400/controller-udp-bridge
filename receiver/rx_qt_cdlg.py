@@ -5,8 +5,8 @@ and saved. The Console layout keeps one such window as a model that is never sho
 their layout order and turns each into a row of the single column: a switch -> a toggle row, a list / a number / a slider ->
 a ``‹ value ›`` row, a button -> a button row (a ``ConfirmButton`` keeps its second press), the screen map -> a value row over
 the screens. A caption label before a control becomes its caption, a section title a heading, a visible status line an info
-line; the explanation under the list is the control's tooltip (or its section's). Text boxes cannot be typed with a pad: they
-show their text as an info line (the on-screen keyboard is a later step).
+line; the explanation under the list is the control's tooltip (or its section's). A text box becomes a text row: cross opens the
+typing card (rx_qt_ctext) and the typed line is written back to the box. A list of lines (a text area) stays an info line.
 Nothing is stored here: a row's action is a call on the widget, so a change reaches the options exactly like a click in the
 window, and ``save`` is that window's own Save.
 """
@@ -127,9 +127,7 @@ class _Builder:
         elif isinstance(w, ScreenPicker):
             self._screens(self._caption(w, _("Ekran trybu konsoli")), w)
         elif isinstance(w, QLineEdit):
-            caption = self._caption(w)
-            self.rows.append(Row("info", f"{caption}:  {w.text() or w.placeholderText() or '—'}" if caption else w.text(),
-                                 desc=_("Tekst wpisuje się w trybie PC (klawiatura ekranowa dla pada jest osobnym krokiem).")))
+            self._text(self._caption(w), w)
         elif isinstance(w, QPlainTextEdit):
             lines = [x for x in w.toPlainText().splitlines() if x.strip()]
             self.rows.append(Row("info", f"{self._caption(w)}:  {len(lines)}", desc=_("Listę edytuje się w trybie PC.")))
@@ -140,6 +138,11 @@ class _Builder:
         elif isinstance(w, QPushButton):
             self.flush()
             self.rows.append(Row("button", w.text() or w.toolTip(), desc=_desc(w, self.root), act=w.click if w.isEnabled() else None))
+
+    def _text(self, caption: str, w: QLineEdit) -> None:
+        """A text box: shown as its text (or its placeholder), typed with the keyboard card."""
+        self.rows.append(Row("text", caption or _("Tekst"), value=w.text() or w.placeholderText() or "—", raw=w.text(),
+                             desc=_desc(w, self.root), edit=w.setText if w.isEnabled() and not w.isReadOnly() else None))
 
     def _toggle(self, text: str, w: QWidget, on: bool, act: object) -> None:
         self.rows.append(Row("toggle", text, on=on, desc=_desc(w, self.root), act=act if w.isEnabled() else None))  # type: ignore[arg-type]

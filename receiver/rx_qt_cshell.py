@@ -12,6 +12,7 @@ survives a switch to the PC layout and back. The PadView of the window is moved 
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Final
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, Signal
@@ -24,6 +25,7 @@ import rx_cnav
 import rx_pairing
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
+import rx_qt_ctext
 import rx_qt_cpair
 import rx_qt_cpages as pages
 import rx_qt_diag
@@ -217,14 +219,29 @@ class RowList(QWidget):
             _box(p, r, None, T.WHITE, K.r_row, K.focus_ring)
         text = row.confirm if self.armed == row.text and row.confirm else row.text
         colour = T.WARN if text != row.text else T.FG if on or not self.categories else T.DIM
+        if on and not self.categories:                 # the accent bar of the row in focus
+            _box(p, QRectF(r.x() + px(8), r.y() + px(12), px(4), r.height() - px(24)), T.CYAN, None, 2)
         if row.kind == "button" and not self.categories:
             _text(p, r, text, K.text, colour, True, Qt.AlignmentFlag.AlignHCenter)
         else:
-            _text(p, r.adjusted(px(14), 0, -px(14), 0), text, K.text, colour, on or not self.categories)
+            inset = px(14) if self.categories else px(24)
+            _text(p, r.adjusted(inset, 0, -px(14), 0), text, K.text, colour, on or not self.categories)
         if row.kind == "toggle":
             self._switch(p, r, row.on)
         elif row.kind == "value":
-            _text(p, r.adjusted(0, 0, -px(18), 0), f"‹   {row.value}   ›", K.text + 2, T.CYAN, True, Qt.AlignmentFlag.AlignRight)
+            self._chip(p, r, f"‹   {row.value}   ›", on, T.CYAN, True)
+        elif row.kind == "text":
+            self._chip(p, r, row.value + "   ✎", on, T.FG if row.raw else T.DIM, False)
+
+    @staticmethod
+    def _chip(p: QPainter, r: QRectF, text: str, on: bool, colour: str, round_: bool) -> None:
+        """The value at the right end of a row, in a dark chip (rounded ends for ‹ ›, a box for a text)."""
+        p.setFont(font(K.text + 1, True))
+        w = min(r.width() * 0.5, QFontMetricsF(p.font()).horizontalAdvance(text) + px(36))
+        chip = QRectF(r.right() - px(14) - w, r.y() + px(5), w, r.height() - px(10))
+        _box(p, chip, T.BG, T.CYAN if on else T.LINE, chip.height() / 2 if round_ else K.r_ctl + 3, 2 if on else 1)
+        align = Qt.AlignmentFlag.AlignHCenter if round_ else Qt.AlignmentFlag.AlignRight
+        _text(p, chip.adjusted(px(16), 0, -px(14), 0), text, K.text + 1, colour, True, align)
 
     @staticmethod
     def _chart(p: QPainter, row: Row, r: QRectF) -> None:
@@ -239,7 +256,10 @@ class RowList(QWidget):
         """The on / off switch at the right end of a toggle row."""
         w, h = px(52), px(28)
         track = QRectF(r.right() - px(18) - w, r.center().y() - h / 2, w, h)
-        _box(p, track, T.BLUE if on else T.TRACK_OFF, None, 14)
+        caption = _("WŁ.") if on else _("WYŁ.")
+        tone = T.OK if on else T.DIM
+        _text(p, QRectF(track.x() - px(72), r.y(), px(64), r.height()), caption, K.text - 3, tone, True, Qt.AlignmentFlag.AlignRight)
+        _box(p, track, T.OK if on else T.TRACK_OFF, None, 14)
         knob = h - px(6)
         x = track.right() - knob - px(3) if on else track.left() + px(3)
         p.setBrush(QColor(T.WHITE))
@@ -599,6 +619,10 @@ class ConsoleShell(QWidget):
         self.pair_card.cancel.connect(self._cancel_card)
         self._pair_phase = rx_pairing.IDLE
         self.cal = rx_qt_ccal.CalFlow()                  # a calibration started from the pad rows (shares the card)
+        self.text_card = rx_qt_ctext.TextCard(self)      # a text row of the settings is being typed
+        self.text_card.done.connect(self._text_done)
+        self.text_card.cancelled.connect(self._text_end)
+        self._text_edit: Callable[[str], None] | None = None
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Fill the whole screen with the window background; the children paint only their own parts."""
@@ -608,6 +632,7 @@ class ConsoleShell(QWidget):
         """The pairing card covers the whole screen."""
         super().resizeEvent(e)
         self.pair_card.setGeometry(self.rect())
+        self.text_card.setGeometry(self.rect())
 
     def _cancel_card(self) -> None:
         """A click, Escape or circle on the card: end the calibration, else the pairing."""
@@ -717,6 +742,9 @@ class ConsoleShell(QWidget):
 
     def leave(self) -> None:
         """The layout switched off: the window takes the pad drawing back."""
+        if self.text_card.active():
+            self.text_card.hide()
+            self._text_end()
         self.end_assign()
         self._settings_scope(False)
         if self.listen is not None:
@@ -866,7 +894,9 @@ class ConsoleShell(QWidget):
         self._footer()
 
     def tick(self, now: float) -> None:
-        """30 Hz from the window clock: the listening, the armed confirmation, the ring on the bar."""
+        """30 Hz from the window clock: the listening, the typing card, the armed confirmation, the ring on the bar."""
+        if self.text_card.active():
+            self.text_card.tick(now, self.win.ed.slot)
         if self.listen is not None:
             slot = self.win.ed.slot
             pressed = B.pressed_inputs(*S.states[slot].raw) if S.alive[slot] else frozenset()
@@ -927,6 +957,10 @@ class ConsoleShell(QWidget):
         """The hints for the screen and the active pad type."""
         g = glyphs(self.kind())
         pads = (f"{g['l2']} {g['r2']}", _("Pad"))
+        if self.text_card.active():
+            self.footer.set_state([(g["square"], _("usuń")), (g["triangle"], _("spacja")), (g["options"], "Enter"),
+                                   (g["circle"], _("Anuluj")), (g["l1"], _("wielkie")), (g["r1"], _("symbole"))])
+            return
         if self.pane == "home":
             if self.home_mode == "test":
                 self.footer.set_state([], _("Test wejść  ·  pad pod testem nie steruje oknem  ·  wyjście: przytrzymaj {a} + {b}").format(
@@ -953,6 +987,34 @@ class ConsoleShell(QWidget):
             else:
                 self.flash = None
         self.footer.set_state(hints, note)
+
+    # ---------- typing ----------
+    def begin_text(self, row: Row) -> None:
+        """Cross on a text row: open the typing card on its text (a pad drives it; nothing reaches the game meanwhile)."""
+        if row.edit is None or not S.alive[self.win.ed.slot]:
+            if row.edit is not None:
+                self.win.note(_("Pad nie jest połączony - nie ma czym przypisać."), "warn")
+            return
+        self._text_edit = row.edit
+        self.win.listening = True                  # the pad belongs to the card now: no navigation, the game gets nothing
+        self.win.sync_block()
+        self.text_card.open(row.text, row.raw, row.desc)
+        self._footer()
+
+    def _text_done(self, text: str) -> None:
+        """Enter on the card: the typed line goes into the settings box (it is saved with the settings' Save)."""
+        if self._text_edit is not None:
+            self._text_edit(text)
+        self._text_end()
+        self._flash(_("Zmieniono  ·  {x} zapisuje ustawienia").format(x=glyphs(self.kind())["options"]), "ok")
+        self.refresh(time.monotonic())
+
+    def _text_end(self) -> None:
+        """The card closed (confirmed or cancelled): the pad is the window's again."""
+        self._text_edit = None
+        self.win.listening = False
+        self.win.sync_block()
+        self._footer()
 
     # ---------- listening ----------
     def start_listen(self) -> None:
@@ -1165,6 +1227,9 @@ class ConsoleShell(QWidget):
             self._grid_clicked(self.grid.slots[self.grid.sel] if self.grid.slots else -1)
             return
         row = self.row_list.current()
+        if row is not None and row.kind == "text":
+            self.begin_text(row)
+            return
         if row is None or row.act is None:
             return
         now = time.monotonic()
