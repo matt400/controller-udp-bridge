@@ -127,6 +127,10 @@
     albo 5 s ciszy anuluje), ○ otwiera zakładki (Pad, Ustawienia, Diagnostyka, Bluetooth, Skróty, Dziennik, System:
     **L1 / R1**), **L2 / R2** przełączają pad. Każda opcja okna ustawień jest dużym wierszem w zakładce Ustawienia (‹ wartość › krzyżakiem,
     opis pod listą; pola tekstowe pokazują tekst, wpisuje się je w trybie PC); **Options** zapisuje.
+    Parowanie z nadajnikiem (Ustawienia → Bezpieczeństwo → Sparuj) i kalibracje w wierszach pada (zakładka Pad: pomiar
+    dryfu gałek, kalibracja żyroskopu; strefy martwe stosują się od razu) zajmują cały ekran jako karta z instrukcją,
+    sekwencją do wciśnięcia albo paskiem postępu; ○ (albo Esc / kliknięcie) przerywa kalibrację, a parowanie przerywa się
+    myszą albo Esc, bo przyciski pada są jego odpowiedzią.
     „Wróć do trybu PC” to pierwszy wiersz zakładki System. Z widoku Test
     wychodzisz, przytrzymując **L1 + R1 przez 1,5 s**. Układ domyślnie idzie za trybem konsoli (TV); `console_view`
     wybiera, co robi okno po jego włączeniu: `console`, `pc` albo `keep`. Mysz i pad nie walczą o fokus: obwódka

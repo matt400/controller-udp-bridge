@@ -21,7 +21,10 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 
 import rx_buttons as B
 import rx_cnav
+import rx_pairing
 import rx_qt_cdlg as cdlg
+import rx_qt_ccal
+import rx_qt_cpair
 import rx_qt_cpages as pages
 import rx_qt_padart as art
 import rx_qt_tokens as T
@@ -474,10 +477,57 @@ class ConsoleShell(QWidget):
         root.addWidget(self.footer)
         self.stack.addWidget(self._build_home())
         self.stack.addWidget(self._build_tabs())
+        self.pair_card = rx_qt_cpair.PairCard(self)      # over everything while a pairing session runs
+        self.pair_card.cancel.connect(self._cancel_card)
+        self._pair_phase = rx_pairing.IDLE
+        self.cal = rx_qt_ccal.CalFlow()                  # a calibration started from the pad rows (shares the card)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Fill the whole screen with the window background; the children paint only their own parts."""
         QPainter(self).fillRect(self.rect(), QColor(T.BG))
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """The pairing card covers the whole screen."""
+        super().resizeEvent(e)
+        self.pair_card.setGeometry(self.rect())
+
+    def _cancel_card(self) -> None:
+        """A click, Escape or circle on the card: end the calibration, else the pairing."""
+        if self.cal.active():
+            self.cal.cancel()
+            self._flash(_("Kalibracja przerwana."), "warn")
+        else:
+            rx_pairing.cancel()
+
+    def _flash(self, text: str, level: str) -> None:
+        """A message in the footer for a few seconds."""
+        self.flash = (text, level, time.monotonic() + FLASH_S)
+        self._footer()
+
+    def calibrate(self, kind: str, slot: int) -> None:
+        """Start a calibration of a pad (the rows of the pad category); why it could not start goes to the footer."""
+        if why := self.cal.start(kind, slot):
+            self._flash(why, "warn")
+        else:
+            self.pair_poll()
+
+    def pair_poll(self) -> None:
+        """Follow the pairing session and a calibration (the window's 33 ms tick): the card while one runs, the outcome after."""
+        now = time.monotonic()
+        st = rx_pairing.status()
+        screen, outcome = self.cal.poll(now)
+        if outcome is not None:
+            self._flash(*outcome)
+        if st.phase in rx_pairing.RUNNING:
+            screen = rx_qt_cpair.describe(st, rx_pairing.pad_layouts(), glyphs(self.kind()))
+        if screen is not None:
+            self.pair_card.show_screen(screen)
+        elif self.pair_card.isVisible():
+            self.pair_card.hide()
+        if st.phase != self._pair_phase:
+            if rx_qt_cpair.done_phase(st.phase) and self._pair_phase in rx_pairing.RUNNING:
+                self._flash(*rx_qt_cpair.message(st))
+            self._pair_phase = st.phase
 
     # ---------- building ----------
     def _build_home(self) -> QWidget:
@@ -796,6 +846,10 @@ class ConsoleShell(QWidget):
     # ---------- pad input ----------
     def pad_input(self, name: str) -> None:
         """One pad button (an input name of ``rx_buttons``) as an action; the pad sets the input source."""
+        if self.pair_card.isVisible():
+            if name == "circle":
+                self._cancel_card()        # Escape, or the pad's circle during a calibration (while pairing the pad never gets here)
+            return
         self.set_source("pad")
         if name in ("l2", "r2"):
             self.win.nav.step_pad(-1 if name == "l2" else 1)
