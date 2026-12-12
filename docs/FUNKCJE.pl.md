@@ -123,7 +123,7 @@
     pad, PS trzymane - zwykłe skróty;
   - **układ Console** (plakietka PC / Console w menu bocznym, **Ustawienia → Tryb konsoli → Widok okna**, powrót:
     **PS + Options przez 1,5 s**; System → „Wyłącz tryb konsoli (TV)” kończy tryb TV): duże elementy na kanapę, sterowane wyłącznie padem. Ekran główny = pad prawie na cały
-    ekran i jeden duży wiersz („✕ działa jak ‹ ○ ›”); ✕ przypisuje następny naciśnięty przycisk (Options przez 1,2 s
+    ekran i jeden duży wiersz („✕ działa jak ‹ ○ ›”: D-pad lewo / prawo zmienia cel, lewa gałka wybiera inny przycisk pada); ✕ przypisuje następny naciśnięty przycisk (Options przez 1,2 s
     albo 5 s ciszy anuluje), ○ otwiera zakładki (Pad, Ustawienia, Diagnostyka, Bluetooth, Skróty, Dziennik, System:
     **L1 / R1**), **L2 / R2** przełączają pad. Każda opcja okna ustawień jest dużym wierszem w zakładce Ustawienia (‹ wartość › krzyżakiem,
     opis pod listą; pola tekstowe pokazują tekst, wpisuje się je w trybie PC); **Options** zapisuje.

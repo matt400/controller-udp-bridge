@@ -121,7 +121,7 @@ EN: Final[dict[str, str]] = {
     "P{n} z {total}": "P{n} of {total}",
     "✕ paruje i łączy; włącz najpierw tryb parowania na padzie.": "✕ pairs and connects; put the pad in pairing mode first.",
     "✕ rozłącza to urządzenie.": "✕ disconnects this device.",
-    "✕: przypisz naciśnięciem": "✕: bind by pressing",
+    "gałka: inny przycisk pada": "stick: another pad button",
     "Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga wirtualnego pada USB (profil "
     "composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: pierwsze włączenie instaluje sterownik jądra "
     "(usbip-win2), a Windows dodaje urządzenie dźwiękowe „Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).":

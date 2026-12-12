@@ -441,7 +441,7 @@ class HomeBar(QWidget):
             _text(p, r.adjusted(px(22), 0, 0, 0), str(a), K.text + 7, T.FG, True)
             _text(p, QRectF(r.x() + px(380), r.y(), px(160), r.height()), _("działa jak"), K.text, T.DIM)
             _text(p, QRectF(r.x() + px(540), r.y(), px(320), r.height()), f"‹   {b}   ›", K.text + 9, T.CYAN, True)
-            _text(p, r.adjusted(0, 0, -px(22), 0), _("✕: przypisz naciśnięciem"), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            _text(p, r.adjusted(0, 0, -px(22), 0), _("gałka: inny przycisk pada"), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
 
 
 class HomeHeader(QWidget):
@@ -867,7 +867,7 @@ class ConsoleShell(QWidget):
 
     # ---------- pad input ----------
     def pad_input(self, name: str) -> None:
-        """One pad button (an input name of ``rx_buttons``) as an action; the pad sets the input source."""
+        """One pad button (an input name of ``rx_buttons``; the left stick comes as ``stick_*``) as an action; the pad sets the source."""
         if self.pair_card.isVisible():
             if name == "circle":
                 self._cancel_card()        # Escape, or the pad's circle during a calibration (while pairing the pad never gets here)
@@ -884,11 +884,16 @@ class ConsoleShell(QWidget):
         self._apply_ring()
 
     def _home_input(self, name: str) -> None:
-        """The home screen: D-pad walks the pad's parts, cross listens, square resets, Options saves, circle leaves for the tabs."""
+        """The home screen: the stick (and D-pad up / down) walk the pad's parts, D-pad left / right the target, cross listens.
+
+        Square resets, Options saves, circle leaves for the tabs.
+        """
         if self.home_mode == "test":
             return
-        if name in ("dpad_left", "dpad_up", "dpad_right", "dpad_down"):
-            step = -1 if name in ("dpad_left", "dpad_up") else 1
+        if name in ("dpad_left", "dpad_right"):
+            self.cycle_target(-1 if name == "dpad_left" else 1)             # the ‹ › of the big row
+        elif name in ("stick_left", "stick_up", "stick_right", "stick_down", "dpad_up", "dpad_down"):
+            step = -1 if name in ("stick_left", "stick_up", "dpad_up") else 1
             cur = self.win.part if self.win.part in NAV_ORDER else "cross"
             self.win.part = NAV_ORDER[(NAV_ORDER.index(cur) + step) % len(NAV_ORDER)]
             self.win.pad.set_selected(self.win.part)
@@ -902,6 +907,16 @@ class ConsoleShell(QWidget):
         elif name == "circle":
             self.open_tabs()
         self.bar.refresh(time.monotonic())
+
+    def cycle_target(self, step: int) -> None:
+        """‹ ›: what the focused pad input acts as - the next / previous input in the order of the PC combo, then "disabled"."""
+        if not S.alive[self.win.ed.slot]:
+            return
+        choices: list[str | None] = [*B.INPUTS, None]
+        src = self._src()
+        cur = self.win.ed.target_of(src)
+        self.win.ed.set_button(src, choices[(choices.index(cur) + step) % len(choices)])
+        self.win.on_edit()
 
     def _tabs_input(self, name: str) -> None:
         """The tabs screen: L1 / R1 tabs, D-pad moves in the focused list, cross enters / activates, circle goes back."""
