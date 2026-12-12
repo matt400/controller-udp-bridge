@@ -114,7 +114,7 @@
     loss (gaps in the sequence numbers) with lost / late / duplicated totals, state packets per second. Below, a card
     per connected pad: report rate over Bluetooth, signal (RSSI) and link quality read by the sender's Bluetooth
     controller, how long the pad has been connected and how many times it reconnected. Each value has a one-minute
-    chart and min / avg / max; green / amber / red marks the value. The same connection time is shown in small text on
+    chart (with a dashed average and a time axis) and min / avg / p95 / max (the Console layout lists the same numbers and charts as rows of its Diagnostics tab); green / amber / red marks the value. The same connection time is shown in small text on
     the pad card. The RSSI and link quality come from a new `btlink` packet (the sender asks the controller with HCI Read
     RSSI / Read Link Quality, needs root); an older sender or a controller that does not support the commands shows a
     dash. The RSSI is shown in dBm as the controller reports it (above -65 is green, below -80 red); many controllers do

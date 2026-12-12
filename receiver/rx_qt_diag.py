@@ -23,9 +23,10 @@ from rx_i18n import _
 from rx_qt_style import ACCENT_HI, DIM, LEVEL, MUTED, TRACK, px, set_prop
 from rx_qt_widgets import label
 
-CHART_H = 64            # chart height [px at scale 1]
+CHART_H = 76            # chart height [px at scale 1]
 LINE_W = 1.8
 FILL_ALPHA = 70
+AVG_ALPHA = 150
 SECONDS_PER_MIN, MINUTES_PER_HOUR, HOURS_PER_DAY = 60, 60, 24
 DECIMALS_BELOW = 10     # values under this show one decimal place
 
@@ -51,6 +52,114 @@ def number(v: float | None, unit: str = "", digits: int | None = None) -> str:
         return "—"
     d = digits if digits is not None else (1 if abs(v) < DECIMALS_BELOW else 0)
     return f"{v:.{d}f}".replace("-", "−") + (f" {unit}" if unit else "")
+
+
+def chart_range(real: list[float], floor_span: float, zero_based: bool, fixed: tuple[float, float] | None) -> tuple[float, float]:
+    """The vertical range for the data: `fixed`, or the data's own range widened to at least `floor_span`."""
+    if fixed is not None:
+        return fixed
+    lo, hi = (0.0 if zero_based else min(real)), max(real)
+    if hi - lo < floor_span:
+        if zero_based:
+            hi = lo + floor_span
+        else:
+            mid = (hi + lo) / 2
+            lo, hi = mid - floor_span / 2, mid + floor_span / 2
+    return lo, hi
+
+
+def _runs(values: list[float | None], area: QRectF, lo: float, hi: float) -> list[list[QPointF]]:
+    """The points of the line, split into runs at the gaps; the newest sample sits at the right edge."""
+    span = (hi - lo) or 1.0
+    step = area.width() / (rx_diag.HISTORY - 1)
+    first = rx_diag.HISTORY - len(values)
+    runs: list[list[QPointF]] = [[]]
+    for i, v in enumerate(values):
+        if v is None:
+            if runs[-1]:
+                runs.append([])
+            continue
+        y = area.bottom() - (min(max(v, lo), hi) - lo) / span * area.height()
+        runs[-1].append(QPointF(area.left() + (first + i) * step, y))
+    return [r for r in runs if r]
+
+
+def _draw_runs(p: QPainter, runs: list[list[QPointF]], area: QRectF, color: QColor) -> None:
+    """Each run as a line over a fill that fades to the bottom; a single sample is a dot."""
+    grad = QLinearGradient(0, area.top(), 0, area.bottom())
+    fill = QColor(color)
+    fill.setAlpha(FILL_ALPHA)
+    grad.setColorAt(0, fill)
+    fill.setAlpha(0)
+    grad.setColorAt(1, fill)
+    for run in runs:
+        path = QPainterPath(run[0])
+        for pt in run[1:]:
+            path.lineTo(pt)
+        shape = QPainterPath(path)
+        shape.lineTo(QPointF(run[-1].x(), area.bottom()))
+        shape.lineTo(QPointF(run[0].x(), area.bottom()))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(grad)
+        p.drawPath(shape)
+        p.setPen(QPen(color, px(LINE_W), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+
+
+def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QColor, floor_span: float, zero_based: bool = True,
+                fixed: tuple[float, float] | None = None, font_px: int = 10) -> None:
+    """The chart of one series inside `rect`: a rounded background, guide lines, a dashed average, the line with its fill, the newest point.
+
+    The top of the scale is printed at the top left and "−60 s" / "teraz" under
+    the line mark the time axis. Used by the PC layout's tiles (Chart) and the Console layout's chart rows.
+    """
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(TRACK))
+    p.drawRoundedRect(rect, px(8), px(8))
+    real = [v for v in values if v is not None]
+    if not real:
+        p.setPen(QColor(MUTED))
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, "—")
+        return
+    f = p.font()
+    f.setPixelSize(px(font_px))
+    p.setFont(f)
+    label_h = px(font_px + 4)
+    area = rect.adjusted(px(8), px(10), -px(8), -px(8) - label_h)
+    lo, hi = chart_range(real, floor_span, zero_based, fixed)
+    p.setPen(QPen(QColor(MUTED), 1, Qt.PenStyle.DotLine))
+    for frac in (1 / 3, 2 / 3):
+        y = area.top() + area.height() * frac
+        p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
+    span = (hi - lo) or 1.0
+    avg_y = area.bottom() - (sum(real) / len(real) - lo) / span * area.height()
+    avg_color = QColor(DIM)
+    avg_color.setAlpha(AVG_ALPHA)
+    p.setPen(QPen(avg_color, 1, Qt.PenStyle.DashLine))
+    p.drawLine(QPointF(area.left(), avg_y), QPointF(area.right(), avg_y))
+    runs = _runs(values, area, lo, hi)
+    _draw_runs(p, runs, area, color)
+    if values[-1] is not None:
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(runs[-1][-1], px(3), px(3))
+    p.setPen(QColor(DIM))
+    digits = 0 if hi >= DECIMALS_BELOW else 1
+    left = Qt.AlignmentFlag.AlignLeft
+    p.drawText(QRectF(area.left(), rect.top() + px(1), area.width(), px(font_px + 2)), left, number(hi, digits=digits))
+    base = QRectF(area.left(), area.bottom() + px(2), area.width(), label_h)
+    p.drawText(base, left, f"−{rx_diag.HISTORY * rx_diag.SAMPLE_S:.0f} s")
+    p.drawText(base, Qt.AlignmentFlag.AlignRight, _("teraz"))
+
+
+def stats_text(series: rx_diag.Series, digits: int | None = None) -> str:
+    """"min · avg · p95 · max" of the last minute, "" when the series has no samples."""
+    st, p95 = series.stats(), series.p95()
+    if st is None:
+        return ""
+    return _("min {lo} · śr {avg} · p95 {p95} · max {hi}").format(
+        lo=number(st[0], digits=digits), avg=number(st[1], digits=digits), p95=number(p95, digits=digits), hi=number(st[2], digits=digits))
 
 
 class Chart(QWidget):
@@ -80,87 +189,11 @@ class Chart(QWidget):
         """The height for the current scale."""
         self.setFixedHeight(px(CHART_H))
 
-    def _range(self, real: list[float]) -> tuple[float, float]:
-        """The vertical range of the chart for the current data."""
-        if self.fixed is not None:
-            return self.fixed
-        lo, hi = (0.0 if self.zero_based else min(real)), max(real)
-        if hi - lo < self.floor_span:
-            if self.zero_based:
-                hi = lo + self.floor_span
-            else:
-                mid = (hi + lo) / 2
-                lo, hi = mid - self.floor_span / 2, mid + self.floor_span / 2
-        return lo, hi
-
-    def _runs(self, values: list[float | None], area: QRectF, lo: float, hi: float) -> list[list[QPointF]]:
-        """The points of the line, split into runs at the gaps; the newest sample sits at the right edge."""
-        span = (hi - lo) or 1.0
-        step = area.width() / (rx_diag.HISTORY - 1)
-        first = rx_diag.HISTORY - len(values)
-        runs: list[list[QPointF]] = [[]]
-        for i, v in enumerate(values):
-            if v is None:
-                if runs[-1]:
-                    runs.append([])
-                continue
-            y = area.bottom() - (min(max(v, lo), hi) - lo) / span * area.height()
-            runs[-1].append(QPointF(area.left() + (first + i) * step, y))
-        return [r for r in runs if r]
-
-    def _draw_runs(self, p: QPainter, runs: list[list[QPointF]], area: QRectF) -> None:
-        """Each run as a line over a fill that fades to the bottom; a single sample is a dot."""
-        grad = QLinearGradient(0, area.top(), 0, area.bottom())
-        fill = QColor(self.color)
-        fill.setAlpha(FILL_ALPHA)
-        grad.setColorAt(0, fill)
-        fill.setAlpha(0)
-        grad.setColorAt(1, fill)
-        for run in runs:
-            path = QPainterPath(run[0])
-            for pt in run[1:]:
-                path.lineTo(pt)
-            shape = QPainterPath(path)
-            shape.lineTo(QPointF(run[-1].x(), area.bottom()))
-            shape.lineTo(QPointF(run[0].x(), area.bottom()))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(grad)
-            p.drawPath(shape)
-            p.setPen(QPen(self.color, px(LINE_W), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPath(path)
-
     def paintEvent(self, _e: QPaintEvent) -> None:
-        """Draw the background, two guide lines, the line with its fill, the newest point and the top of the scale."""
+        """Draw the chart over the whole widget."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(TRACK))
-        p.drawRoundedRect(QRectF(self.rect()), px(8), px(8))
-        values = list(self.series.values)
-        real = [v for v in values if v is not None]
-        area = QRectF(self.rect()).adjusted(px(8), px(8), -px(8), -px(8))
-        if not real:
-            p.setPen(QColor(MUTED))
-            p.drawText(QRectF(self.rect()), Qt.AlignmentFlag.AlignCenter, "—")
-            return
-        lo, hi = self._range(real)
-        p.setPen(QPen(QColor(MUTED), 1, Qt.PenStyle.DotLine))
-        for frac in (1 / 3, 2 / 3):
-            y = area.top() + area.height() * frac
-            p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
-        runs = self._runs(values, area, lo, hi)
-        self._draw_runs(p, runs, area)
-        if values[-1] is not None:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(self.color)
-            p.drawEllipse(runs[-1][-1], px(3), px(3))
-        p.setPen(QColor(DIM))
-        f = p.font()
-        f.setPixelSize(px(10))
-        p.setFont(f)
-        top = number(hi, digits=0 if hi >= DECIMALS_BELOW else 1)
-        p.drawText(QRectF(area.left(), area.top() - px(6), area.width(), px(12)), Qt.AlignmentFlag.AlignLeft, top)
+        paint_chart(p, QRectF(self.rect()), list(self.series.values), self.color, self.floor_span, self.zero_based, self.fixed)
 
 
 class Tile(QFrame):
@@ -188,9 +221,7 @@ class Tile(QFrame):
         """The current value, its level and the statistics line (`extra` replaces it, e.g. the loss counters)."""
         text = number(value, self.unit, self.digits)
         st = self.series.stats()
-        sub = extra or (_("min {lo} · śr {avg} · max {hi}").format(lo=number(st[0], digits=self.digits),
-                                                                   avg=number(st[1], digits=self.digits),
-                                                                   hi=number(st[2], digits=self.digits)) if st else "")
+        sub = extra or (stats_text(self.series, self.digits) if st else "")
         if (text, level, sub) != self._sig:                # the labels are touched only when something changed
             self._sig = (text, level, sub)
             self.value.setText(text)
