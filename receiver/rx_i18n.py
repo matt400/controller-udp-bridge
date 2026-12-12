@@ -1439,7 +1439,11 @@ EN: Final[dict[str, str]] = {
     "Jakość łącza według kontrolera Bluetooth nadajnika (0-100 %). Wiele kontrolerów jej nie liczy - wtedy widać kreskę.":
         "Link quality as reported by the sender's Bluetooth controller (0-100 %). "
         "Many controllers do not compute it - then a dash is shown.",
-    "min {lo} · śr {avg} · max {hi}": "min {lo} · avg {avg} · max {hi}",
+    "min {lo} · śr {avg} · p95 {p95} · max {hi}": "min {lo} · avg {avg} · p95 {p95} · max {hi}",
+    "teraz": "now",
+    "Nadajnik online": "Sender online",
+    "Nadajnik offline": "Sender offline",
+    "Pakiety stanu": "State packets",
     "utracone {lost} · spóźnione {late} · zdublowane {dup}": "lost {lost} · late {late} · duplicated {dup}",
     "połączony od {t}": "connected for {t}",
     "ponowne połączenia: {n}": "reconnects: {n}",

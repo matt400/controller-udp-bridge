@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Final
 import rx_bt
 import rx_buttons as B
 import rx_diag
+import rx_qt_diag
 import rx_editor
 import rx_events
 import rx_master
@@ -56,15 +57,17 @@ class Row:
     act: Callable[[], object] | None = None
     adj: Callable[[int], None] | None = None     # value: -1 / +1
     confirm: str = ""                # button: the text of the second press ("Quit?"), empty = acts at once
-    tone: str = ""                   # info: "", "ok", "warn", "bad"
+    tone: str = ""                   # info: "", "ok", "warn", "bad"; chart: the line's colour
+    plot: tuple[float | None, ...] = ()          # chart: the samples (gaps = None)
+    scale: tuple[float, bool, tuple[float, float] | None] = (1.0, True, None)   # chart: floor span, zero based, fixed range
 
     def focusable(self) -> bool:
-        """Info lines and headings are skipped by the selection."""
-        return self.kind not in ("info", "title")
+        """Info lines, headings and charts are skipped by the selection."""
+        return self.kind not in ("info", "title", "chart", "gap")
 
-    def sig(self) -> tuple[str, str, str, bool, str]:
+    def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
-        return self.kind, self.text, self.value, self.on, self.tone
+        return self.kind, self.text, self.value, self.on, self.tone, hash(self.plot)
 
 
 @dataclass(slots=True)
@@ -151,33 +154,48 @@ def _log_rows(level: str) -> list[Row]:
     return [Row("info", rx_events.fmt(e), tone={"warn": "warn", "error": "bad"}.get(e.level, "")) for e in reversed(events)]
 
 
+CHART_STEPS: Final = 2                     # a chart row covers this many list steps (the row itself + one "gap" row under it)
+
+
+def _metric(title: str, series: rx_diag.Series, unit: str, level: str, floor: float,
+            zero: bool = True, fixed: tuple[float, float] | None = None, digits: int | None = None) -> list[Row]:
+    """A number with its last minute: a line with the current value, the statistics line and the chart under it."""
+    tone = {"": "", "ok": "ok"}.get(level, level)
+    head = Row("info", f"{title}:  {rx_qt_diag.number(series.last(), unit, digits)}", tone=tone,
+               value=rx_qt_diag.stats_text(series, digits))
+    rows = [head, Row("chart", "", tone=tone, plot=tuple(series.values), scale=(floor, zero, fixed))]
+    return rows + [Row("gap", "")] * (CHART_STEPS - 1)
+
+
 def _diag_net() -> list[Row]:
-    """The sender link numbers of the Diagnostics tab (text only; the charts stay in the PC layout)."""
+    """The sender link of the Diagnostics tab: round trip, jitter, loss and packet rate, each with the chart of the last minute."""
     n = rx_diag.net
-
-    def f(v: float | None, unit: str, level: str) -> Row:
-        return Row("info", "—" if v is None else f"{v:.1f} {unit}", tone={"": "ok", "ok": "ok"}.get(level, level))
-
-    rtt, jit = rx_diag.rtt_ms(), n.jitter_ms
-    loss = n.loss_pct
-    rows = [f(rtt, "ms", rx_diag.rtt_level(rtt)), f(jit, "ms", rx_diag.jitter_level(jit)), f(loss, "%", rx_diag.loss_level(loss))]
-    for row, name in zip(rows, (_("Opóźnienie sieci (ping)"), _("Jitter"), _("Utracone pakiety")), strict=True):
-        row.text = f"{name}:  {row.text}"
-    rows.append(Row("info", _("Pakiety stanu: {n:.0f} / s").format(n=n.pps.last() or 0.0)))
+    rtt, jit, loss = n.rtt.last(), n.jitter.last(), n.loss.last()
+    rows = [Row("info", _("Nadajnik online") if S.sender_online(time.monotonic()) else _("Nadajnik offline"),
+                tone="ok" if S.sender_online(time.monotonic()) else "bad")]
+    rows += _metric(_("Opóźnienie sieci (ping)"), n.rtt, "ms", rx_diag.rtt_level(rtt), 4.0)
+    rows += _metric(_("Jitter"), n.jitter, "ms", rx_diag.jitter_level(jit), 2.0)
+    rows += _metric(_("Utracone pakiety"), n.loss, "%", rx_diag.loss_level(loss), 1.0, digits=1)
+    rows.append(Row("info", _("utracone {lost} · spóźnione {late} · zdublowane {dup}").format(lost=n.lost, late=n.late, dup=n.dup)))
+    rows += _metric(_("Pakiety stanu"), n.pps, "/ s", "", 100.0, digits=0)
     return rows
 
 
 def _diag_pad(slot: int) -> list[Row]:
-    """One pad's link numbers."""
+    """One pad's link: how long it has been connected, report rate, signal and link quality with their charts."""
     d = rx_diag.pads[slot] if slot < len(rx_diag.pads) else None
-    link = rx_diag.link_of(slot)
-    hz, pps = (d.hz.last(), d.pps.last()) if d is not None else (None, None)
-    rows = [Row("info", _("Raport pada: {v} Hz").format(v="—" if hz is None else f"{hz:.0f}")),
-            Row("info", _("Pakiety do PC: {v} / s").format(v="—" if pps is None else f"{pps:.0f}"))]
-    if link is not None and link.rssi is not None:
-        rows.append(Row("info", f"RSSI: {link.rssi} dBm", tone=rx_diag.rssi_level(float(link.rssi))))
-    if d is not None:
-        rows.append(Row("info", _("Połączeń od startu: {n}").format(n=d.connects)))
+    if d is None:
+        return []
+    now = time.monotonic()
+    since = S.connected_at[slot]
+    parts = [_("połączony od {t}").format(t=rx_qt_diag.age_text(now - since))] if since is not None else []
+    if d.connects > 1:
+        parts.append(_("ponowne połączenia: {n}").format(n=d.connects - 1))
+    rows = [Row("info", "  ·  ".join(parts))] if parts else []
+    rows += _metric(_("Raport pada (Bluetooth)"), d.hz, "Hz", "", 50.0, digits=0)
+    rows += _metric(_("Sygnał Bluetooth (RSSI)"), d.rssi, "dBm", rx_diag.rssi_level(d.rssi.last()), 6.0, zero=False, digits=0)
+    rows += _metric(_("Jakość łącza Bluetooth"), d.quality, "%", rx_diag.quality_level(d.quality.last()), 100.0,
+                    fixed=(0.0, 100.0), digits=0)
     return rows
 
 
