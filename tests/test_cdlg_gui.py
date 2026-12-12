@@ -61,8 +61,15 @@ combo_rows[0].adj(1)
 after = next(r for r in rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index("Ogólne")) if r.kind == "value")
 check(after.value != first, "stepping a list row picks the next item")
 general = pages.SETTINGS_PAGES.index("Ogólne")
-lines = [r for r in rx_qt_cdlg.rows(win, general) if r.kind == "info" and r.desc]
-check(lines, "a text box shows as a line with a note that it is typed on the PC")
+texts = [r for r in rx_qt_cdlg.rows(win, general) if r.kind == "text"]
+check(texts and all(r.edit is not None for r in texts), "a text box is a text row that can be typed with the pad")
+r0 = texts[0]
+r0.edit("10.0.0.5")
+again = next(r for r in rx_qt_cdlg.rows(win, general) if r.kind == "text")
+check(again.raw == "10.0.0.5" and again.value == "10.0.0.5", "what is typed is written back into the settings box")
+r0.edit("")
+cleared = next(r for r in rx_qt_cdlg.rows(win, general) if r.kind == "text")
+check(cleared.raw == "" and cleared.value != "", "an empty box shows its placeholder (or a dash), not nothing")
 
 # ---------- the explanation under the list is the control's tooltip ----------
 check(any(r.desc for r in rx_qt_cdlg.rows(win, tab)), "rows carry the explanation of their option")

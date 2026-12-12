@@ -113,6 +113,7 @@ EN: Final[dict[str, str]] = {
     "Wraca do ekranu i dźwięku komputera; ten sam efekt co dwuklik przycisku trybu na padzie.": (
         "Back to the PC screen and sound; the same as double-clicking the mode button on the pad."),
     "Wstecz": "Back",
+    "Zmieniono  ·  {x} zapisuje ustawienia": "Changed  ·  {x} saves the settings",
     "Cofnij zmianę": "Undo the change",
     "Przywróć wszystkie": "Restore all",
     "Wyłącz przycisk": "Disable the button",
@@ -421,6 +422,10 @@ EN: Final[dict[str, str]] = {
     "Zmiany": "Changes",
     "Zmiany ({n})": "Changes ({n})",
     "Zapisz": "Save",
+    "Tekst": "Text",
+    "WŁ.": "ON",
+    "WYŁ.": "OFF",
+    "Wpisz tekst": "Type the text",
     "Zapisz profil do remap.json (Ctrl+S)": "Write the profile to remap.json (Ctrl+S)",
     "Cofnij": "Revert",
     "Wróć do zapisanej wersji tego profilu": "Go back to the saved version of this profile",
@@ -548,8 +553,6 @@ EN: Final[dict[str, str]] = {
     "Przetestuj": "Test",
     "Ekran trybu konsoli": "Console mode screen",
     "Listę edytuje się w trybie PC.": "The list is edited in PC mode.",
-    "Tekst wpisuje się w trybie PC (klawiatura ekranowa dla pada jest osobnym krokiem).":
-        "Text is typed in PC mode (an on-screen keyboard for the pad is a separate step).",
     "Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie.": "Option descriptions: hover over a row to see the explanation.",
     "Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego":
         "Turns console mode on for a few seconds with the values from this window, then back to extended mode",

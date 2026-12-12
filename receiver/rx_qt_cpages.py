@@ -48,7 +48,7 @@ def tab_names() -> tuple[str, ...]:
 
 @dataclass(slots=True)
 class Row:
-    """One row of the column: kind info (text only), title (a group heading), button, toggle or value."""
+    """One row of the column: kind info (text only), title (a group heading), button, toggle, value or text (typed with the keyboard)."""
 
     kind: str
     text: str
@@ -57,6 +57,8 @@ class Row:
     desc: str = ""                   # the description shown under the list while the row is selected
     act: Callable[[], object] | None = None
     adj: Callable[[int], None] | None = None     # value: -1 / +1
+    raw: str = ""                    # text: the text itself (``value`` is what is shown: the text, or its placeholder)
+    edit: Callable[[str], None] | None = None    # text: stores a new text
     confirm: str = ""                # button: the text of the second press ("Quit?"), empty = acts at once
     tone: str = ""                   # info: "", "ok", "warn", "bad"; chart: the line's colour
     plot: tuple[float | None, ...] = ()          # chart: the samples (gaps = None)
@@ -68,7 +70,7 @@ class Row:
 
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
-        return self.kind, self.text, self.value, self.on, self.tone, hash(self.plot)
+        return self.kind, self.text, self.value, self.on, self.tone, hash(self.plot), self.edit is None
 
 
 @dataclass(slots=True)
