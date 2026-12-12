@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QSplitt
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 import rx_cnav
+import rx_cupdate
 import rx_console
 import rx_diag
 import rx_events as ev
@@ -125,8 +126,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         # the update banner state and the percent shown while updating (never goes back)
         # _upd_run numbers the update attempts: the stuck guard of an older attempt does nothing
         self.panel_page: str | None = None     # the page of the side panel ("edit", "test", "details") or None when it is closed
-        self._banner_sig, self._upd_notified, self._sender_stale, self._upd_pct, self._upd_run, self._upd_result = (
-            None, None, None, 0, 0, None)
+        (self._banner_sig, self._upd_notified, self._sender_stale, self._upd_pct, self._upd_run, self._upd_result,
+         self._upd_cancel, self.upd_view) = (None, None, None, 0, 0, None, False, rx_cupdate.UpdateView())
         self.settings_dlg: ConsoleSettings | None = None   # the console mode settings window (created on first opening)
 
         self.apply_timer = QTimer(self)

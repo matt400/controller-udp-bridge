@@ -26,6 +26,7 @@ import rx_pairing
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
 import rx_qt_ctext
+import rx_qt_cupdate
 import rx_qt_cpair
 import rx_qt_cpages as pages
 import rx_qt_diag
@@ -267,16 +268,21 @@ class RowList(QWidget):
         p.drawEllipse(QRectF(x, track.center().y() - knob / 2, knob, knob))
 
 
+EMPTY_ACTIONS: Final = (("Sparuj nowy pad (Bluetooth)", "bt"), ("Sprawdź połączenie z nadajnikiem (Diagnostyka)", "diag"))
+
+
 class PadGrid(QWidget):
     """The overview of all pads: a card per shown pad (picture, name, battery, latency); the selected one is outlined."""
 
     clicked = Signal(int)
+    empty_clicked = Signal(str)
 
     def __init__(self) -> None:
         """No pads yet."""
         super().__init__()
         self.slots: list[int] = []
         self.sel = 0                    # an index into slots
+        self.act_sel = 0                # with no pad: the selected one of EMPTY_ACTIONS
         self.ring = False
         self._sig: tuple[object, ...] = ()
         self.setMouseTracking(True)
@@ -290,9 +296,22 @@ class PadGrid(QWidget):
             self._sig = data
             self.update()
 
+    def empty_action(self) -> str | None:
+        """With no pad: the tab the selected row leads to (None while there are pads)."""
+        return None if self.slots else EMPTY_ACTIONS[self.act_sel][1]
+
+    def _empty_rects(self) -> list[QRectF]:
+        """The action rows of the empty state."""
+        w, h, gap = min(self.width(), px(620)), px(K.row), px(12)
+        left, top = (self.width() - w) / 2, self.height() * 0.5
+        return [QRectF(left, top + i * (h + gap), w, h) for i in range(len(EMPTY_ACTIONS))]
+
     def walk(self, dx: int, dy: int) -> None:
-        """Select a neighbouring card."""
-        if self.slots:
+        """Select a neighbouring card (with no pad: the next action row)."""
+        if not self.slots:
+            self.act_sel = max(0, min(len(EMPTY_ACTIONS) - 1, self.act_sel + dy + dx))
+            self.update()
+        elif self.slots:
             self.sel = max(0, min(len(self.slots) - 1, self.sel + dx + dy * GRID_COLS))
             self.update()
 
@@ -305,7 +324,13 @@ class PadGrid(QWidget):
         return QRectF((k % GRID_COLS) * (w + gap), (k // GRID_COLS) * (h + gap), w, h)
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
-        """A click on a card selects its pad."""
+        """A click on a card selects its pad (with no pad: a click on an action row selects it and runs it)."""
+        if not self.slots:
+            for i, r in enumerate(self._empty_rects()):
+                if r.contains(e.position()):
+                    self.act_sel = i
+                    self.empty_clicked.emit(EMPTY_ACTIONS[i][1])
+            return
         for k, s in enumerate(self.slots):
             if self._rect(k).contains(e.position()):
                 self.sel = k
@@ -317,6 +342,9 @@ class PadGrid(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         now = time.monotonic()
+        if not self.slots:
+            self._paint_empty(p)
+            return
         for k, slot in enumerate(self.slots):
             r, d = self._rect(k), tile_data(slot, now, True)
             on = k == self.sel
@@ -330,6 +358,26 @@ class PadGrid(QWidget):
             pct = "—" if d.pct is None else f"{d.pct}%"
             _text(p, QRectF(r.x() + px(14), y, px(90), px(28)), pct, K.text, T.WARN if d.low else T.FG, True)
             _text(p, QRectF(r.right() - px(104), y, px(90), px(28)), d.ms, K.text, T.OK, True, Qt.AlignmentFlag.AlignRight)
+
+
+    def _paint_empty(self, p: QPainter) -> None:
+        """No pad: a dashed ghost card with what to do about it, as two rows."""
+        w = min(self.width(), px(620))
+        ghost = QRectF((self.width() - w) / 2, px(8), w, self.height() * 0.5 - px(40))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        pen = QPen(QColor(T.LINE_HI), px(2))
+        pen.setStyle(Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        p.drawRoundedRect(ghost, px(T.CONSOLE.r_card), px(T.CONSOLE.r_card))
+        _text(p, ghost.adjusted(0, 0, 0, -px(40)), _("Brak podłączonych padów"), K.text + 4, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
+        _text(p, ghost.adjusted(0, px(40), 0, 0), _("Włącz pad przyciskiem PS albo sparuj nowy"), K.text - 3, T.DIM, False,
+              Qt.AlignmentFlag.AlignHCenter)
+        for i, (caption, _tab) in enumerate(EMPTY_ACTIONS):
+            r, on = self._empty_rects()[i], i == self.act_sel
+            _box(p, r, T.ROW if on else T.CARD, T.WHITE if on and self.ring else T.BLUE if on else T.LINE, T.CONSOLE.r_row,
+                 K.focus_ring if on and self.ring else 1)
+            _text(p, r.adjusted(px(20), 0, -px(20), 0), _(caption), K.text, T.FG, on)
+            _text(p, r.adjusted(px(20), 0, -px(20), 0), "›", K.text, T.DIM, False, Qt.AlignmentFlag.AlignRight)
 
 
 class ConsoleTabs(QWidget):
@@ -623,6 +671,8 @@ class ConsoleShell(QWidget):
         self.text_card.done.connect(self._text_done)
         self.text_card.cancelled.connect(self._text_end)
         self._text_edit: Callable[[str], None] | None = None
+        self.upd_card = rx_qt_cupdate.UpdateCard(self)   # over everything while an update runs (and until its outcome is closed)
+        self.upd_card.act.connect(self._update_act)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Fill the whole screen with the window background; the children paint only their own parts."""
@@ -633,6 +683,15 @@ class ConsoleShell(QWidget):
         super().resizeEvent(e)
         self.pair_card.setGeometry(self.rect())
         self.text_card.setGeometry(self.rect())
+        self.upd_card.setGeometry(self.rect())
+
+    def _update_act(self) -> None:
+        """Circle or a click on the update card: stop waiting for the sender, or close an ended run's card."""
+        if self.win.upd_view.ended:
+            self.win.close_update()
+        else:
+            self.win.cancel_update()
+        self.upd_card.show_view(self.win.upd_view)
 
     def _cancel_card(self) -> None:
         """A click, Escape or circle on the card: end the calibration, else the pairing."""
@@ -719,6 +778,7 @@ class ConsoleShell(QWidget):
         self.row_list.clicked.connect(lambda _i: self.activate())
         self.grid = PadGrid()
         self.grid.clicked.connect(self._grid_clicked)
+        self.grid.empty_clicked.connect(self._empty_go)
         self.right_stack.addWidget(self.row_list)
         self.right_stack.addWidget(self.grid)
         right.addWidget(self.right_stack, 1)
@@ -897,6 +957,7 @@ class ConsoleShell(QWidget):
         """30 Hz from the window clock: the listening, the typing card, the armed confirmation, the ring on the bar."""
         if self.text_card.active():
             self.text_card.tick(now, self.win.ed.slot)
+        self.upd_card.show_view(self.win.upd_view)
         if self.listen is not None:
             slot = self.win.ed.slot
             pressed = B.pressed_inputs(*S.states[slot].raw) if S.alive[slot] else frozenset()
@@ -1048,6 +1109,10 @@ class ConsoleShell(QWidget):
         if self.pair_card.isVisible():
             if name == "circle":
                 self._cancel_card()        # Escape, or the pad's circle during a calibration (while pairing the pad never gets here)
+            return
+        if self.upd_card.isVisible():
+            if name == "circle":
+                self._update_act()
             return
         self.set_source("pad")
         if name in ("l2", "r2"):
@@ -1224,7 +1289,10 @@ class ConsoleShell(QWidget):
             return
         cat = self.cat()
         if cat is not None and cat.grid:
-            self._grid_clicked(self.grid.slots[self.grid.sel] if self.grid.slots else -1)
+            if (tab := self.grid.empty_action()) is not None:
+                self._empty_go(tab)
+            else:
+                self._grid_clicked(self.grid.slots[self.grid.sel])
             return
         row = self.row_list.current()
         if row is not None and row.kind == "text":
@@ -1246,6 +1314,10 @@ class ConsoleShell(QWidget):
         self.focus = "cats"
         self._show_cat()
         self._enter_rows()
+
+    def _empty_go(self, tab: str) -> None:
+        """An action row of the empty state: go to that tab."""
+        self.set_tab(pages.TABS.index(tab))
 
     def _grid_clicked(self, slot: int) -> None:
         """A pad card was chosen: select that pad and open its category."""

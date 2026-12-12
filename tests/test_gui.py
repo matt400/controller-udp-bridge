@@ -256,7 +256,7 @@ ok("window screenshot: tests/gui.png")
 # ---------- update: stop waiting for the sender once its commit changed ----------
 import types
 from proto import UPD_RUNNING
-win._upd_result = types.SimpleNamespace(text="receiver up to date", ok=True, changed=False)
+win._upd_result = types.SimpleNamespace(text="receiver up to date", ok=True, changed=False, old="", new="")
 win._upd_sender, win._upd_commit, win._upd_wait_t0, win._upd_left = True, "a1b2c3d", time.monotonic(), None
 S.sender_build = ("a1b2c3d", 1, UPD_RUNNING, time.monotonic())
 win._update_poll()

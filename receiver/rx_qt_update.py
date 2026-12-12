@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QTimer
 
+import rx_cupdate
 import rx_events as ev
 import rx_net
 import rx_state as S
@@ -45,6 +46,8 @@ class UpdateFlow:
     _upd_wait_t0: float                    # the start of the wait for the sender
     _upd_left: int | None                  # seconds left on the countdown shown
     _upd_commit: str                       # the sender's commit at the click: a new one after its restart = updated
+    _upd_cancel: bool                      # "Przerwij" was pressed: stop waiting for the sender
+    upd_view: rx_cupdate.UpdateView        # what the Console layout's update card shows
 
     if TYPE_CHECKING:                      # implemented by MainWindow; not defined at run time (the mixin comes first in the MRO)
         def note(self, text: str, level: str) -> None:
@@ -63,6 +66,8 @@ class UpdateFlow:
         self.update_btn.setEnabled(False)
         self.update_ring.start()
         self._upd_pct = 0
+        self._upd_cancel = False
+        self.upd_view.begin()
         self._set_progress(0)
         self.note(_("Pobieranie aktualizacji…"), "")
         # a new sender answers with a result; without a key it refuses the update (proto.NO_KEY_CMDS): only the receiver updates
@@ -100,6 +105,7 @@ class UpdateFlow:
         self._upd_seen = time.monotonic()
         self.update_btn.set_label(f"{_('Aktualizuję…')} {self._upd_pct}%")
         self.update_ring.set_value(self._upd_pct)
+        self.upd_view.pct = self._upd_pct
 
     def _update_stuck(self, run: int) -> None:
         """The update thread made no progress for too long - the button must not hang on "Updating…" until the receiver restarts.
@@ -124,6 +130,7 @@ class UpdateFlow:
         self.update_btn.disarm()
         self.update_btn.setEnabled(True)
         self.note(text, "bad")
+        self.upd_view.finish(text, False, False)
 
     def _update_finished(self, r: rx_update.Result) -> None:
         """The receiver is ready - we wait (UPDATE_WAIT_S at most) for the sender's result, then a message and a restart."""
@@ -140,13 +147,14 @@ class UpdateFlow:
         r = self._upd_result
         if r is None:
             return
-        waiting = (self._upd_sender and rx_update.sender_state(S.sender_build, self._upd_commit) == UPD_RUNNING
+        waiting = (self._upd_sender and not self._upd_cancel and rx_update.sender_state(S.sender_build, self._upd_commit) == UPD_RUNNING
                    and time.monotonic() - self._upd_wait_t0 < UPDATE_WAIT_S)
         if waiting:
             self._set_progress(rx_update.PCT_INSTALLED + 2)       # the receiver is done, the sender is still pulling
             left = math.ceil(UPDATE_WAIT_S - (time.monotonic() - self._upd_wait_t0))
             if left != self._upd_left:                            # a countdown, redrawn once a second (not on every 250 ms poll)
                 self._upd_left = left
+                self.upd_view.left = left
                 self.note(_("Czekam na nadajnik… {n} s").format(n=left), "")
             QTimer.singleShot(250, self._update_poll)
             return
@@ -155,6 +163,8 @@ class UpdateFlow:
             parts.append(rx_update.sender_text(S.sender_build, S.sender_update_msg, self._upd_commit))
         else:
             parts.append(_("nadajnik niepołączony - zaktualizuje się następnym razem"))
+        if self._upd_cancel:
+            parts.append(_("nie czekałem na nadajnik - kończy w tle"))
         text = " · ".join(parts)
         print(f"Update: {text}")
         (ev.info if r.ok else ev.error)(_("Aktualizacja: {text}").format(text=text))
@@ -166,7 +176,19 @@ class UpdateFlow:
         self.update_btn.setEnabled(not r.changed)
         self.update_btn.setToolTip(plain_tip(text))       # has the sender's git error text
         self.note(text, "ok" if r.ok else "bad")
+        self.upd_view.finish(text, r.ok, r.changed, r.old[:rx_update.SHORT_HASH], r.new[:rx_update.SHORT_HASH])
         if r.ok and not r.changed:
             rx_update.available = rx_update.Available(0)      # checked a moment ago: nothing new
         if r.changed:
             QTimer.singleShot(UPDATE_RESTART_MS, self.restart)
+
+    def cancel_update(self) -> None:
+        """"Przerwij": stop waiting for the sender (it finishes in the background). Nothing else can be stopped safely."""
+        if self.upd_view.can_cancel:
+            self._upd_cancel = True
+            self.upd_view.left = None
+
+    def close_update(self) -> None:
+        """Close the card of a run that has ended (a restart in progress keeps it)."""
+        if self.upd_view.ended and not self.upd_view.restarting:
+            self.upd_view.active = False
