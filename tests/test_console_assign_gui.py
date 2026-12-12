@@ -1,5 +1,5 @@
-"""Window: on the Console layout's assignment row D-pad left / right is the ‹ › (what the focused input acts as, then "disabled",
-then round again) and the left stick walks the pad's parts; the row says so."""
+"""Window: the Console remap has two steps - the stick / D-pad walk the pad's buttons by direction and cross picks one (step 1), then
+point at what it should act as with a live preview on the pad; cross confirms, circle cancels, square = no change, triangle = disabled."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -7,7 +7,7 @@ from rxenv import *
 from PySide6.QtTest import QTest
 
 C.cfg["tray"] = False
-import rx_buttons as B, rx_console, rx_qt, rx_qt_tv
+import rx_console, rx_qt, rx_qt_tv
 from proto import T_IDENT
 from chk import check
 pump = lambda ms=40: QTest.qWait(ms)
@@ -24,24 +24,57 @@ win.resize(1280, 720); win.show(); pump(150)
 win.set_ui_mode("console"); pump(200)
 sh = win.cshell
 check(sh.pane == "home" and sh.home_mode == "remap", "the assignment screen")
-sh.pad_input("dpad_down"); sh.pad_input("dpad_up")
 win.part = "cross"
 src = sh._src()
+check(sh.step == 1 and sh.bar_text(0.0)[0] == "pick", "step 1 at the start: the bar asks which button")
 check(win.ed.target_of(src) == src, "no remap at the start")
-sh.pad_input("dpad_right")
-nxt = B.INPUTS[(B.INPUTS.index(src) + 1) % len(B.INPUTS)]
-check(win.ed.target_of(src) == nxt, f"D-pad right: the next input ({nxt})")
-sh.pad_input("dpad_left"); sh.pad_input("dpad_left")
-check(win.ed.target_of(src) is None, "D-pad left goes back past the start, to 'disabled'")
-for _i in range(len(B.INPUTS) + 1):
-    sh.pad_input("dpad_right")
-    if win.ed.target_of(src) is None:
-        break
-check(win.ed.target_of(src) is None, "the round passes through 'disabled'")
-sh.pad_input("dpad_right")
-check(win.ed.target_of(src) == B.INPUTS[0], "and starts over")
 before = win.part
 sh.pad_input("stick_right")
 check(win.part != before, "the stick walks to another pad button")
-mode, a, b, ring = sh.bar_text(0.0)
-check(mode == "remap", "the bar is the assignment row")
+moved = win.part
+sh.pad_input("dpad_left")
+check(win.part != moved, "and the D-pad walks on by direction")
+win.part = "cross"
+win.pad.set_selected("cross")
+
+# step 2: point at the target, the preview shows, nothing changes until it is confirmed
+sh.pad_input("cross")
+check(sh.step == 2 and sh.cand == src and win.pad.assign == (src, src), "cross opens step 2 on what the button acts as now")
+check(sh.bar_text(0.0)[0] == "target", "the bar is the target row")
+sh.pad_input("dpad_left")
+check(sh.cand not in ("", src) and win.pad.assign == (src, sh.cand), "a direction moves the candidate and the pad shows the preview")
+check(win.ed.target_of(src) == src, "the profile is not touched while pointing")
+sh.pad_input("circle")
+check(sh.step == 1 and win.pad.assign is None and win.ed.target_of(src) == src, "circle cancels: step 1, no preview, no change")
+sh.pad_input("cross"); sh.pad_input("dpad_left")
+want = sh.cand
+sh.pad_input("cross")
+check(sh.step == 1 and win.ed.target_of(src) == want, f"cross confirms: the button acts as {want}")
+sh.pad_input("cross"); sh.pad_input("triangle")
+check(sh.cand == "" and sh.bar_text(0.0)[2] == "wyłączony", "triangle in step 2 picks 'disabled'")
+sh.pad_input("cross")
+check(win.ed.target_of(src) is None, "confirmed: the button is disabled")
+sh.pad_input("cross"); sh.pad_input("square")
+check(sh.cand == src, "square in step 2 = no change")
+sh.pad_input("cross")
+check(win.ed.target_of(src) == src, "confirmed: the remap is gone")
+sh.pad_input("cross"); sh.pad_input("dpad_left"); sh.pad_input("cross")
+sh.pad_input("square")
+check(win.ed.target_of(src) == src, "square in step 1 takes the remap of the selected button back")
+sh.pad_input("cross"); sh.pad_input("dpad_left"); sh.pad_input("cross")
+win.part = "square"
+sh.pad_input("cross"); sh.pad_input("dpad_right"); sh.pad_input("cross")
+check(len(win.ed.prof["buttons"]) >= 2, "two remaps made")
+sh.pad_input("triangle")
+check(not win.ed.prof["buttons"], "triangle in step 1 restores all of them")
+
+# the listening is the shortcut of step 2
+sh.pad_input("cross")
+sh.pad_input("l1")
+check(sh.listen is not None and sh.bar_text(0.0)[0] == "listen", "L1 in step 2 starts the 'press the button' listening")
+sh.finish_listen(None)
+check(sh.listen is None and sh.step == 1 and win.pad.assign is None, "a cancelled listening ends the step too")
+sh.pad_input("cross")
+sh.open_tabs()
+check(sh.step == 1 and win.pad.assign is None, "leaving the home screen drops a half-made choice")
+check(sh.header.step == 0 or sh.header.step == 1, "the header shows the step")

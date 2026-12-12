@@ -33,6 +33,7 @@ import rx_state as S
 from rx_i18n import _
 from rx_qt_cpages import Cat, Row
 from rx_qt_home import PadStrip, tile_data
+from rx_editor import L3_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import px
 from rx_qt_widgets import label
@@ -48,6 +49,10 @@ GRID_COLS: Final = 4
 SOURCES: Final = ("mouse", "pad")
 INPUT_EVENTS: Final = frozenset({QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress})
 TONES: Final = {"ok": T.OK, "warn": T.WARN, "bad": T.BAD}
+DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right": (1, 0), "dpad_right": (1, 0),
+                     "stick_up": (0, -1), "dpad_up": (0, -1), "stick_down": (0, 1), "dpad_down": (0, 1)}
+STEP_NAMES: Final = ("Wybierz przycisk", "Wskaż cel", "Zatwierdź")
+PICK, TARGET = 1, 2                         # the remap steps: choose the button, point at what it acts as
 
 
 def glyphs(kind: str) -> dict[str, str]:
@@ -436,21 +441,26 @@ class HomeBar(QWidget):
             _box(p, r, T.CARD, T.LINE, 14)
             _text(p, r.adjusted(px(22), 0, -px(80), 0), str(a), K.text + 2, T.FG, True)
             _ring(p, QRectF(r.right() - px(60), r.y() + px(10), px(42), px(42)), float(str(ring) or 0), T.CYAN)
-        else:
+        elif mode == "pick":
             _box(p, r, T.FOCUS, T.WHITE if self.shell.source == "pad" else T.LINE, 14, K.focus_ring if self.shell.source == "pad" else 1)
+            _text(p, r.adjusted(px(22), 0, -px(560), 0), str(a), K.text + 6, T.FG, True)
+            _text(p, r.adjusted(0, 0, -px(22), 0), str(b), K.text - 1, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+        else:
+            _box(p, r, T.FOCUS, T.CYAN, 14, K.focus_ring)
             _text(p, r.adjusted(px(22), 0, 0, 0), str(a), K.text + 7, T.FG, True)
             _text(p, QRectF(r.x() + px(380), r.y(), px(160), r.height()), _("działa jak"), K.text, T.DIM)
             _text(p, QRectF(r.x() + px(540), r.y(), px(320), r.height()), f"‹   {b}   ›", K.text + 9, T.CYAN, True)
-            _text(p, r.adjusted(0, 0, -px(22), 0), _("gałka: inny przycisk pada"), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            _text(p, r.adjusted(0, 0, -px(22), 0), _("gałka lub d-pad: inny cel"), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
 
 
 class HomeHeader(QWidget):
-    """The line above the pad: where we are, and which pad the L2 / R2 buttons will switch to."""
+    """The line above the pad: where we are, the three remap steps, and which pad the L2 / R2 buttons will switch to."""
 
     def __init__(self) -> None:
-        """Two texts."""
+        """Two texts and the step pills."""
         super().__init__()
         self.title = self.right = ""
+        self.step = 0                                   # 1..3 = the active remap step, 0 = no steps (the Test view)
         self.setFixedHeight(px(44))
 
     def set_texts(self, title: str, right: str) -> None:
@@ -459,13 +469,97 @@ class HomeHeader(QWidget):
             self.title, self.right = title, right
             self.update()
 
+    def set_step(self, step: int) -> None:
+        """The active remap step (0 hides the pills)."""
+        if step != self.step:
+            self.step = step
+            self.update()
+
     def paintEvent(self, _e: QPaintEvent) -> None:
-        """Paint both texts."""
+        """Paint the texts and the step pills."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        _text(p, QRectF(px(4), 0, self.width() / 2, self.height()), self.title, K.text + 3, T.FG, True)
-        _text(p, QRectF(self.width() / 2, 0, self.width() / 2 - px(4), self.height()), self.right, K.text - 1, T.DIM, True,
+        _text(p, QRectF(px(4), 0, px(260), self.height()), self.title, K.text + 1, T.DIM, True)
+        _text(p, QRectF(self.width() - px(340), 0, px(336), self.height()), self.right, K.text - 3, T.DIM, True,
               Qt.AlignmentFlag.AlignRight)
+        if not self.step:
+            return
+        x, h = float(px(280)), self.height() - px(8)
+        for i, name in enumerate(STEP_NAMES, 1):
+            caption = _(name)
+            p.setFont(font(K.text, i == self.step))
+            w = QFontMetricsF(p.font()).horizontalAdvance(caption) + px(76)
+            r = QRectF(x, px(4), w, h)
+            done, active = i < self.step, i == self.step
+            _box(p, r, T.BLUE if active else ("#1c3a30" if done else T.CARD), None if active else T.LINE, h / 2, 1.5)
+            c = QRectF(r.x() + px(10), r.y() + (h - px(28)) / 2, px(28), px(28))
+            tone = T.OK if done else (T.FG if active else T.DIM)
+            _text(p, c, "✓" if done else str(i), K.text - 3, tone, True, Qt.AlignmentFlag.AlignHCenter)
+            _text(p, QRectF(r.x() + px(44), r.y(), w - px(50), h), caption, K.text, T.FG if active or done else T.DIM, active)
+            x += w + px(22)
+            if i < len(STEP_NAMES):
+                _text(p, QRectF(x - px(20), 0, px(18), self.height()), "›", K.text + 3, T.DIM, False, Qt.AlignmentFlag.AlignHCenter)
+
+
+class ChangesPanel(QWidget):
+    """The remaps made so far, next to the pad: a colour chip (the arrow's colour) and "✕ ⇄ ○" per link, the source in focus marked."""
+
+    def __init__(self, shell: ConsoleShell) -> None:
+        """Bound to the shell, which knows the pad and the step."""
+        super().__init__()
+        self.shell = shell
+        self._sig: tuple[object, ...] = ()
+        self.setFixedWidth(px(364))
+
+    def rows(self) -> list[tuple[str, str, bool]]:
+        """(colour, "✕ ⇄ ○", is the source in focus) per link of the pad's profile."""
+        pad = self.shell.win.pad
+        src = self.shell._src()
+        out = []
+        for link in pad.links:
+            sym = "⇄" if link.swap else "→"
+            dst = _("wył.") if link.dst is None else pad.name_of(link.dst)
+            out.append((link.colour, f"{pad.name_of(link.src)}  {sym}  {dst}", src in (link.src, link.dst)))
+        return out
+
+    def refresh(self) -> None:
+        """Repaint when the list, the focus or the pending preview changed."""
+        sh = self.shell
+        sig = (tuple(self.rows()), sh.step, sh.cand, sh._src(), sh.kind())
+        if sig != self._sig:
+            self._sig = sig
+            self.update()
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The panel: title, one row per remap, the pending preview and the two shortcuts."""
+        sh = self.shell
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0, 0, -1, -1)
+        _box(p, r, T.CARD, T.LINE, K.r_panel)
+        rows = self.rows()
+        title = _("Zmiany ({n})").format(n=len(rows))
+        _text(p, QRectF(px(18), px(8), r.width() - px(36), px(40)), title, K.text + 1, T.FG, True)
+        y = float(px(54))
+        for colour, caption, focus in rows:
+            rr = QRectF(px(10), y, r.width() - px(20), px(54))
+            _box(p, rr, T.FOCUS if focus else T.ROW, T.WHITE if focus and sh.source == "pad" else None, 11, K.focus_ring - 1)
+            _box(p, QRectF(rr.x() + px(10), rr.y() + px(12), px(8), px(30)), colour, None, 4)
+            _text(p, rr.adjusted(px(28), 0, -px(8), 0), caption, K.text + 2, T.FG, True)
+            y += px(62)
+        if sh.step == TARGET:
+            rr = QRectF(px(10), y, r.width() - px(20), px(54))
+            p.setBrush(QColor(53, 214, 255, 25))
+            pen = QPen(QColor(T.CYAN), px(2))
+            pen.setDashPattern([4, 3])
+            p.setPen(pen)
+            p.drawRoundedRect(rr, px(11), px(11))
+            pad, src = sh.win.pad, sh._src()
+            dst = _("wył.") if not sh.cand else pad.name_of(sh.cand)
+            _text(p, rr.adjusted(px(16), 0, -px(8), 0), f"{pad.name_of(src)}  →  {dst}", K.text + 2, T.CYAN, True)
+        g = glyphs(sh.kind())
+        for k, (key, hint) in enumerate((("square", _("cofnij zaznaczoną")), ("triangle", _("przywróć wszystkie")))):
+            _text(p, QRectF(px(18), r.bottom() - px(92 - 32 * k), r.width() - px(36), px(30)), f"{g[key]}  {hint}", K.text - 2, T.DIM)
 
 
 class ConsoleShell(QWidget):
@@ -484,6 +578,8 @@ class ConsoleShell(QWidget):
         self.focus = "cats"                        # "cats" | "rows" (the tabs screen)
         self.cats: list[Cat] = []
         self.listen: rx_cnav.Listen | None = None
+        self.step = PICK                           # the remap step (PICK / TARGET)
+        self.cand = ""                              # step 2: the input it would act as ("" = disabled)
         self.armed_until = 0.0
         self._head_slot = -1                       # the pad the home header shows now
         self.settings_loaded = False               # the Settings tab holds the running configuration's values (loaded on opening)
@@ -560,9 +656,14 @@ class ConsoleShell(QWidget):
         lay.setSpacing(px(6))
         self.header = HomeHeader()
         lay.addWidget(self.header)
+        body = QHBoxLayout()
+        body.setSpacing(px(8))
         self.pad_lay = QVBoxLayout()
         self.pad_lay.setContentsMargins(0, 0, 0, 0)
-        lay.addLayout(self.pad_lay, 1)
+        body.addLayout(self.pad_lay, 1)
+        self.changes = ChangesPanel(self)
+        body.addWidget(self.changes)
+        lay.addLayout(body, 1)
         self.bar = HomeBar(self)
         lay.addWidget(self.bar)
         return page
@@ -608,6 +709,7 @@ class ConsoleShell(QWidget):
         """The layout switched on: take the pad drawing, start on the home screen, forget a half-made listening."""
         self.pad_lay.addWidget(self.win.pad)
         self.win.pad.show()
+        self.end_assign()
         self.listen = None
         self.win.listening = False
         self.open_home("test" if self.win.view == "test" else "remap")
@@ -615,6 +717,7 @@ class ConsoleShell(QWidget):
 
     def leave(self) -> None:
         """The layout switched off: the window takes the pad drawing back."""
+        self.end_assign()
         self._settings_scope(False)
         if self.listen is not None:
             self.listen = None
@@ -664,7 +767,9 @@ class ConsoleShell(QWidget):
     # ---------- screens ----------
     def open_home(self, mode: str) -> None:
         """Go to the home screen (remap, or the Test view)."""
+        self.end_assign()
         self.home_mode, self.pane = mode, "home"
+        self.changes.setVisible(mode == "remap")
         self._settings_scope(False)
         if mode == "test" and self.win.view != "test":
             self.win.set_view("test")
@@ -680,6 +785,7 @@ class ConsoleShell(QWidget):
         """Go to the tabs screen on the remembered tab and category."""
         if self.win.view == "test":
             return
+        self.end_assign()
         self.pane, self.focus = "tabs", "cats"
         self.win.pad.set_selected(None)
         self.stack.setCurrentIndex(1)
@@ -774,6 +880,9 @@ class ConsoleShell(QWidget):
             if self.win.ed.slot != self._head_slot:
                 self._head(now)
             self.bar.refresh(now)
+            self.header.set_step(self.step if self.home_mode == "remap" and self.listen is None else 0)
+            if self.home_mode == "remap":
+                self.changes.refresh()
             self._footer()
 
     def _head(self, now: float) -> None:
@@ -798,9 +907,11 @@ class ConsoleShell(QWidget):
                     _("przytrzymaj Options 1,2 s, aby anulować"), f"{self.listen.ring(now):.2f}")
         if not S.alive[win.ed.slot]:
             return "empty", _("Brak połączonego pada"), _("Włącz pad przyciskiem PS  ·  ○ → Bluetooth: szukaj nowych"), "0"
-        src = self._src()
-        target = win.ed.target_of(src)
-        return "remap", self._name(src), (_("wyłączony") if target is None else self._name(target)), "0"
+        g = glyphs(self.kind())
+        if self.step == PICK:
+            hint = _("gałka lub d-pad: wskaż na padzie  ·  {x} wybierz").format(x=g["cross"])
+            return "pick", _("Który przycisk ma robić coś innego?"), hint, "0"
+        return "target", self._name(self._src()), (_("wyłączony") if not self.cand else self._name(self.cand)), "0"
 
     def _src(self) -> str:
         """The input that the selected pad part stands for (a stick part is its click)."""
@@ -822,9 +933,12 @@ class ConsoleShell(QWidget):
                     a=g["l1"], b=g["r1"]))
             elif self.listen is not None:
                 self.footer.set_state([], _("Każdy przycisk zostanie przypisany  ·  bez naciśnięcia anuluje się po 5 s"))
+            elif self.step == TARGET:
+                self.footer.set_state([(g["cross"], _("Zatwierdź")), (g["circle"], _("Anuluj")), (g["square"], _("Bez zmian")),
+                                       (g["triangle"], _("Wyłącz przycisk")), (g["l1"], _("Przypisz naciśnięciem"))])
             else:
-                self.footer.set_state([(g["cross"], _("Przypisz naciśnięciem")), (g["circle"], _("Wstecz")),
-                                       (g["square"], _("Domyślnie")), pads, (g["options"], _("Zapisz"))])
+                self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Wstecz")), (g["square"], _("Cofnij zmianę")),
+                                       (g["triangle"], _("Przywróć wszystkie")), pads, (g["options"], _("Zapisz"))])
             return
         hints = [(g["cross"], _("Wybierz")), (g["circle"], _("Wstecz")), (g["square"], _("Resetuj")),
                  (f"{g['l1']} {g['r1']}", _("Zakładka")), pads]
@@ -858,6 +972,7 @@ class ConsoleShell(QWidget):
         """The listening ended: bind ``name`` (None = cancelled) as what the focused button acts as."""
         listen, self.listen = self.listen, None
         self.win.listening = False
+        self.end_assign()
         if listen is not None and name is not None:
             self.win.ed.set_button(listen.src, name)
             self.win.on_edit()
@@ -884,39 +999,95 @@ class ConsoleShell(QWidget):
         self._apply_ring()
 
     def _home_input(self, name: str) -> None:
-        """The home screen: the stick (and D-pad up / down) walk the pad's parts, D-pad left / right the target, cross listens.
-
-        Square resets, Options saves, circle leaves for the tabs.
-        """
+        """The home screen, in two steps (see ``_pick_input`` and ``_target_input``)."""
         if self.home_mode == "test":
             return
-        if name in ("dpad_left", "dpad_right"):
-            self.cycle_target(-1 if name == "dpad_left" else 1)             # the ‹ › of the big row
-        elif name in ("stick_left", "stick_up", "stick_right", "stick_down", "dpad_up", "dpad_down"):
-            step = -1 if name in ("stick_left", "stick_up", "dpad_up") else 1
-            cur = self.win.part if self.win.part in NAV_ORDER else "cross"
-            self.win.part = NAV_ORDER[(NAV_ORDER.index(cur) + step) % len(NAV_ORDER)]
-            self.win.pad.set_selected(self.win.part)
+        if self.step == TARGET:
+            self._target_input(name)
+        else:
+            self._pick_input(name)
+        self.bar.refresh(time.monotonic())
+
+    def _pick_input(self, name: str) -> None:
+        """Step 1: the stick and the D-pad walk the pad's buttons in the direction they point, cross picks one.
+
+        Square takes its remap back, triangle all of them, Options saves, circle leaves for the tabs.
+        """
+        if (direction := DIRECTIONS.get(name)) is not None:
+            self._walk_source(*direction)
         elif name == "cross":
-            self.start_listen()
+            self.begin_assign()
         elif name == "square":
             self.win.ed.clear_button(self._src())
+            self.win.on_edit()
+        elif name == "triangle":
+            for src in list(self.win.ed.prof["buttons"]):
+                self.win.ed.clear_button(src)
             self.win.on_edit()
         elif name == "options":
             self.win.save()
         elif name == "circle":
             self.open_tabs()
-        self.bar.refresh(time.monotonic())
 
-    def cycle_target(self, step: int) -> None:
-        """‹ ›: what the focused pad input acts as - the next / previous input in the order of the PC combo, then "disabled"."""
+    def _target_input(self, name: str) -> None:
+        """Step 2: the same walk chooses what the button acts as (the pad shows the preview).
+
+        Cross confirms, circle cancels, square = no change, triangle = disabled, L1 = press the button that should replace it.
+        """
+        if (direction := DIRECTIONS.get(name)) is not None:
+            self._walk_target(*direction)
+        elif name == "cross":
+            self.confirm_assign()
+        elif name == "circle":
+            self.end_assign()
+        elif name == "square":
+            self._set_cand(self._src())
+        elif name == "triangle":
+            self._set_cand("")
+        elif name == "l1":
+            self.start_listen()
+
+    def _walk_source(self, dx: int, dy: int) -> None:
+        """Step 1: select the pad button that lies in the direction (dx, dy) from the selected one."""
+        controls = art.MODELS[self.kind()].controls
+        points = {part: controls[L3_OF.get(part, part)] for part in NAV_ORDER}
+        cur = self.win.part if self.win.part in points else "cross"
+        if (nxt := rx_cnav.nearest(points, cur, dx, dy)) is not None:
+            self.win.part = nxt
+            self.win.pad.set_selected(nxt)
+
+    def begin_assign(self) -> None:
+        """Step 2: start from what the selected button acts as now."""
         if not S.alive[self.win.ed.slot]:
+            self.win.note(_("Pad nie jest połączony - nie ma czym przypisać."), "warn")
             return
-        choices: list[str | None] = [*B.INPUTS, None]
-        src = self._src()
-        cur = self.win.ed.target_of(src)
-        self.win.ed.set_button(src, choices[(choices.index(cur) + step) % len(choices)])
+        target = self.win.ed.target_of(self._src())
+        self.step = TARGET
+        self._set_cand("" if target is None else target)
+
+    def _set_cand(self, cand: str) -> None:
+        """Step 2: the candidate target (the pad shows the preview)."""
+        self.cand = cand
+        self.win.pad.set_assign((self._src(), cand))
+
+    def _walk_target(self, dx: int, dy: int) -> None:
+        """Step 2: move the candidate to the control that lies in the direction (dx, dy) from it (a disabled one starts at the button)."""
+        controls = art.MODELS[self.kind()].controls
+        points = {n: controls[n] for n in B.INPUTS}
+        if (nxt := rx_cnav.nearest(points, self.cand or self._src(), dx, dy)) is not None:
+            self._set_cand(nxt)
+
+    def confirm_assign(self) -> None:
+        """Step 2 -> 1: the candidate becomes what the button acts as."""
+        self.win.ed.set_button(self._src(), self.cand or None)
         self.win.on_edit()
+        self.end_assign()
+
+    def end_assign(self) -> None:
+        """Back to step 1 (nothing changed unless confirmed)."""
+        self.step = PICK
+        self.cand = ""
+        self.win.pad.set_assign(None)
 
     def _tabs_input(self, name: str) -> None:
         """The tabs screen: L1 / R1 tabs, D-pad moves in the focused list, cross enters / activates, circle goes back."""

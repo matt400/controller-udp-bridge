@@ -54,6 +54,8 @@ EN: Final[dict[str, str]] = {
     "Opóźnienie sieci (ping)": "Network latency (ping)",
     "PC (mysz)": "PC (mouse)",
     "Pad  ›  Przyciski": "Pad  ›  Buttons",
+    "cofnij zaznaczoną": "undo the selected one",
+    "przywróć wszystkie": "restore all",
     "Pad  ›  Test wejść": "Pad  ›  Input test",
     "Pad nie jest połączony": "The pad is not connected",
     "Pad nie jest połączony - nie ma czym przypisać.": "The pad is not connected - nothing to bind with.",
@@ -111,6 +113,11 @@ EN: Final[dict[str, str]] = {
     "Wraca do ekranu i dźwięku komputera; ten sam efekt co dwuklik przycisku trybu na padzie.": (
         "Back to the PC screen and sound; the same as double-clicking the mode button on the pad."),
     "Wstecz": "Back",
+    "Cofnij zmianę": "Undo the change",
+    "Przywróć wszystkie": "Restore all",
+    "Wyłącz przycisk": "Disable the button",
+    "OD": "FROM",
+    "DO": "TO",
     "Wszystkie pady": "All pads",
     "Wybierz": "Select",
     "Wyłącz pad": "Turn the pad off",
@@ -121,7 +128,12 @@ EN: Final[dict[str, str]] = {
     "P{n} z {total}": "P{n} of {total}",
     "✕ paruje i łączy; włącz najpierw tryb parowania na padzie.": "✕ pairs and connects; put the pad in pairing mode first.",
     "✕ rozłącza to urządzenie.": "✕ disconnects this device.",
-    "gałka: inny przycisk pada": "stick: another pad button",
+    "Wybierz przycisk": "Choose a button",
+    "Wskaż cel": "Point at the target",
+    "Zatwierdź": "Confirm",
+    "Który przycisk ma robić coś innego?": "Which button should do something else?",
+    "gałka lub d-pad: wskaż na padzie  ·  {x} wybierz": "stick or D-pad: point on the pad  ·  {x} to choose",
+    "gałka lub d-pad: inny cel": "stick or D-pad: another target",
     "Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga wirtualnego pada USB (profil "
     "composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: pierwsze włączenie instaluje sterownik jądra "
     "(usbip-win2), a Windows dodaje urządzenie dźwiękowe „Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).":

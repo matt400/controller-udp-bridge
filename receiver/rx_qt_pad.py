@@ -102,6 +102,7 @@ class PadView(QWidget):
         self.badges: list[Badge] = []
         self.links: tuple[arrows.Link, ...] = ()
         self.born: dict[tuple[str, str | None], float] = {}     # when each arrow appeared (it grows from there)
+        self.assign: tuple[str, str] | None = None        # Console remap, step 2: (source input, candidate input; "" = disabled)
         self.test = False                                 # the Test view: no badges and no clicking, touch on the drawing
         self.touch_live: tuple[tuple[tuple[int, int], ...], int] = ((), 0)   # (fingers (x, y) in the DS4 scale, touchpad click 0/1/2)
         self.t = 0.0                                      # the animation clock of the last tick
@@ -146,6 +147,12 @@ class PadView(QWidget):
         """Mark the part being edited (drawn with the accent outline)."""
         if name != self.selected:
             self.selected = name
+            self.update()
+
+    def set_assign(self, assign: tuple[str, str] | None) -> None:
+        """Show the second step of the Console remap (None = off): the source, the candidate and a preview arrow between them."""
+        if assign != self.assign:
+            self.assign = assign
             self.update()
 
     def set_test(self, on: bool) -> None:
@@ -313,6 +320,7 @@ class PadView(QWidget):
             return
         self._arrows(p)
         self._focus_ring(p)
+        self._assign_overlay(p)
         for cx, cy, text, bad in self.badges:
             self._badge(p, cx, cy, text, bad)
         self._bubble(p)
@@ -335,6 +343,8 @@ class PadView(QWidget):
 
     def _strength(self, link: arrows.Link, focus: str | None) -> float:
         """How strongly a link is drawn: dimmed when some other, remapped control is in focus."""
+        if self.assign is not None:                       # the preview is the subject: the arrows already made step back
+            return DIMMED * 0.8
         involved = {x.src for x in self.links} | {x.dst for x in self.links}
         return 1.0 if focus not in involved or focus in (link.src, link.dst) else DIMMED
 
@@ -352,7 +362,7 @@ class PadView(QWidget):
     def _still_layer(self, focus: str | None) -> tuple[QImage, list[tuple[arrows.Arrow, float]]]:
         """The cached image of the arrows' still part, rebuilt when the links, the focus or the geometry change."""
         dpr = self.devicePixelRatioF()
-        key = (self.kind, self.links, focus, self._tf, self.width(), self.height(), dpr)
+        key = (self.kind, self.links, focus, self.assign is not None, self._tf, self.width(), self.height(), dpr)
         if self._arrow_cache is None or self._arrow_cache[0] != key:
             built = self._build_arrows(focus)
             img = QImage(round(self.width() * dpr), round(self.height() * dpr), QImage.Format.Format_ARGB32_Premultiplied)
@@ -399,6 +409,46 @@ class PadView(QWidget):
         for colour, width in ((DARK, 9.0), (WHITE, 6.0 if self.hasFocus() else 3.5)):
             p.setPen(QPen(colour, width))
             p.drawEllipse(self._control(focus), r, r)
+
+    def _tag(self, p: QPainter, at: QPointF, text: str, colour: QColor, below: bool) -> None:
+        """A rounded label ("FROM ✕") above or below a control, in pad space."""
+        p.setFont(T.ui_font(25, QFont.Weight.Bold))
+        w = QFontMetricsF(p.font()).horizontalAdvance(text) + 30
+        r = QRectF(at.x() - w / 2, at.y() + (49 if below else -91), w, 42)
+        p.setPen(QPen(colour, 3))
+        p.setBrush(QColor(T.BG))
+        p.drawRoundedRect(r, 21, 21)
+        p.setPen(QColor(T.FG))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
+
+    def _assign_overlay(self, p: QPainter) -> None:
+        """Step 2 of the Console remap: a dot on every control that can be the target, the FROM / TO labels and a preview arrow."""
+        if self.assign is None:
+            return
+        src, cand = self.assign
+        controls = A.MODELS[self.kind].controls
+        p.setBrush(QColor(255, 255, 255, 25))
+        p.setPen(QPen(QColor(255, 255, 255, 110), 3))
+        for name, (x, y) in controls.items():
+            if name not in (src, cand):
+                p.drawEllipse(QPointF(x, y), 24, 24)
+        a = QPointF(*controls[src])
+        self._tag(p, a, _("OD") + "  " + self.name_of(src), WHITE, True)
+        if not cand:                                      # disabled: the red bar, as on the finished remap
+            p.setPen(QPen(BAD, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(a + QPointF(-18, -18), a + QPointF(18, 18))
+            return
+        if cand == src:
+            return
+        b = QPointF(*controls[cand])
+        preview = arrows.Arrow(a, b, T.CYAN, False)
+        preview.draw_still(p, 1.0)
+        preview.draw_moving(p, self.t, 1.0)
+        for colour, width in ((DARK, 13.0), (ACCENT, 6.0)):
+            p.setPen(QPen(colour, width))
+            p.setBrush(QColor(53, 214, 255, 40) if colour is ACCENT else Qt.BrushStyle.NoBrush)
+            p.drawEllipse(b, 41, 41)
+        self._tag(p, b, _("DO") + "  " + self.name_of(cand), ACCENT, False)
 
     def name_of(self, name: str) -> str:
         """An input as it is called on this pad; the D-pad has translated names."""
