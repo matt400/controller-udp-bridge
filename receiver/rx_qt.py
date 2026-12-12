@@ -1089,6 +1089,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """The live pad drawing (30 Hz, only a visible window); in TV mode also controlling the window with the pad."""
         now = time.monotonic()
         self.nav.tick(now)
+        if self.ui_mode == "console":
+            self.cshell.pair_poll()
         live = P.live(self.ed.slot)
         s = "_out" if self.view == "out" else ""
         pressed, ls, rs = live["pressed" + s], live["ls" + s], live["rs" + s]

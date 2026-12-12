@@ -106,6 +106,13 @@ def _pad_rows(win: MainWindow, slot: int) -> list[Row]:
                     act=card.toggle_master))
     if d.online:
         rows.append(Row("button", _("Test wibracji"), desc=_("Krótka wibracja i mignięcie lightbara."), act=card.test_rumble))
+        rows.append(Row("button", _("Zmierz dryf gałek"), act=lambda: win.cshell.calibrate("drift", slot),
+                        desc=_("Puść obie gałki: receiver zmierzy ich dryf i ustawi strefę martwą. ○ przerywa.")))
+        if any(P.drift(slot).values()):
+            rows.append(Row("button", _("Usuń korekcję dryfu"), act=lambda: P.set_drift(slot, {"left": 0, "right": 0}),
+                            desc=_("Wraca do ustawień profilu, bez korekty zmierzonej dla tego pada.")))
+        rows.append(Row("button", _("Skalibruj żyroskop"), act=lambda: win.cshell.calibrate("gyro", slot),
+                        desc=_("Połóż pad nieruchomo: nadajnik zmierzy i zapisze offset żyroskopu. ○ przerywa.")))
         rows.append(Row("button", _("Wyłącz pad"), confirm=_("Na pewno? Naciśnij ✕ jeszcze raz"),
                         act=lambda: P.power_off(slot)))
     return rows
