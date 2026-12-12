@@ -11,6 +11,7 @@ short tap binds it like any other button, and nothing pressed for LISTEN_IDLE_S 
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -98,3 +99,27 @@ class Listen:
     def idle_left(self, now: float) -> float:
         """Seconds until the idle timeout cancels the listening."""
         return max(0.0, LISTEN_IDLE_S - (now - self.last))
+
+
+CONE: Final = 1.6           # a neighbour counts in a direction while its sideways offset is at most this times its distance along it
+SIDE_WEIGHT: Final = 1.5    # the sideways offset costs more than the distance along, so a straight neighbour wins
+
+
+def nearest(points: Mapping[str, tuple[float, float]], cur: str, dx: int, dy: int) -> str | None:
+    """The point to walk to from ``cur`` in the direction (dx, dy) (one of them +-1, the other 0), None when nothing lies that way.
+
+    Points are drawing coordinates (y grows downwards); the walk follows what the eye sees, not a fixed order of buttons.
+    """
+    cx, cy = points[cur]
+    best: tuple[float, str] | None = None
+    for name, (x, y) in points.items():
+        if name == cur:
+            continue
+        along = (x - cx) * dx + (y - cy) * dy
+        side = abs((x - cx) * dy - (y - cy) * dx)
+        if along <= 0 or side > CONE * along:
+            continue
+        cost = along + SIDE_WEIGHT * side
+        if best is None or cost < best[0]:
+            best = (cost, name)
+    return None if best is None else best[1]

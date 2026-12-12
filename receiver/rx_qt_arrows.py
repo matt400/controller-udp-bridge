@@ -15,6 +15,8 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 
 PALETTE: Final = ("#35d6ff", "#ffa53d", "#b48cff", "#4fe0a0", "#ff7ab6")
 SAMPLES: Final = 36
+HEAD_PX: Final = 46                     # the length of an arrow head along the path
+CHEVRON_GAP: Final = 80                 # the distance between the direction chevrons on the shaft
 NEIGHBOURS: Final = 150                 # closer ends loop out around both buttons
 ARRIVED: Final = 0.95                   # grown this far, the target gets its ring and ripple
 _CENTRE: Final = QPointF(500, 330)      # the middle of the pad: ribbons bow away from it
@@ -82,7 +84,7 @@ def _normal(path: QPainterPath, pct: float) -> tuple[QPointF, QPointF]:
 
 def _ribbon(path: QPainterPath, start: float, end: float, double: bool) -> QPainterPath:
     """The shaft: thin at the source and wide at the target, or thin in the middle of a swap."""
-    w0, w1 = (13, 6) if double else (4, 13)
+    w0, w1 = (20, 12) if double else (8, 26)
     left: list[QPointF] = []
     right: list[QPointF] = []
     for i in range(SAMPLES + 1):
@@ -104,9 +106,9 @@ def _head(path: QPainterPath, tip_pct: float, base_pct: float) -> QPainterPath:
     base, n = _normal(path, base_pct)
     d = tip - base
     shape = QPainterPath(tip)
-    shape.quadTo(tip - d * 0.55 + n * 9, base + n * 17 - d * 0.18)
-    shape.quadTo(base + d * 0.16, base - n * 17 - d * 0.18)
-    shape.quadTo(tip - d * 0.55 - n * 9, tip)
+    shape.quadTo(tip - d * 0.55 + n * 15, base + n * 30 - d * 0.18)
+    shape.quadTo(base + d * 0.16, base - n * 30 - d * 0.18)
+    shape.quadTo(tip - d * 0.55 - n * 15, tip)
     return shape
 
 
@@ -121,7 +123,7 @@ class Arrow:
         self.grow = max(0.04, min(1.0, grow))
         self.path = route(a, b)
         length = max(1.0, self.path.length())
-        head = min(0.3, 30 / length)
+        head = min(0.3, HEAD_PX / length)
         tip = self.path.percentAtLength(length * self.grow)
         self.start = head * 0.8 if double else 0.0
         self.end = max(0.001, tip - head * 0.8)
@@ -141,7 +143,7 @@ class Arrow:
         for s in shapes:                                                   # the shadow lifts the arrow off the shell
             p.fillPath(s.translated(0, 7), QColor(0, 0, 0, int(85 * strength)))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        for width, a in ((18, 0.09), (9, 0.18), (4, 0.55)):
+        for width, a in ((30, 0.10), (16, 0.22), (7, 0.7)):
             p.setPen(QPen(_alpha(self.colour, a * strength), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                           Qt.PenJoinStyle.RoundJoin))
             for s in shapes:
@@ -152,6 +154,26 @@ class Arrow:
         g.setColorAt(1, _alpha(self.colour.lighter(135), strength))
         for s in shapes:
             p.fillPath(s, g)
+        self._chevrons(p, strength)
+
+    def _chevrons(self, p: QPainter, strength: float) -> None:
+        """Small white chevrons along the shaft: they show the direction (a swap points both ways, so it gets none)."""
+        if self.double:
+            return
+        count = max(2, int(self.path.length() / CHEVRON_GAP))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255, 255, 255, int(235 * strength)), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))
+        for i in range(1, count + 1):
+            f = self.start + (self.end - self.start) * i / (count + 1)
+            pt, n = _normal(self.path, f)
+            ahead = self.path.pointAtPercent(min(1.0, f + 0.01)) - pt
+            ln = max(0.01, math.hypot(ahead.x(), ahead.y()))
+            d = QPointF(ahead.x() / ln, ahead.y() / ln)
+            chevron = QPainterPath(pt - d * 7 + n * 8)
+            chevron.lineTo(pt + d * 5)
+            chevron.lineTo(pt - d * 7 - n * 8)
+            p.drawPath(chevron)
 
     def draw_moving(self, p: QPainter, t: float, strength: float) -> None:
         """The ripple at the target(s) and the comets running along the ribbon at time t."""
@@ -169,11 +191,11 @@ class Arrow:
 
     def _comet(self, p: QPainter, phase: float, back: bool, strength: float) -> None:
         """One comet at `phase` of the shaft, running backwards for the second direction of a swap."""
-        for j in range(7):
+        for j in range(8):
             f = phase - j * 0.016
             if not 0 <= f <= 1:
                 continue
             pos = self.start + (self.end - self.start) * ((1 - f) if back else f)
-            p.setBrush(QColor(255, 255, 255, int(235 * (1 - j / 7) * math.sin(math.pi * f) * strength)))
-            r = 3.6 * (1 - j / 10)
+            p.setBrush(QColor(255, 255, 255, int(235 * (1 - j / 8) * math.sin(math.pi * f) * strength)))
+            r = 5.2 * (1 - j / 11)
             p.drawEllipse(self.path.pointAtPercent(pos), r, r)

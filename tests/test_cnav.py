@@ -55,5 +55,15 @@ l = L(t=10.0)
 l.feed(fs({"options"}), 13.0)
 check(l.feed(fs({"options"}), 13.5) == (N.WAIT, None) and l.idle_left(13.5) == 4.5, "Listen: the Options press renews the idle time")
 
+
+# ---------- nearest: the walk over the pad's buttons follows the drawing ----------
+P = {"c": (0.0, 0.0), "r": (100.0, 0.0), "rr": (200.0, 10.0), "l": (-100.0, 0.0), "u": (0.0, -100.0), "d": (0.0, 100.0), "far": (60.0, 400.0)}
+check(N.nearest(P, "c", 1, 0) == "r", "nearest: right goes to the nearest one on the right")
+check(N.nearest(P, "r", 1, 0) == "rr", "nearest: and on from there")
+check(N.nearest(P, "c", -1, 0) == "l" and N.nearest(P, "c", 0, -1) == "u" and N.nearest(P, "c", 0, 1) == "d", "nearest: all four directions")
+check(N.nearest(P, "rr", 1, 0) is None, "nearest: nothing further right stays where it is")
+check(N.nearest({"a": (0.0, 0.0), "b": (10.0, 500.0)}, "a", 1, 0) is None, "nearest: a point far off to the side is not 'right'")
+check(N.nearest({"a": (0.0, 0.0), "straight": (200.0, 0.0), "diag": (110.0, 90.0)}, "a", 1, 0) == "straight", "nearest: a straight neighbour beats a nearer diagonal one")
+
 import sys as _s
 _s.exit(1 if fails else 0)
