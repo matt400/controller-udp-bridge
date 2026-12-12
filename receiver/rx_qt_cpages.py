@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 import rx_bt
 import rx_buttons as B
+import rx_console
 import rx_diag
 import rx_editor
 import rx_events
@@ -120,7 +121,12 @@ def _update_row(win: MainWindow) -> Row:
 
 def _system_rows(win: MainWindow) -> list[Row]:
     """The system actions: the layout switch first, then what the icon rail's bottom group does."""
+    tv: list[Row] = []
+    if rx_console.is_on():
+        tv.append(Row("button", _("Wyłącz tryb konsoli (TV)"), act=lambda: rx_console.switch_off(_("z okna")),
+                      desc=_("Wraca do ekranu i dźwięku komputera; ten sam efekt co dwuklik przycisku trybu na padzie.")))
     return [
+        *tv,
         Row("button", _("Wróć do trybu PC"), desc=_("Przełącza okno na układ myszy. Skrót: PS + Options przez 1,5 s."),
             act=lambda: win.set_ui_mode("pc")),
         Row("button", _("Pełny ekran (F11)"), act=win.toggle_fullscreen),
