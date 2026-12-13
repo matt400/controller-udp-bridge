@@ -85,13 +85,23 @@ class _PadStream:
                 c.set_abs(code, value)
                 self.dirty = True
             elif code in HAT_AXES:
-                c.hat[code - ec.ABS_HAT0X] = clamp(value, -1, 1)
-                self.dirty = True
+                self._on_hat(code, value)
         elif c.apply_axis(code, value):          # another pad: translated by its plan (sender_padtype)
             self.dirty = True
         elif code in HAT_AXES and c.plan.hat_axes:
-            c.hat[code - ec.ABS_HAT0X] = clamp(value, -1, 1)
-            self.dirty = True
+            self._on_hat(code, value)
+
+    def _on_hat(self, code: int, value: int) -> None:
+        """Store a D-pad axis: a press or a release is a button change, sent at once with repeats like the other buttons.
+
+        Through request_send alone a D-pad press waited up to pad_min_dt and had no repeats against a lost packet, while the
+        same D-pad of a pad whose D-pad is four buttons (sender_padtype.Plan.dpad_keys) went out as a burst.
+        """
+        c, i, v = self.c, code - ec.ABS_HAT0X, clamp(value, -1, 1)
+        if c.hat[i] != v:
+            c.hat[i] = v
+            self.burst = True
+        self.dirty = True
 
     def _on_key(self, code: int, value: int) -> None:
         """Set or clear a button bit of the mask."""

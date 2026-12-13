@@ -142,10 +142,12 @@ class Ctrl:
         # the Bluetooth delay above the minimum at that moment, and the current one (from sender_motion.BtDelay)
         self.t_event: int | None = None
         self.ev_bt = self.bt_us = LAT_NONE
-        self.mute_down = False      # the mute button is "held" for a moment after each press (sender_mute); not part of self.mask
+        # the mute button is "held" for a moment after each press (sender_mute; not part of self.mask), and the presses that came
+        # while it was still held follow its release
+        self.mute_down, self.mute_queued = False, 0
         self.leds: tuple[int | None, int | None] = (None, None)   # the game's (mute LED, player LEDs) from the PC; None = not set
         self.triggers: tuple[Any, ...] = TRIG2_OFF     # trigger effects from the PC (trig2 values: L2, R2, rumble from the game)
-        self.fb: tuple[int, int, int, int, int] | None = None   # the last feedback from the PC (small, large, r, g, b)
+        self.fb: tuple[int, int, int, int, int, int] | None = None   # the last feedback from the PC (small, large, r, g, b, FB_* flags)
         self.wol_timer: asyncio.TimerHandle | None = None       # countdown of holding the Wake-on-LAN combination (sender_wol)
         self._pulse_timer: asyncio.TimerHandle | None = None
         self._pulse_back: tuple[int, ...] | None = None   # (0, 0, r, g, b) - the state after a running flash
@@ -495,7 +497,7 @@ class Ctrl:
         self._led_fails = 0
         self.led_color = rgb
 
-    def apply_feedback(self, small: int, large: int, r: int, g: int, b: int, flags: int = 0, remember: bool = True) -> None:
+    def apply_feedback(self, small: int, large: int, r: int, g: int, b: int, flags: int | None = None, remember: bool = True) -> None:
         """Apply rumble (small and large motor) and the lightbar colour sent by the PC.
 
         When the HID rumble backend owns the lightbar, colour and rumble go out in one HID report; otherwise rumble goes
@@ -507,20 +509,22 @@ class Ctrl:
             r: Lightbar red.
             g: Lightbar green.
             b: Lightbar blue.
-            flags: FB_* flags of the feedback packet (FB_LEGACY = the game's rumble mode); local flashes send none.
+            flags: FB_* flags of the feedback packet (FB_LEGACY = the game's rumble mode); None = keep the game's rumble mode
+                (a local flash and its end are not the game: they must not switch the pad out of the legacy emulation).
             remember: Store the values as the "last PC state" (and cancel a running local flash, so the flash cannot
                 restore something stale).
         """
         if remember:
-            self.fb = (small, large, r, g, b)
+            self.fb = (small, large, r, g, b, flags or 0)
             if self._pulse_timer is not None:      # the PC set something new - the local flash will not restore the old state
                 self._pulse_timer.cancel()
                 self._pulse_timer = None
+        legacy = None if flags is None else bool(flags & FB_LEGACY)
         if self.rumble is not None and self.rumble.owns_lightbar:
-            self.rumble.set(small, large, (r, g, b), bool(flags & FB_LEGACY))   # rumble and colour in one HID report
+            self.rumble.set(small, large, (r, g, b), legacy)   # rumble and colour in one HID report
             return
         if self.rumble is not None:
-            self.rumble.set(small, large, legacy=bool(flags & FB_LEGACY))
+            self.rumble.set(small, large, legacy=legacy)
         # While a write runs, led_color is the previous colour; compare with the one on its way, or a return to the old
         # colour would be skipped and the pad would end up on the in-flight one.
         current = self._led_want if self._led_busy else self.led_color
@@ -554,7 +558,7 @@ class Ctrl:
             self._pulse_timer.cancel()
             back = self._pulse_back
         else:
-            back = (0, 0, *(self.fb[2:] if self.fb else self.led_rgb() or DEFAULT_LIGHTBAR))
+            back = (0, 0, *(self.fb[2:5] if self.fb else self.led_rgb() or DEFAULT_LIGHTBAR))
         self._pulse_back = back
         self.apply_feedback(pulse.small, pulse.large, *pulse.rgb, remember=False)
         self._pulse_timer = state.call_later_if_running(pulse.seconds, self._pulse_end, back)

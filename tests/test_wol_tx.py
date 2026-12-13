@@ -244,7 +244,7 @@ async def pulse():
     c.local_pulse("fail")
     c.apply_feedback(10, 20, 4, 5, 6)                # the PC replied meanwhile - its state wins
     await asyncio.sleep(0.7)
-    assert c.rumble.calls[-1] == (10, 20, (4, 5, 6)) and c.fb == (10, 20, 4, 5, 6), c.rumble.calls[-3:]
+    assert c.rumble.calls[-1] == (10, 20, (4, 5, 6)) and c.fb == (10, 20, 4, 5, 6, 0), c.rumble.calls[-3:]
     # the PC went off during game rumble: the last feedback has motor power - the return after the flash does not start it again
     c.apply_feedback(180, 255, 7, 8, 9)
     c.local_pulse("wol")
