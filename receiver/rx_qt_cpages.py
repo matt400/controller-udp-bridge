@@ -37,7 +37,7 @@ from rx_qt_home import tile_data
 if TYPE_CHECKING:
     from rx_qt import MainWindow
 
-TABS: Final = ("pad", "settings", "diag", "bt", "keys", "log", "system")
+TABS: Final = ("pad", "pads", "settings", "diag", "bt", "keys", "log", "system")
 LOG_ROWS: Final = 200                      # how many log lines the Log tab lists (the newest first)
 SETTINGS_PAGES: Final = ("Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka i głośnik", "Wake-on-LAN", "Pady", "Nadajnik",
                          "Ogólne", "Okno", "Kopie", "Bezpieczeństwo")     # the order of the tabs of the settings window
@@ -45,7 +45,7 @@ SETTINGS_PAGES: Final = ("Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka 
 
 def tab_names() -> tuple[str, ...]:
     """The tab titles, in TABS order (translated at call time, so the language switch is honoured)."""
-    return (_("Pad"), _("Ustawienia"), _("Diagnostyka"), "Bluetooth", _("Skróty"), _("Dziennik"), "System")
+    return (_("Pad"), _("Pady"), _("Ustawienia"), _("Diagnostyka"), "Bluetooth", _("Skróty"), _("Dziennik"), "System")
 
 
 @dataclass(slots=True)
@@ -349,11 +349,12 @@ def _bt_adapter_rows() -> list[Row]:
 
 def categories(win: MainWindow, tab: str) -> list[Cat]:
     """The categories of a tab, in the order of the left list."""
-    if tab == "pad":
-        cats = [Cat(_("Przyciski"), act=lambda: win.cshell.open_home("remap")),
-                Cat(_("Test wejść"), act=lambda: win.cshell.open_home("test")),
-                Cat(_("Wszystkie pady"), grid=True)]
+    if tab == "pad":          # choosing this tab by hand opens the pad view at once (``ConsoleShell.goto_tab``); this is the fallback
+        return [Cat(_("Przyciski"), act=lambda: win.cshell.open_home("remap"))]
+    if tab == "pads":
+        cats = [Cat(_("Wszystkie pady"), grid=True)]
         cats += [Cat(rx_events.pad_name(i), rows=partial(_pad_rows, win, i), slot=i) for i in _shown(win)]
+        cats.append(Cat(_("Test wejść"), act=lambda: win.cshell.open_home("test")))
         return cats
     if tab == "settings":
         return [Cat(_("Widok i okno"), rows=_window_rows)] + [
