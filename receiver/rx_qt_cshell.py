@@ -391,12 +391,21 @@ class RowList(QWidget):
         fm = QFontMetricsF(fnt)
         arrows = row.kind == "value" and row.adj is not None
         inner = px(54) if arrows else px(26)
-        width = min(fm.horizontalAdvance(row.value) + inner, r.width() * 0.56)
+        gap = px(8)
+        glyph_w = sum(fm.horizontalAdvance(g) + gap for g, _col in row.glyphs) - gap if row.glyphs else 0
+        width = min((glyph_w if row.glyphs else fm.horizontalAdvance(row.value)) + inner, r.width() * 0.56)
         chip = QRectF(r.right() - px(14) - width, r.top() + px(8), width, r.height() - px(16))
         edge = T.WARN if row.tone == "warn" else T.CYAN if on else T.LINE
         _box(p, chip, T.CARD, edge, 8, 1.5 if on else 1)
-        shown = fm.elidedText(row.value, Qt.TextElideMode.ElideRight, round(width - inner) + px(6))
-        _text(p, chip, shown, K.text + 1, T.WARN if row.tone == "warn" else T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
+        if row.glyphs:
+            x = chip.center().x() - glyph_w / 2
+            for g, colour in row.glyphs:
+                w = fm.horizontalAdvance(g)
+                _text(p, QRectF(x, chip.top(), w + px(2), chip.height()), g, K.text + 1, colour, True)
+                x += w + gap
+        else:
+            shown = fm.elidedText(row.value, Qt.TextElideMode.ElideRight, round(width - inner) + px(6))
+            _text(p, chip, shown, K.text + 1, T.WARN if row.tone == "warn" else T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
         if arrows:
             for glyph, x in (("‹", chip.left()), ("›", chip.right() - px(30))):
                 _text(p, QRectF(x, chip.top(), px(30), chip.height()), glyph, K.text + 4, T.CYAN if on else T.DIM, True,

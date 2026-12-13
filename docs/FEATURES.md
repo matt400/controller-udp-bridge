@@ -30,8 +30,8 @@
   **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
   is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
   The same option can also fix a DualSense or a DualShock 4 whatever pad is held, and it works in a pad profile too (then it is the
-  pad's own kind in every program). It is also a **quick switch** that needs no digging: a button (Like the pad →
-  PlayStation → Xbox, one click moves to the next) in the profile bar of the window, a "The game sees the pad as" row on the pad's page in the Console layout
+  pad's own kind in every program). It is also a **quick switch** that needs no digging: a button (Auto →
+  PlayStation → Xbox, shown by the pad icon or the coloured face-button symbols; one click moves to the next) in the profile bar of the window, a "The game sees the pad as" row on the pad's page in the Console layout
   (R1 on the remap screen cycles it), and **PS + D-pad up** (Xbox 360) / **down** (like the pad) on the pad itself while the
   touchpad is not the mouse (with the mouse on, those two stay the mouse sensitivity). It changes the profile in use and saves
   it at once; the master can reserve it ("Virtual pad kind").

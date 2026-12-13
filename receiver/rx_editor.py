@@ -24,7 +24,13 @@ L3_OF = {"left_stick": "l3", "right_stick": "r3"}             # stick click
 CLICK_OF = {"left": "l3", "right": "r3"}                      # physical stick -> its click
 GYRO_MODES = {"off": "Wyłączone", "stick": "Prawa gałka (działa w każdej grze)", "mouse": "Mysz (strzelanki na PC, menu)"}
 QUICK_VPAD = ("auto", "ds5", "x360")      # the quick virtual pad switch, in the order a button cycles it
-QUICK_VPAD_NAMES = {"auto": "Jak pad", "ds5": "PlayStation", "x360": "Xbox"}   # translated through _() where shown
+QUICK_VPAD_NAMES = {"auto": "Auto", "ds5": "PlayStation", "x360": "Xbox"}   # translated through _() where shown
+# The face buttons that stand for PlayStation and Xbox in the quick switch (symbol, colour), in the colours the real pads use.
+# No manufacturer logos; "auto" has none.
+QUICK_GLYPHS: dict[str, tuple[tuple[str, str], ...]] = {
+    "ds5": (("✕", "#5b8def"), ("○", "#e8606d"), ("△", "#3fbf9a"), ("□", "#d880b8")),
+    "x360": (("A", "#6bbf3a"), ("B", "#e0463f"), ("X", "#3a86e0"), ("Y", "#eeb421")),
+}
 NEW_GAME_HINT = "Wpisz nazwę pliku .exe gry, np. eldenring.exe"
 
 

@@ -30,7 +30,7 @@
   DualSense'a; zakładka **Wibracje** jej profilu gry → „Gra widzi pada jako: Xbox 360” robi z wirtualnego pada pada Xbox 360, kiedy ta
   gra jest na wierzchu (zostaje przy alt-tab, wraca po zamknięciu gry), więc gra czyta pada - z remapem - bez Steam Input. Ta sama opcja może też
   ustawić DualSense'a albo DualShocka 4 niezależnie od trzymanego pada i działa także w profilu pada (wtedy to własny rodzaj pada
-  w każdym programie). Jest też **szybkim przełącznikiem** bez grzebania w ustawieniach: przycisk (Jak pad → PS → Xbox, każdy klik
+  w każdym programie). Jest też **szybkim przełącznikiem** bez grzebania w ustawieniach: przycisk (Auto → PS → Xbox, pokazany ikoną pada albo kolorowymi symbolami przycisków; każdy klik
   przechodzi do następnego) na pasku profilu w oknie, wiersz „Gra widzi pada jako” na stronie pada w układzie Console (R1 na ekranie
   remapu przełącza go po kolei) oraz **PS + D-pad w górę** (Xbox 360) / **w dół** (jak pad) na samym padzie, gdy touchpad nie jest
   myszką (przy włączonej myszce te dwa kierunki zostają czułością myszy). Zmienia używany profil i od razu go zapisuje; master może
