@@ -533,6 +533,7 @@ EN: Final[dict[str, str]] = {
     "Używany, gdy żaden profil gry nie pasuje do aktywnego okna.": "Used when no game profile matches the active window.",
     "{text}  Aktywne okno: {game}.": "{text}  Active window: {game}.",
     "wyłączony": "disabled",
+    "wyłączona": "disabled",
     "odwróć X": "invert X",
     "odwróć Y": "invert Y",
     "środek": "centered",
