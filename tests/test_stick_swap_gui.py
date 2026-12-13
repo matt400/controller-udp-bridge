@@ -14,8 +14,13 @@ from PySide6.QtTest import QTest
 C.cfg["tray"] = False
 import rx_buttons as B, rx_console, rx_editor, rx_qt
 from proto import T_IDENT
-from chk import check
+from chk import check, qwait_for
 pump = lambda ms=40: QTest.qWait(ms)
+
+
+def applied():
+    """Wait until the edit has reached the pad (the window sends it after a short debounce; a slow runner paints longer)."""
+    qwait_for(lambda: not win.apply_timer.isActive())
 L3, R3 = B.BIT[B.BUTTON_CODES["l3"]], B.BIT[B.BUTTON_CODES["r3"]]
 
 
@@ -63,6 +68,17 @@ ed.clear_stick("left")
 check(ed.prof["sticks"] == {"right": {"src": "right", "inv_x": False, "inv_y": True}} and ed.prof["buttons"] == {},
       "undoing one half of a swap in the change list undoes the swap, the other output keeps its inversion")
 ed.reset_all()
+ed.set_stick_click("left", "r3")
+check(ed.sticks_swapped() and ed.prof["buttons"] == {"l3": "r3", "r3": "l3"}, "the left press pointed at R3 swaps the sticks")
+ed.set_stick_click("left", "l3")
+check(ed.prof["sticks"] == {} and ed.prof["buttons"] == {}, "pointed back at L3 it undoes the swap")
+ed.set_stick_click("left", "cross")
+check(ed.prof["buttons"] == {"l3": "cross"} and not ed.prof["sticks"], "any other target is only the press")
+ed.reset_all()
+ed.set_button("l3", "r3")                       # a profile from before: only the press was remapped
+ed.set_stick_click("left", "r3")
+check(ed.sticks_swapped() and ed.prof["buttons"] == {"l3": "r3", "r3": "l3"}, "an old one-way L3 -> R3 becomes the full swap")
+ed.reset_all()
 
 # ---------- PC editor: the stick row reaches the pad ----------
 feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:0b"); state(0)
@@ -72,36 +88,55 @@ check(out()[:4] == (220, 60, 40, 200), "no remap: the game gets the physical sti
 win.on_part("left_stick")
 combo = win.part_page.ssrc
 combo.activated.emit(combo.findData("right"))
-pump(400)                                   # past the apply debounce
+applied()
 check(out()[:4] == (40, 200, 220, 60), "left acts as right: the game gets the two sticks swapped")
 check(out(mask=L3)[4] == R3, "and L3 reaches the game as R3")
 check(combo.currentData() == "right", "the row shows what the stick acts as")
 win.on_part("right_stick")
 check(win.part_page.ssrc.currentData() == "left", "the right stick's row shows the other half of the swap")
 win.part_page.invy.click()
-pump(400)
+applied()
 check(out()[:4] == (40, B._inv(200), 220, 60), "inversion goes to the output this stick drives (now the left one)")
 win.part_page.invy.click()
 win.part_page.ssrc.activated.emit(win.part_page.ssrc.findData("right"))
-pump(400)
+applied()
 check(out()[:4] == (220, 60, 40, 200) and out(mask=L3)[4] == L3, "back to itself: no swap, clicks back")
+
+win.on_part("left_stick")
+win.part_page.l3.activated.emit(win.part_page.l3.findData("r3"))
+applied()
+check(out()[:4] == (40, 200, 220, 60), "PC: the left stick's press row pointed at R3 swaps the sticks too")
+check(win.part_page.ssrc.currentData() == "right", "and the stick row follows")
+win.part_page.l3.activated.emit(win.part_page.l3.findData("l3"))
+applied()
+check(out()[:4] == (220, 60, 40, 200) and not win.ed.prof["buttons"], "PC: back to L3 undoes it")
 
 # ---------- Console layout: pointing a stick at the other one swaps the sticks ----------
 rx_console.ctl = rx_console.Console(rx_console.ConsoleConfig())
 state(0)                                    # centred: a deflected stick would walk the Console selection
 win.set_ui_mode("console"); pump(200)
 sh = win.cshell
+state(0)
 win.part = "left_stick"; win.pad.set_selected("left_stick")
 sh.pad_input("cross")
 sh._set_cand("r3")
 sh.pad_input("cross")
-pump(400)
+applied()
 check(win.ed.sticks_swapped() and peek()[:4] == (40, 200, 220, 60), "Console: left stick -> right stick swaps the sticks")
 check(peek(mask=L3)[4] == R3, "Console: with the clicks")
 sh.pad_input("square")
-pump(400)
+applied()
 check(not win.ed.sticks_swapped() and not win.ed.prof["buttons"], "Console: square on the stick undoes the swap")
 sh.pad_input("cross"); sh._set_cand("r3"); sh.pad_input("cross")
 sh.pad_input("triangle")
-pump(400)
+applied()
+check(not win.ed.sticks_swapped(), "Console: triangle undid the swap")
+state(0)                                    # still connected (the silence check would drop a quiet pad)
+win.part = "left_stick"; win.pad.set_selected("left_stick")
+sh.pad_input("cross"); sh.pad_input("l1")
+sh.finish_listen("r3")
+applied()
+check(win.ed.sticks_swapped() and peek()[:4] == (40, 200, 220, 60), "Console: pressing R3 while listening on the left stick swaps")
+sh.pad_input("triangle")
+applied()
 check(not win.ed.sticks_swapped() and peek()[:4] == (220, 60, 40, 200), "Console: triangle restores everything, the sticks too")

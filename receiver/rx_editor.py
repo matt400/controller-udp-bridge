@@ -21,6 +21,7 @@ SHORT = {"cross": "✕", "circle": "○", "triangle": "△", "square": "□", "l
 STICK_NAME = {"left": "Lewa gałka", "right": "Prawa gałka", "none": "Wyłączona (środek)"}   # translated through _() in the window
 STICK_OF = {"left_stick": "left", "right_stick": "right"}     # drawing part -> stick output
 L3_OF = {"left_stick": "l3", "right_stick": "r3"}             # stick click
+CLICK_OF = {"left": "l3", "right": "r3"}                      # physical stick -> its click
 GYRO_MODES = {"off": "Wyłączone", "stick": "Prawa gałka (działa w każdej grze)", "mouse": "Mysz (strzelanki na PC, menu)"}
 NEW_GAME_HINT = "Wpisz nazwę pliku .exe gry, np. eldenring.exe"
 
@@ -183,6 +184,22 @@ class Editor:
             self.set_stick(out, src=next((p for p in B.STICKS if targets[p] == out), "none"))
         self._sync_clicks(clicks_were)
 
+    def set_stick_click(self, phys: str, dst: str | None) -> None:
+        """What the click of the physical stick `phys` acts as; pointed at the other stick's click it swaps the sticks.
+
+        On a stick, "L3 acts as R3" reads as "this stick acts as the other one" (the pad view draws the same arrow between
+        the two sticks), so it swaps the sticks themselves together with the clicks; pointed back at itself it undoes the
+        swap. Any other target remaps only the click.
+        """
+        own = CLICK_OF[phys]
+        other = next(p for p in B.STICKS if p != phys)
+        if dst == CLICK_OF[other]:
+            self.set_stick_target(phys, other)
+        elif dst == own and self.sticks_swapped():
+            self.set_stick_target(phys, phys)
+        else:
+            self.set_button(own, dst)
+
     def sticks_swapped(self) -> bool:
         """Whether the two physical sticks are swapped (each one drives the other output)."""
         return self._stick_targets() == {"left": "right", "right": "left"}
@@ -199,7 +216,7 @@ class Editor:
         """
         b = self.prof["buttons"]
         if self.sticks_swapped():
-            if "l3" not in b and "r3" not in b:
+            if b.get("l3", "r3") == "r3" and b.get("r3", "l3") == "l3":     # unmapped, or already half of the swap
                 b["l3"], b["r3"] = "r3", "l3"
         elif clicks_were_swapped and self._clicks_swapped():
             b.pop("l3")

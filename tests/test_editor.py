@@ -23,7 +23,7 @@ ed.set_gyro(mode="stick", hold="l2", sens=1.75); assert ed.gyro()["hold"] == "l2
 ed.set_gyro(mode="off", hold="always", sens=1.0); assert ed.prof["gyro"] == {}
 ed.set_gyro(mode="mouse")
 texts = [t for t, _ in ed.changes()]
-assert texts == ["L3 (stick) → disabled", "Left stick response: deadzone 12%, curve 1.50", "Gyro: mouse, always, sensitivity 1×"], texts
+assert texts == ["L3 (stick press) → disabled", "Left stick response: deadzone 12%, curve 1.50", "Gyro: mouse, always, sensitivity 1×"], texts
 for _, undo in ed.changes()[:2]: undo()
 assert [t for t, _ in ed.changes()] == ["Gyro: mouse, always, sensitivity 1×"]
 ed.reset_all(); assert ed.changes() == []
