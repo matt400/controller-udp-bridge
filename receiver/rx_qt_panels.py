@@ -279,7 +279,7 @@ class PartPage(QWidget):
         lay.addWidget(self.invx)
         lay.addWidget(self.invy)
         self.l3 = Combo(targets())
-        self.l3.changed.connect(lambda v: self._set_button(L3_OF[self._part], v))
+        self.l3.changed.connect(self._stick_click)
         self.l3_row = setting_row("", self.l3)                   # the caption names the stick's click (refresh)
         self.l3_caption = self.l3_row.findChild(QLabel)
         lay.addWidget(self.l3_row)
@@ -347,6 +347,12 @@ class PartPage(QWidget):
             self.refresh()                  # a swap also changes the inversion shown and the stick click row
             self.edited.emit()
 
+    def _stick_click(self, value: str) -> None:
+        """The stick's press row; pointed at the other stick's press it swaps the sticks (Editor.set_stick_click)."""
+        self.ed.set_stick_click(STICK_OF[self._part], None if value == NONE else value)
+        self.refresh()
+        self.edited.emit()
+
     def _stick(self, **patch: Any) -> None:
         """Patch the inversion of the output that the selected physical stick drives (nothing when it drives none)."""
         if self.name is not None and self.name in STICK_OF:
@@ -384,7 +390,7 @@ class PartPage(QWidget):
                 cb.setEnabled(target != "none")
                 cb.blockSignals(False)
             assert self.l3_caption is not None
-            self.l3_caption.setText(_("Klik gałki ({b}) działa jak").format(b=SHORT[L3_OF[name]]))
+            self.l3_caption.setText(_("Wciśnięcie gałki ({b}) działa jak").format(b=SHORT[L3_OF[name]]))
             self.l3.set_data(self._target(L3_OF[name]))
             self.dz.set(t["dz"] * 100)
             self.outer.set(t["outer"] * 100)

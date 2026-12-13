@@ -1407,7 +1407,7 @@ class ConsoleShell(QWidget):
         self.win.listening = False
         self.end_assign()
         if listen is not None and name is not None:
-            self.win.ed.set_button(listen.src, name)
+            self._assign(name)
             self.win.on_edit()
         self.win.sync_block()
         self.bar.refresh(time.monotonic())
@@ -1522,17 +1522,17 @@ class ConsoleShell(QWidget):
         A stick pointed at the other stick swaps the sticks themselves (and their clicks), not only the clicks: the arrow
         between the two sticks reads as "this stick acts as that one". Pointed back at itself it undoes the swap.
         """
-        ed, part = self.win.ed, self.win.part
-        phys = STICK_OF.get(part or "")
-        clicks = {L3_OF[p]: STICK_OF[p] for p in STICK_OF}         # "l3" -> "left", "r3" -> "right"
-        if phys is not None and clicks.get(self.cand) not in (None, phys):
-            ed.set_stick_target(phys, clicks[self.cand])
-        elif phys is not None and self.cand == self._src() and ed.sticks_swapped():
-            ed.set_stick_target(phys, phys)
-        else:
-            ed.set_button(self._src(), self.cand or None)
+        self._assign(self.cand or None)
         self.win.on_edit()
         self.end_assign()
+
+    def _assign(self, dst: str | None) -> None:
+        """Make the selected button act as `dst`; on a stick that is the stick's press (Editor.set_stick_click)."""
+        phys = STICK_OF.get(self.win.part or "")
+        if phys is not None:
+            self.win.ed.set_stick_click(phys, dst)
+        else:
+            self.win.ed.set_button(self._src(), dst)
 
     def end_assign(self) -> None:
         """Back to step 1 (nothing changed unless confirmed)."""

@@ -42,7 +42,7 @@ INPUTS = tuple(BUTTON_CODES) + tuple(DIRS) + TRIGGERS
 # input names in Polish - in the window always through rx_i18n._() (the English version in rx_i18n.EN)
 LABELS = {"cross": "Krzyżyk (X)", "circle": "Kółko (O)", "triangle": "Trójkąt", "square": "Kwadrat",
           "l1": "L1", "r1": "R1", "share": "Share / Create", "options": "Options", "ps": "Przycisk PS",
-          "l3": "L3 (gałka)", "r3": "R3 (gałka)",
+          "l3": "L3 (wciśnięcie gałki)", "r3": "R3 (wciśnięcie gałki)",
           "dpad_up": "D-pad góra", "dpad_down": "D-pad dół", "dpad_left": "D-pad lewo", "dpad_right": "D-pad prawo",
           "l2": "L2 (spust)", "r2": "R2 (spust)"}
 TRIG_ON = 40   # from this analog value a trigger counts as a pressed button
