@@ -82,10 +82,25 @@ class KeyboardWindow(QWidget):
         self._last = 0.0                          # time of the previous animation step
         self._click: tuple[Key, float] | None = None     # the key the mouse button went down on, and when
         W.set_no_activate(int(self.winId()))     # winId() creates the native window: before the first show
-        if W.blur_behind(int(self.winId())):     # the blur fills the whole rectangle: cut it to the rounded panel
-            outline = QPainterPath()
-            outline.addRoundedRect(QRectF(self.rect()), RADIUS, RADIUS)
-            self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
+        self._blur = W.blur_behind(int(self.winId()))
+        self._mask_dpr = 0.0                      # the device pixel ratio the mask was made for
+        self._round_mask()
+
+    def _round_mask(self) -> None:
+        """Cut the blur (it fills the whole rectangle) to the rounded panel.
+
+        Qt turns the mask into a native region in device pixels once, with the ratio of the screen the window is on at that
+        moment. Made before the window is placed it keeps the first screen's size when the window lands on a screen with
+        another scale (a TV at 200 %): the keyboard is then cut to a quarter of itself. So it is made again whenever the ratio
+        differs from the one it was made for (tick, show).
+        """
+        if not self._blur or (dpr := self.devicePixelRatioF()) == self._mask_dpr:
+            return
+        self._mask_dpr = dpr
+        outline = QPainterPath()
+        outline.addRoundedRect(QRectF(self.rect()), RADIUS, RADIUS)
+        self.clearMask()
+        self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
 
     def on_target(self, target: Target) -> None:
         """A new target from the focus thread: hand it to the keyboard and run the timer while there is work."""
@@ -106,6 +121,7 @@ class KeyboardWindow(QWidget):
                 self._last = time.monotonic()
                 self.setWindowOpacity(0.0)
                 self.show()
+            self._round_mask()
             self.animate(time.monotonic())
             self.update()
         elif self.isVisible():
