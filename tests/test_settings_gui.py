@@ -404,7 +404,9 @@ ok("Update: confirmation, git pull in the background, message, restart only afte
 # ---------- versions and the sender update ----------
 import rx_net
 from proto import BATT_UNKNOWN, BODY, CMD_UPDATE, T_BUILD3, T_CMD, UPD_DONE
-assert win.version_lbl.text().startswith("wersja ") and win.version_lbl.toolTip()
+assert not hasattr(win, "version_lbl"), "no version label beside the sender pill"
+win.slow_tick()
+assert "Receiver: wersja" in win.sender.toolTip(), win.sender.toolTip()
 rx_update._version = ("1111111", 1791700000, "Receiver")
 def build(h, st):
     rx_net.on_build(rx_net.codec.pack(T_BUILD3, 255, h, 1791600000, st, bytes(6), bytes(4), BATT_UNKNOWN), time.monotonic())

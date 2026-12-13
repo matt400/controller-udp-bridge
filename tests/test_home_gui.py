@@ -133,6 +133,6 @@ check(win.profile_bar.form.geometry().bottom() <= win.profile_bar.add.mapTo(win.
 win.profile_bar.close_new()
 
 # ---------- the sender state and the version moved to the stage ----------
-check(win.pad.isAncestorOf(win.sender) and win.pad.isAncestorOf(win.version_lbl), "the sender pill and the version sit on the stage")
+check(win.pad.isAncestorOf(win.sender), "the sender pill sits on the stage (the receiver version is in its tooltip)")
 
 sys.exit(1 if fails else 0)

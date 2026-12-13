@@ -92,6 +92,16 @@ def make_icon(rgb: tuple[int, int, int]) -> QIcon:
 
 
 
+
+def _receiver_tip() -> str:
+    """The receiver's own version and its last change, for the sender pill's tooltip (the version label beside it is gone)."""
+    commit, ts, subject = rx_update.version()
+    if not commit:
+        return _("Wersja nieznana - folder nie jest klonem git")
+    text = _("Receiver: wersja {v}").format(v=rx_update.describe(commit, ts))
+    return text + ("\n" + _("Ostatnia zmiana: {s}").format(s=subject) if subject else "")
+
+
 class WorkScroll(QScrollArea):
     """The scroll area above the log: as wide as its content needs (the window keeps its minimum width), short when needed.
 
@@ -281,18 +291,13 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.setCentralWidget(self.mode_stack)
 
     def _stage_info(self, stage: QWidget) -> None:
-        """The sender state and the version in the top-left corner of the stage (the old header's content), the hint at its bottom."""
+        """The sender pill in the top-left corner of the stage (the old header's content), the hint at its bottom."""
         box = self.stage_box = QWidget(stage)       # hidden in the Test view: the stage is small there and the pill would cover L2
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(px(8))
         self.sender = BatteryPill(lambda: not rx_games.in_game())     # no wave animation while a game is in the foreground
-        commit, ts, subject = rx_update.version()
-        self.version_lbl = label(_("wersja {v}").format(v=rx_update.describe(commit, ts)), "small")
-        self.version_lbl.setToolTip(plain_tip(_("Ostatnia zmiana: {s}").format(s=subject)) if subject else
-                                    _("Wersja nieznana - folder nie jest klonem git"))
-        row.addWidget(self.sender)
-        row.addWidget(self.version_lbl)
+        row.addWidget(self.sender)              # the receiver's version is in the pill's tooltip (see _receiver_tip)
         self.pad_hint = label(_("Kliknij część pada, aby ją zremapować."), "dim")
         self.pad_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)     # the stage under it stays clickable
         self.charge_badge = ChargeBadge()        # top right: the shown pad is on the cable
@@ -862,7 +867,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         if not online:
             self._sender_stale = None
             self.sender.setText(_("●  Nadajnik offline"))
-            self.sender.setToolTip("")
+            self.sender.setToolTip(plain_tip(_receiver_tip()))
             self.sender.set_battery(None)
             set_prop(self.sender, "level", "bad")
             return
@@ -884,7 +889,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         else:
             self.sender.set_battery(None)
         self.sender.setText(text)
-        self.sender.setToolTip(plain_tip((_("Adres nadajnika: {ip}").format(ip=src) + "\n" if src else "") + tip))
+        self.sender.setToolTip(plain_tip((_("Adres nadajnika: {ip}").format(ip=src) + "\n" if src else "") + tip + "\n" + _receiver_tip()))
         set_prop(self.sender, "level", "warn" if stale else "ok")
 
     def restart(self, admin: bool = False) -> None:
