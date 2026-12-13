@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any, cast
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
-                               QPushButton, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox, QStylePainter, QToolTip,
-                               QVBoxLayout, QWidget, QWidgetItem)
+                               QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox,
+                               QStylePainter, QToolTip, QVBoxLayout, QWidget, QWidgetItem)
 
 from rx_qt_style import ACCENT, ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
 
@@ -814,16 +814,22 @@ class SideTabs(QWidget):
         self._group = QButtonGroup(self)
         self._stack = QStackedWidget()
         self._nav = QVBoxLayout()
-        self._nav.setContentsMargins(0, 0, 0, 0)
+        self._nav.setContentsMargins(0, 0, px(10), 0)    # room for the column's scroll bar
         self._nav.setSpacing(4)
         self._nav.addStretch(1)
         nav = QWidget()
-        nav.setFixedWidth(px(self.NAV_W))
         nav.setLayout(self._nav)
+        # the tab column scrolls on a short window: twelve tabs set a minimum height that pushed the log below the window edge
+        self._nav_area = QScrollArea()
+        self._nav_area.setWidgetResizable(True)
+        self._nav_area.setFrameShape(QFrame.Shape.NoFrame)
+        self._nav_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._nav_area.setFixedWidth(px(self.NAV_W))
+        self._nav_area.setWidget(nav)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(px(14))
-        lay.addWidget(nav)
+        lay.addWidget(self._nav_area)
         lay.addWidget(self._stack, 1)
 
     def addTab(self, page: QWidget, icon: QIcon, text: str) -> int:
@@ -837,6 +843,7 @@ class SideTabs(QWidget):
         b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         index = len(self._buttons)
         b.clicked.connect(lambda _c=False, i=index: self.setCurrentIndex(i))
+        b.installEventFilter(self)                 # a tab reached by the keyboard / pad is scrolled into view
         self._group.addButton(b)
         self._buttons.append(b)
         self._nav.insertWidget(index, b)           # above the stretch that keeps the tabs at the top
@@ -874,6 +881,13 @@ class SideTabs(QWidget):
         """The caption of tab `i`."""
         text: str = self._buttons[i].text()
         return text
+
+    def eventFilter(self, obj: QObject, e: QEvent) -> bool:
+        """A tab button that gets the focus is scrolled into the visible part of the column."""
+        if e.type() == QEvent.Type.FocusIn and isinstance(obj, QWidget):
+            self._nav_area.ensureWidgetVisible(obj, 0, px(8))
+        handled: bool = super().eventFilter(obj, e)
+        return handled
 
     def tabIcon(self, i: int) -> QIcon:
         """The icon of tab `i`."""

@@ -20,7 +20,7 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QIcon, QKeySequence, QPixmap, QShortcut, QShowEvent
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QScrollArea, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 import rx_cnav
@@ -73,6 +73,7 @@ NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers t
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
+MIN_TOP = 220          # the area above the log keeps at least this height [px at scale 1]; below its minimum it scrolls
 
 
 @cache
@@ -84,6 +85,31 @@ def make_icon(rgb: tuple[int, int, int]) -> QIcon:
         pm.loadFromData(icon_png(render_icon(rgb, size)))
         ic.addPixmap(pm)
     return ic
+
+
+
+class WorkScroll(QScrollArea):
+    """The scroll area above the log: as wide as its content needs (the window keeps its minimum width), short when needed.
+
+    Only the height gives way (down to MIN_TOP), so a short window scrolls the pad area instead of pushing the log out. On a
+    short screen (TV scale, a maximized window, the settings page) the log used to end up past the window edge, so opening
+    it looked like doing nothing.
+    """
+
+    def __init__(self, content: QWidget) -> None:
+        """Wrap ``content`` (the rail, the pad strip and the pages): vertical scrolling only, no frame."""
+        super().__init__()
+        self.setObjectName("worksc")
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(content)
+
+    def minimumSizeHint(self) -> QSize:
+        """The content's minimum width, MIN_TOP of height."""
+        w = self.widget()
+        width = w.minimumSizeHint().width() if w is not None else 0
+        return QSize(width + self.verticalScrollBar().sizeHint().width(), px(MIN_TOP))
 
 
 class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
@@ -224,7 +250,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
         self.split.setHandleWidth(px(4))
-        self.split.addWidget(main)
+        top = WorkScroll(main)
+        self.split.addWidget(top)
         self.split.addWidget(self.log_panel)
         self.split.setStretchFactor(0, 1)
         self.log_panel.setMinimumHeight(px(120))
