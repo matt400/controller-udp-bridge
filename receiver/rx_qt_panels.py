@@ -95,7 +95,8 @@ class ProfileBar(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(px(T.PC.gap))
         self.combo = Combo()
-        self.combo.setFixedWidth(px(190))
+        self.combo.setMinimumWidth(px(140))         # as wide as the longest profile name, never a sliver
+        self.combo.setMaximumWidth(px(320))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
         self.add = button(_("+ Profil dla gry"))
         self.add.setToolTip(_("Nowy profil dla gry"))

@@ -103,6 +103,7 @@ QPushButton[armed="true"], QPushButton[primary="true"][armed="true"] {{
 QPushButton[armed="true"]:hover {{ background: {BAD}; border-color: {BAD}; }}
 QPushButton[small="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QPushButton[small="true"]:checked {{ border-color: {ACCENT}; color: {ACCENT_HI}; }}
+QPushButton[stepper="true"] {{ padding: 0; font-size: {p(13)}; font-weight: 600; border-radius: {p(5)}; }}
 QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(5)}; }}
 QPushButton[iconic="true"]:hover:!disabled {{ background: {TRACK}; border-color: {LINE}; }}
 QPushButton[iconic="true"]:focus {{ border-color: {ACCENT_HI}; }}
