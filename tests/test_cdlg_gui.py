@@ -1,7 +1,7 @@
 """Window: the settings of the Console layout are the settings window's controls as big rows - every option of every page has
 a row, a row changes the option like a click in the window, Options saves through the window's own Save, and a text box
 shows as a line."""
-import os, sys
+import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
@@ -31,7 +31,7 @@ dlg = rx_qt_cdlg.model(win)
 for i, name in enumerate(pages.SETTINGS_PAGES):
     ctl = [w for w in rx_qt_cdlg.controls(dlg.tabs.page(i)) if not isinstance(w, (QLineEdit, QPlainTextEdit))]
     rows = rx_qt_cdlg.rows(win, i)
-    acting = [r for r in rows if r.kind in ("toggle", "value", "button")]
+    acting = [r for r in rows if r.kind in ("toggle", "value", "button", "pick")]
     check(len(acting) == len(ctl) and ctl, f"{name}: {len(ctl)} controls -> {len(acting)} rows")
     check(all(r.text for r in acting), f"{name}: every row has a caption")
 
@@ -82,6 +82,51 @@ sh.set_tab(0); pump(50)
 check(not sh.settings_loaded, "leaving the Settings tab ends its scope")
 sh.set_tab(pages.TABS.index("settings")); pump(100)
 check(abs(dlg.sens.value() - rx_settings.cur.mouse.sens) < 1e-6, "coming back shows the saved value, not the dropped edit")
+
+# ---------- the pick button: the caption, the chosen value in one row ----------
+console_page = pages.SETTINGS_PAGES.index("Tryb konsoli")
+picks = [r for r in rx_qt_cdlg.rows(win, console_page) if r.kind == "pick"]
+check(len(picks) == 1 and picks[0].text.startswith("Przycisk pada") and picks[0].value not in ("", "—"),
+      "the toggle button is one row: its caption and the chosen button")
+check(not any(r.kind == "info" and r.text == picks[0].value for r in rx_qt_cdlg.rows(win, console_page)),
+      "the chosen button is not repeated as a line of text")
+
+# ---------- unsaved changes: flagged, warned about, and kept until the second press ----------
+sh.set_tab(pages.TABS.index("settings")); pump(100)
+check(not rx_qt_cdlg.dirty(win), "a freshly loaded Settings tab has nothing unsaved")
+check(sh.footer.badge == "", "no warning in the footer then")
+find(tab, "Czułość").adj(1)
+sh.refresh(time.monotonic())
+check(rx_qt_cdlg.dirty(win) and sh.footer.badge, "changing a value flags it and the footer says so")
+sh.focus = "cats"
+sh.pad_input("r1")
+check(pages.TABS[sh.tab] == "settings" and sh.flash is not None, "the first tab key with unsaved changes stays and warns")
+sh.pad_input("r1")
+check(pages.TABS[sh.tab] != "settings" and not rx_qt_cdlg.dirty(win), "the same key again leaves and drops the change")
+sh.set_tab(pages.TABS.index("settings")); pump(100)
+find(tab, "Czułość").adj(1)
+sh.focus = "rows"
+sh.pad_input("options"); pump(100)
+check(not rx_qt_cdlg.dirty(win), "saving clears the flag")
+
+# ---------- the rows list: whole rows, a path line, a hint for the selected row ----------
+sh.cat_list.sel = 1 + console_page
+sh.focus = "rows"
+sh._show_cat()
+rl = sh.row_list
+check(rl.visible_rows() >= 4, "a few rows fit the list")
+rl.sel = next(i for i, r in enumerate(rl.rows) if r.kind == "toggle")
+sh._desc()
+check(sh.desc.text(), "the card under the list says something about the selected row")
+check(sh.crumb.isVisible() and sh.crumb.path.startswith(names[1 + console_page]), "the path line names the category")
+glyph = {k: k for k in ("cross", "circle", "square", "l1", "r1", "l2", "r2")}
+check(sh._tab_hints(glyph)[0][1] == "Przełącz", "the first hint of a toggle row is Toggle")
+rl.sel = next(i for i, r in enumerate(rl.rows) if r.kind == "value")
+check(sh._tab_hints(glyph)[0][1] == "Zmień", "the first hint of a value row is Change")
+sh.focus = "cats"
+sh.set_source("pad")
+sh._sync_dim()
+check(rl.dim, "the rows show no selection while the pad works the category list")
 
 print("FAILED" if fails else "CDLG GUI OK")
 sys.exit(1 if fails else 0)

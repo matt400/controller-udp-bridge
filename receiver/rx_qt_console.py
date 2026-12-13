@@ -174,6 +174,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.pick.clicked.connect(self._toggle_capture)
         self.pick_icon = label("")
         self.pick_name = label("", "val")
+        self.pick_name.setProperty("cvalue", True)         # the Console layout shows it as the value of the pick button's row
         pick = QHBoxLayout()
         pick.setSpacing(8)
         pick.addWidget(self.pick_icon)

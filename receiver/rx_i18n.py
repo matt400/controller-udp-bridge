@@ -30,6 +30,23 @@ def _(text: str) -> str:
 
 
 EN: Final[dict[str, str]] = {
+    "Wł.": "On",
+    "Wył.": "Off",
+    "Naciśnij {cross} lub ▶, aby wejść do: {name}": "Press {cross} or ▶ to open: {name}",
+    "Teraz niedostępne.": "Not available right now.",
+    "Lewo / prawo zmienia wartość.": "Left / right changes the value.",
+    "{cross} włącza lub wyłącza opcję.": "{cross} turns the option on or off.",
+    "{cross} dwa razy w ciągu {s} s: to wymaga potwierdzenia.": "{cross} twice within {s} s: this needs a confirmation.",
+    "{cross}, a potem naciśnij przycisk na padzie.": "{cross}, then press the button on the pad.",
+    "{cross} wykonuje akcję.": "{cross} runs the action.",
+    "Otwórz": "Open",
+    "Zmień": "Change",
+    "Przełącz": "Toggle",
+    "Wykonaj": "Run",
+    "Do listy": "To the list",
+    "●  Niezapisane zmiany": "●  Unsaved changes",
+    "Niezapisane zmiany przepadną: {options} zapisuje, to samo jeszcze raz odrzuca":
+        "Unsaved changes will be lost: {options} saves, the same key again discards them",
     "Brak połączonego pada": "No pad connected",
     "Pasek padów": "Pad strip",
     "Widok i okno": "View and window",

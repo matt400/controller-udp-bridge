@@ -48,7 +48,7 @@ def tab_names() -> tuple[str, ...]:
 
 @dataclass(slots=True)
 class Row:
-    """One row of the column: kind info (text only), title (a group heading), button, toggle or value."""
+    """One row of the column: kind info (text only), title (a group heading), button, toggle, value, or pick (a chosen value + button)."""
 
     kind: str
     text: str
