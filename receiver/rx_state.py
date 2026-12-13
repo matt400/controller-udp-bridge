@@ -11,7 +11,7 @@ import rx_access
 import rx_events as ev
 import rx_padcal
 from proto import EpochClock, SeqFilter
-from rx_buttons import VPAD_X360, apply_remap, apply_sticks, input_pressed, profile_size
+from rx_buttons import apply_remap, apply_sticks, input_pressed, profile_size
 from rx_padstate import PadState
 from rx_config import C, keyless
 from rx_i18n import _
@@ -133,7 +133,7 @@ pad_kind: list[tuple[int, int] | None] = []   # (family PK_*, features PF_*) fro
 pad_vendor: list[int] = []              # the pad's USB vendor id from the padkind packet (0 = not known): tells a Nintendo pad apart
 osk_until: list[float] = []             # the on-screen keyboard holds the slot until then (monotonic); rx_osk refreshes it on
                                         # every tick, the network thread releases a slot whose time ran out (rx_padin)
-vpad_x360: list[bool] = []              # a profile asked for a virtual Xbox 360 pad (rx_vpad.virtual_family; see sync_vpad)
+vpad_kind: list[str | None] = []        # the virtual pad kind a profile asked for, None = follows the pad (sync_vpad)
 vpad_game: list[str | None] = []        # the game whose profile asked for it (None = a pad profile): kept while that game runs
 # rx_games: whether the foreground program is not a game (desktop, launcher, this window). Leaving a game for one of those
 # keeps its virtual pad kind: unplugging the Xbox pad on every alt-tab would take the controller away from the game.
@@ -155,7 +155,7 @@ def init(store_: RemapStore) -> None:
     global states, wake, want, plugged, last_seen, connected_at, alive, ignore_until, mouse_mode
     global tp_down, swallow, last_v, last_touch, batt_info, pad_id, remap_maps, store
     global override, ghost, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral, osk_until
-    global vpad_x360, vpad_game
+    global vpad_kind, vpad_game
     n = C.NUM_PADS
     store = store_
     states = [new_state() for _ in range(n)]
@@ -186,7 +186,7 @@ def init(store_: RemapStore) -> None:
     pad_kind = [None] * n                            # the padkind packet: (family, features); None = not known yet - a DualSense
     pad_vendor = [0] * n                             # the padkind packet: the USB vendor id (0 = not known)
     osk_until = [0.0] * n                            # the on-screen keyboard's hold on the slot (rx_osk)
-    vpad_x360 = [False] * n
+    vpad_kind = [None] * n
     vpad_game = [None] * n
 
 
@@ -346,7 +346,7 @@ def effective_profile(i: int, key: str, drift: bool = True) -> Profile:
         pad = store.get(base)
         prof["triggers"] = merge_triggers(pad["triggers"], prof["triggers"])
         prof["feedback"] = {**pad.get("feedback", {}), **prof.get("feedback", {})}
-        if "vpad" in pad and "vpad" not in prof:     # a pad that is always an Xbox pad stays one in its game profiles
+        if "vpad" in pad and "vpad" not in prof:     # a pad whose profile fixes the virtual pad kind keeps it in its game profiles
             prof["vpad"] = pad["vpad"]
     return rx_padcal.apply_corrections(prof, base) if drift else prof
 
@@ -446,33 +446,32 @@ def reload_profile(i: int) -> bool:
 
 
 def sync_vpad(i: int, prof: Profile, from_game: str | None) -> None:
-    """Make the slot's virtual pad an Xbox 360 pad while the profile in use asks for it (call under profile_lock).
+    """Make the slot's virtual pad the kind the profile in use asks for (call under profile_lock).
 
     Some games read only XInput pads, which a virtual DualSense is not; their profile can ask for an Xbox 360 pad instead
-    (rx_vpad.virtual_family re-plugs the slot when this changes). Switching away from such a game to a program that is not
-    a game keeps the Xbox pad - otherwise every alt-tab would unplug the game's controller; it goes back when another game
-    comes to the front, when the game exits (release_vpad) or when the pad leaves.
+    (rx_vpad.virtual_family re-plugs the slot when this changes), or fix a DualSense / DualShock 4 whatever pad is held.
+    Switching away from such a game to a program that is not a game keeps the kind - otherwise every alt-tab would unplug the
+    game's controller; it goes back when another game comes to the front, when the game exits (release_vpad) or when the pad
+    leaves.
     """
-    want = prof.get("vpad") == VPAD_X360
-    if want:
-        new, owner = True, from_game
-    elif vpad_x360[i] and vpad_game[i] is not None and not_in_game():
-        return
-    else:
-        new, owner = False, None
-    changed = new != vpad_x360[i]
-    vpad_x360[i], vpad_game[i] = new, owner
+    new, owner = prof.get("vpad"), from_game
+    if new is None:
+        if vpad_kind[i] and vpad_game[i] is not None and not_in_game():
+            return
+        owner = None
+    changed = new != vpad_kind[i]
+    vpad_kind[i], vpad_game[i] = new, owner
     if changed:
-        print(f"Controller {i}: virtual pad " + ("Xbox 360 (profile)" if new else "follows the pad again"))
+        print(f"Controller {i}: virtual pad " + (f"{new} (profile)" if new else "follows the pad again"))
         slots_touched()             # the slot thread re-plugs the virtual pad as the other kind
 
 
 def release_vpad(running: Callable[[str], bool]) -> None:
-    """Let slots whose Xbox pad belonged to a game that has exited follow their pad again (rx_games, every poll)."""
+    """Let slots whose virtual pad kind belonged to a game that has exited follow their pad again (rx_games, every poll)."""
     with profile_lock:
         for i, exe in enumerate(vpad_game):
-            if exe is not None and vpad_x360[i] and exe != game and not running(exe):
-                vpad_x360[i], vpad_game[i] = False, None
+            if exe is not None and vpad_kind[i] and exe != game and not running(exe):
+                vpad_kind[i], vpad_game[i] = None, None
                 print(f"Controller {i}: {exe} exited - the virtual pad follows the pad again")
                 slots_touched()
 

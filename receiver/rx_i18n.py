@@ -175,13 +175,15 @@ EN: Final[dict[str, str]] = {
     "Jak fizyczny pad": "Like the physical pad",
     "Xbox 360": "Xbox 360",
     "Gra widzi pada jako": "The game sees the pad as",
-    "Wirtualny pad: Xbox 360": "Virtual pad: Xbox 360",
+    "Wirtualny pad: {kind}": "Virtual pad: {kind}",
     "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
     "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
-    "jest na wierzchu, i trzyma go do jej zamknięcia.":
+    "jest na wierzchu, i trzyma go do jej zamknięcia. DualSense lub DualShock 4 ustawiają ten rodzaj niezależnie "
+    "od trzymanego pada.":
         "Xbox 360 for games that do not support a PlayStation pad (e.g. A Way Out): the game then reads the pad directly, "
         "with the remap, without Steam Input. There are no trigger effects, haptics or pad speaker then. The receiver "
-        "switches the pad when the game comes to the front and keeps it until the game exits.",
+        "switches the pad when the game comes to the front and keeps it until the game exits. DualSense or DualShock 4 "
+        "fix that kind whatever pad is held.",
     "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
         "The self-test needs pairing with the sender (Settings \u2192 Security).",
     "Próba": "Test",
