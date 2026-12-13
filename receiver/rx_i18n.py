@@ -102,6 +102,7 @@ EN: Final[dict[str, str]] = {
     "Tryb PC": "PC mode",
     "Uruchamia receiver od nowa; pady na chwilę znikną.": "Restarts the receiver; the pads disappear for a moment.",
     "Urządzenia": "Devices",
+    "Kontroler": "Controller",
     "Anuluj: kliknięcie myszą albo Esc": "Cancel: click with the mouse or press Esc",
     "Kalibracja nie powiodła się.": "Calibration failed.",
     "Kalibracja przerwana.": "Calibration cancelled.",
@@ -1304,6 +1305,8 @@ EN: Final[dict[str, str]] = {
         "hold Create + Options on a connected pad and try again (or pair with the sender)",
     "BLUETOOTH NADAJNIKA": "SENDER BLUETOOTH",
     "Bluetooth nadajnika": "Sender Bluetooth",
+    "Wybór kontrolera Bluetooth jest niedostępny (brak danych z nadajnika albo starsza wersja)":
+        "Bluetooth controller choice is unavailable (no data from the sender, or an older version)",
     "Brak urządzeń - uruchom skanowanie i włącz tryb parowania na padzie.":
         "No devices - start scanning and put the pad in pairing mode.",
     "Kliknij: skanowanie, parowanie i łączenie padów z nadajnikiem": "Click: scan, pair and connect pads with the sender",
@@ -1322,10 +1325,12 @@ EN: Final[dict[str, str]] = {
     "Usuwa parowanie z nadajnika (np. pad sparowany potem z konsolą trzeba sparować od nowa)":
         "Removes the pairing from the sender (e.g. a pad later paired with a console must be paired again)",
     "Włącz Bluetooth": "Turn Bluetooth on",
+    "Tryb kontrolera": "Controller mode",
     "Zamknij": "Close",
     "Zamknij panel (Esc, ○ na padzie)": "Close the panel (Esc, ○ on the pad)",
     "Zapomnij": "Forget",
     "Zapomnieć?": "Forget?",
+    "✕ przełącza nadajnik na ten kontroler.": "✕ switches the sender to this controller.",
     "nowy": "new",
     "połączony": "connected",
     "sparowany": "paired",
