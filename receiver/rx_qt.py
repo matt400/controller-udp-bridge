@@ -70,6 +70,9 @@ LIVE_MS, SLOW_MS, APPLY_MS = 33, 400, 150
 NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers the profile status
 
 
+WARM_DELAY_MS = 2500   # after startup, the settings form starts being built in the background (one tab per step)
+WARM_STEP_MS = 40      # the pause between two tabs: the window stays responsive while the form is made
+WARM_RETRY_MS = 15000  # a game is in front: try again later (the window is not worth any CPU then)
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
@@ -124,6 +127,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     show_requested = Signal()             # the game was minimised from the pad (rx_minimize worker thread) - window to the front
     console_changed = Signal(bool)        # the console mode (the TV) switched on / off (rx_console worker thread) - the layout follows
     _settings_model: ConsoleSettings | None = None    # the settings window kept hidden for the Console layout's rows
+    settings_dlg: ConsoleSettings | None = None       # the settings page / window in use (made in the background or on opening)
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
 
     def __init__(self, settings: QSettings) -> None:
@@ -153,7 +157,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.panel_page: str | None = None     # the page of the side panel ("edit", "test", "details") or None when it is closed
         self._banner_sig, self._upd_notified, self._sender_stale, self._upd_pct, self._upd_run, self._upd_result = (
             None, None, None, 0, 0, None)
-        self.settings_dlg: ConsoleSettings | None = None   # the console mode settings window (created on first opening)
+        self._init_warm()
 
         self.apply_timer = QTimer(self)
         self.apply_timer.setSingleShot(True)
@@ -729,10 +733,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             dlg.deleteLater()
             self.settings_dlg = dlg = None
         if dlg is None:
-            self.settings_dlg = dlg = self._new_settings(embedded)
-            if embedded:
-                dlg.dismissed.connect(self.close_settings)
-                self.main_stack.addWidget(dlg)
+            dlg = self._take_settings("page" if embedded else "window")
         dlg.present()
         if embedded:
             if self.diag_btn.isChecked():
@@ -740,20 +741,94 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.main_stack.setCurrentWidget(dlg)
             self.settings_btn.setChecked(True)
 
-    def _new_settings(self, embedded: bool) -> ConsoleSettings:
+    def _new_settings(self, embedded: bool, lazy: bool = False) -> ConsoleSettings:
         """A settings window wired to this window (saving restarts the receiver when something needs it)."""
-        dlg = ConsoleSettings(self, embedded=embedded)
+        dlg = ConsoleSettings(self, embedded=embedded, lazy=lazy)
         dlg.saved.connect(self.restart)
         dlg.elevate.connect(lambda: self.restart(admin=True))
         dlg.restart.connect(self.restart)
         dlg.applied.connect(self.slow_tick)
         return dlg
 
+    def _init_warm(self) -> None:
+        """The settings forms: the one in use, the one built in the background for its use, and the build's one timer.
+
+        The build starts a little after startup (see warm_settings).
+        """
+        self.settings_dlg = None
+        self._warming: tuple[str, ConsoleSettings] | None = None
+        self._warm_timer = QTimer(self, singleShot=True)    # one timer: a second warm_settings call restarts it, never doubles it
+        self._warm_timer.timeout.connect(self.warm_settings)
+        self._warm_timer.start(WARM_DELAY_MS)
+
+    def _warm_kind(self) -> str:
+        """Which settings form the window will need next: the Console layout's model, the page (PC) or the window (full screen)."""
+        if self.ui_mode == "console":
+            return "model"
+        return "window" if self.fullscreen() else "page"
+
+    def _has_settings(self, kind: str) -> bool:
+        """Whether the form for ``kind`` is already made."""
+        if kind == "model":
+            return self._settings_model is not None
+        dlg = self.settings_dlg
+        return dlg is not None and dlg.embedded == (kind == "page")
+
+    def warm_settings(self) -> None:
+        """Build the settings form the window will need, one tab per call, chained on a short timer while nothing happens.
+
+        The whole form at once is over a second of widgets on a slow PC - the window froze on the first opening. In steps,
+        nobody notices, and opening is instant. Never while a game is in front; a layout change (PC / Console / full
+        screen) switches to the form that layout needs.
+        """
+        kind = self._warm_kind()
+        if self._has_settings(kind):
+            self._drop_warming()                # a form for another layout is no longer needed
+            return
+        if rx_games.in_game():
+            self._warm_timer.start(WARM_RETRY_MS)
+            return
+        if self._warming is None or self._warming[0] != kind:
+            self._drop_warming()
+            self._warming = (kind, self._new_settings(kind != "window", lazy=True))
+        if self._warming[1].build_next():
+            self._warm_timer.start(WARM_STEP_MS)
+        else:
+            self._take_settings(kind)
+
+    def _drop_warming(self) -> None:
+        """Throw away a half-built form that is no longer the one needed."""
+        if self._warming is not None:
+            self._warming[1].deleteLater()
+            self._warming = None
+
+    def _take_settings(self, kind: str) -> ConsoleSettings:
+        """The form for ``kind``: the background one (finished now if needed - with a busy cursor) or a new one; then put in place."""
+        if self._warming is not None and self._warming[0] == kind:
+            dlg = self._warming[1]
+            self._warming = None
+        else:
+            dlg = self._new_settings(kind != "window", lazy=True)
+        if not dlg.built():
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                dlg.finish()
+            finally:
+                QApplication.restoreOverrideCursor()
+        if kind == "model":
+            self._settings_model = dlg
+            dlg.hide()                          # explicitly hidden: showing the main window again must not reveal it
+        else:
+            self.settings_dlg = dlg
+            if dlg.embedded:
+                dlg.dismissed.connect(self.close_settings)
+                self.main_stack.addWidget(dlg)
+        return dlg
+
     def settings_model(self) -> ConsoleSettings:
         """The settings window the Console layout reads and writes: the page form, made on first use and kept hidden."""
         if self._settings_model is None:
-            self._settings_model = self._new_settings(True)
-            self._settings_model.hide()         # explicitly hidden: showing the main window again must not reveal it
+            return self._take_settings("model")
         return self._settings_model
 
     def settings_model_or_none(self) -> ConsoleSettings | None:
