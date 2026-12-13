@@ -127,7 +127,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
     S.batt_info[i] = (BATT_UNKNOWN, 0)
     S.info[i] = None
     S.seen.forget(lambda k: k[1] == i)
-    _digital[i] = _pressed[i] = None
+    _digital[i] = _pressed[i] = None   # the next state is a first one again (_on_buttons: fresh, not a boundary)
     S.set_osk(i, False)                # the on-screen keyboard lets a leaving pad go (rx_osk forgets it on its next tick)
     hotkeys.reset(i)
     master.reset(i)
@@ -233,8 +233,9 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
                and btn != _pressed[i])                                       # is not a press
     _pressed[i] = btn
     if dig != _digital[i]:              # shortcuts / master / console mode only on a button change,
-        _digital[i] = dig               # not on every gyro and stick sample (250 Hz)
-        if _on_buttons(i, mask, hx, hy, lt, rt, blocked):
+        first = _digital[i] is None     # not on every gyro and stick sample (250 Hz)
+        _digital[i] = dig
+        if _on_buttons(i, mask, hx, hy, lt, rt, blocked, first):
             blocked = False
     with S.lock:
         s = S.states[i]
@@ -259,13 +260,21 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
         S.gyro_wake.set()
 
 
-def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: bool) -> bool:
+def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: bool, first: bool = False) -> bool:
     """A button / D-pad / trigger change: the pairing challenge, the Test view exit, shortcuts, master, console mode, minimise.
+
+    first = the slot's first state since it was cleared (a pad connected): the shortcuts already start as after a connection
+    (clear_slot reset them), so a Test view boundary or a keyboard hold that happened before this pad is not replayed onto it.
+    Replayed, it restarted them "kept" from the cleared state, and a PS held since the pad was switched on became a new press
+    (the long-PS action: Game Bar / Big Picture).
 
     Returns:
         True when the change ended the Test view (the master's Options + Create, also from the pad under test): the inputs
         have already been swallowed and the slot is no longer blocked.
     """
+    if first:
+        _osk_seen[i] = S.states[i].osk
+        testmode.forget(i, mask)
     if rx_pairing.on_buttons(i, mask):  # the receiver's pairing challenge (the slot is blocked meanwhile): nothing else
         return False
     testmode.sync(i)                    # the Test view opened / closed - the slot's shortcuts start from a clean state
