@@ -19,6 +19,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QHideEvent, QKeyEvent, 
                            QShowEvent)
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
+import rx_bt
 import rx_buttons as B
 import rx_cnav
 import rx_pairing
@@ -755,6 +756,7 @@ class ConsoleShell(QWidget):
         self.cand = ""                              # step 2: the input it would act as ("" = disabled)
         self.armed_until = 0.0
         self._head_slot = -1                       # the pad the home header shows now
+        self._bt_ping = 0.0                        # when the Bluetooth tab last asked the sender for the device list
         self.settings_loaded = False               # the Settings tab holds the running configuration's values (loaded on opening)
         self.flash: tuple[str, str, float] | None = None    # (text, level, until) of the result of Save, shown in the footer
         self.leave_until = 0.0                     # a second press until then confirms leaving the Settings tab with unsaved changes
@@ -1082,6 +1084,9 @@ class ConsoleShell(QWidget):
             self.strip.tiles[slot].set_data(tile_data(slot, now, True))
             self.strip.tiles[slot].set_selected(slot == win.ed.slot)
         if self.pane == "tabs":
+            if pages.TABS[self.tab] == "bt" and now - self._bt_ping >= rx_bt.KEEPALIVE_S:
+                self._bt_ping = now                # like the side panel: the sender lists devices only while someone asks
+                rx_bt.keepalive()
             names = [c.name for c in pages.categories(win, pages.TABS[self.tab])]
             if names != [c.name for c in self.cats]:
                 self.set_tab(self.tab)

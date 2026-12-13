@@ -29,7 +29,9 @@ import rx_shortcuts
 import rx_state as S
 import rx_status as ST
 from rx_config import C
+from proto import BT_LIST, BTA_AUTO, BTR_NONE, BTR_OK, BTR_RUNNING, BTS_OFF, BTS_OK
 from rx_i18n import _
+from rx_qt_bt import ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
 from rx_qt_home import tile_data
 
 if TYPE_CHECKING:
@@ -253,23 +255,95 @@ def _window_rows() -> list[Row]:
     return rows
 
 
+_BT_TONE: Final = {"ok": "ok", "scan": "ok", "warn": "warn", "bad": "bad"}      # the header dot's level -> the info line's tone
+
+
+def _bt_guard(fn: Callable[[], object], busy: bool) -> Callable[[], object] | None:
+    """The action of a Bluetooth row; none while another operation runs (the sender takes one at a time)."""
+    return None if busy else fn
+
+
+def _bt_device_rows(d: rx_bt.Device, now: float, busy: bool) -> list[Row]:
+    """A device: Pair / Connect / Disconnect by its state, and Forget for a paired one that is not connected."""
+    op = rx_bt.busy_op(d.mac, now)
+    wait = busy and op is None
+    state = _("połączony") if d.connected else _("sparowany") if d.paired else _("nowy")
+    where = d.mac + (f"  ·  {d.rssi} dBm" if d.rssi is not None else "")
+    if d.connected:
+        act, hint = partial(rx_bt.disconnect, d.mac), _("✕ rozłącza to urządzenie.")
+    elif d.paired:
+        act, hint = partial(rx_bt.connect, d.mac), ""
+    else:
+        act, hint = partial(rx_bt.pair, d.mac), _("✕ paruje i łączy; włącz najpierw tryb parowania na padzie.")
+    text = f"{d.name}  ·  {_(rx_bt.OP_TEXT.get(op, 'Operacja'))}…" if op is not None else f"{d.name}  ·  {state}"
+    rows = [Row("button", text, act=None if op is not None else _bt_guard(act, wait), desc=where + ("  ·  " + hint if hint else ""))]
+    if d.paired and not d.connected:
+        rows.append(Row("button", f"{_('Zapomnij')}  ·  {d.name}", act=_bt_guard(partial(rx_bt.remove, d.mac), busy or wait),
+                        confirm=_("Zapomnieć?"),
+                        desc=_("Usuwa parowanie z nadajnika (np. pad sparowany potem z konsolą trzeba sparować od nowa)")))
+    return rows
+
+
 def _bt_rows() -> list[Row]:
-    """Bluetooth of the sender: the scan switch and one row per device (Pair / Connect / Disconnect by its state)."""
-    if not rx_bt.supported():
-        return [Row("info", _("Nadajnik nie odpowiada (Bluetooth niedostępny)"), tone="warn")]
+    """Bluetooth of the sender, as in the window's side panel.
+
+    The state, the result of the last operation, the adapter power, the scan switch and the devices.
+    """
+    now = time.monotonic()
+    level, text = rx_bt.indicator(now)
+    rows = [Row("info", text, tone=_BT_TONE.get(level, ""))]
     st = rx_bt.status
-    scanning = bool(st is not None and st.scanning)
-    rows = [Row("toggle", _("Szukaj nowych padów"), on=scanning, act=lambda: rx_bt.scan(not scanning),
-                desc=_("Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia)."))]
+    if st is None or not rx_bt.supported(now):
+        return rows
+    if st.op != BT_LIST and st.result != BTR_NONE:
+        rows.append(Row("info", rx_bt.result_text(st.op, st.result, st.mac),
+                        tone="ok" if st.result == BTR_OK else "" if st.result == BTR_RUNNING else "warn"))
+    busy = rx_bt.any_busy(now)
+    if st.state == BTS_OFF:
+        rows.append(Row("button", _("Włącz Bluetooth"), act=_bt_guard(partial(rx_bt.power, True), busy)))
+    if st.state not in (BTS_OK, BTS_OFF):
+        return rows
+    scanning = st.scanning
+    rows.append(Row("toggle", _("Szukaj nowych padów"), on=scanning, act=_bt_guard(lambda: rx_bt.scan(not scanning),
+                                                                                   busy and not scanning),
+                    desc=_("Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).")))
+    if st.state != BTS_OK:
+        return rows
     for d in rx_bt.devices:
-        if d.connected:
-            rows.append(Row("button", f"{d.name}  ·  {_('połączony')}", act=partial(rx_bt.disconnect, d.mac),
-                            desc=_("✕ rozłącza to urządzenie.")))
-        elif d.paired:
-            rows.append(Row("button", f"{d.name}  ·  {_('sparowany')}", act=partial(rx_bt.connect, d.mac)))
-        else:
-            rows.append(Row("button", f"{d.name}  ·  {_('nowy')}", act=partial(rx_bt.pair, d.mac),
-                            desc=_("✕ paruje i łączy; włącz najpierw tryb parowania na padzie.")))
+        rows += _bt_device_rows(d, now, busy)
+    if not rx_bt.devices:
+        rows.append(Row("info", _("Brak urządzeń - uruchom skanowanie i włącz tryb parowania na padzie.")))
+    return rows
+
+
+def _bt_adapter_rows() -> list[Row]:
+    """The sender's Bluetooth controllers: the choice mode (Auto / Selected / Manual) and one row per controller."""
+    now = time.monotonic()
+    st = rx_bt.status
+    if st is None or not rx_bt.supported(now) or st.mode == 0:
+        return [Row("info", _("Wybór kontrolera Bluetooth jest niedostępny (brak danych z nadajnika albo starsza wersja)"),
+                    tone="warn")]
+    busy = rx_bt.any_busy(now)
+    modes = [m for m, _name in ADAPTER_MODES]
+
+    def step(by: int) -> None:
+        if not busy and st.mode in modes:
+            rx_bt.choose_mode(modes[(modes.index(st.mode) + by) % len(modes)])
+
+    names = dict(ADAPTER_MODES)
+    rows = [Row("value", _("Tryb kontrolera"), value=_(names.get(st.mode, "Auto")), adj=step,
+                desc=_(ADAPTER_TIPS[st.mode]) if st.mode in ADAPTER_TIPS else "")]
+    for c in rx_bt.controllers:
+        kind = "fixed" if c.fixed else "usb" if c.usb else "builtin"
+        state = _("używany") if c.active else _("wyłączony") if c.blocked else _("włączony")
+        pin = "  ·  " + _("wybrany") if c.picked else ""
+        rows.append(Row("button", f"{c.name}  ·  {_(CTRL_KIND[kind])}  ·  hci{c.index}  ·  {state}{pin}",
+                        act=None if c.active else _bt_guard(partial(rx_bt.use_controller, c.index), busy),
+                        desc="" if c.active else _("✕ przełącza nadajnik na ten kontroler.")))
+    if len(rx_bt.controllers) > 1:
+        rows.append(Row("info", _("Po zmianie kontrolera sparuj pady ponownie (każdy ma własny adres)"), tone="warn"))
+    elif st.mode == BTA_AUTO and not st.has_usb:
+        rows.append(Row("info", _("Dongle Bluetooth USB zwykle zmniejsza opóźnienie padów")))
     return rows
 
 
@@ -288,7 +362,7 @@ def categories(win: MainWindow, tab: str) -> list[Cat]:
         return [Cat(_("Sieć"), rows=_diag_net, browse=True)] + [
             Cat(rx_events.pad_name(i), rows=partial(_diag_pad, i), browse=True, slot=i) for i in _shown(win)]
     if tab == "bt":
-        return [Cat(_("Urządzenia"), rows=_bt_rows)]
+        return [Cat(_("Urządzenia"), rows=_bt_rows), Cat(_("Kontroler"), rows=_bt_adapter_rows)]
     if tab == "keys":
         return [Cat(g.title, rows=partial(_shortcut_rows, g), browse=True) for g in rx_shortcuts.groups()]
     if tab == "log":

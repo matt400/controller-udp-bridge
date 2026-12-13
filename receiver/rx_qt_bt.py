@@ -319,13 +319,7 @@ class BtDrawer(SideDrawer):
 
     def set_adapter(self, key: str) -> None:
         """Controller mode chosen in the switch (key = the mode number)."""
-        mode = int(key)
-        if mode == BTA_PICK:                 # "Picked": pin the controller the sender uses right now
-            c = BT.active_controller() or next(iter(BT.controllers), None)
-            if c is not None:
-                BT.use_controller(c.index)
-        else:
-            BT.adapter(mode)
+        BT.choose_mode(int(key))
         self.refresh()
 
     def use_controller(self, index: int) -> None:

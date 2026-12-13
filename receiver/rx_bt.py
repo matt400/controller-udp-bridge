@@ -16,7 +16,7 @@ import rx_events as ev
 import rx_net
 import rx_state as S
 from proto import (BODY, BTC_ACTIVE, BTC_BLOCKED, BTC_FIXED, BTC_PICKED, BTC_USB, BTF_BUSY, BTF_HAS_BUILTIN, BTF_HAS_USB, BTF_LIST,
-                   BTF_MODE_SHIFT, BTF_ON_USB, BTF_SCANNING, BT_DEV_MAX, BtDevice,
+                   BTA_PICK, BTF_MODE_SHIFT, BTF_ON_USB, BTF_SCANNING, BT_DEV_MAX, BtDevice,
                    BTR_AUTH, BTR_BUSY, BTR_DENIED, BTR_NO_KEY, BTR_FAILED, BTR_NONE, BTR_NOT_FOUND, BTR_OFF, BTR_OK, BTR_RUNNING,
                    BTR_TIMEOUT, BTS_BLOCKED, BTS_DENIED, BTS_ERROR, BTS_NO_ADAPTER, BTS_NO_SERVICE, BTS_NO_TOOL,
                    BTS_OFF, BTS_OK, BT_ADAPTER, BT_ADAPTER_USE, BT_CONNECT, BT_DISCONNECT, BT_LIST, BT_PAIR,
@@ -352,6 +352,14 @@ def use_controller(index: int) -> bool:
     """A specific hciN controller from the list - the sender remembers it by the device identifier."""
     s = status
     return s is not None and s.mode != 0 and send(BT_ADAPTER_USE, index)
+
+
+def choose_mode(mode: int) -> bool:
+    """Controller mode BTA_*; "picked" pins the controller the sender uses right now (or the first one)."""
+    if mode != BTA_PICK:
+        return adapter(mode)
+    c = active_controller() or next(iter(controllers), None)
+    return c is not None and use_controller(c.index)
 
 
 def active_controller() -> Controller | None:
