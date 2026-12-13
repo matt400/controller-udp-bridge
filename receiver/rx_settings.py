@@ -130,6 +130,7 @@ MASTER_FEATURES: Final = {
     "profile": ("Zmiana profilu (PS + ← / →)", "dpad_right"),
     "mouse": ("Touchpad jako mysz (PS + klik)", "mouse"),
     "sens": ("Czułość myszy (PS + ↑ / ↓)", "dpad_up"),
+    "vpad": ("Typ wirtualnego pada: Xbox / jak pad (PS + ↑ / ↓)", "dpad_up"),
     "triggers": ("Efekty spustów (opór, klik, wibracja)", "r2"),
     "haptics": ("Haptyka gry (HD haptics)", "rumble"),
     "speaker": ("Głośnik pada (dźwięk gry)", "rumble"),

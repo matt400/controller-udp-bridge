@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 import rx_bt
 import rx_buttons as B
 import rx_cnav
+import rx_editor
 import rx_known as known
 import rx_pairing
 import rx_qt_battery as batt
@@ -38,7 +39,7 @@ import rx_state as S
 from rx_i18n import _
 from rx_qt_cpages import Cat, Row
 from rx_qt_home import PadStrip, animated, tile_data
-from rx_editor import L3_OF, STICK_OF
+from rx_editor import L3_OF, QUICK_VPAD_NAMES, STICK_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import LEVEL, px
 
@@ -1316,6 +1317,7 @@ class ConsoleShell(QWidget):
             else:
                 self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Ustawienia")),
                                        (g["square"], _("Cofnij zmianę")), (g["triangle"], _("Przywróć wszystkie")), pads,
+                                       (g["r1"], _("Typ pada: {kind}").format(kind=_(QUICK_VPAD_NAMES[self.win.ed.quick_vpad()]))),
                                        (g["options"], _("Zapisz"))])
             return
         hints = self._tab_hints(g)
@@ -1473,6 +1475,9 @@ class ConsoleShell(QWidget):
             self.win.on_edit()
         elif name == "options":
             self.win.save()
+        elif name == "r1":
+            self.win.cycle_vpad(1)
+            self.win.note(_("Gra widzi pada jako: {kind}").format(kind=_(rx_editor.QUICK_VPAD_NAMES[self.win.ed.quick_vpad()])), "ok")
         elif name == "circle":
             self.open_tabs()
 

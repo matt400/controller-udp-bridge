@@ -77,6 +77,22 @@ EN: Final[dict[str, str]] = {
     "Pad nie jest połączony": "The pad is not connected",
     "Pad nie jest połączony - nie ma czym przypisać.": "The pad is not connected - nothing to bind with.",
     "Brak pada do edycji.": "There is no pad to edit.",
+    "Typ wirtualnego pada: Xbox / jak pad (PS + ↑ / ↓)": "Virtual pad kind: Xbox / like the pad (PS + ↑ / ↓)",
+    "Bez myszy touchpada: wirtualny pad Xbox 360 w bieżącym profilu": "Touchpad mouse off: virtual Xbox 360 pad in the current profile",
+    "Bez myszy touchpada: wirtualny pad jak fizyczny w bieżącym profilu":
+        "Touchpad mouse off: virtual pad like the physical one in the current profile",
+    "jak fizyczny pad": "like the physical pad",
+    "Jak pad": "Like the pad",
+    "Gra widzi pada jako: {kind}": "The game sees the pad as: {kind}",
+    "Typ pada: {kind}": "Pad type: {kind}",
+    "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. Klik przełącza po kolei. "
+    "Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), gdy touchpad nie jest myszką.":
+        "Which pad the game takes this profile for: the one held, PlayStation (DualSense) or Xbox 360. A click cycles them. Saved at once. "
+        "Pad shortcut: PS + ↑ (Xbox) / ↓ (like the pad) while the touchpad is not the mouse.",
+    "Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które nie znają PlayStation). "
+    "Zapisuje się od razu. Skrót: PS + ↑ / ↓.":
+        "For this profile: the pad you hold, PlayStation or Xbox 360 (games that do not know PlayStation). "
+        "Saved at once. Shortcut: PS + ↑ / ↓.",
     "Pakiety do PC: {v} / s": "Packets to the PC: {v} / s",
     "Pakiety stanu: {n:.0f} / s": "State packets: {n:.0f} / s",
     "Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.":
