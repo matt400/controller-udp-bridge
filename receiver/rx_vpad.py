@@ -342,7 +342,13 @@ def physical_family(idx: int) -> int:
 
 
 def virtual_family(idx: int) -> int:
-    """The family of the virtual pad a slot should have: the physical pad's (mirror on) or always a DualSense (mirror off)."""
+    """The family of the virtual pad a slot should have.
+
+    An Xbox 360 pad while the profile in use asks for one (S.vpad_x360: a game that reads only XInput); otherwise the physical
+    pad's (mirror on) or always a DualSense (mirror off).
+    """
+    if idx < len(S.vpad_x360) and S.vpad_x360[idx]:
+        return PK_XBOX
     return physical_family(idx) if rx_settings.cur.vpad.mirror else PK_DUALSENSE
 
 

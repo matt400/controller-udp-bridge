@@ -183,25 +183,29 @@ def normalize_sticks(sm: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-PROFILE_PARTS = ("buttons", "sticks", "tuning", "gyro", "triggers", "feedback")
+PROFILE_PARTS = ("buttons", "sticks", "tuning", "gyro", "triggers", "feedback", "vpad")
+VPAD_X360: Final = "x360"           # profile["vpad"]: the virtual pad is an Xbox 360 pad while this profile is in use (rx_state)
 HOLD_INPUTS = ("always", *INPUTS)      # what can activate the gyro
 
 
 def normalize_profile(p: Any) -> Profile:
-    """Return {"buttons", "sticks", "tuning", "gyro", "triggers", "feedback"}; also accepts the old flat format (buttons only)."""
+    """Return {"buttons", "sticks", "tuning", "gyro", "triggers", "feedback"} (+ "vpad" when set); also accepts the old flat format."""
     if not isinstance(p, dict):
         p = {}
     elif not any(k in p for k in PROFILE_PARTS):
         p = {"buttons": p}
-    return {"buttons": normalize(p.get("buttons")), "sticks": normalize_sticks(p.get("sticks")),
-            "tuning": normalize_tuning(p.get("tuning")), "gyro": normalize_gyro(p.get("gyro"), HOLD_INPUTS),
-            "triggers": normalize_triggers(p.get("triggers")), "feedback": normalize_feedback(p.get("feedback"))}
+    out: Profile = {"buttons": normalize(p.get("buttons")), "sticks": normalize_sticks(p.get("sticks")),
+                    "tuning": normalize_tuning(p.get("tuning")), "gyro": normalize_gyro(p.get("gyro"), HOLD_INPUTS),
+                    "triggers": normalize_triggers(p.get("triggers")), "feedback": normalize_feedback(p.get("feedback"))}
+    if p.get("vpad") == VPAD_X360:             # the only value; absent = the virtual pad follows the physical one
+        out["vpad"] = VPAD_X360
+    return out
 
 
 def profile_size(p: Profile) -> int:
     """The number of changes in a profile (0 = everything default)."""
     return (len(p["buttons"]) + len(p["sticks"]) + len(p["tuning"]) + (1 if p["gyro"] else 0) + len(p["triggers"])
-            + len(p.get("feedback", ())))
+            + len(p.get("feedback", ())) + (1 if p.get("vpad") else 0))
 
 
 def is_game_key(key: str) -> bool:

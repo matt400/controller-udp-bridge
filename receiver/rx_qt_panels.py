@@ -469,7 +469,7 @@ class OverrideRow(QWidget):
 
 
 class RumblePage(QWidget):
-    """The "Vibration" tab: game rumble on the triggers (on / off, strength, frequency) and the profile's feedback overrides."""
+    """The "Vibration" tab: game rumble on the triggers, the profile's feedback overrides and the kind of virtual pad."""
 
     edited = Signal()
 
@@ -503,7 +503,19 @@ class RumblePage(QWidget):
         for name, row in self.fb_rows.items():
             row.changed.connect(lambda v, n=name: self._set_feedback(n, v))
             lay.addWidget(row)
+        lay.addWidget(label(_("WIRTUALNY PAD"), "h2"))
+        self.xbox = Combo([("auto", _("Jak fizyczny pad")), ("x360", _("Xbox 360"))])
+        self.xbox.changed.connect(self._set_xbox)
+        lay.addWidget(setting_row(_("Gra widzi pada jako"), self.xbox, _(
+            "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
+            "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
+            "jest na wierzchu, i trzyma go do jej zamknięcia.")))
         lay.addStretch(1)
+
+    def _set_xbox(self, value: str) -> None:
+        """The virtual pad kind of this profile."""
+        self.ed.set_xbox_pad(value == "x360")
+        self.edited.emit()
 
     def _set_feedback(self, name: str, value: int | None) -> None:
         """A feedback override was switched on / off or moved; switching it off shows the inherited value again."""
@@ -545,6 +557,7 @@ class RumblePage(QWidget):
                              _("Bez „własnej” wartości działa ustawienie z Ustawień (Haptyka i głośnik). Profile gier mogą "
                                "je zmienić na czas gry."))
         self._show_feedback()
+        self.xbox.set_data("x360" if self.ed.xbox_pad() else "auto")
 
     def update_caps(self) -> None:
         """A warning when this pad's sender will not apply the rumble (every 400 ms from the window - a cheap read)."""

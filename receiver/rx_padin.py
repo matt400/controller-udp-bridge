@@ -146,6 +146,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
             S.override[i] = None
             S.active[i] = S.active_key(i)
             S.remap_maps[i] = S.effective_profile(i, S.active[i])
+            S.vpad_x360[i], S.vpad_game[i] = False, None    # the next pad starts as its own kind (its profile decides at ident)
     S.reset_state(i)
     mouse.reset(i)
     S.slots_touched()                  # alive / identity changed: rx_vpad and rx_haptics waits look again

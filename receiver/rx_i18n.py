@@ -170,6 +170,17 @@ EN: Final[dict[str, str]] = {
     "Pad nie jest podłączony.": "The pad is not connected.",
     "Wątek {name} uległ awarii i startuje ponownie: {err}": "The {name} thread failed and is restarting: {err}",
     "Nieoczekiwany błąd w oknie: {err}": "Unexpected error in the window: {err}",
+    "WIRTUALNY PAD": "VIRTUAL PAD",
+    "Jak fizyczny pad": "Like the physical pad",
+    "Xbox 360": "Xbox 360",
+    "Gra widzi pada jako": "The game sees the pad as",
+    "Wirtualny pad: Xbox 360": "Virtual pad: Xbox 360",
+    "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
+    "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
+    "jest na wierzchu, i trzyma go do jej zamknięcia.":
+        "Xbox 360 for games that do not support a PlayStation pad (e.g. A Way Out): the game then reads the pad directly, "
+        "with the remap, without Steam Input. There are no trigger effects, haptics or pad speaker then. The receiver "
+        "switches the pad when the game comes to the front and keeps it until the game exits.",
     "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
         "The self-test needs pairing with the sender (Settings \u2192 Security).",
     "Próba": "Test",

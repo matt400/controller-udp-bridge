@@ -26,7 +26,9 @@
   full triggers. The sender tells the receiver what the pad is (the `padkind` packet), and the virtual pad follows it - **DualSense → DualSense**,
   **DualShock 4 → DS4**, **Xbox / other → Xbox 360** (all three through HIDMaestro), so a game shows the right button icons. The Xbox 360 pad
   reaches XInput through HIDMaestro's XUSB companion, and XInput rumble comes back from it. Settings → Pads → "Pad type in the game" turns it
-  off (always a DualSense).
+  off (always a DualSense). A game that reads only XInput pads (e.g. A Way Out) does not see a virtual DualSense on its own; the
+  **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
+  is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
   What a pad does not have simply does not exist: Xbox and other pads have no gyro, touchpad, lightbar, adaptive triggers, haptics or speaker;
   a DualShock 4 has gyro, touchpad and rumble (its lightbar follows only with the hid-playstation driver, which exposes it as an RGB LED). Rumble of these pads goes through the kernel driver (evdev),
   never through the DualSense HID report.

@@ -86,9 +86,9 @@ _procs: list[Any] = [0.0, None]           # (time, set of running programs) - at
 
 
 def release_closed(now: float | None = None) -> None:
-    """Release trigger effects of games whose process no longer runs (rx_feedback.forget_ended_games).
+    """Release what games that no longer run still hold: trigger effects (rx_feedback.forget_ended_games) and a profile's Xbox pad.
 
-    The process snapshot is taken (and cached for PROCS_S) only when some slot holds effects of a program that is not
+    The process snapshot is taken (and cached for PROCS_S) only when some slot holds something of a program that is not
     in the foreground - usually never.
     """
     now = time.monotonic() if now is None else now
@@ -98,9 +98,13 @@ def release_closed(now: float | None = None) -> None:
             try:
                 _procs[:] = [now, W.running_exes()]
             except (OSError, AttributeError):
-                return True    # unknown - triggers stay (a switch away from the game or a pad disconnect releases them)
+                return True    # unknown - triggers / the Xbox pad stay (a switch to another game or a pad disconnect releases them)
         return exe in _procs[1]
     F.forget_ended_games(running)
+    S.release_vpad(running)
+
+
+S.not_in_game = lambda: not in_game()     # rx_state.sync_vpad: leaving a game for the desktop keeps its virtual pad kind
 
 
 def watch_thread() -> None:
