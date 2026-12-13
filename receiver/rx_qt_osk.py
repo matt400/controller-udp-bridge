@@ -11,6 +11,7 @@ the text field keeps the keyboard focus and SendInput reaches it. The colours ar
   mouse     the keys can be clicked too (the pad's touchpad keeps moving the cursor while the keyboard is shown)
   looks     glass: a mostly solid tinted panel over Windows' blur of what is behind it, a light edge and sheen; the three
             cursors glide between keys, a used key flashes, the window fades in; the footer is rx_qt_osk_footer's
+  own fields  the receiver's own text boxes come from Qt (rx_qt_osk_own: armed by a click, or by cross after the D-pad)
   placement UIA's rectangle (physical pixels) -> Qt's logical pixels of the screen it is on (rx_osk_layout.to_logical), then
             under / above the field within that screen's work area (rx_osk_layout.place). The Start menu
             draws over it: getting above that needs a signed uiAccess program, so the keyboard does not work there
@@ -59,7 +60,10 @@ class _Bridge(QObject):
 
 
 class KeyboardWindow(QWidget):
-    """The keyboard window; owns the rx_osk.Keyboard and its timer."""
+    """The keyboard window; owns the rx_osk.Keyboard and its timer. `opened` / `closed`: the window was shown / hidden."""
+
+    opened = Signal()
+    closed = Signal()
 
     def __init__(self, kb: rx_osk.Keyboard | None = None) -> None:
         """Build the hidden window (with its native handle made non-activating) and connect the bridge."""
@@ -121,12 +125,14 @@ class KeyboardWindow(QWidget):
                 self._last = time.monotonic()
                 self.setWindowOpacity(0.0)
                 self.show()
+                self.opened.emit()
             self._round_mask()
             self.animate(time.monotonic())
             self.update()
         elif self.isVisible():
             self.hide()
             self._placed_for = None
+            self.closed.emit()
         if not self.kb.busy:
             self.timer.stop()
 
@@ -295,11 +301,18 @@ window: KeyboardWindow | None = None
 
 
 def install() -> KeyboardWindow | None:
-    """Create the keyboard window and connect the focus thread to it (None without a focus thread: not Windows / no UIA)."""
+    """Create the keyboard window and connect the focus thread to it (None without a focus thread: not Windows / no UIA).
+
+    The receiver's own text fields reach the focus thread from Qt (rx_qt_osk_own), never through UI Automation.
+    """
     global window
+    import os
+
     import rx_osk_focus
+    import rx_qt_osk_own
     if rx_osk_focus.watch is None:
         return None
     window = KeyboardWindow()
     rx_osk_focus.watch.on_change = window.bridge.target.emit
+    rx_qt_osk_own.install(os.getpid(), rx_osk_focus.watch)
     return window

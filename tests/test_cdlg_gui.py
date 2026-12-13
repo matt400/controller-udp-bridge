@@ -1,12 +1,11 @@
 """Window: the settings of the Console layout are the settings window's controls as big rows - every option of every page has
 a row, a row changes the option like a click in the window, Options saves through the window's own Save, and a text box
-shows as a line."""
+is a text row that edits it."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QLineEdit, QPlainTextEdit
 
 C.cfg["tray"] = False
 import rx_console, rx_qt, rx_qt_cdlg, rx_qt_cpages as pages, rx_settings
@@ -29,9 +28,9 @@ check(len(names) == 1 + len(pages.SETTINGS_PAGES), f"a category for the view and
 # ---------- no option is left out ----------
 dlg = rx_qt_cdlg.model(win)
 for i, name in enumerate(pages.SETTINGS_PAGES):
-    ctl = [w for w in rx_qt_cdlg.controls(dlg.tabs.page(i)) if not isinstance(w, (QLineEdit, QPlainTextEdit))]
+    ctl = rx_qt_cdlg.controls(dlg.tabs.page(i))
     rows = rx_qt_cdlg.rows(win, i)
-    acting = [r for r in rows if r.kind in ("toggle", "value", "button", "pick")]
+    acting = [r for r in rows if r.kind in ("toggle", "value", "button", "pick", "text")]
     check(len(acting) == len(ctl) and ctl, f"{name}: {len(ctl)} controls -> {len(acting)} rows")
     check(all(r.text for r in acting), f"{name}: every row has a caption")
 
@@ -61,8 +60,9 @@ combo_rows[0].adj(1)
 after = next(r for r in rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index("Ogólne")) if r.kind == "value")
 check(after.value != first, "stepping a list row picks the next item")
 general = pages.SETTINGS_PAGES.index("Ogólne")
-lines = [r for r in rx_qt_cdlg.rows(win, general) if r.kind == "info" and r.desc]
-check(lines, "a text box shows as a line with a note that it is typed on the PC")
+texts = [r for r in rx_qt_cdlg.rows(win, general) if r.kind == "text"]
+check(texts and all(r.field is not None and r.act is not None for r in texts), "a text box is a text row that edits its box")
+check(texts[0].value == (texts[0].field.text() or texts[0].field.placeholderText() or "—"), f"its text in the chip: {texts[0].value!r}")
 
 # ---------- the explanation under the list is the control's tooltip ----------
 check(any(r.desc for r in rx_qt_cdlg.rows(win, tab)), "rows carry the explanation of their option")

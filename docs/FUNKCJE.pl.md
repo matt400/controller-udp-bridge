@@ -270,6 +270,13 @@
 
   **W menu Start nie działa:** menu przykrywa klawiaturę.
 
+  **W oknie receivera** (układ PC i Console, przy włączonym trybie konsoli) działa dla każdego pola tekstowego, także
+  liczbowego. Jak na konsoli otwiera się tylko celowo: kliknięcie w pole (też touchpadem) otwiera ją od razu; pole, do
+  którego doszedłeś D-padem, dopiero po **Krzyżyku**, więc przechodzenie D-padem po ustawieniach nigdy nie zatrzymuje się
+  na klawiaturze (w polu liczbowym ← / → dalej zmieniają wartość). W układzie Console wiersz tekstowy otwiera nad sobą
+  pole edycji; tekst trafia do ustawienia po Enterze (**Options**) albo po zamknięciu klawiatury **○**, a Options na liście
+  wierszy zapisuje jak zwykle. Pola samego receivera są brane z Qt, nie z UI Automation, które wieszało tam pulpit.
+
   Znaki idą jako Unicode (polskie litery bez zmiany układu klawiatury); nic nie jest wysyłane, gdy fokus przeszedł
   w międzyczasie do innego pola lub okna. Wpisany tekst nigdy nie trafia do logu ani na ekran (pola haseł też).
   Domyślnie tylko pad master (Ustawienia → Master → "Klawiatura ekranowa"), nigdy bez sparowania; wyłączana w
