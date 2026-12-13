@@ -108,6 +108,17 @@ def sync(i: int) -> None:
         rx_console.resync(i)
 
 
+def forget(i: int, mask: int) -> None:
+    """Network thread: the first state of a pad in slot i (rx_padin) - its shortcuts already start as after a connection.
+
+    A Test view opened or closed before that is not a boundary for this pad: sync() would restart its shortcuts from the cleared
+    (neutral) state as "kept", and a PS held since the pad was switched on would then count as a new press (the long-PS action).
+    `mask` = the buttons of that first state: an escape combination already held then is not a fresh press either.
+    """
+    _seen[_slot(i)] = _gen
+    _held[i] = mask & ESCAPE_MASK == ESCAPE_MASK
+
+
 def shortcuts_on() -> bool:
     """Whether the pad shortcuts work (they are off while the Test view is open)."""
     return not active
