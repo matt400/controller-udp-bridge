@@ -125,7 +125,7 @@ class Editor:
             return True
         clean, before = not self.modified(), self.saved
         self.saved, self.in_file = S.store.get_saved(self.key), S.store.in_file(self.key)
-        if clean and self.saved != before:
+        if clean and self.saved != before and self.saved != self.prof:   # our own save changes `saved` too: that is not external
             self.prof = copy.deepcopy(self.saved)   # saved behind the window's back (the pad shortcut): an unedited profile follows
             return True
         return False
