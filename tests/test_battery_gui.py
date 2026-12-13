@@ -1,4 +1,4 @@
-"""Receiver window: the sender pill with the sender device's battery (percent, charge fill, wave while charging)."""
+"""Receiver window: the battery glyphs - the sender pill, the pad tiles and the stage badge while a pad charges (moving light)."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -10,7 +10,8 @@ C.cfg["tray"] = False
 import rx_games
 import rx_qt
 import rx_qt_style as ST
-rx_games.in_game = lambda exe=None: False    # the desktop: the wave may animate
+rx_games.in_game = lambda exe=None: False    # the desktop: the charging light may move
+import rx_qt_battery as B
 from chk import ok
 pump = lambda ms=40: QTest.qWait(ms)
 
@@ -34,31 +35,32 @@ def px_at(frac_x, y):
 # ---------- no battery (a Raspberry Pi): the old look ----------
 refresh(None)
 assert "Nadajnik online" in pill.text() and "%" not in pill.text() and not pill.property("battery")
-assert not pill._timer.isActive()
+assert not pill.animating() and not B.CLOCK.active()
 ok("no battery: a plain pill, no percentage, no animation")
 
 # ---------- a battery, discharging ----------
 refresh((60, False))
-assert pill.text().startswith("●  Nadajnik online (60%)") and "abc1234" in pill.text(), pill.text()
-assert pill.property("battery") is True and not pill._timer.isActive()
+assert pill.text().startswith("●  Nadajnik online") and "abc1234" in pill.text() and "%" not in pill.text(), pill.text()
+assert pill.property("battery") is True and pill._pct == 60 and not pill.animating()
 assert "Bateria nadajnika: 60%" in pill.toolTip() and "ładuje" not in pill.toolTip()
-left, right = px_at(0.25, pill.height() // 2), px_at(0.9, pill.height() // 2)
-assert left != right, "the left part (charged) differs from the right one (empty track)"
 assert pill._color == QColor(ST.LEVEL["ok"])
-ok("discharging: '(60%)' next to the label, the fill covers the charged part, no wave")
+wide = pill.sizeHint().width()
+refresh(None)
+assert pill.sizeHint().width() < wide, "the battery part takes its own room in the pill"
+refresh((60, False))
+ok("discharging: the battery glyph and its percentage, no animation")
 
-# ---------- charging: the wave runs ----------
+# ---------- charging: the light moves ----------
 refresh((60, True))
-assert pill._timer.isActive() and "(ładuje się)" in pill.toolTip()
+assert pill.animating() and B.CLOCK.active() and "(ładuje się)" in pill.toolTip()
 frames = set()
 for _ in range(6):
-    pump(70)
-    img = pill.grab().toImage()
-    frames.add(tuple(img.pixel(x, 4) for x in range(4, int(pill.width() * 0.5), 3)))
-assert len(frames) > 1, "the wave moves along the top edge"
+    pump(130)
+    frames.add(pill.grab().toImage().bits().tobytes())
+assert len(frames) > 1, "the light runs through the battery"
 refresh((60, False))
-assert not pill._timer.isActive(), "charging stopped -> the timer stops"
-ok("charging: the wave moves along the top edge and stops with the charging")
+assert not pill.animating(), "charging stopped -> no animation"
+ok("charging: the light runs through the battery and stops with the charging")
 
 # ---------- level colour ----------
 refresh((10, False))
@@ -66,23 +68,47 @@ assert pill._color == QColor(ST.LEVEL["bad"])
 refresh((25, False))
 assert pill._color == QColor(ST.LEVEL["warn"])
 refresh((100, True))
-assert pill.text().startswith("●  Nadajnik online (100%)")
-pill.grab()                                                       # a full pill with a wave paints without a painter error
+assert pill.text().startswith("●  Nadajnik online") and not pill.animating(), "full on the cable: the bolt stays, nothing moves"
+pill.grab()                                                       # a full charging pill paints without a painter error
 ok("the fill colour follows the level (low red, up to 30 % amber, otherwise green)")
 
 # ---------- a game in the foreground: no repaint ----------
+refresh((60, True))
 paints = []
 pill.update = lambda *a: paints.append(1)
 rx_games.in_game = lambda exe=None: True
 pump(150)
-assert not paints, "a game in the foreground: the wave does not repaint"
+assert not paints, "a game in the foreground: the light does not repaint"
 rx_games.in_game = lambda exe=None: False
 pump(150)
-assert paints, "back on the desktop: the wave repaints"
+assert paints, "back on the desktop: the light repaints"
 del pill.update
-ok("the wave pauses while a game is in the foreground")
+ok("the light pauses while a game is in the foreground")
 
 # ---------- offline ----------
 refresh((100, True), online=False)
-assert "offline" in pill.text() and not pill.property("battery") and not pill._timer.isActive()
+assert "offline" in pill.text() and not pill.property("battery") and not pill.animating()
 ok("offline: the pill has no battery and no animation")
+
+# ---------- a pad on the cable: its tile and the badge on the stage ----------
+from proto import STATE_CHARGING
+win.select_pad(0)
+S.alive[0] = True
+S.batt_info[0] = (55, STATE_CHARGING)
+win.refresh_all(); win.slow_tick(); pump(60)
+tile = win.strip.tiles[0]
+assert tile.data.charging and tile.data.pct == 55, tile.data
+badge = win.charge_badge
+assert badge.isVisible() and "55%" in badge.text() and B.CLOCK.active(), badge.text()
+frames = set()
+for _ in range(5):
+    pump(130)
+    frames.add(badge.grab().toImage().bits().tobytes())
+assert len(frames) > 1, "the badge's battery light moves"
+S.batt_info[0] = (100, STATE_CHARGING)
+win.slow_tick(); pump(60)
+assert badge.isVisible() and badge.text() == "Naładowany", "full on the cable: 'Charged', still shown"
+S.batt_info[0] = (100, 0)
+win.slow_tick(); pump(60)
+assert not badge.isVisible() and not win.strip.tiles[0].data.charging, "off the cable: no badge"
+ok("a charging pad: battery glyph in its tile and a moving 'Charging · 55%' badge on the stage")

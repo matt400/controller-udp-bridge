@@ -17,6 +17,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QKeyEvent, QMous
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 import rx_master
+import rx_qt_battery as batt
 import rx_qt_padart as art
 import rx_qt_tokens as T
 import rx_state as S
@@ -26,6 +27,7 @@ from rx_qt_icons import pixmap
 from rx_qt_pad import drawing_kind
 from rx_qt_style import px
 from rx_qt_widgets import button, label
+from proto import STATE_CHARGING
 
 MAX_FULL: Final = 4                    # up to this many pads get a full tile; more get compact ones
 TILE_W: Final = 228                    # the widest tile [px at scale 1]
@@ -55,6 +57,7 @@ class TileData:
     waiting: bool = False            # a fixed slot whose pad has gone quiet
     pct: int | None = None           # battery %, None = unknown
     low: bool = False
+    charging: bool = False           # on the cable (charging, or full and still plugged in)
     ms: str = ""                     # "1.5 ms", empty = no measurement
     level: str = ""                  # the latency level ("", "warn", "bad")
     master: bool = False
@@ -64,12 +67,13 @@ def tile_data(slot: int, now: float, measure: bool) -> TileData:
     """What the tile of a slot shows now; ``measure`` False (a hidden window) skips the latency median."""
     kind = drawing_kind(slot)
     alive = bool(S.alive[slot])
-    pct, _flags = S.batt_info[slot]
+    pct, flags = S.batt_info[slot]
     ms, level = "", ""
     if alive and measure and (summ := ST.latency(slot)) is not None:
         ms, level = f"{summ.avg:.1f} ms", ST.latency_level(summ, slot, now)
     return TileData(kind=kind, title=art.MODELS[kind].title, online=alive, waiting=S.want[slot].is_set() and not alive,
-                    pct=None if pct > ST.PCT_MAX else pct, low=ST.is_low(slot, ST.low_pct()), ms=ms, level=level,
+                    pct=None if pct > ST.PCT_MAX else pct, low=ST.is_low(slot, ST.low_pct()),
+                    charging=alive and bool(flags & STATE_CHARGING), ms=ms, level=level,
                     master=rx_master.is_master(slot))
 
 
@@ -95,6 +99,7 @@ class PadTile(QWidget):
         """Show new data (nothing is repainted when it is the same)."""
         if data != self.data:
             self.data = data
+            batt.CLOCK.watch(self, animated(data))
             self.update()
 
     def set_selected(self, on: bool) -> None:
@@ -176,12 +181,17 @@ class PadTile(QWidget):
             p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                        _("brak sygnału") if d.waiting else _("niepodłączony"))
             return
-        low = QColor(T.WARN if d.low else T.DIM)
         pct = _("b/d") if d.pct is None else f"{d.pct}%"
+        colour = batt.level_colour(d.pct, d.low, d.charging)
         if self.compact:
             self._battery_bar(p, QRectF(x, r.center().y() - 1, right - x, px(3)), d)
-        p.setPen(low)
-        p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, pct)
+            text_x = x
+        else:
+            glyph = QRectF(x, base.center().y() - px(6), px(24), px(12))
+            batt.paint_battery(p, glyph, d.pct, colour, d.charging)
+            text_x = glyph.right() + px(6)
+        p.setPen(QColor(T.CHARGE) if d.charging else QColor(T.WARN if d.low else T.DIM))
+        p.drawText(QRectF(text_x, base.y(), right - text_x, base.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, pct)
         p.setPen(_level_colour(d.level))
         p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, d.ms)
 
@@ -192,9 +202,16 @@ class PadTile(QWidget):
         p.setBrush(QColor(T.TRACK_OFF))
         p.drawRoundedRect(track, track.height() / 2, track.height() / 2)
         if d.pct is not None:
-            p.setBrush(QColor(T.WARN if d.low else T.OK))
+            p.setBrush(batt.level_colour(d.pct, d.low, d.charging))
             fill = QRectF(track.x(), track.y(), track.width() * max(0, min(100, d.pct)) / 100, track.height())
             p.drawRoundedRect(fill, track.height() / 2, track.height() / 2)
+            if animated(d):
+                batt.paint_light(p, fill, track.height() / 2)
+
+
+def animated(d: TileData) -> bool:
+    """Whether the tile's battery moves: a pad on the cable that is not full yet."""
+    return d.online and d.charging and d.pct is not None and d.pct < batt.FULL
 
 
 class PadStrip(QWidget):

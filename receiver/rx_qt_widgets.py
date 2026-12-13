@@ -6,19 +6,18 @@ in a column on the left, a frame floating over the pad drawing (the live preview
 shows the sender device's battery.
 """
 import html
-import math
-import time
 from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, cast
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
                                QPushButton, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox, QStylePainter, QToolTip,
                                QVBoxLayout, QWidget, QWidgetItem)
 
-from rx_qt_style import ACCENT, ACCENT_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, px, set_prop
+import rx_qt_battery as batt
+from rx_qt_style import ACCENT, ACCENT_HI, BAD, CARD_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:
@@ -1041,20 +1040,16 @@ class BatteryBar(QWidget):
 
 
 class BatteryPill(QLabel):
-    """The sender pill ("● Sender online (87%)"); with a battery its charge is the background, filled from the left.
+    """The sender pill: a status dot with a soft halo, "Sender online" with the version dimmed, and the device's battery.
 
-    The fill colour follows the level (the caller picks it). While the device charges, a wave runs along the top edge of
-    the pill (inside the top padding, over the filled part only) - the background itself stays still. Without a battery
-    (pct = None) it is a plain QSS pill. The wave is a repaint timer that runs only while charging, only for a visible
-    window, and not while `animate()` says no (a game in the foreground: the window is not worth any CPU then).
+    The text is set with setText ("●  Sender online  ·  a1b2c3d"); the leading dot character is drawn as a real dot in the
+    level colour (the "level" property: ok / warn / bad) and the part after " · " is dimmed. With a battery (pct not None)
+    a divider, the battery glyph (rx_qt_battery) and the percentage follow; while charging the glyph's light runs - on the
+    shared charge clock, which pauses while a game is in the foreground. The pill paints everything itself.
     """
 
-    FILL_ALPHA = 90            # the text on top must stay readable
-    WAVE_MS = 50               # 20 frames a second is smooth enough for a slow wave
-    WAVE_PERIOD_S = 1.6        # the wave moves one wavelength in this time
-
     def __init__(self, animate: Callable[[], bool] = lambda: True) -> None:
-        """A pill without a battery; `animate` is asked before every wave frame."""
+        """A pill without a battery; ``animate`` is kept for callers - the charge clock itself skips frames during a game."""
         super().__init__("")
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setObjectName("pill")
@@ -1062,64 +1057,91 @@ class BatteryPill(QLabel):
         self._pct: int | None = None
         self._color = QColor(OK)
         self._charging = False
-        self._timer = QTimer(self)
-        self._timer.setInterval(self.WAVE_MS)
-        self._timer.timeout.connect(self._tick)
 
     def set_battery(self, pct: int | None, color: Any = OK, charging: bool = False) -> None:
-        """Show the charge level (None = no battery: a plain pill); repaints only when something changed."""
+        """Show the charge level (None = no battery); repaints only when something changed."""
         color = QColor(color)
         if (pct, color, charging) == (self._pct, self._color, self._charging):
             return
         self._pct, self._color, self._charging = pct, color, charging
-        set_prop(self, "battery", pct is not None)      # the QSS drops the opaque background, so the fill can be painted
-        if charging and pct and not self._timer.isActive():
-            self._timer.start()
-        elif not (charging and pct):
-            self._timer.stop()
+        set_prop(self, "battery", pct is not None)
+        batt.CLOCK.watch(self, bool(charging and pct is not None and pct < batt.FULL))
+        self.updateGeometry()
         self.update()
 
-    def _tick(self) -> None:
-        """One wave frame - skipped while the window is hidden / minimised or a game is in the foreground."""
-        if self.isVisible() and not self.window().isMinimized() and self._animate():
-            self.update()
+    def animating(self) -> bool:
+        """Whether the battery's light is running (charging and not full)."""
+        return self._charging and self._pct is not None and self._pct < batt.FULL
 
-    def _wave(self, width: float) -> QPainterPath:
-        """The band along the top edge, `width` px wide, with a wavy lower edge that moves to the right."""
-        wavelength, amp, base = px(26), px(1.5), px(3)
-        phase = 2 * math.pi * ((time.monotonic() % self.WAVE_PERIOD_S) / self.WAVE_PERIOD_S)
-        path = QPainterPath()
-        path.moveTo(0, 0)
-        step = max(px(3), 2)
-        x = 0.0
-        while x < width:
-            path.lineTo(x, base + amp * (1 + math.sin(2 * math.pi * x / wavelength - phase)))
-            x += step
-        path.lineTo(width, base + amp * (1 + math.sin(2 * math.pi * width / wavelength - phase)))
-        path.lineTo(width, 0)
-        path.closeSubpath()
-        return path
+    def _parts(self) -> tuple[str, str]:
+        """The label and the dimmed tail (after the first " · "), without the leading dot character."""
+        text = self.text().lstrip("●○ ").strip()
+        head, sep, tail = text.partition("·")
+        return head.strip(), tail.strip() if sep else ""
 
-    def paintEvent(self, e: QPaintEvent) -> None:
-        """Paint the track, the charge fill and (charging) the wave; then the QLabel draws the border and the text."""
+    def _font(self, bold: bool) -> QFont:
+        """The pill's font (the QSS size), bold for the label."""
+        f = QFont(self.font())
+        f.setBold(bold)
+        return f
+
+    def sizeHint(self) -> QSize:
+        """The dot, the label, the tail, the battery part and the paddings."""
+        head, tail = self._parts()
+        bold, thin = QFontMetrics(self._font(True)), QFontMetrics(self._font(False))
+        w = px(10 + 8 + 8) + bold.horizontalAdvance(head) + (px(8) + thin.horizontalAdvance(tail) if tail else 0) + px(12)
         if self._pct is not None:
-            p = QPainter(self)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            w, h = self.width(), self.height()
-            shape = QPainterPath()
-            shape.addRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), px(11), px(11))     # the radius of QLabel#pill in the QSS
-            p.setClipPath(shape)
-            p.fillPath(shape, QColor(TRACK))
-            fill_w = w * self._pct / 100
-            fill = QColor(self._color)
-            fill.setAlpha(self.FILL_ALPHA)
-            p.fillRect(QRectF(0, 0, fill_w, h), fill)
-            if self._charging and fill_w > 0:
-                wave = QColor(CHARGE)
-                wave.setAlpha(210)
-                p.fillPath(self._wave(fill_w), wave)
-            p.end()                       # the QLabel paints on the same device right after this
-        super().paintEvent(e)
+            w += px(10 + 1 + 10 + 26 + 5) + bold.horizontalAdvance("100%")
+        return QSize(w, max(px(26), bold.height() + px(8)))
+
+    def minimumSizeHint(self) -> QSize:
+        """Never cut: as wide as the size hint."""
+        return self.sizeHint()
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The pill, the dot with its halo, the texts and the battery part."""
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        box = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        level = str(self.property("level") or "ok")
+        dot_c = QColor({"warn": WARN, "bad": BAD}.get(level, OK))
+        p.setPen(QPen(QColor(LINE), 1))
+        p.setBrush(QColor(CARD_HI))
+        p.drawRoundedRect(box, box.height() / 2, box.height() / 2)
+        cy = box.center().y()
+        halo = QColor(dot_c)
+        halo.setAlpha(60)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(halo)
+        p.drawEllipse(QPointF(box.x() + px(14), cy), px(6), px(6))
+        p.setBrush(dot_c)
+        p.drawEllipse(QPointF(box.x() + px(14), cy), px(3.5), px(3.5))
+        head, tail = self._parts()
+        x = box.x() + px(26)
+        p.setFont(self._font(True))
+        p.setPen(QColor(FG if level != "bad" else BAD))
+        w = QFontMetrics(self._font(True)).horizontalAdvance(head)
+        p.drawText(QRectF(x, box.y(), w + 2, box.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, head)
+        x += w + px(8)
+        if tail:
+            p.setFont(self._font(False))
+            p.setPen(QColor(WARN if level == "warn" else DIM))
+            tw = QFontMetrics(self._font(False)).horizontalAdvance(tail)
+            p.drawText(QRectF(x, box.y(), tw + 2, box.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, tail)
+            x += tw + px(8)
+        if self._pct is not None:
+            x += px(2)
+            p.setPen(QPen(QColor(LINE), 1))
+            p.drawLine(QPointF(x, box.y() + px(6)), QPointF(x, box.bottom() - px(6)))
+            x += px(10)
+            colour = QColor(CHARGE) if self._charging else self._color
+            batt.paint_battery(p, QRectF(x, cy - px(6.5), px(26), px(13)), self._pct, colour, self._charging)
+            x += px(26 + 5)
+            p.setFont(self._font(True))
+            p.setPen(colour)
+            p.drawText(QRectF(x, box.y(), box.right() - x, box.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       f"{self._pct}%")
+        p.end()
 
 
 class Segmented(QFrame):

@@ -380,6 +380,7 @@ EN: Final[dict[str, str]] = {
     "Test wibracji": "Test rumble",
     "+ Profil dla gry": "+ Profile for a game",
     "Dziennik": "Log",
+    "Naładowany": "Charged",
     "Edytor profilu": "Profile editor",
     "Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły.": "Click to choose a pad. Click the chosen pad for its details.",
     "Otwiera edytor profilu: wibracje, gyro, dostępność i lista zmian": (
@@ -932,6 +933,7 @@ EN: Final[dict[str, str]] = {
     "Schowaj dziennik zdarzeń": "Hide the event log",
     "Połączenia padów, master, tryb konsoli, błędy, aktualizacje": "Pad connections, master, console mode, errors, updates",
     "Wszystko": "Everything",
+    "Ładuje się": "Charging",
     "Ostrzeżenia i błędy": "Warnings and errors",
     "Tylko błędy": "Errors only",
     "Które wpisy pokazywać": "Which entries to show",

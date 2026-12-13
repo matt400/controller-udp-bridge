@@ -24,6 +24,7 @@ import rx_buttons as B
 import rx_cnav
 import rx_games
 import rx_pairing
+import rx_qt_battery as batt
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
 import rx_qt_cpair
@@ -36,7 +37,7 @@ import rx_qt_tokens as T
 import rx_state as S
 from rx_i18n import _
 from rx_qt_cpages import Cat, Row
-from rx_qt_home import PadStrip, tile_data
+from rx_qt_home import PadStrip, animated, tile_data
 from rx_editor import L3_OF, STICK_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import LEVEL, px
@@ -493,9 +494,11 @@ class PadGrid(QWidget):
         """The shown pads; repaints only when the visible data changed."""
         self.slots = slots
         self.sel = min(self.sel, max(0, len(slots) - 1))
-        data = tuple((s, d.kind, d.online, d.pct, d.ms) for s in slots for d in (tile_data(s, now, True),))
+        tiles = [tile_data(s, now, True) for s in slots]
+        data = tuple((s, d.kind, d.online, d.pct, d.ms, d.charging) for s, d in zip(slots, tiles, strict=True))
         if data != self._sig:
             self._sig = data
+            batt.CLOCK.watch(self, any(animated(d) for d in tiles))
             self.update()
 
     def walk(self, dx: int, dy: int) -> None:
@@ -536,7 +539,12 @@ class PadGrid(QWidget):
             p.drawImage(QRectF(r.x() + px(20), r.y() + px(36), side, side * 0.7), img)
             y = r.bottom() - px(40)
             pct = "—" if d.pct is None else f"{d.pct}%"
-            _text(p, QRectF(r.x() + px(14), y, px(90), px(28)), pct, K.text, T.WARN if d.low else T.FG, True)
+            colour = batt.level_colour(d.pct, d.low, d.charging)
+            glyph = QRectF(r.x() + px(14), y + px(14) - px(9), px(36), px(18))
+            batt.paint_battery(p, glyph, d.pct, colour, d.charging)
+            label_c = T.CHARGE if d.charging else T.WARN if d.low else T.FG
+            text = pct + ("  " + (_("Naładowany") if d.pct is not None and d.pct >= batt.FULL else _("Ładuje się")) if d.charging else "")
+            _text(p, QRectF(glyph.right() + px(10), y, r.width() / 2, px(28)), text, K.text, label_c, True)
             _text(p, QRectF(r.right() - px(104), y, px(90), px(28)), d.ms, K.text, T.OK, True, Qt.AlignmentFlag.AlignRight)
 
 
@@ -636,22 +644,19 @@ class Footer(QWidget):
 
     def _sender_pill(self, p: QPainter, y: float, right: float) -> float:
         """Paint the sender pill ending at ``right`` (the battery is its fill, like the PC layout's pill); return its left edge."""
-        text, level, pct, _charging = self.sender
+        text, level, pct, charging = self.sender
         if not text:
             return right
         colour = QColor(LEVEL[level])
         fm = QFontMetricsF(font(K.text - 2, True))
-        width = fm.horizontalAdvance(text) + px(54)
+        glyph_w = px(30) if pct is not None else 0
+        width = fm.horizontalAdvance(text) + px(54) + (glyph_w + px(6) if pct is not None else 0)
         box = QRectF(right - width, y, width, px(PILL_H))
         path = QPainterPath()
         path.addRoundedRect(box, px(PILL_H) / 2, px(PILL_H) / 2)
         p.save()
         p.setClipPath(path)
         p.fillPath(path, QColor(T.ROW))
-        if pct is not None:
-            fill = QColor(colour)
-            fill.setAlpha(80)
-            p.fillRect(QRectF(box.x(), box.y(), box.width() * pct / 100, box.height()), fill)
         p.restore()
         p.setPen(QPen(QColor(T.LINE_HI), 1.5))
         p.setBrush(Qt.BrushStyle.NoBrush)
@@ -660,6 +665,9 @@ class Footer(QWidget):
         p.setBrush(colour)
         p.drawEllipse(QRectF(box.x() + px(14), box.center().y() - px(5), px(10), px(10)))
         _text(p, box.adjusted(px(32), 0, 0, 0), text, K.text - 2, T.FG, True)
+        if pct is not None:
+            glyph = QRectF(box.right() - px(18) - glyph_w, box.center().y() - glyph_w / 4, glyph_w, glyph_w / 2)
+            batt.paint_battery(p, glyph, pct, QColor(T.CHARGE) if charging else colour, charging)
         return box.x() - px(12)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
@@ -670,21 +678,25 @@ class Footer(QWidget):
         y = (self.height() - px(PILL_H)) / 2
         if self.note:
             _text(p, QRectF(px(18), y, self.width() - px(100), px(PILL_H)), self.note, K.text - 2, T.DIM)
-        x = float(px(18))
-        gm, lm = QFontMetricsF(font(K.text - 3, True)), QFontMetricsF(font(K.text - 2))
-        for glyph, lab in () if self.note else self.hints:
-            gw = max(px(PILL_H), gm.horizontalAdvance(glyph) + px(18))
-            _box(p, QRectF(x, y, gw, px(PILL_H)), T.ROW, T.LINE_HI, PILL_H / 2, 1.5)
-            _text(p, QRectF(x, y, gw, px(PILL_H)), glyph, K.text - 3, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
-            lw = lm.horizontalAdvance(lab)
-            _text(p, QRectF(x + gw + px(8), y, lw + px(4), px(PILL_H)), lab, K.text - 2)
-            x += gw + lw + px(34)
         right = self._sender_pill(p, y, float(self.width() - px(18) - (px(46) if self.ring > 0 else 0)))
         if self.badge and not self.note:
             width = QFontMetricsF(font(K.text - 2, True)).horizontalAdvance(self.badge) + px(30)
             box = QRectF(right - width, y, width, px(PILL_H))
             _box(p, box, T.WARN_BG, T.WARN, PILL_H / 2, 1.5)
             _text(p, box, self.badge, K.text - 2, T.WARN, True, Qt.AlignmentFlag.AlignHCenter)
+            right = box.x() - px(12)
+        x = float(px(18))
+        gm, lm = QFontMetricsF(font(K.text - 3, True)), QFontMetricsF(font(K.text - 2))
+        hints = () if self.note else self.hints
+        sizes = [(max(px(PILL_H), gm.horizontalAdvance(g) + px(18)), lm.horizontalAdvance(lab)) for g, lab in hints]
+        gap = px(34) if x + sum(gw + lw + px(34) for gw, lw in sizes) <= right else px(18)    # tight: closer together first
+        for (glyph, lab), (gw, lw) in zip(hints, sizes, strict=True):
+            if x + gw + px(8) + lw > right:     # a narrow screen: the hints that do not fit before the pills are left out
+                break
+            _box(p, QRectF(x, y, gw, px(PILL_H)), T.ROW, T.LINE_HI, PILL_H / 2, 1.5)
+            _text(p, QRectF(x, y, gw, px(PILL_H)), glyph, K.text - 3, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
+            _text(p, QRectF(x + gw + px(8), y, lw + px(4), px(PILL_H)), lab, K.text - 2)
+            x += gw + lw + gap
         if self.ring > 0:
             _ring(p, QRectF(self.width() - px(52), (self.height() - px(34)) / 2, px(34), px(34)), self.ring, T.WARN)
 
