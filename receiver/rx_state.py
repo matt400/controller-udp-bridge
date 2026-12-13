@@ -11,7 +11,7 @@ import rx_access
 import rx_events as ev
 import rx_padcal
 from proto import EpochClock, SeqFilter
-from rx_buttons import apply_remap, apply_sticks, input_pressed, profile_size
+from rx_buttons import VPAD_AUTO, apply_remap, apply_sticks, input_pressed, is_game_key, normalize_profile, profile_size
 from rx_padstate import PadState
 from rx_config import C, keyless
 from rx_i18n import _
@@ -455,7 +455,9 @@ def sync_vpad(i: int, prof: Profile, from_game: str | None) -> None:
     leaves.
     """
     new, owner = prof.get("vpad"), from_game
-    if new is None:
+    if new == VPAD_AUTO:                    # a game profile that explicitly follows the pad: no kind to keep over an alt-tab
+        new, owner = None, None
+    elif new is None:
         if vpad_kind[i] and vpad_game[i] is not None and not_in_game():
             return
         owner = None
@@ -494,6 +496,24 @@ def use_profile(i: int, key: str) -> bool:
         if profile_chosen is not None:
             profile_chosen(profile_key(i), key)
         return True
+
+
+def quick_vpad(i: int, choice: str) -> tuple[bool, str]:
+    """The quick switch of the virtual pad kind: save it into the profile in use and apply it; -> (ok, message).
+
+    choice: "auto" (follow the physical pad), "ds5" or "x360" - any kind of VPAD_KINDS. The pad shortcut and the window use it, so
+    it works on the stored profile; a pad that is not connected is no obstacle. A game profile in use gets its own entry (an
+    explicit "auto" overrides a kind the pad profile fixes), a pad profile simply gets or loses it.
+    """
+    key = active[i]
+    prof = normalize_profile(store.get(key))
+    if choice == VPAD_AUTO and not is_game_key(key):
+        prof.pop("vpad", None)
+    else:
+        prof["vpad"] = choice
+    ok, msg = store.save(key, prof)           # the fsync stays outside profile_lock: the network thread takes it on every ident
+    reload_profile(i)
+    return ok, msg
 
 
 def cycle_profile(i: int, step: int) -> str:

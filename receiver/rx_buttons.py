@@ -188,6 +188,7 @@ VPAD_X360: Final = "x360"
 # profile["vpad"]: the kind of virtual pad while this profile is in use (rx_state); the values are rx_vpad's kinds. Absent = the
 # virtual pad follows the physical one (Settings -> Virtual pad).
 VPAD_KINDS: Final = ("ds5", "ds4", VPAD_X360)
+VPAD_AUTO: Final = "auto"           # a game profile only: follow the physical pad even when the pad profile fixes a kind
 VPAD_NAMES: Final = {"ds5": "DualSense", "ds4": "DualShock 4", VPAD_X360: "Xbox 360"}   # the kinds by name (window, console)
 HOLD_INPUTS = ("always", *INPUTS)      # what can activate the gyro
 
@@ -201,7 +202,7 @@ def normalize_profile(p: Any) -> Profile:
     out: Profile = {"buttons": normalize(p.get("buttons")), "sticks": normalize_sticks(p.get("sticks")),
                     "tuning": normalize_tuning(p.get("tuning")), "gyro": normalize_gyro(p.get("gyro"), HOLD_INPUTS),
                     "triggers": normalize_triggers(p.get("triggers")), "feedback": normalize_feedback(p.get("feedback"))}
-    if p.get("vpad") in VPAD_KINDS:
+    if p.get("vpad") in (*VPAD_KINDS, VPAD_AUTO):
         out["vpad"] = p["vpad"]
     return out
 

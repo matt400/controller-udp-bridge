@@ -105,7 +105,7 @@ def is_master(i: int) -> bool:
 # over (may_claim), the console mode, and the game's sound and HD haptics sent to the sender address (which an unsigned
 # packet can take over). What only shapes the game input stays - PS in the game, the trigger effects, the remap profile
 # switch: before pairing the pads still play.
-KEY_FEATURES: Final = frozenset(rx_settings.MASTER_FEATURES) - {"ps_game", "triggers", "profile"}
+KEY_FEATURES: Final = frozenset(rx_settings.MASTER_FEATURES) - {"ps_game", "triggers", "profile", "vpad"}
 
 
 def allowed(i: int, feature: str) -> bool:

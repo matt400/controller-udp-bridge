@@ -68,6 +68,8 @@ def _ps() -> Group:
     items += [
         Shortcut(("ps", "+", "dpad_up"), _("Czułość myszy touchpada +15 %"), "sens"),
         Shortcut(("ps", "+", "dpad_down"), _("Czułość myszy touchpada −15 %"), "sens"),
+        Shortcut(("ps", "+", "dpad_up"), _("Bez myszy touchpada: wirtualny pad Xbox 360 w bieżącym profilu"), "vpad"),
+        Shortcut(("ps", "+", "dpad_down"), _("Bez myszy touchpada: wirtualny pad jak fizyczny w bieżącym profilu"), "vpad"),
         Shortcut(("ps", "+", "dpad_left"), _("Poprzedni profil pada"), "profile"),
         Shortcut(("ps", "+", "dpad_right"), _("Następny profil pada"), "profile"),
     ]

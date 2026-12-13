@@ -23,6 +23,8 @@ STICK_OF = {"left_stick": "left", "right_stick": "right"}     # drawing part -> 
 L3_OF = {"left_stick": "l3", "right_stick": "r3"}             # stick click
 CLICK_OF = {"left": "l3", "right": "r3"}                      # physical stick -> its click
 GYRO_MODES = {"off": "Wyłączone", "stick": "Prawa gałka (działa w każdej grze)", "mouse": "Mysz (strzelanki na PC, menu)"}
+QUICK_VPAD = ("auto", "ds5", "x360")      # the quick virtual pad switch, in the order a button cycles it
+QUICK_VPAD_NAMES = {"auto": "Jak pad", "ds5": "PlayStation", "x360": "Xbox"}   # translated through _() where shown
 NEW_GAME_HINT = "Wpisz nazwę pliku .exe gry, np. eldenring.exe"
 
 
@@ -121,7 +123,11 @@ class Editor:
         if S.profile_key(self.slot) != self.base or self.key not in S.store.keys_for(self.base):
             self.select()
             return True
+        clean, before = not self.modified(), self.saved
         self.saved, self.in_file = S.store.get_saved(self.key), S.store.in_file(self.key)
+        if clean and self.saved != before:
+            self.prof = copy.deepcopy(self.saved)   # saved behind the window's back (the pad shortcut): an unedited profile follows
+            return True
         return False
 
     # ---------- changes ----------
@@ -289,11 +295,22 @@ class Editor:
         return kind
 
     def set_vpad_kind(self, kind: str | None) -> None:
-        """Make the virtual pad this kind while the profile is in use (an Xbox 360 pad for games that read only XInput, say)."""
-        if kind in B.VPAD_KINDS:
+        """Make the virtual pad this kind while the profile is in use (an Xbox 360 pad for games that read only XInput, say).
+
+        None removes the entry (a game profile then takes the pad profile's); "auto" is "follow the physical pad" - in a pad
+        profile that is the same as no entry, in a game profile it overrides a kind the pad profile fixes.
+        """
+        if kind == B.VPAD_AUTO and not self.is_game():
+            kind = None
+        if kind in (*B.VPAD_KINDS, B.VPAD_AUTO):
             self.prof["vpad"] = kind
         else:
             self.prof.pop("vpad", None)
+
+    def quick_vpad(self) -> str:
+        """The quick switch's state for this profile: "auto" (follows the pad), "ds5" (PlayStation) or "x360" (Xbox)."""
+        kind = self.vpad_kind()
+        return B.VPAD_X360 if kind == B.VPAD_X360 else "auto" if kind in (None, B.VPAD_AUTO) else "ds5"
 
     def gyro(self) -> dict[str, Any]:
         """The gyro settings with defaults filled in."""
@@ -367,7 +384,8 @@ class Editor:
         out += [(describe_feedback(name, v), partial(self.set_feedback, name, None))
                 for name, v in self.prof.get("feedback", {}).items()]
         if (kind := self.vpad_kind()) is not None:
-            out.append((_("Wirtualny pad: {kind}").format(kind=B.VPAD_NAMES[kind]), partial(self.set_vpad_kind, None)))
+            name = B.VPAD_NAMES.get(kind, _("jak fizyczny pad"))
+            out.append((_("Wirtualny pad: {kind}").format(kind=name), partial(self.set_vpad_kind, None)))
         g = self.gyro()
         if g["mode"] != "off":
             hold = _("zawsze") if g["hold"] == "always" else _("przytrzymaj {b}").format(b=labels[g["hold"]])

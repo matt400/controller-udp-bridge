@@ -3,7 +3,8 @@
   PS short press           -> PS for the game (a pulse on release - with PS alone it is not known earlier whether it is a shortcut)
   PS held                  -> ps_hold_action (Game Bar / Steam Big Picture)
   PS + Share               -> screenshot (ps_share_action)
-  PS + D-pad up / down     -> touchpad mouse sensitivity +/- 15 %
+  PS + D-pad up / down     -> touchpad mouse sensitivity +/- 15 % (touchpad mouse on); otherwise the virtual pad kind of the
+                              profile in use: up = Xbox 360, down = back to the physical pad's own kind
   PS + D-pad left / right  -> previous / next remap profile of this pad
   PS + touchpad click      -> mouse / DS4 touch (handled in rx_net, only mark_used here)
 
@@ -22,7 +23,7 @@ import rx_master as master
 import rx_mouse
 import rx_state as S
 import rx_winapi as W
-from rx_buttons import BIT, PS_BIT
+from rx_buttons import BIT, PS_BIT, VPAD_AUTO, VPAD_X360
 from rx_config import C
 from rx_timers import run_detached, start_timer
 
@@ -145,13 +146,18 @@ def _track_ps(i: int, h: Slot, ps: bool) -> None:
 
 
 def _dpad_combo(i: int, h: Slot, hat: tuple[int, int], prev: tuple[int, int]) -> None:
-    """PS + a freshly pressed D-pad direction: up / down = mouse sensitivity, left / right = previous / next profile."""
+    """PS + a freshly pressed D-pad direction.
+
+    Up / down = mouse sensitivity while the touchpad is the mouse (the only time it means anything), else the quick virtual pad
+    switch: up = Xbox 360, down = the pad's own kind. Left / right = previous / next profile.
+    """
     hx, hy = hat
     phx, phy = prev
+    mouse = S.mouse_mode[i]
     if hy == HAT_UP and phy != HAT_UP:
-        _combo(h, _sens, i, SENS_STEP)
+        _combo(h, *((_sens, i, SENS_STEP) if mouse else (_vpad, i, VPAD_X360)))
     elif hy == HAT_DOWN and phy != HAT_DOWN:
-        _combo(h, _sens, i, 1 / SENS_STEP)
+        _combo(h, *((_sens, i, 1 / SENS_STEP) if mouse else (_vpad, i, VPAD_AUTO)))
     elif hx == HAT_LEFT and phx != HAT_LEFT:
         _combo(h, _profile, i, -1)
     elif hx == HAT_RIGHT and phx != HAT_RIGHT:
@@ -239,6 +245,16 @@ def _sens(i: int, factor: float) -> None:
     rx_mouse.sens[i] = new = round(min(SENS_MAX, max(SENS_MIN, old * factor)), 3)
     print(f"Controller {i}: touchpad mouse sensitivity {old:g} -> {new:g} (Settings → Mouse to keep it)")
     F.pulse(i, "up" if new > old else "down")
+
+
+def _vpad(i: int, choice: str) -> None:
+    """PS + D-pad up / down (touchpad mouse off): the profile in use asks for an Xbox 360 pad (up) or for the pad's own kind (down)."""
+    if not master.check(i, "vpad"):
+        return
+    ok, msg = S.quick_vpad(i, choice)
+    print(f"Controller {i}: virtual pad -> {'Xbox 360' if choice == VPAD_X360 else 'like the physical pad'}"
+          + ("" if ok else f" ({msg})"))
+    F.pulse(i, "profile" if choice == VPAD_X360 else "default")
 
 
 def _profile(i: int, step: int) -> None:

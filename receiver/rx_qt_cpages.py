@@ -113,6 +113,9 @@ def _pad_rows(win: MainWindow, slot: int) -> list[Row]:
         rows.append(Row("info", _("Pad nie jest połączony"), tone="warn"))
     if slot == win.ed.slot:
         rows.append(Row("info", _("Profil: {p}").format(p=rx_editor.profile_name(win.ed.key))))
+        rows.append(Row("value", _("Gra widzi pada jako"), value=_(rx_editor.QUICK_VPAD_NAMES[win.ed.quick_vpad()]),
+                        adj=win.cycle_vpad, desc=_("Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które "
+                                                   "nie znają PlayStation). Zapisuje się od razu. Skrót: PS + ↑ / ↓.")))
     master = rx_master.is_master(slot)
     rows.append(Row("toggle", _("Pad master"), on=master, desc=_("Ten pad może wszystko; pozostałe tylko to, na co mu pozwolisz."),
                     act=card.toggle_master))

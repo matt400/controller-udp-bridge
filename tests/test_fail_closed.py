@@ -13,7 +13,7 @@ S.init(store); M.init(C.NUM_PADS)
 check(rx_config.keyless(), "keyless() follows C.KEY")
 check(C.MOUSE_PADS and not any(S.mouse_mode), f"no key: mouse_pads {C.MOUSE_PADS} do not start in mouse mode")
 for f in rx_settings.MASTER_FEATURES:
-    expect = f in ("ps_game", "triggers", "profile")
+    expect = f in ("ps_game", "triggers", "profile", "vpad")
     check(rx_master.allowed(0, f) is expect, f"no key: {f} {'allowed' if expect else 'refused'}")
 check({"mouse", "console", "minimize", "actions", "speaker", "haptics"} <= rx_master.KEY_FEATURES, "the key-only set")
 
