@@ -53,9 +53,21 @@ QLabel[role="h3"] {{ font-size: {p(17)}; font-weight: 600; }}
 QLabel[role="name"] {{ font-size: {p(14)}; font-weight: 700; }}
 QLabel[role="val"] {{ font-weight: 600; }}
 QLabel[role="big"] {{ font-size: {p(15)}; font-weight: 700; }}
+QLabel[role="metric"] {{ font-size: {p(26)}; font-weight: 700; }}
+QLabel[role="dot"] {{ color: {MUTED}; font-size: {p(10)}; }}
+QLabel[role="section"] {{ color: {DIM}; font-size: {p(11)}; font-weight: 700; letter-spacing: 0.8px; border-left: 3px solid {ACCENT};
+                          padding-left: {p(8)}; }}
 QLabel[level="ok"] {{ color: {OK}; }}
 QLabel[level="warn"] {{ color: {WARN}; }}
 QLabel[level="bad"] {{ color: {BAD}; }}
+QLabel#chip {{ color: {DIM}; border: 1px solid {BORDER}; border-radius: {p(9)}; padding: {p(1)} {p(8)};
+               font-size: {p(11)}; font-weight: 600; }}
+QLabel#chip[level="ok"] {{ color: {OK}; border-color: {OK}; }}
+QLabel#chip[level="warn"] {{ color: {WARN}; border-color: {WARN}; }}
+QLabel#chip[level="bad"] {{ color: {BAD}; border-color: {BAD}; }}
+QFrame#keycap {{ background: {BG}; border: 1px solid {BORDER}; border-radius: {p(8)}; }}
+QFrame#row[device="true"] {{ border-left: 3px solid transparent; }}
+QFrame#row[device="true"][connected="true"] {{ border-left: 3px solid {OK}; }}
 QLabel#pill {{ background: {TRACK}; border: 1px solid {BORDER}; border-radius: {p(11)}; padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QLabel#pill[battery="true"] {{ background: transparent; }}     /* BatteryPill paints the track and the charge itself */
 

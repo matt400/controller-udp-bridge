@@ -125,6 +125,7 @@ class DeviceRow(QFrame):
         """Build the row for `dev`: icon, name, details and the action buttons."""
         super().__init__()
         self.setObjectName("row")
+        set_prop(self, "device", True)              # the QSS keeps a left edge for every device, green for a connected one
         self.mac = dev.mac
         self._kind = ""
         lay = QHBoxLayout(self)
@@ -138,13 +139,14 @@ class DeviceRow(QFrame):
         info.setSpacing(px(6))
         self.bars = SignalBars()
         self.detail = label("", "small")
-        self.state = label("", "small")
+        self.state = QLabel("")
+        self.state.setObjectName("chip")
         info.addWidget(self.bars)
         info.addWidget(self.detail)
-        info.addWidget(self.state)
         info.addStretch(1)
         text.addWidget(self.name)
         text.addLayout(info)
+        text.addWidget(self.state, 0, Qt.AlignmentFlag.AlignLeft)
         self.btn = button("", small=True)
         self.btn.clicked.connect(lambda: self.action.emit(self.mac, self._kind))
         self.forget = ConfirmButton(_("Zapomnij"), _("Zapomnieć?"), small=True, iconic="trash",
@@ -169,8 +171,9 @@ class DeviceRow(QFrame):
         self.detail.setText(dev.mac)
         state, level = ((_("połączony"), "ok") if dev.connected else (_("sparowany"), "") if dev.paired
                         else (_("nowy"), "warn"))
-        self.state.setText("·  " + state)
+        self.state.setText(state)
         set_prop(self.state, "level", level)
+        set_prop(self, "connected", dev.connected)
         self._kind = "disconnect" if dev.connected else "connect" if dev.paired else "pair"
         if busy is not None:
             self.btn.setText(_(BT.OP_TEXT.get(busy, "Operacja")) + "…")

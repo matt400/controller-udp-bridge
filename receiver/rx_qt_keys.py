@@ -19,10 +19,11 @@ from rx_qt_widgets import icon_label, label
 
 def _keys_widget(keys: tuple[str, ...]) -> QWidget:
     """Row of pad-button icons; "+" and timings ("3 s", "×2") are rendered as text."""
-    w = QWidget()
+    w = QFrame()
+    w.setObjectName("keycap")
     lay = QHBoxLayout(w)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(px(3))
+    lay.setContentsMargins(px(8), px(3), px(8), px(3))
+    lay.setSpacing(px(4))
     for k in keys:
         lay.addWidget(icon_label(k, px(20)) if has_icon(k) else label(k, "small" if k == "+" else "val"))
     lay.addStretch(1)
@@ -95,7 +96,7 @@ class KeysDrawer(SideDrawer):
                 w.deleteLater()
         self.rows: list[ShortcutRow] = []
         for g in SC.groups():
-            self.list_lay.addWidget(label(g.title.upper(), "h2"))
+            self.list_lay.addWidget(label(g.title.upper(), "section"))
             for sc in g.items:
                 row = ShortcutRow(sc)
                 self.rows.append(row)

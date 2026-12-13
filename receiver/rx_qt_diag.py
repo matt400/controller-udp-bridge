@@ -209,10 +209,16 @@ class Tile(QFrame):
         lay.setContentsMargins(px(12), px(10), px(12), px(12))
         lay.setSpacing(px(4))
         self.title = label(title, "h2")
-        self.value = label("—", "h3")
+        self.dot = label("●", "dot")                      # the level as a shape too, so the colour of the number is not the only sign
+        head = QHBoxLayout()
+        head.setSpacing(px(6))
+        head.addWidget(self.dot)
+        head.addWidget(self.title, 1)
+        self.value = label("—", "metric")
         self.sub = label("", "small")
         self.chart = Chart(series, floor_span, zero_based, fixed)
-        for w in (self.title, self.value, self.sub, self.chart):
+        lay.addLayout(head)
+        for w in (self.value, self.sub, self.chart):
             lay.addWidget(w)
         self.setToolTip(tip)
         self._sig: tuple[str, str, str] | None = None     # (value, level, statistics line) on screen
@@ -226,6 +232,7 @@ class Tile(QFrame):
             self._sig = (text, level, sub)
             self.value.setText(text)
             set_prop(self.value, "level", level)
+            set_prop(self.dot, "level", level)
             self.sub.setText(sub)
         self.chart.set_level(level)
         self.chart.update()

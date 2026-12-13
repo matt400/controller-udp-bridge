@@ -177,3 +177,22 @@ check(win.settings_model_or_none() is None, "a game in front: the settings form 
 rx_games.in_game = real_in_game
 sh._warm()
 check(win.settings_model_or_none() is not None, "idle: the settings form is built before the first visit to the tab")
+
+# ---------- shortcuts, metrics and Bluetooth devices are drawn as cards (not plain text lines) ----------
+import rx_diag as _rd
+import rx_shortcuts as _sc
+kr = pages._shortcut_rows(_sc.groups()[0])
+check(all(r.kind == "keys" and r.keys and not r.focusable() for r in kr[:len(_sc.groups()[0].items)]), "shortcuts are key rows, not selectable")
+check(pages.key_name("ps") == "PS" and pages.key_name("+") == "+", "a key token is shown by its short name, other tokens as they are")
+_rd.net.rtt.add(2.5)
+head = pages._diag_net()[1]
+check(head.kind == "info" and head.big and head.value is not None and head.text.count(":") == 0, "a metric head carries the big value apart from its title")
+sh.open_tabs()
+sh.set_tab(pages.TABS.index("keys"))
+sh.pad_input("cross")
+sh.resize(1280, 720)
+img = sh.grab().toImage()
+check(len({img.pixel(x, y) for x in range(0, img.width(), 9) for y in range(0, img.height(), 6)}) > 8, "the shortcut cards paint")
+sh.set_tab(pages.TABS.index("diag"))
+img = sh.grab().toImage()
+check(len({img.pixel(x, y) for x in range(0, img.width(), 9) for y in range(0, img.height(), 6)}) > 8, "the metric cards paint")
