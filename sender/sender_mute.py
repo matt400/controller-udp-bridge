@@ -48,14 +48,32 @@ def _send(c: Ctrl, loop: asyncio.AbstractEventLoop) -> None:
 
 
 def _release(c: Ctrl, loop: asyncio.AbstractEventLoop) -> None:
-    """End the pulse: the mute button is released."""
+    """End the pulse: the mute button is released; a press that came while it was held follows after the same gap."""
     c.mute_down = False
+    if c.closing:
+        c.mute_queued = 0
+        return
+    _send(c, loop)
+    if c.mute_queued:
+        c.mute_queued -= 1
+        loop.call_later(MUTE_HOLD_S, _press_queued, c, loop)
+
+
+def _press_queued(c: Ctrl, loop: asyncio.AbstractEventLoop) -> None:
+    """Timer callback of _release: the press that had to wait for the previous one to end."""
     if not c.closing:
-        _send(c, loop)
+        press(c, loop)
 
 
 def press(c: Ctrl, loop: asyncio.AbstractEventLoop) -> None:
-    """Hold the mute button for MUTE_HOLD_S: a state with MUTE_BIT now, the release later."""
+    """Hold the mute button for MUTE_HOLD_S: a state with MUTE_BIT now, the release later.
+
+    A press while the button is still held (two mute presses within MUTE_HOLD_S, the LED polled every MUTE_POLL_S) waits for
+    the release: merged into the running pulse, the PC saw one press, and the second toggle of the pad's mute was lost.
+    """
+    if c.mute_down:
+        c.mute_queued += 1
+        return
     c.mute_down = True
     _send(c, loop)
     loop.call_later(MUTE_HOLD_S, _release, c, loop)

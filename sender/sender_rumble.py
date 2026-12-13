@@ -286,7 +286,9 @@ class Rumble(AudioMode):
         if legacy is None or legacy == self.legacy:
             return False
         self.legacy = legacy
-        if legacy and WAY_HIDRAW in self.methods and WAY_EVDEV in self.methods:
+        # not while audio plays: the driver's "stop" is a rumble report that takes the actuators out of audio mode, and the
+        # driver's motors are already stopped then (entering audio mode stopped them, _send leaves the driver alone meanwhile)
+        if legacy and not self.audio and WAY_HIDRAW in self.methods and WAY_EVDEV in self.methods:
             with contextlib.suppress(OSError):           # the HID report still plays; a dead driver way is noticed later
                 self._send_evdev(0, 0, None)
         return True
