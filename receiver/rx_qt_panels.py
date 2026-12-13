@@ -176,7 +176,7 @@ class ProfileBar(QWidget):
 
 
 class PartPage(QWidget):
-    """The editor of the selected pad part: a button / D-pad direction, a trigger (with a curve) or a stick (what it acts as, inversion, curve)."""
+    """The editor of the selected pad part: a button / D-pad direction, a trigger (with a curve) or a stick (target, inversion, curve)."""
 
     edited = Signal()
 
