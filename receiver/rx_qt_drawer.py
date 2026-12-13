@@ -1,13 +1,16 @@
-"""Receiver: a drawer sliding in from the right over the window.
+"""Receiver: a drawer sliding out of the window's icon rail, over the window.
 
 The common base of the Bluetooth (rx_qt_bt) and shortcuts (rx_qt_keys) panels.
 
-The panel lies over the window (it does not change the layout): a dimmed background, a click on it or Esc closes it. TV mode: an
+The panel lies over the window (it does not change the layout) right next to the rail it was opened from (set_anchor), so
+the pointer travels as little as possible; without an anchor it opens at the left edge. While it slides it is clipped at the
+rail's edge, so it seems to come out from under the rail. A dimmed background (the rail stays clickable), a click on it or Esc
+closes it. TV mode: an
 open panel keeps the focus inside itself (rx_qt_tv.PadNav asks focus_scope()), circle closes it. A subclass builds its content
 in _build(lay) and may add _on_open() / _on_close() and first_focus().
 """
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPropertyAnimation, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPropertyAnimation, QRect, Qt, Signal
+from PySide6.QtGui import QKeySequence, QMoveEvent, QRegion, QShortcut
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from rx_i18n import _
@@ -19,7 +22,7 @@ WIDTH = 380
 
 
 class SideDrawer(QFrame):
-    """A panel sliding in from the right over the `host` widget (the window's central widget), with a scrim behind it."""
+    """A panel sliding out from the rail over the `host` widget (the window's root), with a scrim behind it."""
 
     opened = Signal(bool)
     width_px = WIDTH
@@ -30,12 +33,13 @@ class SideDrawer(QFrame):
         self.host = host
         self.setObjectName("drawer")
         self._open = False
+        self.anchor: QWidget | None = None       # the icon rail the drawer comes out of (set_anchor)
         self.scrim = QWidget(host)                 # dimmed background - a click closes the drawer
         self.scrim.setObjectName("scrim")
         self.scrim.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.scrim.hide()
         self.scrim.installEventFilter(self)
-        host.installEventFilter(self)              # window resize -> keep the panel at the right edge
+        host.installEventFilter(self)              # window resize -> keep the panel next to the rail
         self.anim = QPropertyAnimation(self, b"pos", self)
         self.anim.setDuration(ANIM_MS)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -75,9 +79,22 @@ class SideDrawer(QFrame):
         return self.close_btn
 
     # ---------- opening ----------
+    def set_anchor(self, rail: QWidget) -> None:
+        """Open next to ``rail`` (the window's icon menu) instead of the left edge."""
+        self.anchor = rail
+
+    def edge(self) -> int:
+        """The x (in host coordinates) where the drawer starts: just right of the rail when it is shown, else 0."""
+        a = self.anchor
+        if a is None or not a.isVisible() or not self.host.isAncestorOf(a):
+            return 0
+        x: int = a.mapTo(self.host, QPoint(a.width(), 0)).x()
+        return x + px(4)
+
     def rescale(self) -> None:
-        """Recompute the width (the preferred width, but at most the host width minus a margin) and reposition."""
-        self.setFixedWidth(min(px(self.width_px), max(px(280), self.host.width() - px(40))))
+        """Recompute the width (the preferred width, but at most what is right of the rail minus a margin) and reposition."""
+        room = self.host.width() - self.edge() - px(40)
+        self.setFixedWidth(min(px(self.width_px), max(px(280), room)))
         self.place()
 
     def is_open(self) -> bool:
@@ -94,7 +111,7 @@ class SideDrawer(QFrame):
             return
         self._open = True
         self.rescale()
-        self.scrim.setGeometry(self.host.rect())
+        self.scrim.setGeometry(self._scrim_rect())
         self.scrim.show()
         self.scrim.raise_()
         self.show()
@@ -115,14 +132,30 @@ class SideDrawer(QFrame):
         self.opened.emit(False)
 
     def _slide(self, show: bool) -> None:
-        """Animate the drawer's position between "outside" (just past the right edge) and "inside" (flush with it)."""
+        """Animate the drawer between "outside" (tucked under the rail, clipped away) and "inside" (next to the rail)."""
         y = self.host.rect().top()
-        inside = QPoint(self.host.width() - self.width(), y)
-        outside = QPoint(self.host.width(), y)
+        x = self.edge()
+        inside = QPoint(x, y)
+        outside = QPoint(x - self.width(), y)
         self.anim.stop()
         self.anim.setStartValue(self.pos() if self.isVisible() and not show else outside)
         self.anim.setEndValue(inside if show else outside)
         self.anim.start()
+
+    def moveEvent(self, e: QMoveEvent) -> None:
+        """Clip what is left of the rail's edge, so the sliding panel never covers the rail (no mask once fully out)."""
+        super().moveEvent(e)
+        hidden = self.edge() - self.x()
+        if hidden > 0:
+            self.setMask(QRegion(QRect(hidden, 0, max(0, self.width() - hidden), self.height())))
+        else:
+            self.clearMask()
+
+    def _scrim_rect(self) -> QRect:
+        """The dimmed area: everything right of the rail (the rail's icons stay usable - another one switches the panel)."""
+        h = self.host.rect()
+        x = self.edge()
+        return QRect(x, h.top(), h.width() - x, h.height())
 
     def _anim_done(self) -> None:
         """After the slide-out animation ends, hide the widget so it no longer takes part in layout or focus."""
@@ -130,12 +163,12 @@ class SideDrawer(QFrame):
             self.hide()
 
     def place(self) -> None:
-        """Put the panel at the right edge, over the whole window height (the header too - it lies above everything)."""
+        """Put the panel next to the rail, over the whole window height (the header too - it lies above everything)."""
         h = self.host.rect()
         self.resize(self.width(), h.height())
         if self._open and self.anim.state() != QPropertyAnimation.State.Running:
-            self.move(h.width() - self.width(), h.top())
-        self.scrim.setGeometry(h)
+            self.move(self.edge(), h.top())
+        self.scrim.setGeometry(self._scrim_rect())
 
     def eventFilter(self, obj: QObject, e: QEvent) -> bool:
         """Re-layout when the host is resized; a mouse press on the scrim closes the drawer."""

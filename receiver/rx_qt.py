@@ -229,10 +229,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.split.setStretchFactor(0, 1)
         self.log_panel.setMinimumHeight(px(120))
         outer.addWidget(self.split, 1)
-        self.bt_drawer = BtDrawer(root)          # slides in over the window from the right (the Bluetooth icon in the side menu)
+        self.bt_drawer = BtDrawer(root)          # slides out of the side menu over the window (its Bluetooth icon)
         self.keys_drawer = KeysDrawer(root)      # the list of pad shortcuts (the pad icon in the side menu)
         self.drawers = {self.bt_drawer: self.bt_btn, self.keys_drawer: self.keys_btn}
         for d in self.drawers:
+            d.set_anchor(self.side)              # next to the icons: the shortest way for the pointer
             d.opened.connect(lambda on, d=d: self._drawer_opened(d, on))
         self.profile_bar.form_host = root        # the new-profile form floats over the window
         self._mode_stack(root)
