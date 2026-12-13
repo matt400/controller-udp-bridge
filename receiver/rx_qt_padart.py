@@ -34,7 +34,6 @@ class Model:
     controls: dict[str, Pt]
     names: dict[str, str]
     face_r: float
-    touchpad: bool
 
 
 def _face(cx: float, cy: float, d: float) -> dict[str, Pt]:
@@ -56,24 +55,24 @@ MODELS: Final[dict[str, Model]] = {
         "DualSense", ("#414d6e", "#262f47", "#12182a"),
         {**_dpad(262, 258, 36), **_face(738, 258, 52), "l3": (378, 370), "r3": (622, 370), "l1": (268, 128), "r1": (732, 128),
          "l2": (268, 74), "r2": (732, 74), "share": (322, 182), "options": (678, 182), "ps": (500, 366)},
-        {**PS_NAMES, "share": "Create"}, 27, True),
+        {**PS_NAMES, "share": "Create"}, 27),
     "ds4": Model(
         "DualShock 4", ("#414d6e", "#262f47", "#12182a"),
         {**_dpad(240, 262, 38), **_face(760, 262, 54), "l3": (380, 372), "r3": (620, 372), "l1": (250, 140), "r1": (750, 140),
          "l2": (250, 86), "r2": (750, 86), "share": (322, 186), "options": (678, 186), "ps": (500, 376)},
-        {**PS_NAMES, "share": "Share"}, 28, True),
+        {**PS_NAMES, "share": "Share"}, 28),
     "xbox": Model(
         "Xbox Wireless", ("#414d6e", "#262f47", "#12182a"),
         {**_dpad(372, 378, 36), **_face(724, 264, 52), "l3": (276, 266), "r3": (616, 374), "l1": (284, 142), "r1": (716, 142),
          "l2": (284, 88), "r2": (716, 88), "share": (440, 262), "options": (560, 262), "ps": (500, 190)},
         {"cross": "A", "circle": "B", "square": "X", "triangle": "Y", "l1": "LB", "r1": "RB", "l2": "LT", "r2": "RT", "l3": "LS",
-         "r3": "RS", "share": "View", "options": "Menu", "ps": "Guide", **COMMON}, 28, False),
+         "r3": "RS", "share": "View", "options": "Menu", "ps": "Guide", **COMMON}, 28),
     "switch": Model(
         "Switch Pro", ("#414d6e", "#262f47", "#12182a"),
         {**_dpad(374, 380, 36), **_face(728, 262, 52), "l3": (272, 264), "r3": (618, 376), "l1": (278, 142), "r1": (722, 142),
          "l2": (278, 90), "r2": (722, 90), "share": (400, 196), "options": (600, 196), "ps": (566, 262)},
         {"cross": "B", "circle": "A", "square": "Y", "triangle": "X", "l1": "L", "r1": "R", "l2": "ZL", "r2": "ZR", "l3": "L-stick",
-         "r3": "R-stick", "share": "−", "options": "+", "ps": "Home", **COMMON}, 28, False),
+         "r3": "R-stick", "share": "−", "options": "+", "ps": "Home", **COMMON}, 28),
 }
 
 

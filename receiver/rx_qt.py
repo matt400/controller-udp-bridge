@@ -744,12 +744,6 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         else:
             self.open_settings()
 
-    def open_settings_page(self, index: int) -> None:
-        """Open the settings window on the tab number ``index`` (the Console layout's Settings categories)."""
-        self.open_settings()
-        if self.settings_dlg is not None and 0 <= index < self.settings_dlg.tabs.count():
-            self.settings_dlg.tabs.setCurrentIndex(index)
-
     def _sender_label(self, online: bool, build: tuple[Any, ...] | None, batt: tuple[int, bool] | None = None) -> None:
         """"● Sender online (87%) · a1b2c3d"; a different version than the receiver -> yellow and a hint to update.
 
