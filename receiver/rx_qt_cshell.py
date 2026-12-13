@@ -52,7 +52,6 @@ WARM_MS: Final = 1500                      # after the Console layout shows, the
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
 FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
 GRID_COLS: Final = 4
-SOURCES: Final = ("mouse", "pad")
 INPUT_EVENTS: Final = frozenset({QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress})
 TONES: Final = {"ok": T.OK, "warn": T.WARN, "bad": T.BAD}
 DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right": (1, 0), "dpad_right": (1, 0),

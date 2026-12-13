@@ -37,7 +37,6 @@ TOUCH_CLICK_TWO = 2     # touchpad click state: 0 = none, 1 = pressed, 2 = press
 FINGER = (QColor("#ffb547"), QColor("#5bc0ff"))       # first / second finger
 GROW_S, APPEAR_S, APPEAR_RISE = 0.7, 0.45, 26         # a new arrow grows; a switched pad fades in and rises (px)
 DIMMED = 0.22                                         # the other arrows while one control is in focus
-PART_OF = {b: s for s, b in L3_OF.items()}            # stick click -> the drawing part that carries it
 Badge: TypeAlias = tuple[float, float, str, bool | str]    # (x, y, text, kind): kind True = disabled, "fx" = trigger effect
 
 
