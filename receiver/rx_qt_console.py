@@ -31,7 +31,7 @@ ConsoleSettings itself holds the dialog, the Console / Mouse / Master / Window t
 modules (rx_qt_console_vpad, _general, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
 """
 import threading
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from typing import Any
 
@@ -93,10 +93,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     captured = Signal(str)      # the button name from the network thread (Qt queues it to the window thread)
     outputs_listed = Signal(object)     # (generation, tv, pc, names, error) from the audio listing thread
 
-    def __init__(self, parent: QWidget | None = None, embedded: bool = False) -> None:
+    def __init__(self, parent: QWidget | None = None, embedded: bool = False, lazy: bool = False) -> None:
         """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs.
 
         ``embedded``: a page of the main window (PC mode) instead of a window of its own - no frame, no placement.
+        ``lazy``: only the empty shell now; the tabs are built one per build_next() call (the window does that while idle),
+        finish() builds whatever is left. The form is complete - and usable - only after that.
         """
         super().__init__(parent)
         self.embedded = embedded
@@ -116,33 +118,55 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._cap_timer = QTimer(self, singleShot=True, interval=CAPTURE_TIMEOUT_MS)
         self._cap_timer.timeout.connect(self._stop_capture)
         self._build()
-        if not embedded:
-            show_notes(self)        # a pad cannot hover: the window form keeps the descriptions as lines
+        if not lazy:
+            self.finish()
 
     # ---------- building ----------
     def _build(self) -> None:
-        """Build the tab widget (one page per settings area) and the bottom row: Test (console tab only), the status, Cancel and Save."""
-        lay = QVBoxLayout(self)
+        """The layout and the tab widget; the pages and the bottom row are queued as steps (build_next / finish).
+
+        Building all twelve tabs is about 1300 widgets and takes a noticeable moment; as steps the window can make them
+        while nothing happens, a tab at a time, so the first opening is instant. The steps keep the old creation order
+        (tabs, then the Test / Cancel / Save row), which is also the keyboard focus order.
+        """
+        self._root_lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(*((0, 0, 0, 0) if self.embedded else (18, 12, 18, 12)))
         lay.setSpacing(8)
         self.tabs = SideTabs()
-        self.tabs.addTab(page(self._console_tab()), icon("tv"), _("Tryb konsoli"))
-        self.tabs.addTab(page(self._mouse_tab()), icon("mouse"), _("Mysz"))
-        self.tabs.addTab(page(self._master_tab()), icon("crown"), _("Master"))
-        self.tabs.addTab(page(self._light_tab()), icon("lightbar"), _("Lightbar"))
-        self.tabs.addTab(page(self._haptics_tab()), icon("rumble"), _("Haptyka i głośnik"))
+        lay.addWidget(self.tabs, 1)
+        self._steps: list[Callable[[], object]] = [
+            lambda: self.tabs.addTab(page(self._console_tab()), icon("tv"), _("Tryb konsoli")),
+            lambda: self.tabs.addTab(page(self._mouse_tab()), icon("mouse"), _("Mysz")),
+            lambda: self.tabs.addTab(page(self._master_tab()), icon("crown"), _("Master")),
+            lambda: self.tabs.addTab(page(self._light_tab()), icon("lightbar"), _("Lightbar")),
+            lambda: self.tabs.addTab(page(self._haptics_tab()), icon("rumble"), _("Haptyka i głośnik")),
+            self._wol_step,
+            lambda: self.tabs.addTab(page(self._vpad_tab()), icon("ps"), _("Pady")),
+            self._sender_step,
+            self._general_step,
+            lambda: self.tabs.addTab(page(self._window_tab()), icon("window"), _("Okno")),
+            lambda: self.tabs.addTab(page(self._backup_tab()), icon("backup"), _("Kopie")),
+            lambda: self.tabs.addTab(page(self._security_tab()), icon("shield"), _("Bezpieczeństwo")),
+            self._button_row,
+        ]
+
+    def _wol_step(self) -> None:
+        """The Wake-on-LAN tab (kept: Save jumps to it on an address error)."""
         self.wol_page = page(self._wol_tab())
         self.tabs.addTab(self.wol_page, icon("wake"), _("Wake-on-LAN"))
-        self.tabs.addTab(page(self._vpad_tab()), icon("ps"), _("Pady"))
+
+    def _sender_step(self) -> None:
+        """The Sender tab (its panel is kept: reload / save talk to it)."""
         self.sender_cfg = SenderCfgPanel()
         self.tabs.addTab(page(self.sender_cfg.sections()), icon("phone"), _("Nadajnik"))
+
+    def _general_step(self) -> None:
+        """The General tab (kept: Save jumps to it on a parse error)."""
         self.general_page = page(self._general_tab())
         self.tabs.addTab(self.general_page, icon("gear"), _("Ogólne"))
-        self.tabs.addTab(page(self._window_tab()), icon("window"), _("Okno"))
-        self.tabs.addTab(page(self._backup_tab()), icon("backup"), _("Kopie"))
-        self.tabs.addTab(page(self._security_tab()), icon("shield"), _("Bezpieczeństwo"))
-        lay.addWidget(self.tabs, 1)
 
+    def _button_row(self) -> None:
+        """The bottom row: Test (console tab only), the hint / status line, Cancel and Save."""
         self.status = label("", wrap=True)      # in the button row - a separate line left an empty strip above Save
         self.test_btn = button(_("Przetestuj"))
         self.test_btn.setIcon(icon("tv"))
@@ -161,8 +185,30 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         row.addWidget(self.status, 1)
         row.addWidget(cancel)
         row.addWidget(self.save_btn)
-        lay.addLayout(row)
+        self._root_lay.addLayout(row)
         self.tabs.currentChanged.connect(lambda i: self.test_btn.setVisible(i == 0))
+
+    def build_next(self) -> bool:
+        """Build the next queued part (a tab or the button row); True while more remain."""
+        if self._steps:
+            self._steps.pop(0)()
+            if not self._steps:
+                self._done()
+        return bool(self._steps)
+
+    def finish(self) -> None:
+        """Build everything still queued (the form is needed now)."""
+        while self.build_next():
+            pass
+
+    def built(self) -> bool:
+        """Whether every tab and the button row exist."""
+        return not self._steps
+
+    def _done(self) -> None:
+        """The last part was built: the window form turns its descriptions into lines."""
+        if not self.embedded:
+            show_notes(self)        # a pad cannot hover: the window form keeps the descriptions as lines
 
     def _console_tab(self) -> list[QWidget | QLayout]:
         """The Console mode tab.

@@ -22,7 +22,6 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 import rx_bt
 import rx_buttons as B
 import rx_cnav
-import rx_games
 import rx_pairing
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
@@ -1014,16 +1013,12 @@ class ConsoleShell(QWidget):
         QTimer.singleShot(WARM_MS, self._warm)
 
     def _warm(self) -> None:
-        """Build the settings form (about half a second of widgets) while nobody waits for it, not on the first visit to the tab.
+        """Start building the settings form while nobody waits for it, not on the first visit to the tab.
 
-        Never while a game is in front (the window is not worth any CPU then): it tries again later, for as long as the layout is on.
+        The window builds it a tab at a time and never while a game is in front (MainWindow.warm_settings).
         """
-        if self.win.ui_mode != "console" or self.win.settings_model_or_none() is not None:
-            return
-        if rx_games.in_game():
-            QTimer.singleShot(WARM_MS * 4, self._warm)
-            return
-        cdlg.model(self.win)
+        if self.win.ui_mode == "console" and self.win.settings_model_or_none() is None:
+            self.win.warm_settings()
 
     def leave(self) -> None:
         """The layout switched off: the window takes the pad drawing back."""
