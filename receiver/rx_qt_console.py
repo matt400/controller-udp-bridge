@@ -529,9 +529,11 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def _show_outputs(self, tv: str | None, pc: str | None, names: list[str], err: Exception | None) -> None:
         """Fill both audio combos (or show the error); a device chosen earlier but absent stays as "unavailable"."""
         if err is None:
-            self._status("")
+            if self._audio_err:                # a listing that finishes late must not wipe an unrelated message (a save error)
+                self._status("")
         else:
             self._status(_("Nie można odczytać urządzeń audio: {err} (pip install pycaw)").format(err=repr(err)), "bad")
+        self._audio_err = err is not None
         for combo, current in ((self.tv, tv), (self.pc, pc)):
             items = [("", _(NO_AUDIO)), *((n, n) for n in names)]
             if current and current not in names:

@@ -110,4 +110,9 @@ dlg.save_btn.click(); pump()
 rx_console.save = orig
 assert "Nie udało się zapisać" in dlg.status.text() and S.restart is False and not closed
 ok("save error: a message in the window, the receiver does not restart")
+dlg._show_outputs("1", "2", ["Speakers (Realtek)"], None)       # an audio listing finishing late must not wipe that message
+assert "Nie udało się zapisać" in dlg.status.text(), dlg.status.text()
+dlg._show_outputs("1", "2", [], RuntimeError("x")); assert "pycaw" in dlg.status.text()
+dlg._show_outputs("1", "2", ["Speakers (Realtek)"], None); assert dlg.status.text() == "", "its own error goes away with a good listing"
+ok("a late audio listing keeps an unrelated status message, clears only its own error")
 print("SETTINGS GUI OK")

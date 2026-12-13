@@ -63,6 +63,7 @@ class VpadTab(TabBase):
         self._deps_msg = ""
         self._deps_busy = False
         self._audio_gen = 0         # the newest audio listing; an older one that finishes late is dropped
+        self._audio_err = False     # the status line shows the audio listing error (only that one is cleared by a later listing)
         self.outputs_listed.connect(self._outputs_ready)
         self._hm_timer = QTimer(self, interval=500)
         self._hm_timer.timeout.connect(self._vpad_state)
