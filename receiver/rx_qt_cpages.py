@@ -31,7 +31,7 @@ import rx_status as ST
 from rx_config import C
 from proto import BT_LIST, BTA_AUTO, BTR_NONE, BTR_OK, BTR_RUNNING, BTS_OFF, BTS_OK
 from rx_i18n import _
-from rx_qt_bt import ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
+from rx_qt_bt import ACTION, ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
 from rx_qt_home import tile_data
 
 if TYPE_CHECKING:
@@ -63,14 +63,21 @@ class Row:
     tone: str = ""                   # info: "", "ok", "warn", "bad"; chart: the line's colour
     plot: tuple[float | None, ...] = ()          # chart: the samples (gaps = None)
     scale: tuple[float, bool, tuple[float, float] | None] = (1.0, True, None)   # chart: floor span, zero based, fixed range
+    keys: tuple[str, ...] = ()       # keys: the tokens of a shortcut (pad buttons by their ``rx_buttons`` name, "+", timings)
+    big: str = ""                    # info heading a metric card: the current value, large and in the tone's colour
+    head: str = ""                   # button that is a device: its name (``text`` stays the whole line, ``value`` the action)
+    chip: str = ""                   # device: its state ("connected"), coloured by ``tone``
+    meta: str = ""                   # device: the second line (address, signal)
+    bars: int = -1                   # device: signal bars 0-4, -1 = none
 
     def focusable(self) -> bool:
-        """Info lines, headings and charts are skipped by the selection."""
-        return self.kind not in ("info", "title", "chart", "gap")
+        """Info lines, shortcuts, headings and charts are skipped by the selection."""
+        return self.kind not in ("info", "title", "chart", "gap", "keys")
 
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
-        return self.kind, self.text, self.value, self.on, self.tone, hash(self.plot)
+        return (self.kind, self.text, self.value, self.on, self.tone, hash(self.plot), self.keys, self.big, self.head, self.chip,
+                self.meta, self.bars)
 
 
 @dataclass(slots=True)
@@ -150,14 +157,17 @@ def _system_rows(win: MainWindow) -> list[Row]:
     ]
 
 
-def _key_text(keys: tuple[str, ...]) -> str:
-    """A shortcut's key tokens as text: icon names become the button names, the rest stays."""
-    return " ".join(_(B.LABELS[k]).split(" (")[0] if k in B.LABELS else k for k in keys)
+def key_name(token: str) -> str:
+    """One shortcut token as shown on a key: a pad button by its name (without the glyph in brackets), the rest as it is."""
+    if token == "ps":
+        return "PS"
+    return _(B.LABELS[token]).split(" (")[0] if token in B.LABELS else token
 
 
 def _shortcut_rows(group: rx_shortcuts.Group) -> list[Row]:
     """One group of the shortcut list: a line per shortcut and the group's note."""
-    rows = [Row("info", f"{_key_text(s.keys)}   —   {s.text}") for s in group.items]
+    rows = [Row("keys", s.text, keys=s.keys, value=_("tylko master") if rx_shortcuts.master_only(s.feature) else "")
+            for s in group.items]
     if group.note:
         rows.append(Row("info", group.note, tone="warn"))
     return rows
@@ -176,8 +186,7 @@ def _metric(title: str, series: rx_diag.Series, unit: str, level: str, floor: fl
             zero: bool = True, fixed: tuple[float, float] | None = None, digits: int | None = None) -> list[Row]:
     """A number with its last minute: a line with the current value, the statistics line and the chart under it."""
     tone = {"": "", "ok": "ok"}.get(level, level)
-    head = Row("info", f"{title}:  {rx_qt_diag.number(series.last(), unit, digits)}", tone=tone,
-               value=rx_qt_diag.stats_text(series, digits))
+    head = Row("info", title, tone=tone, value=rx_qt_diag.stats_text(series, digits), big=rx_qt_diag.number(series.last(), unit, digits))
     rows = [head, Row("chart", "", tone=tone, plot=tuple(series.values), scale=(floor, zero, fixed))]
     return rows + [Row("gap", "")] * (CHART_STEPS - 1)
 
@@ -276,7 +285,10 @@ def _bt_device_rows(d: rx_bt.Device, now: float, busy: bool) -> list[Row]:
     else:
         act, hint = partial(rx_bt.pair, d.mac), _("✕ paruje i łączy; włącz najpierw tryb parowania na padzie.")
     text = f"{d.name}  ·  {_(rx_bt.OP_TEXT.get(op, 'Operacja'))}…" if op is not None else f"{d.name}  ·  {state}"
-    rows = [Row("button", text, act=None if op is not None else _bt_guard(act, wait), desc=where + ("  ·  " + hint if hint else ""))]
+    kind = "disconnect" if d.connected else "connect" if d.paired else "pair"
+    rows = [Row("button", text, act=None if op is not None else _bt_guard(act, wait), desc=where + ("  ·  " + hint if hint else ""),
+                head=d.name, chip=state, tone="ok" if d.connected else "" if d.paired else "warn", meta=where, bars=d.bars(),
+                value=_(rx_bt.OP_TEXT.get(op, "Operacja")) + "…" if op is not None else _(ACTION[kind]))]
     if d.paired and not d.connected:
         rows.append(Row("button", f"{_('Zapomnij')}  ·  {d.name}", act=_bt_guard(partial(rx_bt.remove, d.mac), busy or wait),
                         confirm=_("Zapomnieć?"),

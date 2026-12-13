@@ -218,6 +218,12 @@ class RowList(QWidget):
         if row.kind == "chart":
             self._chart(p, row, r)
             return
+        if row.kind == "keys":
+            self._keys(p, row, on, r)
+            return
+        if row.kind == "info" and row.big:
+            self._metric(p, row, on, r)
+            return
         if row.kind == "info":
             tone = TONES.get(row.tone, "")
             if tone:                   # a status line gets a dot in its colour, so the level is not told by colour of text alone
@@ -232,6 +238,78 @@ class RowList(QWidget):
             return
         if row.kind == "title":
             self._heading(p, row.text.upper(), r)
+
+    def _metric(self, p: QPainter, row: Row, on: bool, r: QRectF) -> None:
+        """The head of a metric card: the card under this row and the chart rows below it, the title and statistics, the big value."""
+        card = QRectF(r.left(), r.top(), r.width(), px(STEP) * (pages.CHART_STEPS + 1) - px(STEP - ROW_H))
+        _box(p, card, T.CARD, T.LINE_HI if on and self.browse else T.LINE, K.r_row, 1.5 if on and self.browse else 1)
+        tone = TONES.get(row.tone, "")
+        x = r.left() + px(18)
+        if tone:                       # the level is also a dot, so it is not told by colour alone
+            p.setBrush(QColor(tone))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawEllipse(QRectF(x, r.top() + px(14), px(10), px(10)))
+            x += px(20)
+        big = QFontMetricsF(font(K.text + 10, True)).horizontalAdvance(row.big) + px(24)
+        _text(p, QRectF(x, r.top() + px(2), r.width() - x - big, px(30)), row.text, K.text - 1, T.DIM, True)
+        _text(p, QRectF(r.left() + px(18), r.top() + px(30), r.width() - px(36) - big, px(22)), row.value, K.text - 5, T.DIM)
+        _text(p, QRectF(r.left(), r.top(), r.width() - px(20), r.height()), row.big, K.text + 10, tone or T.FG, True,
+              Qt.AlignmentFlag.AlignRight)
+
+    @staticmethod
+    def _keys(p: QPainter, row: Row, on: bool, r: QRectF) -> None:
+        """A shortcut: its keys as pills on the left, what it does on the right, a chip for the master-only ones."""
+        _box(p, r, T.ROW, T.LINE_HI if on else T.LINE, K.r_row, 1.5 if on else 1)
+        fm = QFontMetricsF(font(K.text - 3, True))
+        x, h = r.left() + px(14), px(PILL_H)
+        for token in row.keys:
+            name = pages.key_name(token)
+            w = fm.horizontalAdvance(name)
+            if token in B.LABELS:
+                box = QRectF(x, r.center().y() - h / 2, w + px(26), h)
+                _box(p, box, T.CARD, T.LINE_HI, h / 2, 1.5)
+                _text(p, box, name, K.text - 3, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
+                x += box.width() + px(8)
+            else:                      # the "+" between keys, a hold time, a repeat count
+                _text(p, QRectF(x, r.top(), w + px(6), r.height()), name, K.text - 2, T.CYAN if token != "+" else T.DIM, True)
+                x += w + px(12)
+        left = max(x + px(16), r.left() + px(400))
+        right = r.right() - px(14)
+        if row.value:
+            cw = QFontMetricsF(font(K.text - 5, True)).horizontalAdvance(row.value) + px(24)
+            chip = QRectF(right - cw, r.center().y() - px(13), cw, px(26))
+            _box(p, chip, T.WARN_BG, T.WARN, 13, 1)
+            _text(p, chip, row.value, K.text - 5, T.WARN, True, Qt.AlignmentFlag.AlignHCenter)
+            right = chip.left() - px(10)
+        RowList._caption(p, QRectF(left, r.top(), max(px(120), right - left), r.height()), row.text, T.FG, False)
+
+    @staticmethod
+    def _device(p: QPainter, row: Row, colour: str, r: QRectF) -> None:
+        """A Bluetooth device: the signal bars, the name over the address, the state chip and the action it will run."""
+        x, base = r.left() + px(22), r.center().y() + px(12)
+        for k in range(4):
+            bh = px(8) + k * px(6)
+            _box(p, QRectF(x + k * px(8), base - bh, px(5), bh), T.OK if k < row.bars else T.TRACK_OFF, None, 1.5)
+        right = r.right() - px(16)
+        action = QFontMetricsF(font(K.text - 1, True)).horizontalAdvance(row.value) + px(28)
+        abox = QRectF(right - action, r.top() + px(9), action, r.height() - px(18))
+        _box(p, abox, T.CARD, T.CYAN if row.act is not None else T.LINE, 8, 1.5)
+        _text(p, abox, row.value, K.text - 1, T.CYAN if row.act is not None else T.DIM, True, Qt.AlignmentFlag.AlignHCenter)
+        right = abox.left() - px(12)
+        tone = TONES.get(row.tone, T.DIM)
+        cw = QFontMetricsF(font(K.text - 4, True)).horizontalAdvance(row.chip) + px(30)
+        chip = QRectF(right - cw, r.center().y() - px(13), cw, px(26))
+        _box(p, chip, T.CARD, tone, 13, 1)
+        p.setBrush(QColor(tone))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(QRectF(chip.left() + px(10), chip.center().y() - px(4), px(8), px(8)))
+        _text(p, chip.adjusted(px(14), 0, 0, 0), row.chip, K.text - 4, tone, True, Qt.AlignmentFlag.AlignHCenter)
+        left = x + px(44)
+        width = max(px(100), chip.left() - left - px(12))
+        fm = QFontMetricsF(font(K.text, True))
+        _text(p, QRectF(left, r.top() + px(4), width, px(28)), fm.elidedText(row.head, Qt.TextElideMode.ElideRight, round(width)),
+              K.text, colour, True)
+        _text(p, QRectF(left, r.top() + px(28), width, px(22)), row.meta, K.text - 6, T.DIM)
 
     @staticmethod
     def _heading(p: QPainter, text: str, r: QRectF) -> None:
@@ -254,7 +332,7 @@ class RowList(QWidget):
     def _row(self, p: QPainter, i: int, r: QRectF) -> None:
         """One row in its kind's look; the selected one is filled and carries an accent bar, with the pad focus a thick white outline."""
         row, on = self.rows[i], i == self.sel
-        if row.kind in ("gap", "chart", "info", "title"):
+        if row.kind in ("gap", "chart", "info", "title", "keys"):
             self._plain(p, row, on, r)
             return
         on = on and not self.dim
@@ -272,7 +350,9 @@ class RowList(QWidget):
             _box(p, QRectF(r.left() + px(6), r.top() + px(12), px(4), r.height() - px(24)), T.CYAN, None, 2)
         text = row.confirm if armed else row.text
         colour = T.WARN if armed else T.FG if on or not self.categories else T.DIM
-        if row.kind == "button" and not self.categories:
+        if row.kind == "button" and row.head and not armed and not self.categories:
+            self._device(p, row, colour, r)
+        elif row.kind == "button" and not self.categories:
             _text(p, r, text, K.text, colour, True, Qt.AlignmentFlag.AlignHCenter)
         elif row.kind == "toggle":
             self._switch(p, r, row.on)
@@ -317,7 +397,7 @@ class RowList(QWidget):
     @staticmethod
     def _chart(p: QPainter, row: Row, r: QRectF) -> None:
         """A chart row: the chart of the last minute over the row and the "gap" row under it."""
-        box = QRectF(r.left(), r.top(), r.width(), px(STEP) * pages.CHART_STEPS - px(STEP - ROW_H))
+        box = QRectF(r.left() + px(10), r.top(), r.width() - px(20), px(STEP) * pages.CHART_STEPS - px(STEP - ROW_H) - px(10))
         floor, zero, fixed = row.scale
         colour = QColor(TONES.get(row.tone, T.CYAN))
         rx_qt_diag.paint_chart(p, box, list(row.plot), colour, floor, zero, fixed, font_px=K.text - 4)
