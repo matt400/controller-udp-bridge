@@ -40,8 +40,10 @@ POLL_S: Final = 0.15            # how often the focus is read
 INACTIVE_S: Final = 0.5         # how often an inactive watch looks whether it should start
 CLOSE_AFTER_S: Final = 5.0      # inactive this long: UIA released (COM uninitialised)
 UIA_TIMEOUT_MS: Final = 1000    # IUIAutomation2 connection / transaction timeout: a hung program answers no slower than this
-VALUE_PATTERN: Final = 10002    # UIA_ValuePatternId
-TEXT_PATTERN: Final = 10014     # UIA_TextPatternId
+# What one read asks the target program for, in a single cache request (UIAutomationClient's property ids by name). The
+# pattern-availability flags and ValueIsReadOnly replace fetching the Value / Text pattern objects themselves.
+CACHED_PROPERTIES: Final = ("ControlType", "ClassName", "ProcessId", "IsEnabled", "IsKeyboardFocusable", "IsPassword",
+                            "BoundingRectangle", "IsValuePatternAvailable", "ValueIsReadOnly", "IsTextPatternAvailable")
 
 
 class Reader(Protocol):
@@ -238,10 +240,19 @@ class UiaReader:
             from comtypes.gen import UIAutomationClient
             self._uia = uia = UIAutomationClient
             self._auto: Any = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
+            self._cache, self._cache_names = self._cache_request(False), self._cache_request(True)
         except BaseException:
+            self._auto = None
             comtypes.CoUninitialize()
             raise
         self._timeouts()
+
+    def _cache_request(self, names: bool) -> Any:
+        """A cache request for CACHED_PROPERTIES (plus the accessible name when names): built once, reused by every read."""
+        request = self._auto.CreateCacheRequest()
+        for prop in (*CACHED_PROPERTIES, *(("Name",) if names else ())):
+            request.AddProperty(getattr(self._uia, f"UIA_{prop}PropertyId"))
+        return request
 
     def _timeouts(self) -> None:
         """Shorter UIA timeouts (Windows 8+): a hung program blocks a read for UIA_TIMEOUT_MS, not the default 20 s."""
@@ -253,35 +264,39 @@ class UiaReader:
             print(f"Keyboard: UIA timeouts not set ({e!r})")
 
     def read(self, names: bool) -> FocusInfo | None:
-        """Read the focused element: type, flags, patterns, rectangle and runtime id - never its value."""
-        el = self._auto.GetFocusedElement()
+        """Read the focused element: type, flags, patterns, rectangle and runtime id - never its value.
+
+        GetFocusedElementBuildCache fetches every property in one cross-process round trip. Reading them one by one (Current*,
+        GetCurrentPattern) cost a dozen round trips, each of which a hung program could hold for UIA_TIMEOUT_MS.
+        """
+        el = self._auto.GetFocusedElementBuildCache(self._cache_names if names else self._cache)
         if not el:
             return None
-        value = el.GetCurrentPattern(VALUE_PATTERN)
-        readonly = bool(value.QueryInterface(self._uia.IUIAutomationValuePattern).CurrentIsReadOnly) if value else None
-        r = el.CurrentBoundingRectangle
+        uia, cached = self._uia, el.GetCachedPropertyValue
+        has_value = bool(cached(uia.UIA_IsValuePatternAvailablePropertyId))
+        readonly = bool(cached(uia.UIA_ValueIsReadOnlyPropertyId)) if has_value else None
+        r = el.CachedBoundingRectangle
         try:
             runtime_id = tuple(int(x) for x in (el.GetRuntimeId() or ()))
         except (TypeError, ValueError):
             runtime_id = ()
-        control_type = int(el.CurrentControlType)
         return FocusInfo(
-            control_type=control_type,
-            class_name=el.CurrentClassName or "",
-            name=(el.CurrentName or "") if names else "",
-            pid=int(el.CurrentProcessId),
-            enabled=bool(el.CurrentIsEnabled),
-            focusable=bool(el.CurrentIsKeyboardFocusable),
-            password=bool(el.CurrentIsPassword),
+            control_type=int(el.CachedControlType),
+            class_name=el.CachedClassName or "",
+            name=(el.CachedName or "") if names else "",
+            pid=int(el.CachedProcessId),
+            enabled=bool(el.CachedIsEnabled),
+            focusable=bool(el.CachedIsKeyboardFocusable),
+            password=bool(el.CachedIsPassword),
             readonly=readonly,
-            has_text=bool(el.GetCurrentPattern(TEXT_PATTERN)),
+            has_text=bool(cached(uia.UIA_IsTextPatternAvailablePropertyId)),
             rect=(int(r.left), int(r.top), int(r.right), int(r.bottom)),
             runtime_id=runtime_id,
         )
 
     def close(self) -> None:
         """Release the COM objects before CoUninitialize (the order rx_audio explains)."""
-        self._auto = None
+        self._auto = self._cache = self._cache_names = None
         self._com.CoUninitialize()
 
 
