@@ -32,7 +32,7 @@ from proto import STATE_CHARGING
 MAX_FULL: Final = 4                    # up to this many pads get a full tile; more get compact ones
 TILE_W: Final = 228                    # the widest tile [px at scale 1]
 COMPACT_MIN_W: Final = 112             # a compact tile never gets narrower; the strip scrolls instead
-ONE_ROW_CHIPS_W: Final = 120           # the home bar keeps one row while this much is left for the remap chips
+ONE_ROW_CHIPS_W: Final = 60            # the home bar keeps one row while this much is left for the remap chips
 SLIDE_MS: Final = 300                  # the panel's content slides in this long
 SLIDE_PX: Final = 60                   # ... from this far to the right
 
