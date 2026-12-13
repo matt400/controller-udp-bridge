@@ -146,3 +146,34 @@ check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
 S.alive[win.ed.slot] = False
 check(sh.bar_text(time.monotonic())[0] == "empty", "no pad connected: the bar shows the empty state")
 S.alive[win.ed.slot] = True
+
+# ---------- the Pad tab is the pad view; the circle on the home screen is "Settings"; the sender pill lives in the footer ----------
+win.set_ui_mode("console", animate=False)
+sh.open_home("remap")
+check(any(glyph == sh.footer.hints[1][0] and lab == "Ustawienia" for glyph, lab in sh.footer.hints), "home: the circle button is labelled Settings")
+check(win.stage_box.isHidden(), "console layout: the PC sender pill is off the drawing")
+check(sh.footer.sender[0].startswith("Nadajnik") and sh.footer.sender[1] != "bad", "the footer shows the sender as online")
+sh.open_tabs()
+sh.set_tab(pages.TABS.index("pads"))
+sh.pad_input("l1")
+check(sh.pane == "home" and sh.home_mode == "remap", "L1 onto the Pad tab opens the pad view")
+sh.pad_input("circle")
+check(sh.pane == "tabs" and pages.TABS[sh.tab] == "pads", "the circle from the pad view returns to the tab it came from")
+sh.pad_input("l1")
+check(sh.pane == "home", "the Pad tab is entered again from the tabs screen")
+check(not sh.cats or pages.TABS[sh.tab] != "pad", "the Pad tab is never left selected on the tabs screen")
+sh.pad_input("circle")
+win.set_ui_mode("pc", animate=False)
+check(not win.stage_box.isHidden(), "back in the PC layout the sender pill is back")
+win.set_ui_mode("console", animate=False)
+
+# ---------- the settings form is built in an idle moment, never while a game is in front ----------
+import rx_games
+win._settings_model = None
+real_in_game = rx_games.in_game
+rx_games.in_game = lambda: True
+sh._warm()
+check(win.settings_model_or_none() is None, "a game in front: the settings form is not built")
+rx_games.in_game = real_in_game
+sh._warm()
+check(win.settings_model_or_none() is not None, "idle: the settings form is built before the first visit to the tab")

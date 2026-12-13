@@ -14,14 +14,15 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Final
 
-from PySide6.QtCore import QEvent, QObject, QRectF, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QHideEvent, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent,
-                           QShowEvent)
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QHideEvent, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen,
+                           QResizeEvent, QShowEvent)
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 import rx_bt
 import rx_buttons as B
 import rx_cnav
+import rx_games
 import rx_pairing
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
@@ -29,6 +30,8 @@ import rx_qt_cpair
 import rx_qt_cpages as pages
 import rx_qt_diag
 import rx_qt_padart as art
+import rx_status as ST
+import rx_update
 import rx_qt_tokens as T
 import rx_state as S
 from rx_i18n import _
@@ -36,7 +39,7 @@ from rx_qt_cpages import Cat, Row
 from rx_qt_home import PadStrip, tile_data
 from rx_editor import L3_OF
 from rx_qt_pad import NAV_ORDER
-from rx_qt_style import px
+from rx_qt_style import LEVEL, px
 
 if TYPE_CHECKING:
     from rx_qt import MainWindow
@@ -45,6 +48,7 @@ K: Final = T.CONSOLE
 ROW_H, STEP, PILL_H = 54, 62, 32           # a row, the distance between rows, a hint pill [px at scale 1]
 BAR_LANE: Final = 16                       # the lane at the right of a long list for its scroll bar
 CRUMB_H, DESC_H = 30, 66                   # the path line above the rows, the description card under them
+WARM_MS: Final = 1500                      # after the Console layout shows, the settings form is built in an idle moment (see ``_warm``)
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
 FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
 GRID_COLS: Final = 4
@@ -536,6 +540,7 @@ class Footer(QWidget):
         self.note = ""
         self.ring = 0.0
         self.badge = ""
+        self.sender: tuple[str, str, int | None, bool] = ("", "ok", None, False)   # (text, level, battery %, charging)
         self.setFixedHeight(px(K.footer))
 
     def set_state(self, hints: list[tuple[str, str]], note: str = "", ring: float = 0.0, badge: str = "") -> None:
@@ -543,6 +548,40 @@ class Footer(QWidget):
         if (hints, note, ring, badge) != (self.hints, self.note, self.ring, self.badge):
             self.hints, self.note, self.ring, self.badge = hints, note, ring, badge
             self.update()
+
+    def set_sender(self, sender: tuple[str, str, int | None, bool]) -> None:
+        """The sender's state for the pill at the right end; repaints only on a change."""
+        if sender != self.sender:
+            self.sender = sender
+            self.update()
+
+    def _sender_pill(self, p: QPainter, y: float, right: float) -> float:
+        """Paint the sender pill ending at ``right`` (the battery is its fill, like the PC layout's pill); return its left edge."""
+        text, level, pct, _charging = self.sender
+        if not text:
+            return right
+        colour = QColor(LEVEL[level])
+        fm = QFontMetricsF(font(K.text - 2, True))
+        width = fm.horizontalAdvance(text) + px(54)
+        box = QRectF(right - width, y, width, px(PILL_H))
+        path = QPainterPath()
+        path.addRoundedRect(box, px(PILL_H) / 2, px(PILL_H) / 2)
+        p.save()
+        p.setClipPath(path)
+        p.fillPath(path, QColor(T.ROW))
+        if pct is not None:
+            fill = QColor(colour)
+            fill.setAlpha(80)
+            p.fillRect(QRectF(box.x(), box.y(), box.width() * pct / 100, box.height()), fill)
+        p.restore()
+        p.setPen(QPen(QColor(T.LINE_HI), 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(box, px(PILL_H) / 2, px(PILL_H) / 2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(colour)
+        p.drawEllipse(QRectF(box.x() + px(14), box.center().y() - px(5), px(10), px(10)))
+        _text(p, box.adjusted(px(32), 0, 0, 0), text, K.text - 2, T.FG, True)
+        return box.x() - px(12)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Paint the pills with their labels (or the note) on the card colour."""
@@ -561,9 +600,10 @@ class Footer(QWidget):
             lw = lm.horizontalAdvance(lab)
             _text(p, QRectF(x + gw + px(8), y, lw + px(4), px(PILL_H)), lab, K.text - 2)
             x += gw + lw + px(34)
+        right = self._sender_pill(p, y, float(self.width() - px(18) - (px(46) if self.ring > 0 else 0)))
         if self.badge and not self.note:
             width = QFontMetricsF(font(K.text - 2, True)).horizontalAdvance(self.badge) + px(30)
-            box = QRectF(self.width() - width - px(18), y, width, px(PILL_H))
+            box = QRectF(right - width, y, width, px(PILL_H))
             _box(p, box, T.WARN_BG, T.WARN, PILL_H / 2, 1.5)
             _text(p, box, self.badge, K.text - 2, T.WARN, True, Qt.AlignmentFlag.AlignHCenter)
         if self.ring > 0:
@@ -747,7 +787,7 @@ class ConsoleShell(QWidget):
         self.source = "mouse"                      # who moved last: "pad" shows the focus ring, "mouse" hides it
         self.pane = "home"                       # "home" | "tabs"
         self.home_mode = "remap"                   # "remap" | "test"
-        self.tab = 0
+        self.tab = pages.TABS.index("settings")      # the tab the tabs screen opens on (the Pad tab is the home screen itself)
         self.cat_sel: dict[str, int] = {}          # the remembered category of each tab
         self.focus = "cats"                        # "cats" | "rows" (the tabs screen)
         self.cats: list[Cat] = []
@@ -886,14 +926,29 @@ class ConsoleShell(QWidget):
         """The layout switched on: take the pad drawing, start on the home screen, forget a half-made listening."""
         self.pad_lay.addWidget(self.win.pad)
         self.win.pad.show()
+        self.win.stage_box.hide()                  # the PC layout's sender pill would sit on the drawing; the footer has its own
         self.end_assign()
         self.listen = None
         self.win.listening = False
         self.open_home("test" if self.win.view == "test" else "remap")
         self.refresh(time.monotonic())
+        QTimer.singleShot(WARM_MS, self._warm)
+
+    def _warm(self) -> None:
+        """Build the settings form (about half a second of widgets) while nobody waits for it, not on the first visit to the tab.
+
+        Never while a game is in front (the window is not worth any CPU then): it tries again later, for as long as the layout is on.
+        """
+        if self.win.ui_mode != "console" or self.win.settings_model_or_none() is not None:
+            return
+        if rx_games.in_game():
+            QTimer.singleShot(WARM_MS * 4, self._warm)
+            return
+        cdlg.model(self.win)
 
     def leave(self) -> None:
         """The layout switched off: the window takes the pad drawing back."""
+        self.win.stage_box.setVisible(self.win.view != "test")
         self.end_assign()
         self._settings_scope(False)
         if self.listen is not None:
@@ -1159,6 +1214,7 @@ class ConsoleShell(QWidget):
 
     def _footer(self) -> None:
         """The hints for the screen and the active pad type."""
+        self.footer.set_sender(self._sender_state())
         g = glyphs(self.kind())
         pads = (f"{g['l2']} {g['r2']}", _("Pad"))
         if self.pane == "home":
@@ -1171,8 +1227,9 @@ class ConsoleShell(QWidget):
                 self.footer.set_state([(g["cross"], _("Zatwierdź")), (g["circle"], _("Anuluj")), (g["square"], _("Bez zmian")),
                                        (g["triangle"], _("Wyłącz przycisk")), (g["l1"], _("Przypisz naciśnięciem"))])
             else:
-                self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Wstecz")), (g["square"], _("Cofnij zmianę")),
-                                       (g["triangle"], _("Przywróć wszystkie")), pads, (g["options"], _("Zapisz"))])
+                self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Ustawienia")),
+                                       (g["square"], _("Cofnij zmianę")), (g["triangle"], _("Przywróć wszystkie")), pads,
+                                       (g["options"], _("Zapisz"))])
             return
         hints = self._tab_hints(g)
         if pages.TABS[self.tab] == "system":
@@ -1188,6 +1245,19 @@ class ConsoleShell(QWidget):
                 self.flash = None
         badge = _("●  Niezapisane zmiany") if settings and cdlg.dirty(self.win) else ""
         self.footer.set_state(hints, note, badge=badge)
+
+    def _sender_state(self) -> tuple[str, str, int | None, bool]:
+        """What the footer's pill says: online (with the sender device's battery, when it has one), a different build, or offline."""
+        if not S.sender_online():
+            return _("Nadajnik offline"), "bad", None, False
+        batt = S.sender_batt
+        build = S.sender_build[0] if S.sender_build else ""
+        mine = rx_update.version()[0]
+        text = _("Nadajnik") + (f"  {batt[0]}%" if batt else "")
+        if build and mine and build != mine:
+            return text, "warn", batt[0] if batt else None, bool(batt and batt[1])
+        level = ST.battery_level(batt[0], False, ST.low_pct()) if batt else "ok"
+        return text, level, batt[0] if batt else None, bool(batt and batt[1])
 
     def _tab_hints(self, g: dict[str, str]) -> list[tuple[str, str]]:
         """The hints of the tabs screen: only what the selected row (or category) answers to, then the tab and pad buttons."""
@@ -1228,7 +1298,14 @@ class ConsoleShell(QWidget):
 
     def _pick_tab(self, i: int) -> None:
         """A tab chosen with the mouse (the pad goes through ``_tabs_input``): the same guard for unsaved changes."""
-        if i == self.tab or self._leave_ok():
+        if (i == self.tab and pages.TABS[i] != "pad") or self._leave_ok():
+            self.goto_tab(i)
+
+    def goto_tab(self, i: int) -> None:
+        """Choose a tab by hand: the Pad tab is the pad view itself (the home screen), any other opens its categories."""
+        if pages.TABS[max(0, min(len(pages.TABS) - 1, i))] == "pad":
+            self.open_home("remap")
+        else:
             self.set_tab(i)
 
     # ---------- listening ----------
@@ -1370,7 +1447,7 @@ class ConsoleShell(QWidget):
         """The tabs screen: L1 / R1 tabs, D-pad moves in the focused list, cross enters / activates, circle goes back."""
         if name in ("l1", "r1"):
             if self._leave_ok():
-                self.set_tab(self.tab + (1 if name == "r1" else -1))
+                self.goto_tab(self.tab + (1 if name == "r1" else -1))
         elif name in ("dpad_up", "dpad_down"):
             self._move(-1 if name == "dpad_up" else 1)
         elif name in ("dpad_left", "dpad_right"):

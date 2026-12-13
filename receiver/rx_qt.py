@@ -904,7 +904,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.pad_hint.setText("" if test else hint)
         self.test_hint.setText(hint if test else "")
         self.test_panel.motion_card.setVisible(test)
-        self.stage_box.setVisible(not test)
+        self.stage_box.setVisible(not test and self.ui_mode != "console")
 
     def sync_block(self) -> None:
         """The output lock to the game.
