@@ -81,7 +81,8 @@ QFrame#row QComboBox {{ background: {BG}; border-color: {BG}; }}
 QFrame#row QComboBox:hover, QFrame#row QComboBox:focus {{ border-color: {ACCENT}; }}
 QLabel[box="true"] {{ border: 1px solid {WARN}; background: {T.WARN_BG}; border-radius: {p(T.PC.r_row)}; padding: {p(8)} {p(10)}; }}
 QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_panel)}; }}
-QFrame#drawer {{ background: {CARD}; border-left: 1px solid {LINE}; }}
+QFrame#drawer {{ background: {CARD}; border: 1px solid {LINE}; border-left: none;
+                 border-top-right-radius: {p(14)}; border-bottom-right-radius: {p(14)}; }}
 QWidget#scrim {{ background: rgba(0, 0, 0, 120); }}
 QScrollArea#keys {{ border: 1px solid transparent; border-radius: {p(8)}; }}
 QScrollArea#keys:focus {{ border-color: {ACCENT_HI}; }}

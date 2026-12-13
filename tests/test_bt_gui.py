@@ -17,6 +17,7 @@ from proto import (BODY, BT_CONNECT, BT_DISCONNECT, BT_LIST, BT_PAIR, BT_POWER, 
                    BT_SCAN_STOP, BT_ADAPTER, BT_ADAPTER_USE, BTA_AUTO, BTA_PICK, BTC_ACTIVE, BTC_BLOCKED, BTC_PICKED, BTC_USB, BTD_CONNECTED, BTD_PAD, BTD_PAIRED, BTD_TRUSTED, BTF_BUSY, BTF_HAS_BUILTIN, BTF_HAS_USB, BTF_MODE_SHIFT, BTF_ON_USB, BTF_SCANNING, BTR_OK,
                    BTR_RUNNING, BTS_NO_TOOL, BTS_OFF, BTS_OK, T_BTCMD, T_BTCTRL, T_BTDEV, T_BTSTATE, mac_bytes)
 from rx_buttons import BIT, BUTTON_CODES
+from rx_qt_style import px
 from rx_qt_bt import DeviceRow, status_icon
 from chk import ok, settle_drawers
 pump = lambda ms=40: QTest.qWait(ms)
@@ -95,7 +96,9 @@ bt_list(DEVS)
 rxenv.sent.clear()
 win.bt_btn.click(); settle_drawers(win)
 assert drawer.is_open() and drawer.isVisible() and drawer.scrim.isVisible()
-assert drawer.geometry().right() == win.centralWidget().width() - 1 and drawer.height() == win.centralWidget().height()
+assert drawer.geometry().left() == win.side.mapTo(win.root, win.side.rect().topRight()).x() + 1 + px(4) and drawer.height() == win.root.height(), \
+    "the panel opens next to the side menu, over the whole height"
+assert drawer.mask().isEmpty() and drawer.scrim.geometry().left() == drawer.geometry().left(), "fully out: no clipping; the menu is not dimmed"
 assert (BT_LIST, 0, bytes(6)) in cmds(), "open panel: the sender should send the list"
 rs = rows()
 assert [r.mac for r in rs] == [PAD2, PAD, PHONE]
