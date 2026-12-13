@@ -88,7 +88,7 @@ for w in QApplication.allWidgets():
     if isinstance(w, QLabel) and w.textFormat() != Qt.TextFormat.PlainText and "<img" in w.text():
         live.append(f"label {w.objectName()!r}: {w.text()[:80]!r}")
 check(not live, "no tooltip or label renders the outside <img> as HTML" + ("".join("\n    " + x for x in live)))
-for name, w in (("Bluetooth indicator", win.bt_btn), ("Update", win.update_btn), ("version", win.version_lbl),
+for name, w in (("Bluetooth indicator", win.bt_btn), ("Update", win.update_btn), ("sender pill (receiver version)", win.sender),
                 ("pad card warning", win.cards[0].warn)):
     check("<img" not in w.toolTip(), f"{name} tooltip: <img> escaped")
 

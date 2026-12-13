@@ -466,6 +466,7 @@ EN: Final[dict[str, str]] = {
     "Ładuje się": "Charging",
     "Naładowany": "Charged",
     "Bateria nadajnika: {pct}%": "Sender battery: {pct}%",
+    "Receiver: wersja {v}": "Receiver: version {v}",
     "Niska bateria": "Low battery",
     "DualSense bridge - NISKA BATERIA": "DualSense bridge - LOW BATTERY",
     "Nadajnik": "Sender",
