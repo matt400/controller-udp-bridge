@@ -93,12 +93,14 @@ def default_output_ids() -> dict[str, str]:
     with _com():
         enumerator = AudioUtilities.GetDeviceEnumerator()
         for role in ROLES:
+            dev = None
             try:
                 dev = enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender.value, ERole[role].value)
                 out[role] = str(dev.GetId())
-            except Exception:  # noqa: BLE001, S112 - comtypes.COMError (no default output for this role): the role is simply absent
-                continue
-            del dev
+            except Exception:  # noqa: BLE001, S110 - comtypes.COMError (no default output for this role): the role is simply absent
+                pass
+            finally:
+                del dev     # every pass, a failed one too: the last device must not outlive CoUninitialize (see list_outputs)
         del enumerator      # COM objects go before CoUninitialize (see list_outputs)
     return out
 

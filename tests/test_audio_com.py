@@ -34,5 +34,35 @@ out = rx_audio.list_outputs()
 check(out == [("1", "Głośniki")], f"output list: {out}")
 check(log == ["init", "release", "release", "uninit"], f"Release of COM objects before CoUninitialize: {log}")
 
+# ---------- default_output_ids: a device whose id cannot be read (it went away meanwhile) is released before CoUninitialize ----------
+class Endpoint:
+    def __init__(self, dev_id):
+        self.dev_id = dev_id
+
+    def GetId(self):
+        if self.dev_id == "dev2":           # the endpoint vanished between the two calls (comtypes raises COMError)
+            raise OSError("element not found")
+        return self.dev_id
+
+    def __del__(self):
+        log.append(f"release {self.dev_id}")
+
+
+class Enumerator:
+    def GetDefaultAudioEndpoint(self, flow, role):
+        return Endpoint(f"dev{role}")
+
+    def __del__(self):
+        log.append("release enumerator")
+
+
+consts.ERole = {"eConsole": types.SimpleNamespace(value=0), "eMultimedia": types.SimpleNamespace(value=1),
+                "eCommunications": types.SimpleNamespace(value=2)}
+utils.AudioUtilities.GetDeviceEnumerator = Enumerator
+log.clear()
+ids = rx_audio.default_output_ids()
+check(ids == {"eConsole": "dev0", "eMultimedia": "dev1"}, f"default outputs: {ids}")
+check(log and log[-1] == "uninit" and "release dev2" in log, f"every device released before CoUninitialize: {log}")
+
 print("ALL OK" if not fails else f"FAILURES: {len(fails)}")
 sys.exit(1 if fails else 0)
