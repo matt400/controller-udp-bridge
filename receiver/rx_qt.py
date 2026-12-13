@@ -878,6 +878,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.seg.set(view)
         self.exit_hold = None
         self._apply_view()
+        if was_test and view != "test" and self.ui_mode == "console" and self.cshell.home_mode == "test":
+            self.cshell.open_home("remap")     # the Console shell's own Test screen must follow, or it stays up and ignores the pad
         if was_test != (view == "test"):
             self.test_panel.activate(view == "test")
         self.sync_block()
