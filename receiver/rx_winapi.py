@@ -395,15 +395,24 @@ KEYEVENTF_KEYUP: Final = 0x2
 _EXTENDED = {VK_LWIN, VK_SNAPSHOT}
 
 
+def _key(vk: int, up: bool) -> INPUT:
+    """One keyboard INPUT: a press or a release of a virtual key (extended where Windows wants it)."""
+    flags = (KEYEVENTF_EXTENDEDKEY if vk in _EXTENDED else 0) | (KEYEVENTF_KEYUP if up else 0)
+    inp = INPUT(INPUT_KEYBOARD)
+    inp.ki = KEYBDINPUT(vk, 0, flags, 0, 0)
+    return inp
+
+
 def send_keys(*vks: int) -> None:
     """A key shortcut (e.g. Win+G): pressed in order, released in reverse order, in a single SendInput."""
-    def key(vk: int, up: bool) -> INPUT:
-        flags = (KEYEVENTF_EXTENDEDKEY if vk in _EXTENDED else 0) | (KEYEVENTF_KEYUP if up else 0)
-        inp = INPUT(INPUT_KEYBOARD)
-        inp.ki = KEYBDINPUT(vk, 0, flags, 0, 0)
-        return inp
-    seq = [key(vk, False) for vk in vks] + [key(vk, True) for vk in reversed(vks)]
+    seq = [_key(vk, False) for vk in vks] + [_key(vk, True) for vk in reversed(vks)]
     user32.SendInput(len(seq), (INPUT * len(seq))(*seq), INPUT_SIZE)
+
+
+def send_key(vk: int, up: bool) -> None:
+    """Press or release one key on its own (a key held across another call, as force_foreground holds Alt)."""
+    inp = _key(vk, up)
+    user32.SendInput(1, ctypes.byref(inp), INPUT_SIZE)
 
 
 KEYEVENTF_UNICODE: Final = 0x4
@@ -579,8 +588,9 @@ def force_foreground(hwnd: int) -> bool:
     """Bring a window to the foreground from a background process; True when it is in the foreground.
 
     Windows blocks SetForegroundWindow for programs that have no active window (the taskbar button flashes instead), so:
-    first attach to the input queue of the active window's thread (AttachThreadInput), and when that is not enough - tap
-    Alt (the last keyboard input "belongs" to us).
+    first attach to the input queue of the active window's thread (AttachThreadInput), and when that is not enough - hold
+    Alt while asking (the last keyboard input "belongs" to us). Alt is released only after the switch: a full Alt tap
+    before it would reach the old window, which opens its menu bar (and keeps it open if the switch still fails).
     """
     fg = user32.GetForegroundWindow()
     if not hwnd or fg == hwnd:
@@ -595,8 +605,11 @@ def force_foreground(hwnd: int) -> bool:
         if attached:
             user32.AttachThreadInput(other, me, False)
     if not done:
-        send_keys(VK_MENU)
-        done = bool(user32.SetForegroundWindow(hwnd))
+        send_key(VK_MENU, up=False)
+        try:
+            done = bool(user32.SetForegroundWindow(hwnd))
+        finally:
+            send_key(VK_MENU, up=True)
     return done
 
 
@@ -954,20 +967,23 @@ def _create_private(path: str, sa: _SecurityAttributes) -> int:
     CREATE_NEW never opens an existing entry (a planted link included): a stale temporary file is deleted (the entry,
     not its target) and the file created once more. Raises OSError.
     """
-    k32.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
-    k32.CreateFileW.restype = wt.HANDLE
-    k32.DeleteFileW.argtypes = [wt.LPCWSTR]
+    # its own kernel32 with use_last_error: ctypes saves the error right after each call. GetLastError() called separately can
+    # read a value the interpreter has overwritten since, and then a stale file would not be recognised (or the error be wrong).
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE]
+    k.CreateFileW.restype = wt.HANDLE
+    k.DeleteFileW.argtypes = [wt.LPCWSTR]
     invalid = ctypes.c_void_p(-1).value
 
     def create() -> int | None:
-        h = k32.CreateFileW(path, GENERIC_WRITE, 0, ctypes.byref(sa), CREATE_NEW, FILE_ATTRIBUTE_NORMAL, None)
+        h = k.CreateFileW(path, GENERIC_WRITE, 0, ctypes.byref(sa), CREATE_NEW, FILE_ATTRIBUTE_NORMAL, None)
         return None if h is None or h == invalid else int(h)
 
     h = create()
-    if h is None and k32.GetLastError() == ERROR_FILE_EXISTS and k32.DeleteFileW(path):
+    if h is None and ctypes.get_last_error() == ERROR_FILE_EXISTS and k.DeleteFileW(path):
         h = create()
     if h is None:
-        raise ctypes.WinError()
+        raise ctypes.WinError(ctypes.get_last_error())
     return h
 
 
