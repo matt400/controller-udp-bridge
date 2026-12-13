@@ -104,6 +104,37 @@ check(struct.unpack_from("<I", R.build_ds5_report(s, 2, False), 27)[0] - struct.
       "1 ms between samples = 3000 units")
 
 
+
+# ---------- reports: the hat table, the inline motion clamp and the memoised touch bytes match the plain encoding ----------
+def ref_touch(b, off, f, ds4):
+    on, tid, x, y = f
+    y = y * R.DS4_TOUCH_MAX_Y // R.TOUCH_MAX_Y if ds4 else y
+    b[off:off + 4] = bytes(((0 if on else 0x80) | (tid & 0x7F), x & 0xFF, ((x >> 8) & 0x0F) | ((y & 0x0F) << 4), (y >> 4) & 0xFF))
+
+rnd = random.Random(7)
+ok_all = True
+other = new_state()
+for n in range(400):
+    s = new_state()
+    s.hx, s.hy = rnd.choice((-1, 0, 1)), rnd.choice((-1, 0, 1))
+    s.gyro = tuple(rnd.randint(-3_000_000, 3_000_000) for _ in range(3))
+    s.acc = tuple(rnd.randint(-70_000, 70_000) for _ in range(3))
+    s.touch = tuple((rnd.randint(0, 1), rnd.randint(0, 127), rnd.randint(0, 1919), rnd.randint(0, 1079)) for _ in range(2))
+    mm = n % 5 == 0
+    for build, ds4, at, hat_at in ((R.build_ds5_report, False, 32, 7), (R.build_report, True, 34, 4)):
+        rep = build(s, n, mm)
+        exp = bytearray(8)
+        for k, f in enumerate(((0, 0, 0, 0), (0, 0, 0, 0)) if mm else s.touch):
+            ref_touch(exp, k * 4, f, ds4)
+        k = C.GYRO_TO_DS4
+        motion = [max(-32768, min(32767, int(g * k))) for g in s.gyro] + [max(-32768, min(32767, a)) for a in s.acc]
+        ok_all &= (rep[at:at + 8] == exp and rep[hat_at] & 0x0F == R.DPAD[(s.hx, s.hy)]
+                   and list(struct.unpack_from("<6h", rep, 15 if not ds4 else 12)) == motion)
+        other.touch = ((1, 2, 3, 4), (0, 0, 0, 0))      # another pad's touch in between: the memo must not leak it
+        build(other, n, False)
+        ok_all &= build(s, n, mm)[at:at + 8] == exp
+check(ok_all, "hat, clamped motion and touch bytes (memoised per touch tuple, two pads interleaved, mouse mode) match the reference")
+
 # ---------- one clock read per packet: now from the network loop goes into last_seen and the sample timestamp ----------
 orig_handle = PI.handle
 PI.handle = lambda t, i, d, arr=0, now=None: orig_handle(t, i, d, arr, 123.5)       # feed() from rxenv called handle without now

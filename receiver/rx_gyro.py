@@ -36,13 +36,13 @@ def mouse_thread() -> None:
         time.sleep(STEP_S)
         now = time.perf_counter()
         dt, last = min(now - last, MAX_DT), now
-        for i, s in enumerate(S.states):
+        for s, r in zip(S.states, rem, strict=True):
             v = s.gyro_vel
             if not v:
-                rem[i] = [0.0, 0.0]
+                r[0] = r[1] = 0.0               # in place: this loop runs every 2 ms, no new lists per step
                 continue
-            fx, fy = v[0] * dt + rem[i][0], v[1] * dt + rem[i][1]
+            fx, fy = v[0] * dt + r[0], v[1] * dt + r[1]
             sx, sy = int(fx), int(fy)
-            rem[i] = [fx - sx, fy - sy]
+            r[0], r[1] = fx - sx, fy - sy
             if sx or sy:
                 hidmouse.send(MOVE, sx, sy)
