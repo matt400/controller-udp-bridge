@@ -35,6 +35,7 @@ import rx_latency
 import rx_settings
 import rx_state as S
 from rx_config import C
+from rx_buttons import VPAD_NAMES
 from rx_i18n import _
 from proto import PK_DS4, PK_DUALSENSE, PK_OTHER, PK_XBOX
 from rx_winapi import boost_thread
@@ -100,7 +101,7 @@ retry_gen = 0             # retry_failed(): failed slots try again now instead o
 hm_note: str | None = None   # the last reason HIDMaestro could not load (window: the Pads tab, the pad cards)
 _hm_warned: str | None = None   # this reason has already reached the console (no repeats on every connection)
 
-LABELS: Final = {"ds5": "DualSense", "ds4": "DualShock 4", "x360": "Xbox 360"}   # the kinds by name (console, self-test report)
+LABELS: Final = VPAD_NAMES   # the kinds by name (console, self-test report)
 XINPUT_SLOTS: Final = 4   # XInput numbers at most four pads; HIDMaestro creates more Xbox 360 pads, XInput games may not see them
 KIND_WAIT_S = 0.1      # how long a connecting pad's slot waits for the padkind packet (it follows the ident packet within milliseconds)
 
@@ -341,14 +342,17 @@ def physical_family(idx: int) -> int:
     return k[0]
 
 
+PROFILE_FAMILY: Final = {"ds5": PK_DUALSENSE, "ds4": PK_DS4, "x360": PK_XBOX}     # a profile's "vpad" value -> the pad family
+
+
 def virtual_family(idx: int) -> int:
     """The family of the virtual pad a slot should have.
 
-    An Xbox 360 pad while the profile in use asks for one (S.vpad_x360: a game that reads only XInput); otherwise the physical
-    pad's (mirror on) or always a DualSense (mirror off).
+    The kind the profile in use asks for (S.vpad_kind: an Xbox 360 pad for a game that reads only XInput, say); otherwise the
+    physical pad's (mirror on) or always a DualSense (mirror off).
     """
-    if idx < len(S.vpad_x360) and S.vpad_x360[idx]:
-        return PK_XBOX
+    if idx < len(S.vpad_kind) and (asked := S.vpad_kind[idx]):
+        return PROFILE_FAMILY[asked]
     return physical_family(idx) if rx_settings.cur.vpad.mirror else PK_DUALSENSE
 
 

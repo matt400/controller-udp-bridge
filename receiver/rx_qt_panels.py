@@ -504,17 +504,18 @@ class RumblePage(QWidget):
             row.changed.connect(lambda v, n=name: self._set_feedback(n, v))
             lay.addWidget(row)
         lay.addWidget(label(_("WIRTUALNY PAD"), "h2"))
-        self.xbox = Combo([("auto", _("Jak fizyczny pad")), ("x360", _("Xbox 360"))])
-        self.xbox.changed.connect(self._set_xbox)
-        lay.addWidget(setting_row(_("Gra widzi pada jako"), self.xbox, _(
+        self.vpad = Combo([("auto", _("Jak fizyczny pad")), *((k, n) for k, n in B.VPAD_NAMES.items())])
+        self.vpad.changed.connect(self._set_vpad)
+        lay.addWidget(setting_row(_("Gra widzi pada jako"), self.vpad, _(
             "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
             "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
-            "jest na wierzchu, i trzyma go do jej zamknięcia.")))
+            "jest na wierzchu, i trzyma go do jej zamknięcia. DualSense lub DualShock 4 ustawiają ten rodzaj niezależnie "
+            "od trzymanego pada.")))
         lay.addStretch(1)
 
-    def _set_xbox(self, value: str) -> None:
+    def _set_vpad(self, value: str) -> None:
         """The virtual pad kind of this profile."""
-        self.ed.set_xbox_pad(value == "x360")
+        self.ed.set_vpad_kind(None if value == "auto" else value)
         self.edited.emit()
 
     def _set_feedback(self, name: str, value: int | None) -> None:
@@ -557,7 +558,7 @@ class RumblePage(QWidget):
                              _("Bez „własnej” wartości działa ustawienie z Ustawień (Haptyka i głośnik). Profile gier mogą "
                                "je zmienić na czas gry."))
         self._show_feedback()
-        self.xbox.set_data("x360" if self.ed.xbox_pad() else "auto")
+        self.vpad.set_data(self.ed.vpad_kind() or "auto")
 
     def update_caps(self) -> None:
         """A warning when this pad's sender will not apply the rumble (every 400 ms from the window - a cheap read)."""

@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_buttons as B, rx_editor, rx_games, rx_vpad
 from proto import T_IDENT
+from proto import PK_DS4, PK_DUALSENSE, PK_XBOX
 from chk import check, wait_for
 
 # ---------- the profile field ----------
@@ -35,8 +36,8 @@ check(wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "a DualSense first")
 
 ed = rx_editor.Editor(0)
 check(ed.new_game("awayout.exe", copy_current=False)[0], "a profile for the game")
-ed.set_xbox_pad(True)
-check([t for t, _ in ed.changes()] == ["Wirtualny pad: Xbox 360"], "it is listed as a change")
+ed.set_vpad_kind("x360")
+check([t for t, _ in ed.changes()] == ["Wirtualny pad: {kind}".format(kind="Xbox 360")], "it is listed as a change")
 ed.apply(True)
 key = S.profile_key(0) + "@awayout.exe"
 ed.select(S.profile_key(0))                     # the editor back on the pad profile, as the window has it out of the game
@@ -49,28 +50,38 @@ state(0, sticks=(220, 60, 128, 128))
 check(wait_for(lambda: S.plugged[0] and pads[-1].reports), "the Xbox pad gets reports")
 
 S.set_game("explorer.exe")                      # alt-tab to the desktop
-check(S.active[0] != key and rx_vpad.kinds[0] == "x360" and S.vpad_x360[0], "alt-tab to the desktop keeps the Xbox pad")
+check(S.active[0] != key and rx_vpad.kinds[0] == "x360" and bool(S.vpad_kind[0]), "alt-tab to the desktop keeps the Xbox pad")
 rx_games.release_closed()                       # the game still runs (the stub's process list fails: unknown = kept)
-check(S.vpad_x360[0], "a game that may still run keeps it")
+check(bool(S.vpad_kind[0]), "a game that may still run keeps it")
 S.release_vpad(lambda exe: True)
-check(S.vpad_x360[0], "a running game keeps it")
+check(bool(S.vpad_kind[0]), "a running game keeps it")
 S.release_vpad(lambda exe: exe != "awayout.exe")
-check(not S.vpad_x360[0] and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "the game exited: back to the DualSense")
+check(not bool(S.vpad_kind[0]) and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "the game exited: back to the DualSense")
 
 S.set_game("awayout.exe")
 check(wait_for(lambda: rx_vpad.kinds[0] == "x360"), "the game again: Xbox")
 S.set_game("eldenring.exe")                     # another game, without the option
-check(not S.vpad_x360[0] and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "another game comes to the front: its own pad kind")
+check(not bool(S.vpad_kind[0]) and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "another game comes to the front: its own pad kind")
 
 # ---------- a pad profile with the option: always Xbox, its game profiles too ----------
 ed.select(S.profile_key(0))
-ed.set_xbox_pad(True)
+ed.set_vpad_kind("x360")
 ed.apply(True)
 check(wait_for(lambda: rx_vpad.kinds[0] == "x360"), "a pad profile with the option: Xbox")
 S.set_game("awayout.exe")
-ed.select(key); ed.set_xbox_pad(False); ed.apply(True)
-check(S.vpad_x360[0], "a game profile without the option inherits it from the pad profile")
-ed.select(S.profile_key(0)); ed.set_xbox_pad(False); ed.apply(True)
+ed.select(key); ed.set_vpad_kind(None); ed.apply(True)
+check(bool(S.vpad_kind[0]), "a game profile without the option inherits it from the pad profile")
+ed.select(S.profile_key(0)); ed.set_vpad_kind(None); ed.apply(True)
 S.set_game("explorer.exe"); S.set_game("eldenring.exe")
-check(not S.vpad_x360[0] and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "the option off everywhere: the DualSense")
+check(not bool(S.vpad_kind[0]) and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "the option off everywhere: the DualSense")
+
+# ---------- a profile can fix any kind, not only Xbox ----------
+check(all(B.normalize_profile({"vpad": k})["vpad"] == k for k in ("ds5", "ds4", "x360")), "the three kinds survive normalising")
+check(rx_vpad.PROFILE_FAMILY == {"ds5": PK_DUALSENSE, "ds4": PK_DS4, "x360": PK_XBOX}, "each kind has its pad family")
+S.pad_kind[0] = (PK_XBOX, 0)
+check(rx_vpad.virtual_family(0) == PK_XBOX, "no option: the virtual pad mirrors the physical Xbox pad")
+for kind, fam in (("ds5", PK_DUALSENSE), ("ds4", PK_DS4)):
+    S.vpad_kind[0] = kind
+    check(rx_vpad.virtual_family(0) == fam, f"the profile asks for {kind}: that family whatever pad is held")
+S.vpad_kind[0] = None
 S.stop.set(); S.slots_touched()

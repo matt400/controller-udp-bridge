@@ -29,6 +29,8 @@
   off (always a DualSense). A game that reads only XInput pads (e.g. A Way Out) does not see a virtual DualSense on its own; the
   **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
   is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
+  The same option can also fix a DualSense or a DualShock 4 whatever pad is held, and it works in a pad profile too (then it is the
+  pad's own kind in every program).
   What a pad does not have simply does not exist: Xbox and other pads have no gyro, touchpad, lightbar, adaptive triggers, haptics or speaker;
   a DualShock 4 has gyro, touchpad and rumble (its lightbar follows only with the hid-playstation driver, which exposes it as an RGB LED). Rumble of these pads goes through the kernel driver (evdev),
   never through the DualSense HID report.
