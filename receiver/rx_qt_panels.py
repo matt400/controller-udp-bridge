@@ -95,7 +95,8 @@ class ProfileBar(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(px(T.PC.gap))
         self.combo = Combo()
-        self.combo.setFixedWidth(px(190))
+        self.combo.setMinimumWidth(px(140))         # as wide as the longest profile name, never a sliver
+        self.combo.setMaximumWidth(px(320))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
         self.add = button(_("+ Profil dla gry"))
         self.add.setToolTip(_("Nowy profil dla gry"))
@@ -176,7 +177,7 @@ class ProfileBar(QWidget):
 
 
 class PartPage(QWidget):
-    """The editor of the selected pad part: a button / D-pad direction, a trigger (with a curve) or a stick (swap, inversion, curve)."""
+    """The editor of the selected pad part: a button / D-pad direction, a trigger (with a curve) or a stick (target, inversion, curve)."""
 
     edited = Signal()
 
@@ -341,14 +342,14 @@ class PartPage(QWidget):
         self.update_caps()
 
     def _stick_target(self, target: str) -> None:
-        """Make the selected physical stick act as `target` (the other stick = a swap of the two)."""
+        """Make the selected physical stick act as `target` (one way: the other stick keeps working)."""
         if self.name is not None and self.name in STICK_OF:
             self.ed.set_stick_target(STICK_OF[self.name], target)
-            self.refresh()                  # a swap also changes the inversion shown and the stick click row
+            self.refresh()                  # the inversion shown and the press row follow the stick
             self.edited.emit()
 
     def _stick_click(self, value: str) -> None:
-        """The stick's press row; pointed at the other stick's press it swaps the sticks (Editor.set_stick_click)."""
+        """The stick's press row; pointed at the other stick's press the stick goes with it (Editor.set_stick_click)."""
         self.ed.set_stick_click(STICK_OF[self._part], None if value == NONE else value)
         self.refresh()
         self.edited.emit()

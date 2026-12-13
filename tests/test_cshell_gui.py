@@ -19,7 +19,7 @@ import rx_console
 import rx_diag
 import rx_qt
 import rx_settings
-from chk import check
+from chk import check, qwait_for
 from proto import T_IDENT
 from rx_console import Console, ConsoleConfig
 
@@ -174,9 +174,13 @@ real_in_game = rx_games.in_game
 rx_games.in_game = lambda: True
 sh._warm()
 check(win.settings_model_or_none() is None, "a game in front: the settings form is not built")
+QTest.qWait(150)
+check(win.settings_model_or_none() is None and win._warming is None, "... and no part of it is started either")
 rx_games.in_game = real_in_game
 sh._warm()
-check(win.settings_model_or_none() is not None, "idle: the settings form is built before the first visit to the tab")
+check(win._warming is not None and win.settings_model_or_none() is None, "idle: the form is started, a tab at a time")
+check(qwait_for(lambda: win.settings_model_or_none() is not None, 15), "idle: the settings form is built before the first visit to the tab")
+check(win.settings_model_or_none().built(), "... completely")
 
 # ---------- shortcuts, metrics and Bluetooth devices are drawn as cards (not plain text lines) ----------
 import rx_diag as _rd

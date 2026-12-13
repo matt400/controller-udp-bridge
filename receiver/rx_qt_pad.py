@@ -202,7 +202,8 @@ class PadView(QWidget):
         out: list[Badge] = []
         for out_name, e in prof["sticks"].items():
             r = self.by_name[out_name + "_stick"].path.boundingRect()
-            tag = "" if e["src"] == out_name else "∅" if e["src"] == "none" else "← " + e["src"][0].upper()
+            src = e["src"]
+            tag = "" if src == out_name else "∅" if src == "none" else "← L+R" if src == "both" else "← " + src[0].upper()
             if e["inv_x"] or e["inv_y"]:
                 tag += " " + ("⇄" if e["inv_x"] else "") + ("⇅" if e["inv_y"] else "")
             out.append((r.center().x(), r.top() - 12, tag.strip(), e["src"] == "none"))

@@ -56,16 +56,17 @@ check(dlg.embedded and dlg.hint.text() == _("Opisy opcji: najedź na wiersz, aby
 dlg._status("saved", "ok"); check(not dlg.hint.isVisibleTo(dlg), "a status message takes the hint line's place")
 dlg._status("", ""); check(dlg.hint.isVisibleTo(dlg), "an empty status gives it back")
 
-# a list shows its value on the right (the real, styled one: its box is a flat colour)
+# a list shows its value on the left (the real, styled one: its box is a flat colour)
 dlg.tabs.setCurrentIndex(0); pump(100)
 cb = dlg.tv_scale
 cb.set_data(200)
 pump(60)
 img = cb.grab().toImage()
-bg = img.pixelColor(8, img.height() // 2)
+bg = img.pixelColor(4, img.height() // 2)
 inked = lambda x0, x1: sum(1 for x in range(x0, x1) for y in range(8, img.height() - 8) if img.pixelColor(x, y) != bg)
 mid = img.width() // 2
-check(inked(8, mid - 20) == 0 and inked(mid, img.width() - 30) > 0, "a list shows its value at the right edge of the box")
+text_w = cb.fontMetrics().horizontalAdvance(cb.currentText())
+check(inked(8, 8 + text_w + 8) > 0 and inked(8 + text_w + 16, img.width() - 30) == 0, "a list shows its value at the left edge of the box")
 
 # the explanations moved to tooltips: none of the former visible lines is left in the section tabs
 tips = [w.toolTip() for w in dlg.findChildren(QWidget) if w.toolTip()]

@@ -171,12 +171,13 @@ ok("gyro: mode, activation, sensitivity, live state row")
 
 # ---------- change list, undo, save ----------
 win.tabs.setCurrentIndex(4)
-assert win.tabs.tabText(4) == "Changes (6)", win.tabs.tabText(4)
+# the disabled left stick and its inversion are two entries: what the stick acts as, and the inversion of its output
+assert win.tabs.tabText(4) == "Changes (7)", win.tabs.tabText(4)
 texts = [lb.text() for lb in win.changes_page.box.findChildren(QLabel)]
 assert any("Gyro: right stick, hold L2" in t for t in texts) and any("Left stick response" in t for t in texts), texts
 first = win.changes_page.box.findChildren(QFrame, "row")[0]
 first.findChild(QToolButton).click(); pump(300)          # × at the first item (Cross → Circle)
-assert "cross" not in store.get(base)["buttons"] and win.tabs.tabText(4) == "Changes (5)"
+assert "cross" not in store.get(base)["buttons"] and win.tabs.tabText(4) == "Changes (6)"
 win.save_btn.click(); pump(100)
 saved = json.load(open(C.REMAP_PATH))["profiles"][base]
 assert saved["gyro"]["hold"] == "l2" and saved["buttons"] == {"l3": None} and "Saved" in win.status.text() and win.status.property("level") == "ok"
@@ -197,7 +198,7 @@ assert bar.combo.currentText().startswith("eldenring.exe") and bar.remove.isVisi
 win.part_page.l3.changed.emit("l3"); win.save_btn.click(); pump(50)
 assert store.in_file(key) and key in json.load(open(C.REMAP_PATH))["profiles"]
 bar.combo.changed.emit(base); pump(20)
-assert win.ed.key == base and not bar.remove.isVisible() and win.tabs.tabText(4) == "Changes (5)"
+assert win.ed.key == base and not bar.remove.isVisible() and win.tabs.tabText(4) == "Changes (6)"
 bar.combo.changed.emit(key); pump(20); assert S.active[0] == key
 bar.remove.click(); assert bar.remove.text() == "Sure?" and store.has(key)
 bar.remove.click(); pump(20)

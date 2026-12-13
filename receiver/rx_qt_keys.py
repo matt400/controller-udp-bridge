@@ -1,4 +1,4 @@
-"""Receiver: the "Pad shortcuts" panel - a drawer sliding in from the right with every pad shortcut (icon in the window header).
+"""Receiver: the "Pad shortcuts" panel - a drawer sliding out of the side menu with every pad shortcut (its pad icon).
 
 The content (rx_shortcuts.groups) is rebuilt on every open, so it always matches the current settings:
 the console-mode button, the master actions, the long-PS action. A crown next to a shortcut = master pad only.

@@ -235,3 +235,36 @@ def rssi_level(dbm: float | None) -> str:
 def quality_level(pct: float | None) -> str:
     """Colour class of the link quality (as a percentage)."""
     return _level(pct, QUALITY_WARN_PCT, QUALITY_BAD_PCT, higher_is_worse=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Norm:
+    """The thresholds of one metric: ``warn`` / ``bad`` and which way is worse; the window grades and charts by it."""
+
+    warn: float
+    bad: float
+    higher_is_worse: bool = True
+
+    def level(self, v: float | None) -> str:
+        """"ok" / "warn" / "bad", "" without a value."""
+        return _level(v, self.warn, self.bad, self.higher_is_worse)
+
+    def grade(self, v: float | None) -> str:
+        """A word-sized verdict: "great" well inside the good range, then "ok", "warn", "bad"; "" without a value.
+
+        "Well inside": a delay / loss (higher is worse, 0 is perfect) at most half of its warning threshold; a signal /
+        quality (lower is worse) better than the warning threshold by half the warning-to-bad distance.
+        """
+        lvl = self.level(v)
+        if lvl != "ok" or v is None:
+            return lvl
+        if self.higher_is_worse:
+            return "great" if v <= self.warn / 2 else "ok"
+        return "great" if v >= self.warn + abs(self.warn - self.bad) / 2 else "ok"
+
+
+RTT = Norm(RTT_WARN_MS, RTT_BAD_MS)
+JITTER = Norm(JITTER_WARN_MS, JITTER_BAD_MS)
+LOSS = Norm(LOSS_WARN_PCT, LOSS_BAD_PCT)
+RSSI = Norm(RSSI_WARN_DBM, RSSI_BAD_DBM, higher_is_worse=False)
+QUALITY = Norm(QUALITY_WARN_PCT, QUALITY_BAD_PCT, higher_is_worse=False)

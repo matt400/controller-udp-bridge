@@ -1,6 +1,6 @@
 """Receiver: the sender's Bluetooth in the window.
 
-A status dot in the header and a panel sliding in from the right (scan, device list, Pair / Connect / Disconnect /
+A status dot in the header and a panel sliding out of the side menu (scan, device list, Pair / Connect / Disconnect /
 Forget). A phone behind a TV needs no screen or mouse.
 
 The panel (rx_qt_drawer.SideDrawer) lies over the window: a dimmed background, a click on it or Esc closes it. TV mode: the D-pad moves
@@ -235,7 +235,7 @@ class ControllerRow(QFrame):
 
 
 class BtDrawer(SideDrawer):
-    """The sender's Bluetooth panel sliding in from the right over the window `host` (the window's central widget)."""
+    """The sender's Bluetooth panel sliding out of the side menu over the window `host` (the window's central widget)."""
 
     def __init__(self, host: QWidget) -> None:
         """Create the panel and its refresh timer (started only while the panel is open)."""

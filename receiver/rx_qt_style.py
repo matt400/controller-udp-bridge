@@ -29,6 +29,12 @@ def px(n: float) -> int:
     return round(n * scale)
 
 
+def _tint(colour: str, alpha: float) -> str:
+    """A token colour as a QSS rgba() with the given opacity."""
+    c = QColor(colour)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(alpha * 255)})"
+
+
 def qss(k: float = 1.0) -> str:
     """The whole application stylesheet with every pixel size multiplied by `k` (the TV-mode scale)."""
     def p(n: float) -> str:
@@ -55,6 +61,11 @@ QLabel[role="val"] {{ font-weight: 600; }}
 QLabel[role="big"] {{ font-size: {p(15)}; font-weight: 700; }}
 QLabel[role="metric"] {{ font-size: {p(26)}; font-weight: 700; }}
 QLabel[role="dot"] {{ color: {MUTED}; font-size: {p(10)}; }}
+QLabel[role="grade"] {{ font-size: {p(11)}; font-weight: 700; padding: {p(2)} {p(9)}; border-radius: {p(9)}; background: {TRACK};
+                       border: 1px solid {BORDER}; }}
+QLabel[role="grade"][level="ok"] {{ color: {OK}; border-color: {_tint(OK, 0.45)}; background: {_tint(OK, 0.12)}; }}
+QLabel[role="grade"][level="warn"] {{ color: {WARN}; border-color: {_tint(WARN, 0.45)}; background: {_tint(WARN, 0.12)}; }}
+QLabel[role="grade"][level="bad"] {{ color: {BAD}; border-color: {_tint(BAD, 0.45)}; background: {_tint(BAD, 0.12)}; }}
 QLabel[role="section"] {{ color: {DIM}; font-size: {p(11)}; font-weight: 700; letter-spacing: 0.8px; border-left: 3px solid {ACCENT};
                           padding-left: {p(8)}; }}
 QLabel[level="ok"] {{ color: {OK}; }}
@@ -81,7 +92,8 @@ QFrame#row QComboBox {{ background: {BG}; border-color: {BG}; }}
 QFrame#row QComboBox:hover, QFrame#row QComboBox:focus {{ border-color: {ACCENT}; }}
 QLabel[box="true"] {{ border: 1px solid {WARN}; background: {T.WARN_BG}; border-radius: {p(T.PC.r_row)}; padding: {p(8)} {p(10)}; }}
 QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_panel)}; }}
-QFrame#drawer {{ background: {CARD}; border-left: 1px solid {LINE}; }}
+QFrame#drawer {{ background: {CARD}; border: 1px solid {LINE}; border-left: none;
+                 border-top-right-radius: {p(14)}; border-bottom-right-radius: {p(14)}; }}
 QWidget#scrim {{ background: rgba(0, 0, 0, 120); }}
 QScrollArea#keys {{ border: 1px solid transparent; border-radius: {p(8)}; }}
 QScrollArea#keys:focus {{ border-color: {ACCENT_HI}; }}
@@ -103,6 +115,7 @@ QPushButton[armed="true"], QPushButton[primary="true"][armed="true"] {{
 QPushButton[armed="true"]:hover {{ background: {BAD}; border-color: {BAD}; }}
 QPushButton[small="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QPushButton[small="true"]:checked {{ border-color: {ACCENT}; color: {ACCENT_HI}; }}
+QPushButton[stepper="true"] {{ padding: 0; font-size: {p(13)}; font-weight: 600; border-radius: {p(5)}; }}
 QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(5)}; }}
 QPushButton[iconic="true"]:hover:!disabled {{ background: {TRACK}; border-color: {LINE}; }}
 QPushButton[iconic="true"]:focus {{ border-color: {ACCENT_HI}; }}
@@ -111,8 +124,10 @@ QPushButton[iconic="true"][armed="true"][compact="true"] {{ padding: {p(5)}; }}
 QPushButton[iconic="true"][mini="true"] {{ padding: {p(2)}; border-radius: {p(6)}; }}
 QPushButton[iconic="true"]:checked {{ background: {TRACK}; border-color: {ACCENT}; }}
 QFrame#logpanel {{ background: {CARD}; border-top: 1px solid {BORDER}; }}
-QPlainTextEdit#log {{ background: {BG}; border: 1px solid {BORDER}; font-family: "Cascadia Mono", "Consolas", monospace;
-                      font-size: {p(12)}; padding: {p(4)} {p(6)}; }}
+QListView#log {{ background: {BG}; border: 1px solid {BORDER}; border-radius: {p(10)}; padding: {p(4)} 0; font-size: {p(13)}; }}
+QLabel#logcount {{ color: {MUTED}; font-size: {p(11)}; padding: {p(1)} {p(8)}; background: {TRACK}; border-radius: {p(9)}; }}
+QFrame#segment[compact="true"] {{ border-radius: {p(8)}; }}
+QFrame#segment[compact="true"] QPushButton[seg="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; border-radius: {p(6)}; }}
 QPushButton#fold {{ background: transparent; border: none; color: {DIM}; font-size: {p(11)}; font-weight: 700;
                     letter-spacing: 0.8px; padding: {p(4)} 0; text-align: left; }}
 QPushButton#fold:hover {{ color: {FG}; }}

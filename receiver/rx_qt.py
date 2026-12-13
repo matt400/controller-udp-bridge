@@ -20,7 +20,7 @@ from typing import Any
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QHideEvent, QIcon, QKeySequence, QPixmap, QShortcut, QShowEvent
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QMenu, QScrollArea, QSplitter, QStackedWidget,
                                QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
 import rx_cnav
@@ -52,6 +52,7 @@ from rx_qt_log import LogPanel
 from rx_qt_mode import ModeSwitch
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
+from rx_qt_battery import ChargeBadge
 from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, tile_data
 from rx_qt_pad import PadView, drawing_kind
 from rx_qt_padcard import PadCard, n_changes
@@ -70,9 +71,13 @@ LIVE_MS, SLOW_MS, APPLY_MS = 33, 400, 150
 NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers the profile status
 
 
+WARM_DELAY_MS = 2500   # after startup, the settings form starts being built in the background (one tab per step)
+WARM_STEP_MS = 40      # the pause between two tabs: the window stays responsive while the form is made
+WARM_RETRY_MS = 15000  # a game is in front: try again later (the window is not worth any CPU then)
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
+MIN_TOP = 220          # the area above the log keeps at least this height [px at scale 1]; below its minimum it scrolls
 
 
 @cache
@@ -84,6 +89,31 @@ def make_icon(rgb: tuple[int, int, int]) -> QIcon:
         pm.loadFromData(icon_png(render_icon(rgb, size)))
         ic.addPixmap(pm)
     return ic
+
+
+
+class WorkScroll(QScrollArea):
+    """The scroll area above the log: as wide as its content needs (the window keeps its minimum width), short when needed.
+
+    Only the height gives way (down to MIN_TOP), so a short window scrolls the pad area instead of pushing the log out. On a
+    short screen (TV scale, a maximized window, the settings page) the log used to end up past the window edge, so opening
+    it looked like doing nothing.
+    """
+
+    def __init__(self, content: QWidget) -> None:
+        """Wrap ``content`` (the rail, the pad strip and the pages): vertical scrolling only, no frame."""
+        super().__init__()
+        self.setObjectName("worksc")
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(content)
+
+    def minimumSizeHint(self) -> QSize:
+        """The content's minimum width, MIN_TOP of height."""
+        w = self.widget()
+        width = w.minimumSizeHint().width() if w is not None else 0
+        return QSize(width + self.verticalScrollBar().sizeHint().width(), px(MIN_TOP))
 
 
 class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
@@ -98,6 +128,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     show_requested = Signal()             # the game was minimised from the pad (rx_minimize worker thread) - window to the front
     console_changed = Signal(bool)        # the console mode (the TV) switched on / off (rx_console worker thread) - the layout follows
     _settings_model: ConsoleSettings | None = None    # the settings window kept hidden for the Console layout's rows
+    settings_dlg: ConsoleSettings | None = None       # the settings page / window in use (made in the background or on opening)
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
 
     def __init__(self, settings: QSettings) -> None:
@@ -127,7 +158,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.panel_page: str | None = None     # the page of the side panel ("edit", "test", "details") or None when it is closed
         self._banner_sig, self._upd_notified, self._sender_stale, self._upd_pct, self._upd_run, self._upd_result = (
             None, None, None, 0, 0, None)
-        self.settings_dlg: ConsoleSettings | None = None   # the console mode settings window (created on first opening)
+        self._init_warm()
 
         self.apply_timer = QTimer(self)
         self.apply_timer.setSingleShot(True)
@@ -224,15 +255,17 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.split = QSplitter(Qt.Orientation.Vertical)
         self.split.setChildrenCollapsible(False)
         self.split.setHandleWidth(px(4))
-        self.split.addWidget(main)
+        top = WorkScroll(main)
+        self.split.addWidget(top)
         self.split.addWidget(self.log_panel)
         self.split.setStretchFactor(0, 1)
         self.log_panel.setMinimumHeight(px(120))
         outer.addWidget(self.split, 1)
-        self.bt_drawer = BtDrawer(root)          # slides in over the window from the right (the Bluetooth icon in the side menu)
+        self.bt_drawer = BtDrawer(root)          # slides out of the side menu over the window (its Bluetooth icon)
         self.keys_drawer = KeysDrawer(root)      # the list of pad shortcuts (the pad icon in the side menu)
         self.drawers = {self.bt_drawer: self.bt_btn, self.keys_drawer: self.keys_btn}
         for d in self.drawers:
+            d.set_anchor(self.side)              # next to the icons: the shortest way for the pointer
             d.opened.connect(lambda on, d=d: self._drawer_opened(d, on))
         self.profile_bar.form_host = root        # the new-profile form floats over the window
         self._mode_stack(root)
@@ -262,9 +295,14 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         row.addWidget(self.version_lbl)
         self.pad_hint = label(_("Kliknij część pada, aby ją zremapować."), "dim")
         self.pad_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)     # the stage under it stays clickable
+        self.charge_badge = ChargeBadge()        # top right: the shown pad is on the cable
         over = QVBoxLayout(stage)               # the stage paints itself; this layout only keeps the boxes in their corners
         over.setContentsMargins(px(16), px(14), px(16), px(10))
-        over.addWidget(box, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        top = QHBoxLayout()
+        top.addWidget(box, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        top.addStretch(1)
+        top.addWidget(self.charge_badge, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        over.addLayout(top)
         over.addStretch(1)
         over.addWidget(self.pad_hint, 0, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
 
@@ -701,10 +739,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             dlg.deleteLater()
             self.settings_dlg = dlg = None
         if dlg is None:
-            self.settings_dlg = dlg = self._new_settings(embedded)
-            if embedded:
-                dlg.dismissed.connect(self.close_settings)
-                self.main_stack.addWidget(dlg)
+            dlg = self._take_settings("page" if embedded else "window")
         dlg.present()
         if embedded:
             if self.diag_btn.isChecked():
@@ -712,20 +747,94 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.main_stack.setCurrentWidget(dlg)
             self.settings_btn.setChecked(True)
 
-    def _new_settings(self, embedded: bool) -> ConsoleSettings:
+    def _new_settings(self, embedded: bool, lazy: bool = False) -> ConsoleSettings:
         """A settings window wired to this window (saving restarts the receiver when something needs it)."""
-        dlg = ConsoleSettings(self, embedded=embedded)
+        dlg = ConsoleSettings(self, embedded=embedded, lazy=lazy)
         dlg.saved.connect(self.restart)
         dlg.elevate.connect(lambda: self.restart(admin=True))
         dlg.restart.connect(self.restart)
         dlg.applied.connect(self.slow_tick)
         return dlg
 
+    def _init_warm(self) -> None:
+        """The settings forms: the one in use, the one built in the background for its use, and the build's one timer.
+
+        The build starts a little after startup (see warm_settings).
+        """
+        self.settings_dlg = None
+        self._warming: tuple[str, ConsoleSettings] | None = None
+        self._warm_timer = QTimer(self, singleShot=True)    # one timer: a second warm_settings call restarts it, never doubles it
+        self._warm_timer.timeout.connect(self.warm_settings)
+        self._warm_timer.start(WARM_DELAY_MS)
+
+    def _warm_kind(self) -> str:
+        """Which settings form the window will need next: the Console layout's model, the page (PC) or the window (full screen)."""
+        if self.ui_mode == "console":
+            return "model"
+        return "window" if self.fullscreen() else "page"
+
+    def _has_settings(self, kind: str) -> bool:
+        """Whether the form for ``kind`` is already made."""
+        if kind == "model":
+            return self._settings_model is not None
+        dlg = self.settings_dlg
+        return dlg is not None and dlg.embedded == (kind == "page")
+
+    def warm_settings(self) -> None:
+        """Build the settings form the window will need, one tab per call, chained on a short timer while nothing happens.
+
+        The whole form at once is over a second of widgets on a slow PC - the window froze on the first opening. In steps,
+        nobody notices, and opening is instant. Never while a game is in front; a layout change (PC / Console / full
+        screen) switches to the form that layout needs.
+        """
+        kind = self._warm_kind()
+        if self._has_settings(kind):
+            self._drop_warming()                # a form for another layout is no longer needed
+            return
+        if rx_games.in_game():
+            self._warm_timer.start(WARM_RETRY_MS)
+            return
+        if self._warming is None or self._warming[0] != kind:
+            self._drop_warming()
+            self._warming = (kind, self._new_settings(kind != "window", lazy=True))
+        if self._warming[1].build_next():
+            self._warm_timer.start(WARM_STEP_MS)
+        else:
+            self._take_settings(kind)
+
+    def _drop_warming(self) -> None:
+        """Throw away a half-built form that is no longer the one needed."""
+        if self._warming is not None:
+            self._warming[1].deleteLater()
+            self._warming = None
+
+    def _take_settings(self, kind: str) -> ConsoleSettings:
+        """The form for ``kind``: the background one (finished now if needed - with a busy cursor) or a new one; then put in place."""
+        if self._warming is not None and self._warming[0] == kind:
+            dlg = self._warming[1]
+            self._warming = None
+        else:
+            dlg = self._new_settings(kind != "window", lazy=True)
+        if not dlg.built():
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                dlg.finish()
+            finally:
+                QApplication.restoreOverrideCursor()
+        if kind == "model":
+            self._settings_model = dlg
+            dlg.hide()                          # explicitly hidden: showing the main window again must not reveal it
+        else:
+            self.settings_dlg = dlg
+            if dlg.embedded:
+                dlg.dismissed.connect(self.close_settings)
+                self.main_stack.addWidget(dlg)
+        return dlg
+
     def settings_model(self) -> ConsoleSettings:
         """The settings window the Console layout reads and writes: the page form, made on first use and kept hidden."""
         if self._settings_model is None:
-            self._settings_model = self._new_settings(True)
-            self._settings_model.hide()         # explicitly hidden: showing the main window again must not reveal it
+            return self._take_settings("model")
         return self._settings_model
 
     def settings_model_or_none(self) -> ConsoleSettings | None:
@@ -745,7 +854,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.open_settings()
 
     def _sender_label(self, online: bool, build: tuple[Any, ...] | None, batt: tuple[int, bool] | None = None) -> None:
-        """"● Sender online (87%) · a1b2c3d"; a different version than the receiver -> yellow and a hint to update.
+        """"● Sender online · a1b2c3d" (+ the battery glyph); a different version than the receiver -> yellow and a hint to update.
 
         `batt` = (percent, charging) of the sender device's own battery, None when it has none (a Raspberry Pi): the pill
         then shows no percentage and no charge fill.
@@ -759,9 +868,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             return
         src = S.peer[0] if S.peer else ""
         mine = rx_update.version()[0]
-        text = _("●  Nadajnik online")                 # the address is in the tooltip - the text fits at 1000 px
-        if batt:
-            text += f" ({batt[0]}%)"
+        text = _("●  Nadajnik online")                 # the address is in the tooltip; the battery is the pill's own glyph
         if build and build[0]:
             text += f"  ·  {build[0]}"
         stale = bool(build and build[0] and mine and build[0] != mine)
@@ -1199,6 +1306,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         measure = self.isVisible()               # a window in the tray does not compute the latency medians
         for slot in self.strip.shown:
             self.strip.tiles[slot].set_data(tile_data(slot, now, measure))
+        shown = tile_data(self.ed.slot, now, False)
+        self.charge_badge.set_state(shown.pct, shown.charging and self.view != "test")   # the Test view's small stage: no room
         if self.ui_mode == "console" and measure:
             self.cshell.refresh(now)
         return low_any, tips
