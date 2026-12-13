@@ -7,25 +7,25 @@ The panels read and change the Editor (rx_editor) and tell the window with the `
 (the window refreshes the badges and the status, and sends the profile to the pad after a short delay).
 """
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 
 from PySide6.QtCore import QStringListModel, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QStackedWidget, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 
 import rx_buttons as B
 import rx_fbcfg
 import rx_status as ST
 from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX
 from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
-from rx_editor import GYRO_MODES, L3_OF, SHORT, STICK_NAME, STICK_OF, Editor, level_text
+from rx_editor import GYRO_MODES, L3_OF, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
 from rx_qt_style import px, set_prop
 import rx_qt_tokens as T
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
-from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left, plain_tip,
-                           setting_row)
+from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left,
+                           plain_tip, setting_row)
 
 NONE = "__none"
 # trigger effect mode -> (name, tooltip); "inherit" only in a game profile
@@ -77,15 +77,52 @@ def scrolled(widget: QWidget) -> QScrollArea:
     return sa
 
 
+QUICK_SHORT: Final = {"auto": "Jak pad", "ds5": "PS", "x360": "Xbox"}      # the cycle button's label (translated where shown)
+
+
+class VpadCycle(QPushButton):
+    """The quick virtual pad switch as one button: it shows the kind in use and a click moves to the next one.
+
+    Three segments would not fit the narrow stage next to the editor panel, so the bar keeps one small button; the cycle
+    order is ``QUICK_VPAD`` (like the pad -> PlayStation -> Xbox -> ...).
+    """
+
+    changed = Signal(str)
+
+    def __init__(self) -> None:
+        """Start on "like the pad"."""
+        super().__init__()
+        self.setProperty("small", True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.kind = QUICK_VPAD[0]
+        self.set(self.kind)
+        self.clicked.connect(self._next)
+
+    def set(self, kind: str) -> None:
+        """Show ``kind`` without emitting."""
+        self.kind = kind if kind in QUICK_VPAD else QUICK_VPAD[0]
+        self.setText(_(QUICK_SHORT[self.kind]))
+
+    def _next(self) -> None:
+        """Move to the next kind and tell the owner."""
+        self.set(QUICK_VPAD[(QUICK_VPAD.index(self.kind) + 1) % len(QUICK_VPAD)])
+        self.changed.emit(self.kind)
+
+
 class ProfileBar(QWidget):
     """The pad's profile list (default + games), a new game profile and deleting."""
 
     selected = Signal(str)            # the key of the chosen profile
     create = Signal(str, bool)        # (program name, start from the current settings)
     delete = Signal()
+    vpad_picked = Signal(str)         # the quick virtual pad switch: "auto" / "ds5" / "x360"
 
     def __init__(self) -> None:
-        """Build one row: the profile combo, "+ Profile for a game" and delete; the new-profile form pops up over the window."""
+        """Build one row: the profile combo, the quick Xbox / PlayStation switch, "+ Profile for a game" and delete.
+
+        The new-profile form pops up over the window.
+        """
         super().__init__()
         self._sig: tuple[tuple[str, str, bool], ...] | None = None
         self.recent: list[str] = []
@@ -103,11 +140,21 @@ class ProfileBar(QWidget):
         self.add.clicked.connect(self._open_new)
         self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True)
         self.remove.confirmed.connect(self.delete)
+        self.vpad = VpadCycle()
+        self.vpad.setToolTip(_("Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
+                               "Klik przełącza po kolei. Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), "
+                               "gdy touchpad nie jest myszką."))
+        self.vpad.changed.connect(self.vpad_picked)
         row.addWidget(self.combo)
+        row.addWidget(self.vpad)
         row.addWidget(self.add)
         row.addWidget(self.remove)
         self.info = ""                              # the profile's state line, shown as the combo's tooltip
 
+        self._build_form()
+
+    def _build_form(self) -> None:
+        """The new-profile form: a program name with completion, "start from the current settings", Create / Cancel."""
         self.form = QFrame()
         self.form.setObjectName("row")
         fl = QVBoxLayout(self.form)
@@ -137,8 +184,12 @@ class ProfileBar(QWidget):
         fl.addLayout(btns)
         self.form.hide()
 
-    def reload(self, profiles: list[tuple[str, str, bool]], key: str, info: str, recent: list[str]) -> None:
-        """Profiles = [(key, name, in use)]; the list is rebuilt only when it changed (an open one is not closed)."""
+    def reload(self, profiles: list[tuple[str, str, bool]], key: str, info: str, recent: list[str], vpad: str = "auto") -> None:
+        """Profiles = [(key, name, in use)]; the list is rebuilt only when it changed (an open one is not closed).
+
+        vpad: the quick switch's state for the profile shown (Editor.quick_vpad).
+        """
+        self.vpad.set(vpad)
         sig = tuple(profiles)
         if sig != self._sig:
             self._sig = sig
@@ -504,17 +555,18 @@ class RumblePage(QWidget):
             row.changed.connect(lambda v, n=name: self._set_feedback(n, v))
             lay.addWidget(row)
         lay.addWidget(label(_("WIRTUALNY PAD"), "h2"))
-        self.xbox = Combo([("auto", _("Jak fizyczny pad")), ("x360", _("Xbox 360"))])
-        self.xbox.changed.connect(self._set_xbox)
-        lay.addWidget(setting_row(_("Gra widzi pada jako"), self.xbox, _(
+        self.vpad = Combo()                     # the choices depend on the profile (a game profile can also inherit): see refresh
+        self.vpad.changed.connect(self._set_vpad)
+        lay.addWidget(setting_row(_("Gra widzi pada jako"), self.vpad, _(
             "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
             "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
-            "jest na wierzchu, i trzyma go do jej zamknięcia.")))
+            "jest na wierzchu, i trzyma go do jej zamknięcia. DualSense lub DualShock 4 ustawiają ten rodzaj niezależnie "
+            "od trzymanego pada.")))
         lay.addStretch(1)
 
-    def _set_xbox(self, value: str) -> None:
+    def _set_vpad(self, value: str) -> None:
         """The virtual pad kind of this profile."""
-        self.ed.set_xbox_pad(value == "x360")
+        self.ed.set_vpad_kind(None if value == "inherit" else value)
         self.edited.emit()
 
     def _set_feedback(self, name: str, value: int | None) -> None:
@@ -557,7 +609,9 @@ class RumblePage(QWidget):
                              _("Bez „własnej” wartości działa ustawienie z Ustawień (Haptyka i głośnik). Profile gier mogą "
                                "je zmienić na czas gry."))
         self._show_feedback()
-        self.xbox.set_data("x360" if self.ed.xbox_pad() else "auto")
+        self.vpad.set_items([*([("inherit", _("Jak w profilu pada"))] if game else []), ("auto", _("Jak fizyczny pad")),
+                             *((k, n) for k, n in B.VPAD_NAMES.items())])
+        self.vpad.set_data(self.ed.vpad_kind() or ("inherit" if game else "auto"))
 
     def update_caps(self) -> None:
         """A warning when this pad's sender will not apply the rumble (every 400 ms from the window - a cheap read)."""

@@ -1,0 +1,48 @@
+"""Window: the quick Xbox / PlayStation switch is in the profile bar (PC) and among the pad's rows (Console), and saves at once."""
+import sys, os
+sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from rxenv import *
+from PySide6.QtTest import QTest
+
+C.cfg["tray"] = False
+C.CONSOLE_PATH = os.path.join(TMP, "console.json")
+import rx_audio, rx_console, rx_qt, rx_qt_cpages as pages
+from proto import T_IDENT
+from rx_console import Console, ConsoleConfig
+from chk import check
+
+pump = lambda ms=40: QTest.qWait(ms)
+rx_audio.list_outputs = lambda: [("1", "Speakers")]
+rx_console.ctl = Console(ConsoleConfig())
+F.pulse = lambda i, kind: None
+feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:0f"); state(0)
+win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 760); win.show(); pump(120)
+win.slow_tick(); pump()
+base = S.profile_key(0)
+bar = win.profile_bar
+
+check(bar.vpad.kind == "auto", "the profile bar has the quick switch")
+check(bar.vpad.text() != "Xbox", "it starts on 'like the pad'")
+bar.vpad.click(); bar.vpad.click(); pump()
+check(S.vpad_kind[0] == "x360", "two clicks reach Xbox: the virtual pad asks for it")
+check(store.get_saved(base).get("vpad") == "x360", "and it is saved, not only applied")
+win.slow_tick(); pump()
+check(bar.vpad.kind == "x360" and "Xbox" in bar.vpad.text(), "the switch shows it")
+S.quick_vpad(0, "auto")                         # the pad shortcut changes it behind the window's back
+win.slow_tick(); pump()
+check(bar.vpad.kind == "auto", "the switch follows the shortcut")
+
+# ---------- Console ----------
+rows = pages._pad_rows(win, 0)
+row = next(r for r in rows if r.text == "Gra widzi pada jako")
+check(row.kind == "value" and row.value == "Jak pad" and row.adj is not None, "the pad's rows have the switch first")
+row.adj(1)
+check(S.vpad_kind[0] == "ds5", "› : PlayStation")
+row.adj(1)
+check(S.vpad_kind[0] == "x360", "› : Xbox")
+row.adj(1)
+check(S.vpad_kind[0] is None, "› : wraps back to like the pad")
+row.adj(-1)
+check(S.vpad_kind[0] == "x360", "‹ goes back")
+print("done")

@@ -40,7 +40,7 @@ import rx_status as ST
 import rx_testmode
 import rx_winapi as W
 from rx_config import C
-from rx_editor import Editor
+from rx_editor import QUICK_VPAD, Editor
 from rx_icon import ICON_LOW, ICON_OK, icon_png, render_icon
 from rx_qt_access import AccessPanel
 from rx_qt_bt import BtDrawer, indicator_button
@@ -488,6 +488,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.profile_bar.selected.connect(self.on_profile)
         self.profile_bar.create.connect(self.on_create)
         self.profile_bar.delete.connect(self.on_delete)
+        self.profile_bar.vpad_picked.connect(self.on_vpad)
         self.chips = RemapChips()
         self.chips.picked.connect(self.on_part)
         self.seg = Segmented([(k, _(t)) for k, t in VIEWS])
@@ -1092,6 +1093,15 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.refresh_all()
         self.note(("✓ " if ok else "") + msg, "ok" if ok else "bad")
 
+    def on_vpad(self, choice: str) -> None:
+        """The quick virtual pad switch (profile bar, Console): set it on the edited profile and save it at once."""
+        self.ed.set_vpad_kind(choice)
+        self.do_apply(True)
+
+    def cycle_vpad(self, step: int) -> None:
+        """The quick switch one step further (Console: a button): Like the pad -> PlayStation -> Xbox -> ..."""
+        self.on_vpad(QUICK_VPAD[(QUICK_VPAD.index(self.ed.quick_vpad()) + step) % len(QUICK_VPAD)])
+
     def on_edit(self) -> None:
         """A change from a panel: refresh the badges and the list of changes; it reaches the pad after a short delay.
 
@@ -1175,10 +1185,10 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         The 400 ms pass calls this all the time; the widgets are touched only when something they show changed (force: after
         an edit, when the combo may have been changed by the user).
         """
-        state = (tuple(self.ed.profiles()), self.ed.key, self.ed.info(), tuple(rx_games.recent))
+        state = (tuple(self.ed.profiles()), self.ed.key, self.ed.info(), tuple(rx_games.recent), self.ed.quick_vpad())
         if force or state != self._bar_state:
             self._bar_state = state
-            self.profile_bar.reload(list(state[0]), state[1], state[2], list(state[3]))
+            self.profile_bar.reload(list(state[0]), state[1], state[2], list(state[3]), state[4])
 
     def update_changes(self) -> None:
         """Refresh the list of changes and the tab title with their count."""

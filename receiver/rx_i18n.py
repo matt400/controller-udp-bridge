@@ -77,6 +77,22 @@ EN: Final[dict[str, str]] = {
     "Pad nie jest połączony": "The pad is not connected",
     "Pad nie jest połączony - nie ma czym przypisać.": "The pad is not connected - nothing to bind with.",
     "Brak pada do edycji.": "There is no pad to edit.",
+    "Typ wirtualnego pada: Xbox / jak pad (PS + ↑ / ↓)": "Virtual pad kind: Xbox / like the pad (PS + ↑ / ↓)",
+    "Bez myszy touchpada: wirtualny pad Xbox 360 w bieżącym profilu": "Touchpad mouse off: virtual Xbox 360 pad in the current profile",
+    "Bez myszy touchpada: wirtualny pad jak fizyczny w bieżącym profilu":
+        "Touchpad mouse off: virtual pad like the physical one in the current profile",
+    "jak fizyczny pad": "like the physical pad",
+    "Jak pad": "Like the pad",
+    "Gra widzi pada jako: {kind}": "The game sees the pad as: {kind}",
+    "Typ pada: {kind}": "Pad type: {kind}",
+    "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. Klik przełącza po kolei. "
+    "Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), gdy touchpad nie jest myszką.":
+        "Which pad the game takes this profile for: the one held, PlayStation (DualSense) or Xbox 360. A click cycles them. Saved at once. "
+        "Pad shortcut: PS + ↑ (Xbox) / ↓ (like the pad) while the touchpad is not the mouse.",
+    "Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które nie znają PlayStation). "
+    "Zapisuje się od razu. Skrót: PS + ↑ / ↓.":
+        "For this profile: the pad you hold, PlayStation or Xbox 360 (games that do not know PlayStation). "
+        "Saved at once. Shortcut: PS + ↑ / ↓.",
     "Pakiety do PC: {v} / s": "Packets to the PC: {v} / s",
     "Pakiety stanu: {n:.0f} / s": "State packets: {n:.0f} / s",
     "Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.":
@@ -175,13 +191,15 @@ EN: Final[dict[str, str]] = {
     "Jak fizyczny pad": "Like the physical pad",
     "Xbox 360": "Xbox 360",
     "Gra widzi pada jako": "The game sees the pad as",
-    "Wirtualny pad: Xbox 360": "Virtual pad: Xbox 360",
+    "Wirtualny pad: {kind}": "Virtual pad: {kind}",
     "Xbox 360 dla gier, które nie obsługują pada PlayStation (np. A Way Out): gra czyta wtedy pada wprost, z remapem, "
     "bez Steam Input. Nie ma wtedy efektów spustów, haptyki ani głośnika pada. Odbiornik przełącza pada, gdy gra "
-    "jest na wierzchu, i trzyma go do jej zamknięcia.":
+    "jest na wierzchu, i trzyma go do jej zamknięcia. DualSense lub DualShock 4 ustawiają ten rodzaj niezależnie "
+    "od trzymanego pada.":
         "Xbox 360 for games that do not support a PlayStation pad (e.g. A Way Out): the game then reads the pad directly, "
         "with the remap, without Steam Input. There are no trigger effects, haptics or pad speaker then. The receiver "
-        "switches the pad when the game comes to the front and keeps it until the game exits.",
+        "switches the pad when the game comes to the front and keeps it until the game exits. DualSense or DualShock 4 "
+        "fix that kind whatever pad is held.",
     "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
         "The self-test needs pairing with the sender (Settings \u2192 Security).",
     "Próba": "Test",
