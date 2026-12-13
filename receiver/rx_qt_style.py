@@ -111,8 +111,10 @@ QPushButton[iconic="true"][armed="true"][compact="true"] {{ padding: {p(5)}; }}
 QPushButton[iconic="true"][mini="true"] {{ padding: {p(2)}; border-radius: {p(6)}; }}
 QPushButton[iconic="true"]:checked {{ background: {TRACK}; border-color: {ACCENT}; }}
 QFrame#logpanel {{ background: {CARD}; border-top: 1px solid {BORDER}; }}
-QPlainTextEdit#log {{ background: {BG}; border: 1px solid {BORDER}; font-family: "Cascadia Mono", "Consolas", monospace;
-                      font-size: {p(12)}; padding: {p(4)} {p(6)}; }}
+QListView#log {{ background: {BG}; border: 1px solid {BORDER}; border-radius: {p(10)}; padding: {p(4)} 0; font-size: {p(13)}; }}
+QLabel#logcount {{ color: {MUTED}; font-size: {p(11)}; padding: {p(1)} {p(8)}; background: {TRACK}; border-radius: {p(9)}; }}
+QFrame#segment[compact="true"] {{ border-radius: {p(8)}; }}
+QFrame#segment[compact="true"] QPushButton[seg="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; border-radius: {p(6)}; }}
 QPushButton#fold {{ background: transparent; border: none; color: {DIM}; font-size: {p(11)}; font-weight: 700;
                     letter-spacing: 0.8px; padding: {p(4)} 0; text-align: left; }}
 QPushButton#fold:hover {{ color: {FG}; }}

@@ -51,10 +51,10 @@ ev.error("boom")
 win.log_panel.tick()
 lines = win.log_panel.view.toPlainText().splitlines()
 assert [x for x in lines if x][-4:] and "first" in lines[0] and "boom" in lines[-1], lines
-assert win.log_panel.view.document().blockCount() == len(lines), "each entry must be its own paragraph"
+assert win.log_panel.view.log_model.rowCount() == len(lines), "each entry must be its own row"
 ev.info("later"); win.log_panel.tick()
 assert win.log_panel.view.toPlainText().splitlines()[-1].endswith("later")
-ok("log: one-block append keeps order and paragraphs")
+ok("log: a burst is appended in order, one row per entry")
 
 # ---------- settings window: audio listing in a thread, stale results dropped ----------
 win.open_settings() if hasattr(win, "open_settings") else None
