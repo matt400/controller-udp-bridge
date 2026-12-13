@@ -38,6 +38,7 @@ import rx_qt_tokens as T
 import rx_state as S
 from rx_i18n import _
 from rx_qt_cpages import Cat, Row
+from rx_qt_ctext import TextEditor
 from rx_qt_home import PadStrip, animated, tile_data
 from rx_editor import L3_OF, QUICK_VPAD_NAMES, STICK_OF
 from rx_qt_pad import NAV_ORDER
@@ -54,6 +55,7 @@ WARM_MS: Final = 1500                      # after the Console layout shows, the
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
 FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
 GRID_COLS: Final = 4
+LIST_ROWS: Final = 5                       # a list's text editor covers this many rows
 INPUT_EVENTS: Final = frozenset({QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress})
 TONES: Final = {"ok": T.OK, "warn": T.WARN, "bad": T.BAD}
 DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right": (1, 0), "dpad_right": (1, 0),
@@ -167,6 +169,12 @@ class RowList(QWidget):
         """A new height changes how many rows fit."""
         super().resizeEvent(e)
         self._scroll()
+
+    def row_rect(self, i: int, rows: int = 1) -> QRectF:
+        """Where row i is drawn (``rows`` > 1: that many row steps from it, cut at the bottom of the list)."""
+        top = (i - self.top) * px(STEP)
+        height = min(px(STEP) * rows - px(STEP - ROW_H), self.height() - top)
+        return QRectF(0, top, self._width(), max(px(ROW_H), height))
 
     def _index_at(self, y: float) -> int | None:
         """The row under a y coordinate, or None."""
@@ -328,7 +336,7 @@ class RowList(QWidget):
         """A control the pad cannot work now (its widget is disabled): drawn faint."""
         if row.kind == "value":
             return row.adj is None
-        return row.kind in ("toggle", "button", "pick") and row.act is None
+        return row.kind in ("toggle", "button", "pick", "text") and row.act is None
 
     def _row(self, p: QPainter, i: int, r: QRectF) -> None:
         """One row in its kind's look; the selected one is filled and carries an accent bar, with the pad focus a thick white outline."""
@@ -358,7 +366,7 @@ class RowList(QWidget):
         elif row.kind == "toggle":
             self._switch(p, r, row.on)
             self._caption(p, r.adjusted(px(22), 0, -px(150), 0), text, colour, True)
-        elif row.kind in ("value", "pick"):
+        elif row.kind in ("value", "pick", "text"):
             chip = self._chip(p, r, row, on)
             self._caption(p, r.adjusted(px(22), 0, -(r.right() - chip.left()) - px(12), 0), text, colour, True)
         else:
@@ -1002,6 +1010,7 @@ class ConsoleShell(QWidget):
         self.right_stack = QStackedWidget()
         self.row_list = RowList()
         self.row_list.clicked.connect(lambda _i: self.activate())
+        self.text_edit = TextEditor(self.row_list, self._text_done)
         self.grid = PadGrid()
         self.grid.clicked.connect(self._grid_clicked)
         self.right_stack.addWidget(self.row_list)
@@ -1193,6 +1202,8 @@ class ConsoleShell(QWidget):
             return _("{cross} dwa razy w ciągu {s} s: to wymaga potwierdzenia.").format(cross=g["cross"], s=round(CONFIRM_S))
         if row.kind == "pick":
             return _("{cross}, a potem naciśnij przycisk na padzie.").format(cross=g["cross"])
+        if row.kind == "text":
+            return _("{cross} otwiera pole do wpisania tekstu (z klawiaturą ekranową w trybie konsoli).").format(cross=g["cross"])
         return _("{cross} wykonuje akcję.").format(cross=g["cross"]) if row.kind == "button" else ""
 
     @staticmethod
@@ -1351,6 +1362,8 @@ class ConsoleShell(QWidget):
     def _tab_hints(self, g: dict[str, str]) -> list[tuple[str, str]]:
         """The hints of the tabs screen: only what the selected row (or category) answers to, then the tab and pad buttons."""
         cat, row = self.cat(), self.row_list.current()
+        if self.text_edit.is_open:
+            return [(g["cross"], _("Klawiatura")), (g["circle"], _("Gotowe"))]
         if self.focus == "cats":
             hints = [(g["cross"], _("Otwórz")), (g["circle"], _("Wstecz"))]
         else:
@@ -1362,6 +1375,8 @@ class ConsoleShell(QWidget):
                     hints.append((g["cross"], _("Przełącz")))
                 elif row.kind in ("button", "pick"):
                     hints.append((g["cross"], _("Wykonaj")))
+                elif row.kind == "text":
+                    hints.append((g["cross"], _("Edytuj")))
             hints.append((g["circle"], _("Do listy")))
             if cat is not None and cat.reset is not None:
                 hints.append((g["square"], _("Resetuj")))
@@ -1431,6 +1446,9 @@ class ConsoleShell(QWidget):
                 self._cancel_card()        # Escape, or the pad's circle during a calibration (while pairing the pad never gets here)
             return
         self.set_source("pad")
+        if self.text_edit.is_open and self.text_edit.pad_input(name):
+            self._footer()
+            return                         # cross: the keyboard again; circle: the editing ended
         if name in ("l2", "r2"):
             self.win.nav.step_pad(-1 if name == "l2" else 1)
             self.refresh(time.monotonic())
@@ -1622,6 +1640,8 @@ class ConsoleShell(QWidget):
 
     def activate(self) -> None:
         """Cross / a click: enter the right column from the categories, or act on the selected row."""
+        if self.text_edit.is_open:
+            self.text_edit.finish()         # a click elsewhere while typing: the text is kept first
         if self.focus == "cats":
             self._enter_rows()
             return
@@ -1632,6 +1652,9 @@ class ConsoleShell(QWidget):
         row = self.row_list.current()
         if row is None or row.act is None:
             return
+        if row.kind == "text":
+            self._edit_text(row)
+            return
         now = time.monotonic()
         if row.confirm and not (self.row_list.armed == row.text and now <= self.armed_until):
             self.row_list.armed, self.armed_until = row.text, now + CONFIRM_S
@@ -1640,6 +1663,18 @@ class ConsoleShell(QWidget):
         self.row_list.armed = None
         row.act()
         self.refresh(now)
+
+    def _edit_text(self, row: Row) -> None:
+        """Cross / a click on a text row: the editor over it, with the on-screen keyboard (rx_qt_ctext)."""
+        rl = self.row_list
+        if row.field is None or not self.text_edit.open(row.field, rl.row_rect(rl.sel), rl.row_rect(rl.sel, LIST_ROWS), row.act):
+            return
+        self._footer()
+
+    def _text_done(self) -> None:
+        """The editor closed: the shell takes the keyboard focus back and shows the new text."""
+        self.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.refresh(time.monotonic())
 
     def _cat_clicked(self, _i: int) -> None:
         """A mouse click on a category: show it and enter it."""

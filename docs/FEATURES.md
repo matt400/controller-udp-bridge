@@ -286,6 +286,13 @@
 
   **It does not work in the Start menu:** the menu is drawn over the keyboard.
 
+  **In the receiver window** (PC and Console layout, console mode on) it works for every text box, number fields
+  included. Like on a console it opens only on purpose: a click into the box (the touchpad too) opens it at once; a box
+  reached with the D-pad only after **Cross** on it, so walking the settings with the D-pad never stops on a keyboard
+  (on a number field ← / → still change the value). In the Console layout a text row opens an editor over itself; the
+  text goes into the setting on Enter (**Options**) or when the keyboard is closed with **○**, Options on the row list
+  saves as usual. The receiver's own fields are taken from Qt, not UI Automation, which used to hang the desktop there.
+
   Characters are sent as Unicode (Polish letters without changing the keyboard layout); nothing is sent when the focus
   moved to another field or window in the meantime. Typed text is never logged or shown (password fields included).
   Master only by default (Settings → Master → "On-screen keyboard"), never without pairing; off in Settings → Console

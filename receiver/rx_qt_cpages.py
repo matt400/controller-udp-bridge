@@ -35,6 +35,8 @@ from rx_qt_bt import ACTION, ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
 from rx_qt_home import tile_data
 
 if TYPE_CHECKING:
+    from PySide6.QtWidgets import QWidget
+
     from rx_qt import MainWindow
 
 TABS: Final = ("pad", "pads", "settings", "diag", "bt", "keys", "log", "system")
@@ -50,7 +52,10 @@ def tab_names() -> tuple[str, ...]:
 
 @dataclass(slots=True)
 class Row:
-    """One row of the column: kind info (text only), title (a group heading), button, toggle, value, or pick (a chosen value + button)."""
+    """One row of the column: info (text only), title (a heading), button, toggle, value, pick (a value + button) or text.
+
+    A text row is a text box of the settings: its text in a chip, cross types into it.
+    """
 
     kind: str
     text: str
@@ -69,6 +74,7 @@ class Row:
     chip: str = ""                   # device: its state ("connected"), coloured by ``tone``
     meta: str = ""                   # device: the second line (address, signal)
     bars: int = -1                   # device: signal bars 0-4, -1 = none
+    field: QWidget | None = None     # text: the settings window's text box the row edits (not part of sig: the value is)
 
     def focusable(self) -> bool:
         """Info lines, shortcuts, headings and charts are skipped by the selection."""

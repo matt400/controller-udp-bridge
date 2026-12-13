@@ -11,6 +11,8 @@ network thread.
             CLOSE_AFTER_S the UIA objects are released too
   own window  the receiver's own window in the foreground is recognised from the window handle, without UIA: a UIA client
             reading its own process waits on its own window thread (Qt, the UIA provider), which Microsoft warns can deadlock
+            (it froze the desktop and the pad's cursor). Its fields come from Qt instead (own_focus: rx_qt_osk_own publishes
+            the armed field as a ready FocusInfo), so this thread never touches the window's widgets either
 
 What it decides is rx_osk_rules' (verdict + FocusTracker); the result goes to on_change (the window connects a Qt signal
 there: never a direct call into Qt from this thread). UIA timeouts (IUIAutomation2) keep a hung target program from
@@ -70,13 +72,16 @@ class FocusWatch:
 
     def __init__(self, factory: ReaderFactory, on_change: Callable[[Target], None] | None = None,
                  is_active: Callable[[], bool] = active, own_foreground: Callable[[], bool] | None = None,
-                 cursor: Callable[[], tuple[int, int]] | None = None) -> None:
+                 cursor: Callable[[], tuple[int, int]] | None = None,
+                 own_focus: Callable[[], FocusInfo | None] | None = None) -> None:
         """Set up the watch.
 
         factory builds the reader on the thread; on_change gets a snapshot of the target after every change (on this thread:
-        the window connects a Qt signal's emit, nothing else may be done there).
+        the window connects a Qt signal's emit, nothing else may be done there); own_focus gives the receiver's own armed text
+        field while its window is in front (settable later: the window installs it; None = never a field there).
         """
         self.factory, self.on_change, self.is_active = factory, on_change, is_active
+        self.own_focus = own_focus
         self.own_foreground = own_foreground or self._own_foreground
         self.cursor = cursor or W.cursor_pos
         self._clicked = False                 # a pad click since the last pass (it may reopen a keyboard closed by hand)
@@ -123,7 +128,8 @@ class FocusWatch:
         debug = bool(getattr(C, "OSK_DEBUG", False))
         t0 = time.perf_counter()
         if self.own_foreground():             # the receiver's own window: no UIA call into our own process
-            info, ok, why = None, False, "own window"
+            info = self.own_focus() if self.own_focus is not None else None
+            ok, why = verdict(info, 0) if info is not None else (False, "own window")
         else:
             info = self._read(reader, debug)
             ok, why = verdict(info, self.own_pid)
