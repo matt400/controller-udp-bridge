@@ -37,7 +37,7 @@ import rx_state as S
 from rx_i18n import _
 from rx_qt_cpages import Cat, Row
 from rx_qt_home import PadStrip, tile_data
-from rx_editor import L3_OF
+from rx_editor import L3_OF, STICK_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import LEVEL, px
 
@@ -1451,9 +1451,15 @@ class ConsoleShell(QWidget):
         elif name == "cross":
             self.begin_assign()
         elif name == "square":
-            self.win.ed.clear_button(self._src())
+            phys = STICK_OF.get(self.win.part or "")
+            if phys is not None and self.win.ed.sticks_swapped():
+                self.win.ed.set_stick_target(phys, phys)        # a stick's remap here is the stick swap (confirm_assign)
+            else:
+                self.win.ed.clear_button(self._src())
             self.win.on_edit()
         elif name == "triangle":
+            if self.win.ed.sticks_swapped():
+                self.win.ed.set_stick_target("left", "left")
             for src in list(self.win.ed.prof["buttons"]):
                 self.win.ed.clear_button(src)
             self.win.on_edit()
@@ -1511,8 +1517,20 @@ class ConsoleShell(QWidget):
             self._set_cand(nxt)
 
     def confirm_assign(self) -> None:
-        """Step 2 -> 1: the candidate becomes what the button acts as."""
-        self.win.ed.set_button(self._src(), self.cand or None)
+        """Step 2 -> 1: the candidate becomes what the button acts as.
+
+        A stick pointed at the other stick swaps the sticks themselves (and their clicks), not only the clicks: the arrow
+        between the two sticks reads as "this stick acts as that one". Pointed back at itself it undoes the swap.
+        """
+        ed, part = self.win.ed, self.win.part
+        phys = STICK_OF.get(part or "")
+        clicks = {L3_OF[p]: STICK_OF[p] for p in STICK_OF}         # "l3" -> "left", "r3" -> "right"
+        if phys is not None and clicks.get(self.cand) not in (None, phys):
+            ed.set_stick_target(phys, clicks[self.cand])
+        elif phys is not None and self.cand == self._src() and ed.sticks_swapped():
+            ed.set_stick_target(phys, phys)
+        else:
+            ed.set_button(self._src(), self.cand or None)
         self.win.on_edit()
         self.end_assign()
 

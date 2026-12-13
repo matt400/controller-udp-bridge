@@ -54,7 +54,7 @@ import os
 import sys
 import threading
 import time
-from types import ModuleType
+from types import ModuleType, TracebackType
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
 
@@ -383,6 +383,31 @@ def _probation(use_gui: bool) -> None:
     rx_update.startup_check(needed, S.stop)
 
 
+def _install_excepthook() -> None:
+    """Make an exception that escapes a window callback visible.
+
+    PySide6 hands an exception raised in a slot (a click, a timer) to sys.excepthook and carries on. Under pythonw (the
+    autostart) the default hook prints to nowhere, so a failing callback just silently did nothing; this hook also puts it
+    into the window's event log.
+    """
+    import traceback
+
+    import rx_events as ev
+    from rx_i18n import _
+    default = sys.excepthook
+
+    def hook(kind: type[BaseException], exc: BaseException, tb: TracebackType | None) -> None:
+        """Print the traceback (the default hook) and log the error."""
+        default(kind, exc, tb)
+        if issubclass(kind, KeyboardInterrupt):
+            return
+        where = traceback.extract_tb(tb)[-1] if tb is not None else None
+        place = f" ({os.path.basename(where.filename)}:{where.lineno})" if where is not None else ""
+        ev.error(_("Nieoczekiwany błąd w oknie: {err}").format(err=f"{exc!r}{place}"))
+
+    sys.excepthook = hook
+
+
 def main() -> None:
     """Start the receiver.
 
@@ -393,6 +418,7 @@ def main() -> None:
     import rx_security
     rx_security.protect_elevated()     # before pythonnet, ssl or git: they read the environment when they load
     rx_config.init()
+    _install_excepthook()
     import rx_keyfile
     rx_keyfile.secure(C.PAIR_FILE)     # a key file from before (plain, the folder's permissions): encrypted, administrators only
     sys.setswitchinterval(0.001)   # the default 5 ms is how long the network thread may wait while another one holds the GIL

@@ -169,6 +169,7 @@ EN: Final[dict[str, str]] = {
     "Haptyka gry (HD haptics) na tym padzie": "Game haptics (HD haptics) on this pad",
     "Pad nie jest podłączony.": "The pad is not connected.",
     "Wątek {name} uległ awarii i startuje ponownie: {err}": "The {name} thread failed and is restarting: {err}",
+    "Nieoczekiwany błąd w oknie: {err}": "Unexpected error in the window: {err}",
     "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
         "The self-test needs pairing with the sender (Settings \u2192 Security).",
     "Próba": "Test",
@@ -469,7 +470,7 @@ EN: Final[dict[str, str]] = {
     "Strefa martwa (ignoruj lekkie dotknięcia do)": "Deadzone (ignore light touches up to)",
     "Pełne wciśnięcie od": "Full press at",
     "Domyślna reakcja": "Default response",
-    "Gra widzi dane tej gałki z": "The game sees this stick's data from",
+    "Ta gałka działa jak": "This stick acts as",
     "Odwróć X": "Invert X",
     "Odwróć Y": "Invert Y",
     "Strefa martwa": "Deadzone",
