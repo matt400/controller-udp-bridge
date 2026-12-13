@@ -13,20 +13,27 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPaintEvent, QPen
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 import rx_bt as BT
 import rx_diag
+import rx_qt_padart as art
 import rx_state as S
 from rx_i18n import _
-from rx_qt_style import ACCENT_HI, DIM, LEVEL, MUTED, TRACK, px, set_prop
+from rx_qt_style import ACCENT_HI, BORDER, DIM, FG, LEVEL, MUTED, TRACK, px, set_prop
+from rx_qt_pad import drawing_kind
 from rx_qt_widgets import label
 
 CHART_H = 76            # chart height [px at scale 1]
+PILL_H = 20             # a statistics pill [px at scale 1]
+INFO_W = 320            # the pills in a pad card's header keep to the right [px at scale 1]
 LINE_W = 1.8
 FILL_ALPHA = 70
 AVG_ALPHA = 150
+BAND_ALPHA = 20         # the tint past a warning threshold
+GRADE_TEXT = {"great": "Doskonałe", "ok": "Dobre", "warn": "Przeciętne", "bad": "Słabe"}
+GRADE_LEVEL = {"great": "ok", "ok": "ok", "warn": "warn", "bad": "bad"}
 SECONDS_PER_MIN, MINUTES_PER_HOUR, HOURS_PER_DAY = 60, 60, 24
 DECIMALS_BELOW = 10     # values under this show one decimal place
 
@@ -108,11 +115,14 @@ def _draw_runs(p: QPainter, runs: list[list[QPointF]], area: QRectF, color: QCol
 
 
 def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QColor, floor_span: float, zero_based: bool = True,
-                fixed: tuple[float, float] | None = None, font_px: int = 10) -> None:
+                fixed: tuple[float, float] | None = None, font_px: int = 10, norm: rx_diag.Norm | None = None,
+                unit: str = "") -> None:
     """The chart of one series inside `rect`: a rounded background, guide lines, a dashed average, the line with its fill, the newest point.
 
-    The top of the scale is printed at the top left and "−60 s" / "teraz" under
-    the line mark the time axis. Used by the PC layout's tiles (Chart) and the Console layout's chart rows.
+    With ``norm`` the part of the scale past its warning threshold is tinted and the threshold is a dotted amber line, so a
+    glance says whether the line is in the good zone. The top of the scale (with ``unit``) is printed at the top left;
+    "−60 s" / "−30 s" / "teraz" under the line mark the time axis. Used by the PC layout's tiles (Chart) and the Console
+    layout's chart rows.
     """
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(TRACK))
@@ -133,6 +143,8 @@ def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QC
         y = area.top() + area.height() * frac
         p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
     span = (hi - lo) or 1.0
+    if norm is not None:
+        _norm_band(p, area, norm, lo, hi)
     avg_y = area.bottom() - (sum(real) / len(real) - lo) / span * area.height()
     avg_color = QColor(DIM)
     avg_color.setAlpha(AVG_ALPHA)
@@ -147,10 +159,33 @@ def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QC
     p.setPen(QColor(DIM))
     digits = 0 if hi >= DECIMALS_BELOW else 1
     left = Qt.AlignmentFlag.AlignLeft
-    p.drawText(QRectF(area.left(), rect.top() + px(1), area.width(), px(font_px + 2)), left, number(hi, digits=digits))
+    p.drawText(QRectF(area.left(), rect.top() + px(1), area.width(), px(font_px + 2)), left, number(hi, unit, digits=digits))
     base = QRectF(area.left(), area.bottom() + px(2), area.width(), label_h)
-    p.drawText(base, left, f"−{rx_diag.HISTORY * rx_diag.SAMPLE_S:.0f} s")
+    window = rx_diag.HISTORY * rx_diag.SAMPLE_S
+    p.drawText(base, left, f"−{window:.0f} s")
+    p.drawText(base, Qt.AlignmentFlag.AlignHCenter, f"−{window / 2:.0f} s")
     p.drawText(base, Qt.AlignmentFlag.AlignRight, _("teraz"))
+
+
+def _norm_band(p: QPainter, area: QRectF, norm: rx_diag.Norm, lo: float, hi: float) -> None:
+    """Tint the scale past the warning threshold (above it for delays, below it for signal / quality), dotted line at the threshold."""
+    span = (hi - lo) or 1.0
+    if not lo < norm.warn < hi:
+        if (norm.warn <= lo) == norm.higher_is_worse:      # the whole visible scale is past the threshold
+            tint = QColor(LEVEL["warn"])
+            tint.setAlpha(BAND_ALPHA)
+            p.fillRect(area, tint)
+        return
+    y = area.bottom() - (norm.warn - lo) / span * area.height()
+    bad = QRectF(area.left(), area.top(), area.width(), y - area.top()) if norm.higher_is_worse else \
+        QRectF(area.left(), y, area.width(), area.bottom() - y)
+    tint = QColor(LEVEL["warn"])
+    tint.setAlpha(BAND_ALPHA)
+    p.fillRect(bad, tint)
+    line = QColor(LEVEL["warn"])
+    line.setAlpha(150)
+    p.setPen(QPen(line, 1, Qt.PenStyle.DotLine))
+    p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y))
 
 
 def stats_text(series: rx_diag.Series, digits: int | None = None) -> str:
@@ -162,6 +197,67 @@ def stats_text(series: rx_diag.Series, digits: int | None = None) -> str:
         lo=number(st[0], digits=digits), avg=number(st[1], digits=digits), p95=number(p95, digits=digits), hi=number(st[2], digits=digits))
 
 
+def stats_pairs(series: rx_diag.Series, digits: int | None = None) -> list[tuple[str, str]]:
+    """The same statistics as (name, value) pairs for the pills; empty without samples."""
+    st, p95 = series.stats(), series.p95()
+    if st is None:
+        return []
+    return [(_("min"), number(st[0], digits=digits)), (_("śr"), number(st[1], digits=digits)),
+            ("p95", number(p95, digits=digits)), (_("max"), number(st[2], digits=digits))]
+
+
+class Pills(QWidget):
+    """A row of small (name, value) pills - the name dim, the value bright; repaints only when the pairs change."""
+
+    def __init__(self, right: bool = False) -> None:
+        """No pills yet; ``right`` lines them up against the right edge (a card header)."""
+        super().__init__()
+        self.right = right
+        self.pairs: list[tuple[str, str]] = []
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(px(PILL_H))
+
+    def set_pairs(self, pairs: list[tuple[str, str]]) -> None:
+        """New content."""
+        if pairs != self.pairs:
+            self.pairs = pairs
+            self.setToolTip("  ·  ".join(f"{k} {v}" for k, v in pairs))
+            self.update()
+
+    def rescale(self) -> None:
+        """The height for the current scale."""
+        self.setFixedHeight(px(PILL_H))
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The pills left to right; the ones that do not fit are left out (the tooltip has them all)."""
+        p = QPainter(self)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        f = QFont(self.font())
+        f.setPixelSize(px(11))
+        bold = QFont(f)
+        bold.setBold(True)
+        fm, bm = QFontMetricsF(f), QFontMetricsF(bold)
+        widths = [fm.horizontalAdvance(k) + px(4) + bm.horizontalAdvance(v) + px(12) for k, v in self.pairs]
+        total = sum(widths) + px(4) * max(0, len(widths) - 1)
+        x, h = (max(0.0, self.width() - total) if self.right else 0.0), float(self.height())
+        for (key, val), w in zip(self.pairs, widths, strict=True):
+            if x + w > self.width():
+                break
+            box = QRectF(x, 0.5, w, h - 1)
+            p.setPen(QPen(QColor(BORDER), 1))
+            p.setBrush(QColor(TRACK))
+            p.drawRoundedRect(box, box.height() / 2, box.height() / 2)
+            p.setFont(f)
+            p.setPen(QColor(MUTED))
+            kw = fm.horizontalAdvance(key)
+            p.drawText(QRectF(x + px(6), 0, kw + 1, h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, key)
+            p.setFont(bold)
+            p.setPen(QColor(FG))
+            p.drawText(QRectF(x + px(6) + kw + px(4), 0, w, h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, val)
+            x += w + px(4)
+        p.end()
+
+
 class Chart(QWidget):
     """The last minute of one series as a line with a soft fill; gaps (None) break the line, the newest value is at the right edge.
 
@@ -170,10 +266,11 @@ class Chart(QWidget):
     """
 
     def __init__(self, series: rx_diag.Series, floor_span: float, zero_based: bool = True,
-                 fixed: tuple[float, float] | None = None) -> None:
-        """`fixed` = a constant (min, max) range, e.g. 0-100 % for a quality."""
+                 fixed: tuple[float, float] | None = None, norm: rx_diag.Norm | None = None, unit: str = "") -> None:
+        """`fixed` = a constant (min, max) range, e.g. 0-100 % for a quality; `norm` tints the scale past its warning threshold."""
         super().__init__()
         self.series, self.floor_span, self.zero_based, self.fixed = series, floor_span, zero_based, fixed
+        self.norm, self.unit = norm, unit
         self.color = QColor(ACCENT_HI)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(px(CHART_H))
@@ -193,21 +290,22 @@ class Chart(QWidget):
         """Draw the chart over the whole widget."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        paint_chart(p, QRectF(self.rect()), list(self.series.values), self.color, self.floor_span, self.zero_based, self.fixed)
+        paint_chart(p, QRectF(self.rect()), list(self.series.values), self.color, self.floor_span, self.zero_based, self.fixed,
+                    norm=self.norm, unit=self.unit)
 
 
 class Tile(QFrame):
-    """One metric: a title, the current value (coloured by its level), a line of min / average / max and the chart."""
+    """One metric: a title, the current value (coloured by its level) with a one-word verdict, statistics pills and the chart."""
 
     def __init__(self, title: str, series: rx_diag.Series, unit: str, floor_span: float, tip: str, zero_based: bool = True,
-                 fixed: tuple[float, float] | None = None, digits: int | None = None) -> None:
-        """`unit` is appended to the numbers; `tip` explains the metric (tooltip of the whole tile)."""
+                 fixed: tuple[float, float] | None = None, digits: int | None = None, norm: rx_diag.Norm | None = None) -> None:
+        """`unit` is appended to the numbers; `tip` explains the metric (tooltip of the whole tile); `norm` grades the value."""
         super().__init__()
         self.setObjectName("tile")
-        self.unit, self.digits, self.series = unit, digits, series
+        self.unit, self.digits, self.series, self.norm = unit, digits, series, norm
         lay = QVBoxLayout(self)
         lay.setContentsMargins(px(12), px(10), px(12), px(12))
-        lay.setSpacing(px(4))
+        lay.setSpacing(px(6))
         self.title = label(title, "h2")
         self.dot = label("●", "dot")                      # the level as a shape too, so the colour of the number is not the only sign
         head = QHBoxLayout()
@@ -215,31 +313,44 @@ class Tile(QFrame):
         head.addWidget(self.dot)
         head.addWidget(self.title, 1)
         self.value = label("—", "metric")
-        self.sub = label("", "small")
-        self.chart = Chart(series, floor_span, zero_based, fixed)
+        self.grade = label("", "grade")
+        self.grade.setVisible(False)
+        vrow = QHBoxLayout()
+        vrow.setSpacing(px(10))
+        vrow.addWidget(self.value)
+        vrow.addWidget(self.grade, 0, Qt.AlignmentFlag.AlignVCenter)
+        vrow.addStretch(1)
+        self.sub = Pills()
+        self.chart = Chart(series, floor_span, zero_based, fixed, norm, unit)
         lay.addLayout(head)
-        for w in (self.value, self.sub, self.chart):
-            lay.addWidget(w)
+        lay.addLayout(vrow)
+        lay.addWidget(self.sub)
+        lay.addWidget(self.chart)
         self.setToolTip(tip)
-        self._sig: tuple[str, str, str] | None = None     # (value, level, statistics line) on screen
+        self._sig: tuple[str, str, str, tuple[tuple[str, str], ...]] | None = None    # what is on screen
 
-    def show_value(self, value: float | None, level: str, extra: str = "") -> None:
-        """The current value, its level and the statistics line (`extra` replaces it, e.g. the loss counters)."""
+    def show_value(self, value: float | None, extra: list[tuple[str, str]] | None = None) -> None:
+        """The current value, its level and verdict (from the norm), and the statistics pills (`extra` replaces them)."""
         text = number(value, self.unit, self.digits)
-        st = self.series.stats()
-        sub = extra or (stats_text(self.series, self.digits) if st else "")
-        if (text, level, sub) != self._sig:                # the labels are touched only when something changed
-            self._sig = (text, level, sub)
+        grade = self.norm.grade(value) if self.norm is not None else ""
+        level = GRADE_LEVEL.get(grade, "")
+        pairs = tuple(extra if extra is not None else stats_pairs(self.series, self.digits))
+        if (text, level, grade, pairs) != self._sig:       # the labels are touched only when something changed
+            self._sig = (text, level, grade, pairs)
             self.value.setText(text)
             set_prop(self.value, "level", level)
             set_prop(self.dot, "level", level)
-            self.sub.setText(sub)
+            self.grade.setText(_(GRADE_TEXT[grade]) if grade else "")
+            self.grade.setVisible(bool(grade))
+            set_prop(self.grade, "level", level)
+            self.sub.set_pairs(list(pairs))
         self.chart.set_level(level)
         self.chart.update()
 
     def rescale(self) -> None:
         """Fixed sizes for the current scale."""
         self.chart.rescale()
+        self.sub.rescale()
 
 
 def _card(title_text: str) -> tuple[QFrame, QVBoxLayout, QHBoxLayout]:
@@ -251,7 +362,8 @@ def _card(title_text: str) -> tuple[QFrame, QVBoxLayout, QHBoxLayout]:
     lay.setSpacing(px(10))
     head = QHBoxLayout()
     head.setSpacing(px(8))
-    head.addWidget(label(title_text, "h2"))
+    if title_text:
+        head.addWidget(label(title_text, "h2"))
     head.addStretch(1)
     lay.addLayout(head)
     return box, lay, head
@@ -267,18 +379,29 @@ def _row(tiles: list[Tile]) -> QHBoxLayout:
 
 
 class PadCard(QFrame):
-    """The Bluetooth link of one pad: report rate, signal (RSSI), link quality, and how long it has been connected."""
+    """The Bluetooth link of one pad: report rate, signal (RSSI), link quality; the header shows the pad and its connection."""
 
     def __init__(self, slot: int) -> None:
         """Build the card of pad `slot`; it is shown only while that pad is connected."""
         super().__init__()
         self.slot = slot
-        box, lay, head = _card(_("Pad {n}").format(n=slot + 1))
+        box, lay, head = _card("")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(box)
-        self.info = label("", "dim")
+        self.picture = QLabel()
+        self.name = label("", "name")
+        self.mac = label("", "small")
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(self.name)
+        names.addWidget(self.mac)
+        head.insertWidget(0, self.picture)
+        head.insertLayout(1, names)
+        self.info = Pills(right=True)
+        self.info.setFixedWidth(px(INFO_W))
         head.addWidget(self.info)
+        self._kind = ""
         d = rx_diag.pads[slot]
         self.hz = Tile(_("Raport pada (Bluetooth)"), d.hz, "Hz", 50.0,
                        _("Ile raportów na sekundę nadajnik dostaje od pada przez Bluetooth. "
@@ -286,31 +409,47 @@ class PadCard(QFrame):
         self.rssi = Tile(_("Sygnał Bluetooth (RSSI)"), d.rssi, "dBm", 6.0,
                          _("Moc sygnału pada odczytana przez kontroler Bluetooth nadajnika, w dBm: im bliżej zera, tym lepiej "
                            "(powyżej -65 dobrze, poniżej -80 słabo). Brak danych: starszy nadajnik albo kontroler nie podaje odczytu."),
-                         zero_based=False, digits=0)
+                         zero_based=False, digits=0, norm=rx_diag.RSSI)
         self.quality = Tile(_("Jakość łącza Bluetooth"), d.quality, "%", 100.0,
                             _("Jakość łącza według kontrolera Bluetooth nadajnika (0-100 %). "
                               "Wiele kontrolerów jej nie liczy - wtedy widać kreskę."),
-                            fixed=(0.0, 100.0), digits=0)
+                            fixed=(0.0, 100.0), digits=0, norm=rx_diag.QUALITY)
         lay.addLayout(_row([self.hz, self.rssi, self.quality]))
         self.tiles = (self.hz, self.rssi, self.quality)
 
+    def _header(self) -> None:
+        """The pad's picture, "Pad 1 · DualSense" and its MAC (the picture is rendered again only when the kind changes)."""
+        kind = drawing_kind(self.slot)
+        if kind != self._kind:
+            self._kind = kind
+            w, h = px(46), px(32)
+            img: QImage = art.static_layer(kind, w * 2, h * 2)
+            pm = QPixmap.fromImage(img)
+            pm.setDevicePixelRatio(2)
+            self.picture.setPixmap(pm)
+            self.name.setText(_("Pad {n}").format(n=self.slot + 1) + "  ·  " + art.MODELS[kind].title)
+        pid = S.pad_id[self.slot] if S.pad_id and self.slot < len(S.pad_id) else ""
+        self.mac.setText(pid.upper() if pid else "")
+        self.mac.setVisible(bool(pid))
+
     def refresh(self, now: float) -> None:
-        """Update the numbers from rx_diag."""
+        """Update the header and the numbers from rx_diag."""
         i = self.slot
         d = rx_diag.pads[i]
+        self._header()
         since = S.connected_at[i]
-        parts = [_("połączony od {t}").format(t=age_text(now - since))] if since is not None else []
+        pairs = [(_("połączony"), age_text(now - since))] if since is not None else []
         if d.connects > 1:
-            parts.append(_("ponowne połączenia: {n}").format(n=d.connects - 1))
-        self.info.setText("  ·  ".join(parts))
-        self.hz.show_value(d.hz.last(), "")
-        rssi = d.rssi.last()
-        self.rssi.show_value(rssi, rx_diag.rssi_level(rssi))
-        q = d.quality.last()
-        self.quality.show_value(q, rx_diag.quality_level(q))
+            pairs.append((_("ponownie"), str(d.connects - 1)))
+        self.info.set_pairs(pairs)
+        self.hz.show_value(d.hz.last())
+        self.rssi.show_value(d.rssi.last())
+        self.quality.show_value(d.quality.last())
 
     def rescale(self) -> None:
         """Sizes for the current scale."""
+        self.info.rescale()
+        self._kind = ""                         # the picture again at the new size
         for t in self.tiles:
             t.rescale()
 
@@ -336,13 +475,14 @@ class DiagPage(QScrollArea):
         head.addWidget(self.status)
         self.rtt = Tile(_("Opóźnienie sieci (RTT)"), n.rtt, "ms", 4.0,
                         _("Czas obiegu pinga: receiver → nadajnik → receiver (mediana z ostatnich pomiarów nadajnika). "
-                          "Na kablu zwykle poniżej 2 ms."))
+                          "Na kablu zwykle poniżej 2 ms."), norm=rx_diag.RTT)
         self.jitter = Tile(_("Jitter"), n.jitter, "ms", 2.0,
                            _("Jak bardzo odstępy między pingami nadajnika różnią się po drodze (RFC 3550). "
-                             "Skoki jittera to opóźnienia, które czujesz jako szarpnięcia."))
+                             "Skoki jittera to opóźnienia, które czujesz jako szarpnięcia."), norm=rx_diag.JITTER)
         self.loss = Tile(_("Utrata pakietów"), n.loss, "%", 1.0,
                          _("Odsetek pakietów nadajnika, których zabrakło w ostatniej sekundzie (luki w numeracji). "
-                           "Spóźnione i zdublowane pakiety są liczone osobno i nie wliczają się do strat."), digits=1)
+                           "Spóźnione i zdublowane pakiety są liczone osobno i nie wliczają się do strat."), digits=1,
+                         norm=rx_diag.LOSS)
         self.pps = Tile(_("Pakiety stanu na sekundę"), n.pps, "/s", 100.0,
                         _("Ile pakietów stanu padów dociera na sekundę (wszystkie pady razem)."), digits=0)
         net_lay.addLayout(_row([self.rtt, self.jitter, self.loss, self.pps]))
@@ -367,11 +507,10 @@ class DiagPage(QScrollArea):
         online_text = _("●  Nadajnik online") + (f"  ·  {src}" if src else "")
         self.status.setText(online_text if online else _("●  Nadajnik offline"))
         set_prop(self.status, "level", "ok" if online else "bad")
-        self.rtt.show_value(n.rtt.last(), rx_diag.rtt_level(n.rtt.last()))
-        self.jitter.show_value(n.jitter.last(), rx_diag.jitter_level(n.jitter.last()))
-        self.loss.show_value(n.loss.last(), rx_diag.loss_level(n.loss.last()),
-                             _("utracone {lost} · spóźnione {late} · zdublowane {dup}").format(lost=n.lost, late=n.late, dup=n.dup))
-        self.pps.show_value(n.pps.last(), "")
+        self.rtt.show_value(n.rtt.last())
+        self.jitter.show_value(n.jitter.last())
+        self.loss.show_value(n.loss.last(), [(_("utracone"), str(n.lost)), (_("spóźnione"), str(n.late)), (_("zdublowane"), str(n.dup))])
+        self.pps.show_value(n.pps.last())
         shown = 0
         for c in self.pad_cards:
             on = bool(S.alive[c.slot])

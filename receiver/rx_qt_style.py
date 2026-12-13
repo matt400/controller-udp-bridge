@@ -29,6 +29,12 @@ def px(n: float) -> int:
     return round(n * scale)
 
 
+def _tint(colour: str, alpha: float) -> str:
+    """A token colour as a QSS rgba() with the given opacity."""
+    c = QColor(colour)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(alpha * 255)})"
+
+
 def qss(k: float = 1.0) -> str:
     """The whole application stylesheet with every pixel size multiplied by `k` (the TV-mode scale)."""
     def p(n: float) -> str:
@@ -55,6 +61,11 @@ QLabel[role="val"] {{ font-weight: 600; }}
 QLabel[role="big"] {{ font-size: {p(15)}; font-weight: 700; }}
 QLabel[role="metric"] {{ font-size: {p(26)}; font-weight: 700; }}
 QLabel[role="dot"] {{ color: {MUTED}; font-size: {p(10)}; }}
+QLabel[role="grade"] {{ font-size: {p(11)}; font-weight: 700; padding: {p(2)} {p(9)}; border-radius: {p(9)}; background: {TRACK};
+                       border: 1px solid {BORDER}; }}
+QLabel[role="grade"][level="ok"] {{ color: {OK}; border-color: {_tint(OK, 0.45)}; background: {_tint(OK, 0.12)}; }}
+QLabel[role="grade"][level="warn"] {{ color: {WARN}; border-color: {_tint(WARN, 0.45)}; background: {_tint(WARN, 0.12)}; }}
+QLabel[role="grade"][level="bad"] {{ color: {BAD}; border-color: {_tint(BAD, 0.45)}; background: {_tint(BAD, 0.12)}; }}
 QLabel[role="section"] {{ color: {DIM}; font-size: {p(11)}; font-weight: 700; letter-spacing: 0.8px; border-left: 3px solid {ACCENT};
                           padding-left: {p(8)}; }}
 QLabel[level="ok"] {{ color: {OK}; }}
