@@ -271,8 +271,8 @@ class PartPage(QWidget):
         self.stick_title = label("", "h2")
         lay.addWidget(self.stick_title)
         self.ssrc = Combo([(k, _(STICK_NAME[k])) for k in ("left", "right", "none")])
-        self.ssrc.changed.connect(lambda v: self._stick(src=v))
-        lay.addWidget(setting_row(_("Gra widzi dane tej gałki z"), self.ssrc))
+        self.ssrc.changed.connect(self._stick_target)
+        lay.addWidget(setting_row(_("Ta gałka działa jak"), self.ssrc))
         self.invx, self.invy = ToggleRow(_("Odwróć X")), ToggleRow(_("Odwróć Y"))
         self.invx.toggled.connect(lambda on: self._stick(inv_x=on))
         self.invy.toggled.connect(lambda on: self._stick(inv_y=on))
@@ -340,11 +340,20 @@ class PartPage(QWidget):
             row.set(fx[k] * (10 if k in ("start", "pos") else 1))
         self.update_caps()
 
-    def _stick(self, **patch: Any) -> None:
-        """Patch the stick mapping (source, inversion) of the selected stick."""
+    def _stick_target(self, target: str) -> None:
+        """Make the selected physical stick act as `target` (the other stick = a swap of the two)."""
         if self.name is not None and self.name in STICK_OF:
-            self.ed.set_stick(STICK_OF[self.name], **patch)
+            self.ed.set_stick_target(STICK_OF[self.name], target)
+            self.refresh()                  # a swap also changes the inversion shown and the stick click row
             self.edited.emit()
+
+    def _stick(self, **patch: Any) -> None:
+        """Patch the inversion of the output that the selected physical stick drives (nothing when it drives none)."""
+        if self.name is not None and self.name in STICK_OF:
+            out = self.ed.stick_target(STICK_OF[self.name])
+            if out != "none":
+                self.ed.set_stick(out, **patch)
+                self.edited.emit()
 
     # ---------- reading ----------
     def show_part(self, name: str | None) -> None:
@@ -365,12 +374,14 @@ class PartPage(QWidget):
             return
         if name in STICK_OF:
             out = STICK_OF[name]
-            e, t = ed.stick(out), ed.tuning(out)
+            target = ed.stick_target(out)
+            e, t = ed.stick(out if target == "none" else target), ed.tuning(out)
             self.stick_title.setText(_(STICK_NAME[out]).upper())
-            self.ssrc.set_data(e["src"])
+            self.ssrc.set_data(target)
             for cb, on in ((self.invx, e["inv_x"]), (self.invy, e["inv_y"])):
                 cb.blockSignals(True)
-                cb.setChecked(on)
+                cb.setChecked(on and target != "none")
+                cb.setEnabled(target != "none")
                 cb.blockSignals(False)
             assert self.l3_caption is not None
             self.l3_caption.setText(_("Klik gałki ({b}) działa jak").format(b=SHORT[L3_OF[name]]))

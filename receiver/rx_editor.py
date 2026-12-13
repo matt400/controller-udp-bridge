@@ -152,6 +152,59 @@ class Editor:
         else:
             self.prof["sticks"][out] = e
 
+    def _stick_targets(self) -> dict[str, str]:
+        """Where each PHYSICAL stick goes: {physical: output stick | "none"}.
+
+        The profile stores the mapping per output (which physical stick feeds it); the window works per physical stick, like
+        the buttons ("this stick acts as"), so this is the inverse view of the profile.
+        """
+        srcs = {out: self.stick(out)["src"] for out in B.STICKS}
+        return {phys: next((out for out in B.STICKS if srcs[out] == phys), "none") for phys in B.STICKS}
+
+    def stick_target(self, phys: str) -> str:
+        """What the physical stick `phys` acts as: an output stick ("left" / "right") or "none" (it drives nothing)."""
+        return self._stick_targets()[phys]
+
+    def set_stick_target(self, phys: str, target: str) -> None:
+        """Make the physical stick `phys` act as `target` ("left" / "right" / "none").
+
+        Pointing a stick at the other one swaps the two: the other physical stick takes over the output `phys` had, so no
+        output is fed twice and none is left without its stick. The stick clicks (L3 / R3) follow a swap while they are
+        not remapped on their own, and go back when the sticks do. Axis inversion stays with the output.
+        """
+        clicks_were = self._clicks_swapped()
+        targets = self._stick_targets()
+        old = targets[phys]
+        targets[phys] = target
+        other = next(p for p in B.STICKS if p != phys)
+        if target != "none" and targets[other] == target:
+            targets[other] = old
+        for out in B.STICKS:
+            self.set_stick(out, src=next((p for p in B.STICKS if targets[p] == out), "none"))
+        self._sync_clicks(clicks_were)
+
+    def sticks_swapped(self) -> bool:
+        """Whether the two physical sticks are swapped (each one drives the other output)."""
+        return self._stick_targets() == {"left": "right", "right": "left"}
+
+    def _clicks_swapped(self) -> bool:
+        """Whether L3 and R3 are exactly swapped with each other (and nothing else)."""
+        b: B.ButtonMap = self.prof["buttons"]
+        return b.get("l3") == "r3" and b.get("r3") == "l3"
+
+    def _sync_clicks(self, clicks_were_swapped: bool) -> None:
+        """Let the stick clicks follow the sticks: swap them with a stick swap, restore them when the swap goes away.
+
+        Clicks that the user remapped to something else are left alone.
+        """
+        b = self.prof["buttons"]
+        if self.sticks_swapped():
+            if "l3" not in b and "r3" not in b:
+                b["l3"], b["r3"] = "r3", "l3"
+        elif clicks_were_swapped and self._clicks_swapped():
+            b.pop("l3")
+            b.pop("r3")
+
     def tuning(self, name: str) -> dict[str, Any]:
         """The tuning of a stick or trigger with defaults filled in."""
         return {**_tuning_defaults(name), **self.prof["tuning"].get(name, {})}
@@ -253,7 +306,9 @@ class Editor:
         self.prof = copy.deepcopy(self.saved)
 
     def clear_stick(self, out: str) -> None:
-        """Remove the stick output entry."""
+        """Remove the stick output entry; undoing one half of a stick swap undoes the whole swap (and its clicks)."""
+        if self.sticks_swapped():
+            self.set_stick_target(out, out)
         self.prof["sticks"].pop(out, None)
 
     # ---------- state ----------

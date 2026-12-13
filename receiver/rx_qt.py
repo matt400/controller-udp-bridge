@@ -975,12 +975,15 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.note(("✓ " if ok else "") + msg, "ok" if ok else "bad")
 
     def on_edit(self) -> None:
-        """A change from a panel: refresh the badges and the list of changes; it reaches the pad after a short delay."""
+        """A change from a panel: refresh the badges and the list of changes; it reaches the pad after a short delay.
+
+        The send is scheduled first, so a failure while refreshing the window can never keep the change from the pad.
+        """
+        self.apply_timer.start()
         self.pad.set_profile(self.ed.prof)
         self.update_chips()
         self.update_changes()
         self.update_status()
-        self.apply_timer.start()
 
     def on_undone(self) -> None:
         """A change was undone from the list: refresh the panels and send the profile."""
