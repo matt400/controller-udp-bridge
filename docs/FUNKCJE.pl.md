@@ -26,7 +26,9 @@
   i pełnymi spustami. Nadajnik mówi receiverowi, czym jest pad (pakiet `padkind`), a wirtualny pad za nim idzie - **DualSense → DualSense**,
   **DualShock 4 → DS4**, **Xbox / inny → Xbox 360** (wszystkie trzy przez HIDMaestro), więc gra pokazuje właściwe ikony przycisków. Pad
   Xbox 360 trafia do XInput przez towarzyszący sterownik XUSB z HIDMaestro, który oddaje też wibracje z XInput. Ustawienia → Pady → „Rodzaj
-  pada w grze” wyłącza to (zawsze DualSense). Czego pad nie ma, tego nie ma: pady Xbox i inne nie mają żyroskopu, touchpada, lightbara, spustów adaptacyjnych, haptyki ani
+  pada w grze” wyłącza to (zawsze DualSense). Gra, która czyta tylko pady XInput (np. A Way Out), sama nie widzi wirtualnego
+  DualSense'a; zakładka **Wibracje** jej profilu gry → „Gra widzi pada jako: Xbox 360” robi z wirtualnego pada pada Xbox 360, kiedy ta
+  gra jest na wierzchu (zostaje przy alt-tab, wraca po zamknięciu gry), więc gra czyta pada - z remapem - bez Steam Input. Czego pad nie ma, tego nie ma: pady Xbox i inne nie mają żyroskopu, touchpada, lightbara, spustów adaptacyjnych, haptyki ani
   głośnika; DualShock 4 ma żyroskop, touchpad i wibracje (jego lightbar działa tylko ze sterownikiem hid-playstation, który wystawia go jako diodę RGB). Wibracje tych padów idą przez sterownik
   jądra (evdev), nigdy przez raport HID DualSense.
 - **Serwer DSU (Cemuhook)** z ruchem i dotykiem dla emulatorów (Cemu, Yuzu/Ryujinx, Dolphin) na tym komputerze;

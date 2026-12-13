@@ -301,6 +301,17 @@ class Editor:
             lo, hi = FEEDBACK_LIMITS[name]
             fb[name] = min(max(round(value), lo), hi)
 
+    def xbox_pad(self) -> bool:
+        """Whether this profile makes the virtual pad an Xbox 360 pad (for games that read only XInput pads)."""
+        return self.prof.get("vpad") == B.VPAD_X360
+
+    def set_xbox_pad(self, on: bool) -> None:
+        """Make the virtual pad an Xbox 360 pad while this profile is in use (on), or follow the physical pad (off)."""
+        if on:
+            self.prof["vpad"] = B.VPAD_X360
+        else:
+            self.prof.pop("vpad", None)
+
     def gyro(self) -> dict[str, Any]:
         """The gyro settings with defaults filled in."""
         return {**GYRO_DEF, **self.prof["gyro"]}
@@ -366,6 +377,8 @@ class Editor:
                 for name, e in self.prof["triggers"].items()]
         out += [(describe_feedback(name, v), partial(self.set_feedback, name, None))
                 for name, v in self.prof.get("feedback", {}).items()]
+        if self.xbox_pad():
+            out.append((_("Wirtualny pad: Xbox 360"), partial(self.set_xbox_pad, False)))
         g = self.gyro()
         if g["mode"] != "off":
             hold = _("zawsze") if g["hold"] == "always" else _("przytrzymaj {b}").format(b=labels[g["hold"]])
