@@ -562,6 +562,7 @@ EN: Final[dict[str, str]] = {
     "Tryb konsoli": "Console mode",
     "Mysz": "Mouse",
     "Master": "Master",
+    "tylko master": "master only",
     "Okno": "Window",
     "Przetestuj": "Test",
     "Ekran trybu konsoli": "Console mode screen",
