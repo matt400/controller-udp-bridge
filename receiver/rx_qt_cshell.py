@@ -36,13 +36,14 @@ from rx_qt_home import PadStrip, tile_data
 from rx_editor import L3_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import px
-from rx_qt_widgets import label
 
 if TYPE_CHECKING:
     from rx_qt import MainWindow
 
 K: Final = T.CONSOLE
 ROW_H, STEP, PILL_H = 54, 62, 32           # a row, the distance between rows, a hint pill [px at scale 1]
+BAR_LANE: Final = 16                       # the lane at the right of a long list for its scroll bar
+CRUMB_H, DESC_H = 30, 66                   # the path line above the rows, the description card under them
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
 FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
 GRID_COLS: Final = 4
@@ -96,7 +97,16 @@ class RowList(QWidget):
         self.browse = False            # no focusable row (a log, shortcuts): up / down scroll
         self.ring = False              # the pad focus is on this list and the pad was the last input
         self.armed: str | None = None  # the text of the row that waits for its confirming second press
+        self.dim = False               # the pad drives the other column: no row of this list looks selected
         self.setMouseTracking(True)
+
+    def scrolls(self) -> bool:
+        """Whether there are more rows than fit (a scroll bar takes the right margin then)."""
+        return len(self.rows) > self.visible_rows()
+
+    def _width(self) -> float:
+        """The width of a row: the list's, less the scroll bar's lane."""
+        return float(self.width() - (px(BAR_LANE) if self.scrolls() else 0))
 
     def visible_rows(self) -> int:
         """How many rows fit the height."""
@@ -155,7 +165,8 @@ class RowList(QWidget):
     def _index_at(self, y: float) -> int | None:
         """The row under a y coordinate, or None."""
         i = self.top + int(y // px(STEP))
-        return i if 0 <= i < len(self.rows) and y % px(STEP) < px(ROW_H) else None
+        shown = i < self.top + self.visible_rows()
+        return i if 0 <= i < len(self.rows) and shown and y % px(STEP) < px(ROW_H) else None
 
     def mouseMoveEvent(self, e: QMouseEvent) -> None:
         """Hovering selects a row (the pointer is the input then; the pad ring is hidden by the shell)."""
@@ -174,57 +185,129 @@ class RowList(QWidget):
             self.clicked.emit(i)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
-        """Paint the visible rows."""
+        """Paint the whole rows that fit (never a half row), then the scroll bar when the list is longer."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        y = 0.0
+        y, w = 0.0, self._width()
         for i in range(self.top, len(self.rows)):
-            if y >= self.height():
+            if y + px(ROW_H) > self.height():
                 break
-            self._row(p, i, QRectF(0, y, self.width(), px(ROW_H)))
+            self._row(p, i, QRectF(0, y, w, px(ROW_H)))
             y += px(STEP)
+        if self.scrolls():
+            self._bar(p)
+
+    def _bar(self, p: QPainter) -> None:
+        """The scroll bar: a thin track in the lane at the right edge, the thumb over the part of the list that is on screen."""
+        n, vis = len(self.rows), self.visible_rows()
+        track = QRectF(self.width() - px(8), 0, px(4), self.height())
+        _box(p, track, T.ROW, None, 2)
+        thumb_h = max(px(28), track.height() * vis / n)
+        top = (track.height() - thumb_h) * (self.top / max(1, n - vis))
+        _box(p, QRectF(track.left(), top, track.width(), thumb_h), T.LINE_HI, None, 2)
 
     def _plain(self, p: QPainter, row: Row, on: bool, r: QRectF) -> None:
-        """The rows that are not controls: a chart (and the gap under it), an info line, a heading."""
+        """The rows that are not controls: a chart (and the gap under it), an info line, a section heading."""
         if row.kind == "gap":
             return                     # the lower part of the chart row above
         if row.kind == "chart":
             self._chart(p, row, r)
             return
         if row.kind == "info":
-            _text(p, r.adjusted(px(14), 0, -px(6), 0), row.text, K.text, TONES.get(row.tone, T.DIM) if row.tone else T.FG)
+            tone = TONES.get(row.tone, "")
+            if tone:                   # a status line gets a dot in its colour, so the level is not told by colour of text alone
+                p.setBrush(QColor(tone))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawEllipse(QRectF(r.left() + px(14), r.center().y() - px(5), px(10), px(10)))
+            _text(p, r.adjusted(px(34) if tone else px(14), 0, -px(6), 0), row.text, K.text, tone or T.FG)
             if row.value:              # the statistics of a metric, at the right end of its line
                 _text(p, r.adjusted(0, 0, -px(14), 0), row.value, K.text - 4, T.DIM, False, Qt.AlignmentFlag.AlignRight)
             if on and self.browse:
                 _box(p, r, None, T.LINE_HI, K.r_row, 1)
             return
         if row.kind == "title":
-            _text(p, r.adjusted(px(14), 0, 0, 0), row.text.upper(), K.text - 3, T.DIM, True)
-            return
+            self._heading(p, row.text.upper(), r)
+
+    @staticmethod
+    def _heading(p: QPainter, text: str, r: QRectF) -> None:
+        """A section heading: an accent tick, the label, and a hairline that carries on to the right edge."""
+        mid = r.center().y() + px(6)
+        _box(p, QRectF(r.left() + px(14), mid - px(9), px(4), px(18)), T.BLUE, None, 2)
+        x = r.left() + px(28)
+        width = QFontMetricsF(font(K.text - 3, True)).horizontalAdvance(text) + px(4)
+        _text(p, QRectF(x, mid - px(14), width, px(28)), text, K.text - 3, T.DIM, True)
+        p.setPen(QPen(QColor(T.LINE), px(1)))
+        p.drawLine(round(x + width + px(14)), round(mid), round(r.right() - px(6)), round(mid))
+
+    @staticmethod
+    def _off(row: Row) -> bool:
+        """A control the pad cannot work now (its widget is disabled): drawn faint."""
+        if row.kind == "value":
+            return row.adj is None
+        return row.kind in ("toggle", "button", "pick") and row.act is None
 
     def _row(self, p: QPainter, i: int, r: QRectF) -> None:
-        """One row in its kind's look; the selected one is filled, and with the pad focus it gets the thick white outline."""
+        """One row in its kind's look; the selected one is filled and carries an accent bar, with the pad focus a thick white outline."""
         row, on = self.rows[i], i == self.sel
         if row.kind in ("gap", "chart", "info", "title"):
             self._plain(p, row, on, r)
             return
+        on = on and not self.dim
+        armed = self.armed == row.text and bool(row.confirm)
+        off = not self.categories and self._off(row)
         if self.categories:
             fill = T.SELECTED if on else None
         else:
-            fill = T.FOCUS if on and self.ring else T.SELECTED if on else T.ROW
-        _box(p, r, fill, T.LINE if not on else None, K.r_row)
+            fill = T.WARN_BG if armed else T.FOCUS if on and self.ring else T.SELECTED if on else T.ROW
+        p.setOpacity(0.45 if off else 1.0)
+        _box(p, r, fill, T.WARN if armed else T.LINE if not on else None, K.r_row)
         if on and self.ring:
             _box(p, r, None, T.WHITE, K.r_row, K.focus_ring)
-        text = row.confirm if self.armed == row.text and row.confirm else row.text
-        colour = T.WARN if text != row.text else T.FG if on or not self.categories else T.DIM
+        elif on:
+            _box(p, QRectF(r.left() + px(6), r.top() + px(12), px(4), r.height() - px(24)), T.CYAN, None, 2)
+        text = row.confirm if armed else row.text
+        colour = T.WARN if armed else T.FG if on or not self.categories else T.DIM
         if row.kind == "button" and not self.categories:
             _text(p, r, text, K.text, colour, True, Qt.AlignmentFlag.AlignHCenter)
-        else:
-            _text(p, r.adjusted(px(14), 0, -px(14), 0), text, K.text, colour, on or not self.categories)
-        if row.kind == "toggle":
+        elif row.kind == "toggle":
             self._switch(p, r, row.on)
-        elif row.kind == "value":
-            _text(p, r.adjusted(0, 0, -px(18), 0), f"‹   {row.value}   ›", K.text + 2, T.CYAN, True, Qt.AlignmentFlag.AlignRight)
+            self._caption(p, r.adjusted(px(22), 0, -px(150), 0), text, colour, True)
+        elif row.kind in ("value", "pick"):
+            chip = self._chip(p, r, row, on)
+            self._caption(p, r.adjusted(px(22), 0, -(r.right() - chip.left()) - px(12), 0), text, colour, True)
+        else:
+            _text(p, r.adjusted(px(22), 0, -px(14), 0), text, K.text, colour, on or not self.categories)
+        p.setOpacity(1.0)
+
+    @staticmethod
+    def _caption(p: QPainter, r: QRectF, text: str, colour: str, bold: bool) -> None:
+        """The caption of a row; one that does not fit on a line goes on two, a size smaller, instead of being cut."""
+        size = K.text
+        if QFontMetricsF(font(size, bold)).horizontalAdvance(text) > r.width():
+            size = K.text - 3
+            r = r.adjusted(0, px(2), 0, -px(2))
+        p.setFont(font(size, bold))
+        p.setPen(QColor(colour))
+        p.drawText(r, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, text)
+
+    @staticmethod
+    def _chip(p: QPainter, r: QRectF, row: Row, on: bool) -> QRectF:
+        """The value of a row in a rounded chip at the right end; a ``value`` row has the arrows that left / right turn into changes."""
+        fnt = font(K.text + 1, True)
+        fm = QFontMetricsF(fnt)
+        arrows = row.kind == "value" and row.adj is not None
+        inner = px(54) if arrows else px(26)
+        width = min(fm.horizontalAdvance(row.value) + inner, r.width() * 0.56)
+        chip = QRectF(r.right() - px(14) - width, r.top() + px(8), width, r.height() - px(16))
+        edge = T.WARN if row.tone == "warn" else T.CYAN if on else T.LINE
+        _box(p, chip, T.CARD, edge, 8, 1.5 if on else 1)
+        shown = fm.elidedText(row.value, Qt.TextElideMode.ElideRight, round(width - inner) + px(6))
+        _text(p, chip, shown, K.text + 1, T.WARN if row.tone == "warn" else T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
+        if arrows:
+            for glyph, x in (("‹", chip.left()), ("›", chip.right() - px(30))):
+                _text(p, QRectF(x, chip.top(), px(30), chip.height()), glyph, K.text + 4, T.CYAN if on else T.DIM, True,
+                      Qt.AlignmentFlag.AlignHCenter)
+        return chip
 
     @staticmethod
     def _chart(p: QPainter, row: Row, r: QRectF) -> None:
@@ -239,12 +322,73 @@ class RowList(QWidget):
         """The on / off switch at the right end of a toggle row."""
         w, h = px(52), px(28)
         track = QRectF(r.right() - px(18) - w, r.center().y() - h / 2, w, h)
+        _text(p, QRectF(track.left() - px(70), r.top(), px(62), r.height()), _("Wł.") if on else _("Wył."), K.text - 3,
+              T.OK if on else T.DIM, True, Qt.AlignmentFlag.AlignRight)
         _box(p, track, T.BLUE if on else T.TRACK_OFF, None, 14)
         knob = h - px(6)
         x = track.right() - knob - px(3) if on else track.left() + px(3)
         p.setBrush(QColor(T.WHITE))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(QRectF(x, track.center().y() - knob / 2, knob, knob))
+
+
+class Crumb(QWidget):
+    """The line above a long list: where the selection is (category, section) and which row of how many."""
+
+    def __init__(self) -> None:
+        """An empty line."""
+        super().__init__()
+        self.path = ""
+        self.where = ""
+        self.setFixedHeight(px(CRUMB_H))
+
+    def set_state(self, path: str, where: str) -> None:
+        """New text; repaints only when it differs."""
+        if (path, where) != (self.path, self.where):
+            self.path, self.where = path, where
+            self.update()
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """The path at the left, the position at the right."""
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _text(p, QRectF(px(6), 0, self.width() - px(120), self.height()), self.path, K.text - 4, T.DIM, True)
+        _text(p, QRectF(0, 0, self.width() - px(6), self.height()), self.where, K.text - 4, T.DIM, True, Qt.AlignmentFlag.AlignRight)
+
+
+class DescCard(QWidget):
+    """The explanation of the selected row under the list, on a card with an "i" mark; it always has the same height."""
+
+    def __init__(self) -> None:
+        """An empty card."""
+        super().__init__()
+        self._text = ""
+        self.setFixedHeight(px(DESC_H))
+
+    def text(self) -> str:
+        """The text shown."""
+        return self._text
+
+    def setText(self, text: str) -> None:
+        """Show ``text`` (an empty one leaves the card empty); repaints only when it differs."""
+        if text != self._text:
+            self._text = text
+            self.update()
+
+    def paintEvent(self, _e: QPaintEvent) -> None:
+        """A rounded card with the mark and the wrapped text, or nothing while there is nothing to say."""
+        if not self._text:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        _box(p, QRectF(self.rect()).adjusted(0, px(2), 0, -px(2)), T.CARD, T.LINE, K.r_row)
+        mark = QRectF(px(14), (self.height() - px(26)) / 2, px(26), px(26))
+        _box(p, mark, None, T.CYAN, 13, 1.5)
+        _text(p, mark, "i", K.text - 3, T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
+        p.setFont(font(K.text - 3))
+        p.setPen(QColor(T.FG))
+        area = QRectF(px(54), px(4), self.width() - px(70), self.height() - px(8))
+        p.drawText(area, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self._text)
 
 
 class PadGrid(QWidget):
@@ -367,12 +511,13 @@ class Footer(QWidget):
         self.hints: list[tuple[str, str]] = []
         self.note = ""
         self.ring = 0.0
+        self.badge = ""
         self.setFixedHeight(px(K.footer))
 
-    def set_state(self, hints: list[tuple[str, str]], note: str = "", ring: float = 0.0) -> None:
-        """New content; repaints only when it differs."""
-        if (hints, note, ring) != (self.hints, self.note, self.ring):
-            self.hints, self.note, self.ring = hints, note, ring
+    def set_state(self, hints: list[tuple[str, str]], note: str = "", ring: float = 0.0, badge: str = "") -> None:
+        """New content (``badge``: a warning kept at the right end, e.g. unsaved changes); repaints only when it differs."""
+        if (hints, note, ring, badge) != (self.hints, self.note, self.ring, self.badge):
+            self.hints, self.note, self.ring, self.badge = hints, note, ring, badge
             self.update()
 
     def paintEvent(self, _e: QPaintEvent) -> None:
@@ -392,6 +537,11 @@ class Footer(QWidget):
             lw = lm.horizontalAdvance(lab)
             _text(p, QRectF(x + gw + px(8), y, lw + px(4), px(PILL_H)), lab, K.text - 2)
             x += gw + lw + px(34)
+        if self.badge and not self.note:
+            width = QFontMetricsF(font(K.text - 2, True)).horizontalAdvance(self.badge) + px(30)
+            box = QRectF(self.width() - width - px(18), y, width, px(PILL_H))
+            _box(p, box, T.WARN_BG, T.WARN, PILL_H / 2, 1.5)
+            _text(p, box, self.badge, K.text - 2, T.WARN, True, Qt.AlignmentFlag.AlignHCenter)
         if self.ring > 0:
             _ring(p, QRectF(self.width() - px(52), (self.height() - px(34)) / 2, px(34), px(34)), self.ring, T.WARN)
 
@@ -584,6 +734,7 @@ class ConsoleShell(QWidget):
         self._head_slot = -1                       # the pad the home header shows now
         self.settings_loaded = False               # the Settings tab holds the running configuration's values (loaded on opening)
         self.flash: tuple[str, str, float] | None = None    # (text, level, until) of the result of Save, shown in the footer
+        self.leave_until = 0.0                     # a second press until then confirms leaving the Settings tab with unsaved changes
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
         root = QVBoxLayout(self)
@@ -679,7 +830,7 @@ class ConsoleShell(QWidget):
             t.clicked.connect(self.win.select_pad)
         lay.addWidget(self.strip)
         self.tabbar = ConsoleTabs()
-        self.tabbar.picked.connect(self.set_tab)
+        self.tabbar.picked.connect(self._pick_tab)
         lay.addWidget(self.tabbar)
         body = QHBoxLayout()
         body.setSpacing(px(10))
@@ -689,6 +840,8 @@ class ConsoleShell(QWidget):
         body.addWidget(self.cat_list)
         right = QVBoxLayout()
         right.setSpacing(px(6))
+        self.crumb = Crumb()
+        right.addWidget(self.crumb)
         self.right_stack = QStackedWidget()
         self.row_list = RowList()
         self.row_list.clicked.connect(lambda _i: self.activate())
@@ -697,8 +850,7 @@ class ConsoleShell(QWidget):
         self.right_stack.addWidget(self.row_list)
         self.right_stack.addWidget(self.grid)
         right.addWidget(self.right_stack, 1)
-        self.desc = label("", "dim", wrap=True)
-        self.desc.setFixedHeight(px(44))
+        self.desc = DescCard()
         right.addWidget(self.desc)
         body.addLayout(right, 1)
         lay.addLayout(body, 1)
@@ -737,8 +889,16 @@ class ConsoleShell(QWidget):
         self.cat_list.ring = pad and self.focus == "cats"
         self.row_list.ring = pad and self.focus == "rows"
         self.grid.ring = pad and self.focus == "rows"
+        self._sync_dim()
         for w in (self.cat_list, self.row_list, self.grid, self.bar):
             w.update()
+        if self.pane == "tabs":
+            self._desc()
+            self._footer()
+
+    def _sync_dim(self) -> None:
+        """While the pad works the category list, the rows beside it show no selected row (only one column has the focus)."""
+        self.row_list.dim = self.source == "pad" and self.focus == "cats" and not self.row_list.browse
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         """The mouse moving or clicking makes the mouse the input source (only while the layout is visible)."""
@@ -832,6 +992,7 @@ class ConsoleShell(QWidget):
         self.right_stack.setCurrentIndex(1 if cat.grid else 0)
         self.row_list.browse = cat.browse
         self.row_list.set_rows(cat.rows() if cat.rows is not None else [])
+        self._sync_dim()
         self._desc()
 
     def cat(self) -> Cat | None:
@@ -839,9 +1000,54 @@ class ConsoleShell(QWidget):
         return self.cats[self.cat_list.sel] if 0 <= self.cat_list.sel < len(self.cats) else None
 
     def _desc(self) -> None:
-        """The description of the selected row under the list."""
-        row = self.row_list.current()
-        self.desc.setText(row.desc if row is not None and self.focus == "rows" else "")
+        """The description of the selected row under the list (or what the row does by its kind), and the path line over the list."""
+        cat, row = self.cat(), self.row_list.current()
+        g = glyphs(self.kind())
+        if self.focus == "rows" and row is not None:
+            text = row.desc or self._kind_hint(row, g)
+        elif cat is not None and cat.rows is not None and not cat.browse:
+            text = _("Naciśnij {cross} lub ▶, aby wejść do: {name}").format(cross=g["cross"], name=cat.name)
+        else:
+            text = ""
+        self.desc.setText(text)
+        self._crumb(cat)
+
+    @staticmethod
+    def _kind_hint(row: Row, g: dict[str, str]) -> str:
+        """What a row does by its kind, for a row that has no explanation of its own."""
+        if ConsoleShell._row_off(row):
+            return _("Teraz niedostępne.")
+        if row.kind == "value":
+            return _("Lewo / prawo zmienia wartość.")
+        if row.kind == "toggle":
+            return _("{cross} włącza lub wyłącza opcję.").format(cross=g["cross"])
+        if row.confirm:
+            return _("{cross} dwa razy w ciągu {s} s: to wymaga potwierdzenia.").format(cross=g["cross"], s=round(CONFIRM_S))
+        if row.kind == "pick":
+            return _("{cross}, a potem naciśnij przycisk na padzie.").format(cross=g["cross"])
+        return _("{cross} wykonuje akcję.").format(cross=g["cross"]) if row.kind == "button" else ""
+
+    @staticmethod
+    def _row_off(row: Row) -> bool:
+        """A control the pad cannot work now."""
+        return RowList._off(row)
+
+    def _crumb(self, cat: Cat | None) -> None:
+        """The path over the rows: the category and the section the selection is in, and the number of the row among the rows."""
+        rows = self.row_list.rows
+        visible = cat is not None and cat.rows is not None and not cat.grid
+        self.crumb.setVisible(visible)
+        if cat is None or not visible:
+            return
+        sel = self.row_list.sel
+        section = next((r.text for r in reversed(rows[:sel + 1]) if r.kind == "title"), "")
+        path = f"{cat.name}  ›  {section.capitalize()}" if section else cat.name
+        if self.row_list.browse:
+            total, at = len(rows), sel + 1
+        else:
+            stops = [i for i, r in enumerate(rows) if r.focusable()]
+            total, at = len(stops), sum(1 for i in stops if i <= sel)
+        self.crumb.set_state(path, f"{at} / {total}" if total > 1 and self.row_list.scrolls() else "")
 
     # ---------- refresh ----------
     def refresh(self, now: float) -> None:
@@ -940,11 +1146,11 @@ class ConsoleShell(QWidget):
                 self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Wstecz")), (g["square"], _("Cofnij zmianę")),
                                        (g["triangle"], _("Przywróć wszystkie")), pads, (g["options"], _("Zapisz"))])
             return
-        hints = [(g["cross"], _("Wybierz")), (g["circle"], _("Wstecz")), (g["square"], _("Resetuj")),
-                 (f"{g['l1']} {g['r1']}", _("Zakładka")), pads]
+        hints = self._tab_hints(g)
         if pages.TABS[self.tab] == "system":
             hints.append((f"PS + {g['options']} 1.5 s", _("Tryb PC")))
-        if pages.TABS[self.tab] == "settings":
+        settings = pages.TABS[self.tab] == "settings"
+        if settings:
             hints.append((g["options"], _("Zapisz")))
         note = ""
         if self.flash is not None:
@@ -952,7 +1158,50 @@ class ConsoleShell(QWidget):
                 note = self.flash[0]
             else:
                 self.flash = None
-        self.footer.set_state(hints, note)
+        badge = _("●  Niezapisane zmiany") if settings and cdlg.dirty(self.win) else ""
+        self.footer.set_state(hints, note, badge=badge)
+
+    def _tab_hints(self, g: dict[str, str]) -> list[tuple[str, str]]:
+        """The hints of the tabs screen: only what the selected row (or category) answers to, then the tab and pad buttons."""
+        cat, row = self.cat(), self.row_list.current()
+        if self.focus == "cats":
+            hints = [(g["cross"], _("Otwórz")), (g["circle"], _("Wstecz"))]
+        else:
+            hints = []
+            if row is not None and not self._row_off(row):
+                if row.kind == "value":
+                    hints.append(("◀ ▶", _("Zmień")))
+                elif row.kind == "toggle":
+                    hints.append((g["cross"], _("Przełącz")))
+                elif row.kind in ("button", "pick"):
+                    hints.append((g["cross"], _("Wykonaj")))
+            hints.append((g["circle"], _("Do listy")))
+            if cat is not None and cat.reset is not None:
+                hints.append((g["square"], _("Resetuj")))
+        hints.append((f"{g['l1']} {g['r1']}", _("Zakładka")))
+        if len(self.win.strip.shown) > 1:
+            hints.append((f"{g['l2']} {g['r2']}", _("Pad")))
+        return hints
+
+    def _leave_ok(self) -> bool:
+        """Allow leaving the Settings tab: False for the first try with unsaved changes (the footer says what to do).
+
+        True when the same key is pressed again within a few seconds, or when there is nothing to lose.
+        """
+        if pages.TABS[self.tab] != "settings" or not cdlg.dirty(self.win):
+            return True
+        now = time.monotonic()
+        if now <= self.leave_until:
+            return True
+        self.leave_until = now + CONFIRM_S + 1
+        self.flash = (_("Niezapisane zmiany przepadną: {options} zapisuje, to samo jeszcze raz odrzuca").format(
+            options=glyphs(self.kind())["options"]), "warn", self.leave_until)
+        return False
+
+    def _pick_tab(self, i: int) -> None:
+        """A tab chosen with the mouse (the pad goes through ``_tabs_input``): the same guard for unsaved changes."""
+        if i == self.tab or self._leave_ok():
+            self.set_tab(i)
 
     # ---------- listening ----------
     def start_listen(self) -> None:
@@ -1092,7 +1341,8 @@ class ConsoleShell(QWidget):
     def _tabs_input(self, name: str) -> None:
         """The tabs screen: L1 / R1 tabs, D-pad moves in the focused list, cross enters / activates, circle goes back."""
         if name in ("l1", "r1"):
-            self.set_tab(self.tab + (1 if name == "r1" else -1))
+            if self._leave_ok():
+                self.set_tab(self.tab + (1 if name == "r1" else -1))
         elif name in ("dpad_up", "dpad_down"):
             self._move(-1 if name == "dpad_up" else 1)
         elif name in ("dpad_left", "dpad_right"):
@@ -1103,7 +1353,7 @@ class ConsoleShell(QWidget):
             if self.focus == "rows":
                 self.focus = "cats"
                 self._desc()
-            else:
+            elif self._leave_ok():
                 self.open_home("remap")
         elif name == "square":
             cat = self.cat()

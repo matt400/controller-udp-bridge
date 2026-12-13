@@ -128,7 +128,9 @@
     full screen with one big row ("✕ works like ‹ ○ ›": D-pad left / right change the target, the left stick picks another pad button); ✕ binds the next pressed button (Options held 1.2 s or 5 s of
     silence cancels), ○ opens the tabs (Pad, Settings, Diagnostics, Bluetooth, Shortcuts, Log, System: **L1 / R1**),
     **L2 / R2** switch the pad. Every option of the settings window is a big row on the Settings tab (‹ value › with the
-    D-pad, the explanation under the list; text boxes show their text and are typed in PC mode); **Options** saves.
+    D-pad, the explanation under the list; text boxes show their text and are typed in PC mode); **Options** saves. Long
+    pages show the path (category › section, row n / N) and a scroll bar; the footer lists only the buttons the selected row answers
+    to, and while a change is unsaved it says so and asks to repeat the tab key before dropping it.
     Pairing with the sender (Settings → Security → Pair) and the calibrations on a pad's rows (Pad tab: measure stick drift,
     calibrate the gyroscope; the dead zones are applied at once) take the whole screen as a card with the instruction, the
     sequence to press or a progress bar; ○ (or Esc / a click) cancels a calibration, a pairing is cancelled with the mouse or
