@@ -269,6 +269,9 @@ paired.json
 padcal.json
 padcal.json.tmp
 padcal.json.bad
+pads.json
+pads.json.tmp
+pads.json.bad
 # settings copies from updates (receiver/rx_backup.py)
 receiver/backups/
 

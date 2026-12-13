@@ -100,6 +100,11 @@
     a game goes to the event log;
   - per-game profiles (`game.exe`) that switch on by themselves when the game is the active window;
   - changes apply to the pad immediately, saving to `remap.json` is separate;
+  - **profiles can be edited without the pad:** every pad the receiver has seen (and every pad that has a profile) stays in
+    the pad strip as a dimmed "not connected" tile, so its profiles can be viewed, edited, created and switched at any
+    time; in the Console layout a connected pad (or the mouse) does the navigating. A pad that connects later gets the
+    profile edited for it, and the profile chosen by hand for it (until the active window changes). Only what needs the
+    physical pad (press-to-assign, the Test view, calibrations) waits for it;
   - irreversible actions (pad power-off, profile deletion, reset, receiver restart) require a second click;
   - an **icon rail** on the left with a short caption under each icon, grouped by purpose: Diagnostics, Bluetooth, pad
     shortcuts, event log | full screen, settings | (at the bottom) update, restart, quit - description in the tooltip.

@@ -76,6 +76,7 @@ EN: Final[dict[str, str]] = {
     "Pad  ›  Test wejść": "Pad  ›  Input test",
     "Pad nie jest połączony": "The pad is not connected",
     "Pad nie jest połączony - nie ma czym przypisać.": "The pad is not connected - nothing to bind with.",
+    "Brak pada do edycji.": "There is no pad to edit.",
     "Pakiety do PC: {v} / s": "Packets to the PC: {v} / s",
     "Pakiety stanu: {n:.0f} / s": "State packets: {n:.0f} / s",
     "Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.":

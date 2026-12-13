@@ -50,7 +50,9 @@ Most often changed:
 | `game_profiles` | receiver | true | automatic profile based on the active window |
 | `osk_debug` | receiver | false | on-screen keyboard: log whether each focused control counts as a text field (type, class and name; names can be page titles), also with console mode off - for testing the detection |
 
-Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot.
+Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot. The pads the receiver has seen
+(kind, last connection, the profile chosen by hand) are in `receiver/pads.json`, which is what lets a pad's profiles be
+edited while it is switched off; the file is rebuilt as pads connect and needs no editing.
 
 Console mode has its own file `receiver/console.json` (next to the script). A missing file or an invalid value =
 defaults (the file is created and fixed, a corrupted one is kept as `console.json.bad`). Easiest to edit in the window
@@ -84,7 +86,7 @@ sender stores the Wake-on-LAN settings from the window in `sender/wol.json`.
 The sender stores the fixed pad → slot assignment in `sender/slots.json` (`slots_file = ""` disables it).
 Gyro calibration from the window (Test view) is in `sender/gyro_cal.json` (`gyro_cal_file = ""` - not saved),
 stick drift correction and the accessibility mode in `receiver/padcal.json`, pad tilt as a stick in `receiver/gyrostick.json`
-(both next to `remap.json`, included in settings backups on update).
+(both next to `remap.json`, included in settings backups on update, as is `pads.json`).
 Pad self-test reports (Test view) go to `receiver/reports/` (next to `settings.json`, not in the backups; delete them freely).
 
 ### Sender settings from the receiver window

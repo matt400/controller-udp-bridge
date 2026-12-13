@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QStackedWidget, QVBoxLa
 import rx_bt
 import rx_buttons as B
 import rx_cnav
+import rx_known as known
 import rx_pairing
 import rx_qt_battery as batt
 import rx_qt_cdlg as cdlg
@@ -1291,7 +1292,7 @@ class ConsoleShell(QWidget):
         if self.listen is not None:
             return ("listen", _("Naciśnij przycisk, który ma zastąpić {x}").format(x=self._name(self.listen.src)),
                     _("przytrzymaj Options 1,2 s, aby anulować"), f"{self.listen.ring(now):.2f}")
-        if not S.alive[win.ed.slot]:
+        if not known.identity(win.ed.slot):        # no pad here, not even an offline one whose profile could be edited
             return "empty", _("Brak połączonego pada"), _("Włącz pad przyciskiem PS  ·  ○ → Bluetooth: szukaj nowych"), "0"
         g = glyphs(self.kind())
         if self.step == PICK:
@@ -1521,9 +1522,9 @@ class ConsoleShell(QWidget):
             self.win.pad.set_selected(nxt)
 
     def begin_assign(self) -> None:
-        """Step 2: start from what the selected button acts as now."""
-        if not S.alive[self.win.ed.slot]:
-            self.win.note(_("Pad nie jest połączony - nie ma czym przypisać."), "warn")
+        """Step 2: start from what the selected button acts as now (an offline pad's profile can be edited too)."""
+        if not known.identity(self.win.ed.slot):
+            self.win.note(_("Brak pada do edycji."), "warn")
             return
         target = self.win.ed.target_of(self._src())
         self.step = TARGET

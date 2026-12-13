@@ -49,6 +49,7 @@ from typing import Final
 
 import pairing
 import rx_keyfile
+import rx_known as known
 import rx_state as S
 from pairing import (HELLO_EVERY_S, OP_CANCEL, OP_HELLO, OP_OPEN, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE,
                      PAIR_FINAL, PAIR_NEED_ARM, PAIR_TIMEOUT, PAIR_TIMEOUT_S, PAIR_WAITING, SAS_BITS, SAS_BITS_ALL)
@@ -169,12 +170,14 @@ def layout(i: int) -> str:
     """The layout of the pad in slot i (from its padkind packet; none yet = a DualSense)."""
     kind = S.pad_kind[i] if i < len(S.pad_kind) else None
     family = kind[0] if kind else None
+    vendor = S.pad_vendor[i] if i < len(S.pad_vendor) else 0
+    if kind is None and i < len(S.ghost) and S.ghost[i] and (offline := known.get(S.ghost[i] or "")) is not None:
+        family, vendor = offline.family, offline.vendor        # an offline pad: the kind seen on its last connection
     if family == PK_DS4:
         return DS4
     if family == PK_XBOX:
         return XBOX
     if family == PK_OTHER:
-        vendor = S.pad_vendor[i] if i < len(S.pad_vendor) else 0
         return NINTENDO if vendor == NINTENDO_VENDOR else GENERIC
     return DUALSENSE
 

@@ -298,6 +298,11 @@ class RemapStore:
                 p = self.saved.get(key)
             return normalize_profile(p)
 
+    def all_keys(self) -> set[str]:
+        """Every profile key, live or saved."""
+        with self._lock:
+            return self.live.keys() | self.saved.keys()
+
     def has(self, key: str) -> bool:
         """Whether a profile exists, live or saved."""
         with self._lock:

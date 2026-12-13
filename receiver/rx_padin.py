@@ -23,6 +23,7 @@ import rx_diag
 import rx_events as ev
 import rx_feedback as F
 import rx_hotkeys as hotkeys
+import rx_known as known
 import rx_latency
 import rx_master as master
 import rx_minimize
@@ -409,8 +410,9 @@ def _on_ident(i: int, data: bytes) -> None:
     if pid and pid != S.pad_id[i]:
         with S.profile_lock:              # the game thread (set_game) must not recompute the profile halfway through a pad change
             S.pad_id[i] = pid
-            S.override[i] = None
+            S.override[i] = known.active(pid) or None    # the profile chosen by hand for this pad earlier (checked by active_key)
             S.reload_profile(i)
+            _remember(i)
         S.slots_touched()                 # rx_haptics waits for the identity of a pad that just connected
         rx_console.pad_connected(i, ident=True)   # a new pad in the slot - if it is the master, auto-ON of the console mode
         master.mouse_follows_master()  # touchpad as a mouse: the master pad (it may have just arrived or changed slot)
@@ -420,6 +422,13 @@ def _on_ident(i: int, data: bytes) -> None:
         ev.info(_("{pad}: pad {id}").format(pad=ev.pad_name(i), id=pid))
 
 
+def _remember(i: int) -> None:
+    """Record the slot's pad (id and kind, whichever of the two packets came first) in the known pads (rx_known)."""
+    if pid := S.pad_id[i]:
+        kind = S.pad_kind[i]
+        known.remember(pid, kind[0] if kind else None, S.pad_vendor[i] or None)
+
+
 def _on_padkind(i: int, data: bytes) -> None:
     """What kind of pad is in the slot (DualSense / DualShock 4 / Xbox / other): the virtual pad is chosen to match (rx_vpad)."""
     family, features, vendor, product = BODY[T_PADKIND].unpack_from(data, HEADER_LEN)
@@ -427,6 +436,7 @@ def _on_padkind(i: int, data: bytes) -> None:
     S.pad_vendor[i] = vendor          # a Nintendo pad is "other" by family: the vendor tells its labels (the pairing sequence)
     if kind != S.pad_kind[i]:
         S.pad_kind[i] = kind
+        _remember(i)
         S.slots_touched()             # rx_vpad.wait_kind
         print(f"Controller {i}: pad kind {family}, features {features:#x}, usb {vendor:04x}:{product:04x}")
         ev.info(_("{pad}: rodzaj pada: {kind}").format(pad=ev.pad_name(i), kind=pad_kind_name(family)))
