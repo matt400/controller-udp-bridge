@@ -457,7 +457,7 @@ class PadGrid(QWidget):
 
 
 class ConsoleTabs(QWidget):
-    """The tab bar: the L1 glyph, the seven tabs as pills, the R1 glyph."""
+    """The tab bar: an L1 pill, the seven tabs on a strip of their own, an R1 pill."""
 
     picked = Signal(int)
 
@@ -469,6 +469,7 @@ class ConsoleTabs(QWidget):
         self.g = glyphs(art.DUALSENSE)
         self.setFixedHeight(px(40))
         self._spans: list[tuple[float, float]] = []
+        self._l1_end, self._r1_start = 0.0, 1e9           # the extent of the L1 / R1 pills (set by the paint)
 
     def set_current(self, i: int, kind: str) -> None:
         """Select a tab and take the shoulder button names of the active pad type."""
@@ -478,28 +479,50 @@ class ConsoleTabs(QWidget):
             self.update()
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
-        """A click on a tab picks it."""
+        """A click on a tab picks it; a click on the L1 / R1 pill goes to the previous / next tab."""
+        x = e.position().x()
+        if x <= self._l1_end and self.current > 0:
+            self.picked.emit(self.current - 1)
+        elif x >= self._r1_start and self.current < len(self.names) - 1:
+            self.picked.emit(self.current + 1)
         for i, (x0, x1) in enumerate(self._spans):
-            if x0 <= e.position().x() <= x1:
+            if x0 <= x <= x1:
                 self.picked.emit(i)
 
+    def _shoulder(self, p: QPainter, x: float, glyph: str, usable: bool) -> float:
+        """A pill with the name of a shoulder button, faint when there is no tab that way; returns its width."""
+        h = float(self.height())
+        width = max(float(px(48)), QFontMetricsF(font(K.text - 3, True)).horizontalAdvance(glyph) + px(26))
+        box = QRectF(x, px(3), width, h - px(6))
+        p.setOpacity(1.0 if usable else 0.4)
+        _box(p, box, T.ROW, T.LINE_HI, box.height() / 2, 1.5)
+        _text(p, box, glyph, K.text - 3, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
+        p.setOpacity(1.0)
+        return width
+
     def paintEvent(self, _e: QPaintEvent) -> None:
-        """Paint the glyphs and the pills; the current tab is filled blue."""
+        """The L1 pill at the left edge, the R1 pill at the right edge, and between them the tabs on their own rounded strip."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        x, h = 0.0, float(self.height())
+        h, gap = float(self.height()), float(px(10))
+        last = len(self.names) - 1
+        self._l1_end = self._shoulder(p, 0.0, self.g["l1"], self.current > 0)
+        r_w = max(float(px(48)), QFontMetricsF(font(K.text - 3, True)).horizontalAdvance(self.g["r1"]) + px(26))
+        self._r1_start = self.width() - r_w
+        self._shoulder(p, self._r1_start, self.g["r1"], self.current < last)
+        strip = QRectF(self._l1_end + gap, 0, self._r1_start - self._l1_end - 2 * gap, h)
+        _box(p, strip, T.CARD, T.LINE, h / 2)
         fm = QFontMetricsF(font(K.text - 1, True))
-        _text(p, QRectF(x, 0, px(34), h), self.g["l1"], K.text - 3, T.DIM, True)
-        x += px(36)
+        widths = [fm.horizontalAdvance(name) + px(34) for name in self.names]
+        total = sum(widths) + px(8) * last
+        x = strip.left() + max(float(px(4)), (strip.width() - total) / 2)
         self._spans = []
-        for i, name in enumerate(self.names):
-            w = fm.horizontalAdvance(name) + px(34)
+        for i, (name, w) in enumerate(zip(self.names, widths, strict=True)):
             if i == self.current:
-                _box(p, QRectF(x, 0, w, h), T.BLUE, None, 19)
+                _box(p, QRectF(x, px(4), w, h - px(8)), T.BLUE, None, (h - px(8)) / 2)
             _text(p, QRectF(x, 0, w, h), name, K.text - 1, T.FG if i == self.current else T.DIM, True, Qt.AlignmentFlag.AlignHCenter)
             self._spans.append((x, x + w))
             x += w + px(8)
-        _text(p, QRectF(x + px(4), 0, px(40), h), self.g["r1"], K.text - 3, T.DIM, True)
 
 
 class Footer(QWidget):
