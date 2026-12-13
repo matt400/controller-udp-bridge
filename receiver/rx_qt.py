@@ -52,6 +52,7 @@ from rx_qt_log import LogPanel
 from rx_qt_mode import ModeSwitch
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
+from rx_qt_battery import ChargeBadge
 from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, tile_data
 from rx_qt_pad import PadView, drawing_kind
 from rx_qt_padcard import PadCard, n_changes
@@ -294,9 +295,14 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         row.addWidget(self.version_lbl)
         self.pad_hint = label(_("Kliknij część pada, aby ją zremapować."), "dim")
         self.pad_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)     # the stage under it stays clickable
+        self.charge_badge = ChargeBadge()        # top right: the shown pad is on the cable
         over = QVBoxLayout(stage)               # the stage paints itself; this layout only keeps the boxes in their corners
         over.setContentsMargins(px(16), px(14), px(16), px(10))
-        over.addWidget(box, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        top = QHBoxLayout()
+        top.addWidget(box, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        top.addStretch(1)
+        top.addWidget(self.charge_badge, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        over.addLayout(top)
         over.addStretch(1)
         over.addWidget(self.pad_hint, 0, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
 
@@ -848,7 +854,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.open_settings()
 
     def _sender_label(self, online: bool, build: tuple[Any, ...] | None, batt: tuple[int, bool] | None = None) -> None:
-        """"● Sender online (87%) · a1b2c3d"; a different version than the receiver -> yellow and a hint to update.
+        """"● Sender online · a1b2c3d" (+ the battery glyph); a different version than the receiver -> yellow and a hint to update.
 
         `batt` = (percent, charging) of the sender device's own battery, None when it has none (a Raspberry Pi): the pill
         then shows no percentage and no charge fill.
@@ -862,9 +868,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             return
         src = S.peer[0] if S.peer else ""
         mine = rx_update.version()[0]
-        text = _("●  Nadajnik online")                 # the address is in the tooltip - the text fits at 1000 px
-        if batt:
-            text += f" ({batt[0]}%)"
+        text = _("●  Nadajnik online")                 # the address is in the tooltip; the battery is the pill's own glyph
         if build and build[0]:
             text += f"  ·  {build[0]}"
         stale = bool(build and build[0] and mine and build[0] != mine)
@@ -1302,6 +1306,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         measure = self.isVisible()               # a window in the tray does not compute the latency medians
         for slot in self.strip.shown:
             self.strip.tiles[slot].set_data(tile_data(slot, now, measure))
+        shown = tile_data(self.ed.slot, now, False)
+        self.charge_badge.set_state(shown.pct, shown.charging and self.view != "test")   # the Test view's small stage: no room
         if self.ui_mode == "console" and measure:
             self.cshell.refresh(now)
         return low_any, tips

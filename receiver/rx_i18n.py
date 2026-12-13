@@ -452,6 +452,8 @@ EN: Final[dict[str, str]] = {
     "●  Nadajnik online": "●  Sender online",
     "●  Nadajnik offline": "●  Sender offline",
     " (ładuje się)": " (charging)",
+    "Ładuje się": "Charging",
+    "Naładowany": "Charged",
     "Bateria nadajnika: {pct}%": "Sender battery: {pct}%",
     "Niska bateria": "Low battery",
     "DualSense bridge - NISKA BATERIA": "DualSense bridge - LOW BATTERY",
