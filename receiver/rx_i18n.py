@@ -1477,6 +1477,10 @@ EN: Final[dict[str, str]] = {
         "More than 4 Xbox pads: XInput games may not see one of them.",
     "Ponad 4 pady Xbox - gra może go nie widzieć": "Over 4 Xbox pads - a game may not see it",
     "Diagnostyka": "Diagnostics",
+    "Doskonałe": "Excellent",
+    "Dobre": "Good",
+    "Przeciętne": "Fair",
+    "Słabe": "Poor",
     "Zamknij diagnostykę": "Close diagnostics",
     "Opóźnienie, jitter i straty pakietów w sieci oraz jakość łącza Bluetooth każdego pada na żywo":
         "Live network delay, jitter and packet loss, and the Bluetooth link quality of each pad",
@@ -1486,6 +1490,13 @@ EN: Final[dict[str, str]] = {
         "Ping round trip: receiver → sender → receiver (the median of the sender's latest measurements). Usually under 2 ms "
         "on a cable.",
     "Jitter": "Jitter",
+    "utracone": "lost",
+    "spóźnione": "late",
+    "zdublowane": "duplicated",
+    "ponownie": "reconnects",
+    "min": "min",
+    "max": "max",
+    "śr": "avg",
     "Jak bardzo odstępy między pingami nadajnika różnią się po drodze (RFC 3550). Skoki jittera to opóźnienia, które czujesz "
     "jako szarpnięcia.":
         "How much the spacing of the sender's pings changes on the way (RFC 3550). Jitter spikes are delays you feel as stutter.",

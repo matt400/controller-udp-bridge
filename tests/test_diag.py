@@ -120,4 +120,10 @@ assert [L.rssi_level(x) for x in (None, -30, -70, -85)] == ["", "ok", "warn", "b
 assert [L.quality_level(x) for x in (None, 95, 60, 30)] == ["", "ok", "warn", "bad"]
 ok("level functions")
 
+assert [L.RTT.grade(x) for x in (None, 1, 6, 10, 30)] == ["", "great", "ok", "warn", "bad"]
+assert [L.RSSI.grade(x) for x in (None, -45, -62, -70, -85)] == ["", "great", "ok", "warn", "bad"]
+assert [L.QUALITY.grade(x) for x in (95, 85, 60)] == ["great", "ok", "warn"]
+assert all(L.RTT.level(x) == L.rtt_level(x) for x in (None, 1, 10, 30)), "a norm grades with the same thresholds"
+ok("norms: a one-word verdict, 'great' well inside the good range")
+
 print("DIAG OK")

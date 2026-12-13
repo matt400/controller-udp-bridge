@@ -47,6 +47,13 @@ S.last_pkt = now
 S.info[0] = (6.0, 250.0, 0.0, now)
 win.slow_tick(); win.diag_page.refresh(now); pump()
 assert rx_diag.net.rtt.last() == 6.0 and "6" in win.diag_page.rtt.value.text(), win.diag_page.rtt.value.text()
+rtt = win.diag_page.rtt
+assert rtt.grade.isVisible() and rtt.grade.text() == "Dobre" and rtt.grade.property("level") == "ok", rtt.grade.text()
+assert [k for k, _v in rtt.sub.pairs] == ["min", "śr", "p95", "max"], rtt.sub.pairs
+assert not win.diag_page.pps.grade.isVisible(), "a metric without a norm has no verdict"
+card = win.diag_page.pad_cards[0]
+assert card.name.text().startswith("Pad 1") and card.picture.pixmap() is not None and not card.picture.pixmap().isNull()
+ok("tiles: a verdict word, statistics pills; pad cards: picture and name in the header")
 S.alive[0] = False
 win.slow_tick(); win.diag_page.refresh(now); pump()
 assert win.diag_page.empty.isVisible() and not win.diag_page.pad_cards[0].isVisible(), "no pads: a message instead of cards"
