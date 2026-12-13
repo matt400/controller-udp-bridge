@@ -140,7 +140,7 @@ class Runner:
     # ---------- for the window ----------
     def key(self, slot: int) -> str:
         """The store key of the slot's pad (its id, or "slotN")."""
-        return S.store.key_for(S.pad_id[slot], slot)
+        return S.profile_key(slot)
 
     def config(self, slot: int) -> Config:
         """The current settings of the slot's pad."""

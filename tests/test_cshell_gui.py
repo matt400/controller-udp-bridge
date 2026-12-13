@@ -144,8 +144,10 @@ check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
 
 # ---------- no pad: the home bar says so ----------
 S.alive[win.ed.slot] = False
-check(sh.bar_text(time.monotonic())[0] == "empty", "no pad connected: the bar shows the empty state")
-S.alive[win.ed.slot] = True
+check(sh.bar_text(time.monotonic())[0] != "empty", "a pad that is not connected is still edited: no empty state")
+pid, S.pad_id[win.ed.slot] = S.pad_id[win.ed.slot], None
+check(sh.bar_text(time.monotonic())[0] == "empty", "no pad at all in the slot: the bar shows the empty state")
+S.pad_id[win.ed.slot], S.alive[win.ed.slot] = pid, True
 
 # ---------- the Pad tab is the pad view; the circle on the home screen is "Settings"; the sender pill lives in the footer ----------
 win.set_ui_mode("console", animate=False)

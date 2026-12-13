@@ -122,6 +122,7 @@ batt_info: list[tuple[int, int]] = []   # (percent, flags) for the window
 pad_id: list[str | None] = []           # the pad identifier from the ident packet
 remap_maps: list[Profile] = []          # the normalised button map in use
 override: list[str | None] = []         # a profile chosen by hand, None = automatic
+ghost: list[str | None] = []            # the offline pad (its MAC) shown in a slot nobody uses; rx_known.refresh_ghosts hands them out
 active: list[str] = []                  # the profile key in use
 info: list[tuple[Any, ...] | None] = []           # (ping ms | None, pad Hz, motion Hz, time)
 pps: list[float] = []                   # state packets per second
@@ -153,7 +154,7 @@ def init(store_: RemapStore) -> None:
     """Create the per-slot lists for C.NUM_PADS pads and bind the remap store."""
     global states, wake, want, plugged, last_seen, connected_at, alive, ignore_until, mouse_mode
     global tp_down, swallow, last_v, last_touch, batt_info, pad_id, remap_maps, store
-    global override, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral, osk_until
+    global override, ghost, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral, osk_until
     global vpad_x360, vpad_game
     n = C.NUM_PADS
     store = store_
@@ -176,6 +177,7 @@ def init(store_: RemapStore) -> None:
     active = [store.key_for(None, i) for i in range(n)]   # the profile key in use
     remap_maps = [store.get(k) for k in active]
     override = [None] * n                            # a profile chosen manually (PS + d-pad), None = automatic
+    ghost = [None] * n                               # no offline pads until rx_known.refresh_ghosts
     info = [None] * n                                # (ping ms | None, pad Hz, motion Hz, time) from the info packet
     pps = [0.0] * n                                  # state packets per second
     sender_info = [None] * n                         # (sender version, rumble ways, reason) from the version packet; None = old
@@ -300,8 +302,13 @@ def set_remap(i: int, prof: Profile) -> None:
 
 
 def profile_key(i: int) -> str:
-    """The profile key of a pad (without a game)."""
-    return store.key_for(pad_id[i], i)
+    """The profile key of a pad (without a game).
+
+    A slot nobody uses can stand for an offline pad (``ghost``): its profiles are edited and chosen there like a connected
+    pad's. A slot with a pad coming up never does - the pad's first packets must not run through another pad's profile.
+    """
+    offline = None if alive[i] or want[i].is_set() else ghost[i]
+    return store.key_for(pad_id[i] or offline, i)
 
 
 def game_key(base: str, exe: str) -> str:
@@ -470,6 +477,10 @@ def release_vpad(running: Callable[[str], bool]) -> None:
                 slots_touched()
 
 
+# rx_known.install: the manual profile choice of a pad (its pad profile key, the profile chosen) - kept for its next connection
+profile_chosen: Callable[[str, str], None] | None = None
+
+
 def use_profile(i: int, key: str) -> bool:
     """Choose a profile by hand (editor, shortcut) until the next window change.
 
@@ -481,6 +492,8 @@ def use_profile(i: int, key: str) -> bool:
             return False
         override[i] = key
         reload_profile(i)
+        if profile_chosen is not None:
+            profile_chosen(profile_key(i), key)
         return True
 
 

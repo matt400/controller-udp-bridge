@@ -206,6 +206,7 @@ def _init_modules() -> None:
     import rx_haptics
     import rx_hotkeys
     import rx_i18n
+    import rx_known
     import rx_master
     import rx_mouse
     import rx_net
@@ -218,6 +219,7 @@ def _init_modules() -> None:
     saved = rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT, rx_general.from_cfg(C.cfg)))
     use_saved_slots(saved.vpad.slot_count)           # before S.init: every per-slot list and thread is sized by C.NUM_PADS
     S.init(rx_buttons.RemapStore(C.REMAP_PATH))
+    rx_known.install()                               # a pad's manual profile choice is kept for its next connection
     rx_settings.on_change(rx_general.on_change)      # before the first apply: the saved options reach C.* before sockets and window
     rx_settings.apply(saved)
     rx_i18n.set_lang(rx_settings.cur.ui.lang)     # window and notification language (Settings -> Window)

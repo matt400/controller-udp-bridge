@@ -28,6 +28,7 @@ import rx_console
 import rx_diag
 import rx_events as ev
 import rx_games
+import rx_known as known
 import rx_minimize
 import rx_pairing
 import rx_profiles as P
@@ -455,9 +456,14 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """Show the tiles of the pads that belong in the strip.
 
         Which pads is a setting (Settings -> Pads): only the connected ones, or a fixed number of slots (a connected pad
-        beyond them is always shown). The 400 ms pass calls this; widgets are touched only when the shown set changed.
+        beyond them is always shown); the known pads that are not connected are shown too (dimmed) so they can be edited.
+        The 400 ms pass calls this; widgets are touched only when the shown set changed.
         """
-        connected = [bool(S.alive[c.slot]) or S.want[c.slot].is_set() for c in self.cards]
+        moved = known.refresh_ghosts()
+        known.flush()
+        if (live_slot := moved.get(self.ed.slot)) is not None:
+            self.select_pad(live_slot)         # the offline pad being edited has just connected in another slot
+        connected = [known.shown(c.slot) for c in self.cards]
         shown = rx_settings.cur.ui.slots(connected)
         sig = tuple(shown)
         if sig == self._pads_sig:

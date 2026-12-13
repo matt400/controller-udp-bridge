@@ -98,6 +98,11 @@
     Funkcja mastera „Efekty spustów” obejmuje też je. Wymagają nadajnika v11; pierwszy efekt gry trafia do dziennika;
   - profile per gra (`gra.exe`), które włączają się same, gdy gra jest aktywnym oknem;
   - zmiany działają na padzie od razu, zapis do `remap.json` jest osobno;
+  - **profile można edytować bez pada:** każdy pad, który receiver już widział (i każdy, który ma profil), zostaje w pasku
+    padów jako przygaszony kafelek „niepodłączony”, więc jego profile można w każdej chwili oglądać, edytować, tworzyć i
+    przełączać; w układzie Console nawiguje podłączony pad (albo mysz). Pad, który połączy się później, dostaje
+    edytowany dla niego profil oraz profil wybrany ręcznie (do zmiany aktywnego okna). Fizycznego pada wymaga tylko to,
+    co go potrzebuje (przypisywanie naciśnięciem, widok Test, kalibracje);
   - akcje nieodwracalne (wyłączenie pada, usunięcie profilu, reset, restart receivera) wymagają drugiego kliknięcia;
   - **pionowy pasek ikon** po lewej, z krótkim podpisem pod każdą ikoną, pogrupowany według przeznaczenia: Diagnostyka,
     Bluetooth, skróty pada, dziennik zdarzeń | pełny ekran, ustawienia | (na dole) aktualizuj, restart, zakończ - opis

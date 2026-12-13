@@ -50,7 +50,9 @@ Najczęściej zmieniane:
 | `game_profiles` | receiver | true | automatyczny profil wg aktywnego okna |
 | `osk_debug` | receiver | false | klawiatura ekranowa: loguje, czy kontrolka z fokusem liczy się jako pole tekstowe (typ, klasa i nazwa; nazwy mogą być tytułami stron), także przy wyłączonym trybie konsoli - do testowania wykrywania |
 
-Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu.
+Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu. Pady, które receiver
+już widział (rodzaj, ostatnie połączenie, profil wybrany ręcznie), są w `receiver/pads.json` - dzięki temu profile pada
+można edytować, gdy jest wyłączony; plik uzupełnia się sam przy łączeniu padów i nie wymaga ręcznej edycji.
 
 Tryb konsoli ma własny plik `receiver/console.json` (obok skryptu). Brak pliku albo błędna wartość = wartości domyślne
 (plik jest tworzony i poprawiany, uszkodzony zostaje jako `console.json.bad`). Najwygodniej edytować w oknie
@@ -83,7 +85,7 @@ czytane przy starcie); `pads` w `receiver.toml` albo `--pads` mają pierwszeńst
 Nadajnik zapisuje stały przydział pad → slot w `sender/slots.json` (`slots_file = ""` wyłącza).
 Kalibracja żyroskopu z okna (widok Test) jest w `sender/gyro_cal.json` (`gyro_cal_file = ""` - bez zapisu),
 korekcja dryfu gałek i tryb dostępności w `receiver/padcal.json`, przechylanie pada jako gałka w `receiver/gyrostick.json`
-(oba obok `remap.json`, w kopiach ustawień przy aktualizacji).
+(oba obok `remap.json`, w kopiach ustawień przy aktualizacji, tak jak `pads.json`).
 Raporty self-testu pada (widok Test) trafiają do `receiver/reports/` (obok `settings.json`, nie wchodzą do kopii ustawień; można je kasować).
 
 ### Ustawienia nadajnika z okna odbiornika

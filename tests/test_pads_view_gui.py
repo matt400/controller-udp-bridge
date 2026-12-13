@@ -4,6 +4,7 @@ from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
+import rx_known as K
 from PySide6.QtTest import QTest
 
 C.cfg["tray"] = False
@@ -55,6 +56,11 @@ assert not win.strip.empty.isVisible()
 feed(T_IDENT, 1, b"bb:bb:bb:bb:bb:02"); state(1); win.slow_tick(); pump()
 assert t0.isVisible() and t1.isVisible(), "connected pad 2 shows up"
 S.want[0].clear(); S.alive[0] = False; S.want[1].clear(); S.alive[1] = False
+win.slow_tick(); pump()
+assert t0.isVisible() and t1.isVisible() and not t0.data.online, "pads that left stay as offline tiles (their profiles can be edited)"
+for i in (0, 1):
+    PI.clear_slot(i, forget_id=True)
+os.remove(K.path()); K.reset()                   # a fresh install: no pad has ever been seen
 win.slow_tick(); pump()
 assert not t0.isVisible() and not t1.isVisible() and win.strip.empty.isVisible(), "no pad: a message instead of tiles"
 ui(pads_mode="fixed", pads_count=2); win.slow_tick(); pump()
