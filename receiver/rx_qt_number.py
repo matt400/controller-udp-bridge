@@ -188,8 +188,7 @@ class NumberInput(QWidget):
         top.setSpacing(px(4))
         top.addWidget(self.field)
         if steppers:
-            top.addWidget(self._stepper("−", -1))
-            top.addWidget(self._stepper("+", 1))
+            top.addLayout(self._steppers())
         top.addStretch(1)
         lay.addLayout(top)
         quick = QHBoxLayout()
@@ -209,9 +208,21 @@ class NumberInput(QWidget):
         self.field.noted.connect(self._sync)
         self._sync()
 
-    def _stepper(self, text: str, direction: int) -> QPushButton:
-        """A - or + button; not a Tab stop, the arrow keys do the same in the field."""
+    def _steppers(self) -> QVBoxLayout:
+        """+ above - in one column as tall as the field (like a spin box's arrows, but bigger targets)."""
+        col = QVBoxLayout()
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(px(2))
+        half = max(px(14), (self.field.sizeHint().height() - px(2)) // 2)
+        for text, direction in (("+", 1), ("−", -1)):
+            col.addWidget(self._stepper(text, direction, half))
+        return col
+
+    def _stepper(self, text: str, direction: int, height: int) -> QPushButton:
+        """A + or - button; not a Tab stop, the arrow keys do the same in the field."""
         b = button(text, small=True)
+        b.setProperty("stepper", "true")
+        b.setFixedSize(px(26), height)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setAutoRepeat(True)
         b.clicked.connect(lambda: self.field.step_by(direction))

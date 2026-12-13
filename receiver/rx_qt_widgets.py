@@ -446,9 +446,10 @@ class Combo(QComboBox):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)  # repaint the chevron when the mouse enters or leaves
         self.setPlaceholderText("—")                    # shown while there is nothing to choose
         self.setIconSize(QSize(22, 22))
-        # a long item does not stretch the window - the list takes the width from the layout, the text is elided
-        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        # as wide as its longest item (not the whole row); a narrow layout may still squeeze it - the text is then elided
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.setMinimumContentsLength(6)
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self.set_items(items)
         self.activated.connect(lambda i: self.changed.emit(self.itemData(i)))
         self.currentIndexChanged.connect(lambda i: self.setToolTip(self.itemData(i, Qt.ItemDataRole.ToolTipRole) or ""))
@@ -495,7 +496,7 @@ class Combo(QComboBox):
         return bool(self.view().isVisible())
 
     def paintEvent(self, e: QPaintEvent) -> None:
-        """The styled box, the current item right-aligned (as in the mock-ups), then the chevron.
+        """The styled box, the current item on the left, then the chevron.
 
         A style sheet that sizes the drop-down leaves Qt with no arrow of its own, and Qt draws the text on the left, so the
         box is drawn without text and the icon and the text are placed here.
@@ -519,7 +520,7 @@ class Combo(QComboBox):
                        mode=QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled)
             field.setLeft(field.left() + side + px(6))
         shown = text if text else self.placeholderText() if self.currentIndex() < 0 else ""
-        sp.drawText(field, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        sp.drawText(field, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                     QFontMetrics(self.font()).elidedText(shown, Qt.TextElideMode.ElideRight, field.width()))
         sp.setRenderHint(QPainter.RenderHint.Antialiasing)
         pen = QPen(QColor(colour), max(1.5, px(2) * 0.9))
