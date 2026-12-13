@@ -141,7 +141,9 @@ def push(idx: int) -> None:
         if time.perf_counter() - o.last < interval:
             S.wake[v].set()
             return
-        S.wake[v].clear()                    # the report below already contains this change
+        w = S.wake[v]
+        if w.is_set():                       # Event.clear takes the event's lock: skip it when there is nothing to clear
+            w.clear()                        # the report below already contains this change
         o.send(v)
     except Exception:  # noqa: BLE001 - any report error goes to the slot thread, which logs it
         S.wake[v].set()                      # a HIDMaestro error will be handled (and logged) by the slot thread

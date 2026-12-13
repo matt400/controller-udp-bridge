@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import struct
 from rx_padstate import PadState
-from typing import Final, TypeAlias
+from typing import Any, Final, TypeAlias
 
-from proto import TOUCH_MAX_Y, UINT32_MASK, clamp
+from proto import TOUCH_MAX_Y, UINT32_MASK
 from rx_buttons import PS_BIT, bits_from
 from rx_config import C
 
@@ -16,6 +16,8 @@ FACE: Final = {304: 0x20, 305: 0x40, 307: 0x80, 308: 0x10}  # cross, circle, tri
 SHOULDER: Final = {310: 0x01, 311: 0x02, 314: 0x10, 315: 0x20, 317: 0x40, 318: 0x80}
 DPAD: Final = {(0, -1): 0, (1, -1): 1, (1, 0): 2, (1, 1): 3, (0, 1): 4,
         (-1, 1): 5, (-1, 0): 6, (-1, -1): 7, (0, 0): 8}
+# the same hat values as a flat table indexed by (hx + 1) * 3 + (hy + 1): no key tuple to build and hash per report
+HAT: Final = tuple(DPAD[(hx, hy)] for hx in (-1, 0, 1) for hy in (-1, 0, 1))
 NO_TOUCH: Final = (0, 0, 0, 0)
 S16_MIN, S16_MAX = -32768, 32767     # the motion fields of both reports are signed 16-bit
 _cache: dict[int, tuple[int, ...]] = {}
@@ -58,6 +60,31 @@ def put_touch_ds4(b: bytearray, off: int, f: Touch) -> None:
     put_finger(b, off, on, tid, x, y * DS4_TOUCH_MAX_Y // TOUCH_MAX_Y)
 
 
+def touch_bytes(touch: tuple[Touch, Touch], ds4: bool) -> bytes:
+    """The 8 bytes of both fingers as a report carries them (the DS4 scale when ds4)."""
+    b = bytearray(8)
+    put = put_touch_ds4 if ds4 else put_touch
+    put(b, 0, touch[0])
+    put(b, 4, touch[1])
+    return bytes(b)
+
+
+NO_TOUCH_BYTES: Final = touch_bytes((NO_TOUCH, NO_TOUCH), ds4=False)     # the same in both scales (y = 0)
+# The last encoded touch per report kind: (the state's touch tuple, its bytes). Gyro and stick changes rebuild the report up to
+# ~1 kHz while the fingers change only with a touch packet, so the 8 bytes are encoded once per new touch tuple (an identity
+# check - rx_padin replaces the tuple on a change, never mutates it) and copied in after that. The builders run under S.lock.
+_touch_ds5: list[Any] = [None, NO_TOUCH_BYTES]
+_touch_ds4: list[Any] = [None, NO_TOUCH_BYTES]
+
+
+def _touch(memo: list[Any], touch: tuple[Touch, Touch], ds4: bool) -> bytes:
+    """The bytes of `touch`, from the one-entry memo when it is the same tuple as last time."""
+    if memo[0] is not touch:
+        memo[1] = touch_bytes(touch, ds4)
+        memo[0] = touch                     # keeps the tuple alive, so its identity cannot be reused by another one
+    return memo[1]  # type: ignore[no-any-return]
+
+
 def build_report(s: PadState, counter: int, mmode: bool, b: bytearray | None = None) -> bytearray:
     """Fill (and return) the 63-byte DS4 report; a supplied buffer is reused without allocation.
 
@@ -70,7 +97,7 @@ def build_report(s: PadState, counter: int, mmode: bool, b: bytearray | None = N
     b[2] = s.rx
     b[3] = s.ry
     face, sh = ds4_bits(s.mask)
-    b[4] = DPAD[(s.hx, s.hy)] | face
+    b[4] = HAT[s.hx * 3 + s.hy + 4] | face
     b[5] = sh | (0x04 if s.lt else 0) | (0x08 if s.rt else 0)
     b[6] = ((counter & 0x3F) << 2) | (1 if s.mask & PS_BIT else 0) | (2 if (s.tp and not mmode) else 0)
     b[7], b[8] = s.lt, s.rt
@@ -82,16 +109,14 @@ def build_report(s: PadState, counter: int, mmode: bool, b: bytearray | None = N
     ax, ay, az = s.acc
     k = C.GYRO_TO_DS4
     _DS4_MOTION.pack_into(b, 12,
-                          clamp(int(gx * k), S16_MIN, S16_MAX),
-                          clamp(int(gy * k), S16_MIN, S16_MAX),
-                          clamp(int(gz * k), S16_MIN, S16_MAX),
-                          clamp(ax, S16_MIN, S16_MAX), clamp(ay, S16_MIN, S16_MAX), clamp(az, S16_MIN, S16_MAX))
+                          max(S16_MIN, min(S16_MAX, int(gx * k))),     # min / max inline: no Python-level call per axis
+                          max(S16_MIN, min(S16_MAX, int(gy * k))),
+                          max(S16_MIN, min(S16_MAX, int(gz * k))),
+                          max(S16_MIN, min(S16_MAX, ax)), max(S16_MIN, min(S16_MAX, ay)), max(S16_MIN, min(S16_MAX, az)))
     b[29] = s.batt_ds4
     b[32] = 1
     b[33] = counter & 0xFF
-    t1, t2 = (NO_TOUCH, NO_TOUCH) if mmode else s.touch
-    put_touch_ds4(b, 34, t1)
-    put_touch_ds4(b, 38, t2)
+    b[34:42] = NO_TOUCH_BYTES if mmode else _touch(_touch_ds4, s.touch, ds4=True)
     return b
 
 
@@ -111,7 +136,7 @@ def build_ds5_report(s: PadState, counter: int, mmode: bool, b: bytearray | None
     b[4], b[5] = s.lt, s.rt
     b[6] = counter & 0xFF
     face, sh = ds4_bits(s.mask)
-    b[7] = DPAD[(s.hx, s.hy)] | face
+    b[7] = HAT[s.hx * 3 + s.hy + 4] | face
     b[8] = sh | (0x04 if s.lt else 0) | (0x08 if s.rt else 0)
     b[9] = (1 if s.mask & PS_BIT else 0) | (2 if (s.tp and not mmode) else 0) | (4 if s.mute else 0)   # PS, touchpad, mute
     gx, gy, gz = s.gyro
@@ -120,13 +145,11 @@ def build_ds5_report(s: PadState, counter: int, mmode: bool, b: bytearray | None
     # sensor timestamp in units of 1/3 us (like on the real pad - apps compute dt from it), taken from the time the sample
     # arrived (s.ts, us) rather than from the report build time: less jitter when reports are merged (pad_hz)
     _DS5_MOTION.pack_into(b, 15,
-                          clamp(int(gx * k), S16_MIN, S16_MAX),
-                          clamp(int(gy * k), S16_MIN, S16_MAX),
-                          clamp(int(gz * k), S16_MIN, S16_MAX),
-                          clamp(ax, S16_MIN, S16_MAX), clamp(ay, S16_MIN, S16_MAX), clamp(az, S16_MIN, S16_MAX),
+                          max(S16_MIN, min(S16_MAX, int(gx * k))),     # min / max inline: no Python-level call per axis
+                          max(S16_MIN, min(S16_MAX, int(gy * k))),
+                          max(S16_MIN, min(S16_MAX, int(gz * k))),
+                          max(S16_MIN, min(S16_MAX, ax)), max(S16_MIN, min(S16_MAX, ay)), max(S16_MIN, min(S16_MAX, az)),
                           s.ts * 3 & UINT32_MASK)
-    t1, t2 = (NO_TOUCH, NO_TOUCH) if mmode else s.touch
-    put_touch(b, 32, t1)
-    put_touch(b, 36, t2)
+    b[32:40] = NO_TOUCH_BYTES if mmode else _touch(_touch_ds5, s.touch, ds4=False)
     b[52] = s.batt_ds5
     return b

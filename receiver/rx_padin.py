@@ -36,7 +36,7 @@ import rx_testmode as testmode
 from proto import (BATT_UNKNOWN, BODY, CAL_MOVED, CAL_OK, CLICK_PRESSED, CLICK_TWO_FINGERS, HEADER_LEN, LAT_NONE, MOUSE_TAP,
                    MOUSE_TAP_RIGHT,                    MUTE_BIT, PK_DS4,
                    PK_OTHER, PK_XBOX, RTT_NONE, SENDER_VERSION, STATE_CHARGING, STATE_FIELDS, T_BYE, T_CALRES, T_CLICK, T_IDENT, T_INFO,
-                   T_MOUSE, T_PADKIND, T_STATE, T_STATE2, T_TOUCH, T_VERSION, TOUCH_MAX_X, TOUCH_MAX_Y, UINT32_MASK, clamp, pad_ident)
+                   T_MOUSE, T_PADKIND, T_STATE, T_STATE2, T_TOUCH, T_VERSION, TOUCH_MAX_X, TOUCH_MAX_Y, UINT32_MASK, pad_ident)
 from rx_buttons import MASK_ALL, PS_BIT, TRIG_ON
 from rx_config import MAX_PADS
 from rx_i18n import _
@@ -218,8 +218,10 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     mask = buttons & MASK_ALL
     mute = bool(buttons & MUTE_BIT)         # not a remappable button: straight to the virtual DualSense's report
     batt_dsu, batt_ds4, batt_ds5 = batt_bytes(batt_pct, batt_flags)
-    S.batt_info[i] = (batt_pct, batt_flags)
-    hx, hy = clamp(hat_x, -1, 1), clamp(hat_y, -1, 1)
+    bi = S.batt_info[i]
+    if bi[0] != batt_pct or bi[1] != batt_flags:     # changes a few times an hour: no new tuple per packet
+        S.batt_info[i] = (batt_pct, batt_flags)
+    hx, hy = max(-1, min(1, hat_x)), max(-1, min(1, hat_y))
     dig = (mask, hx, hy, lt >> 5, rt >> 5)   # triggers to 1/8 precision (the trigger hysteresis in the console mode)
     btn = (mask, hx, hy, lt >= TRIG_ON, rt >= TRIG_ON)
     blocked = S.states[i].blocked    # the Test view: the game gets a neutral state, shortcuts and the master do not work
