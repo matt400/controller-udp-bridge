@@ -6,7 +6,8 @@
               (and R2) the right half
   navigation  the d-pad moves over the whole grid (up / down keeps the nearest column), a stick steps within its half
   placement   where the window goes: under the text field, above it when there is no room, never off the work area;
-              UIA rectangles are physical pixels, Qt places windows in its logical pixels (to_logical)
+              UIA rectangles are physical pixels, Qt places windows in its logical pixels (to_logical; to_physical
+              the other way, for the receiver's own fields)
 
 Geometry is in key units: a letter key is 1 wide, a row is 10 wide; rows are 0..3 from the top.
 """
@@ -162,3 +163,14 @@ def to_logical(r: Rect, screens: list[Screen]) -> tuple[Rect, int] | None:
             return (sx + round((r[0] - sx) / dpr), sy + round((r[1] - sy) / dpr),
                     sx + round((r[2] - sx) / dpr), sy + round((r[3] - sy) / dpr)), n
     return None
+
+
+def to_physical(r: Rect, screen: Screen) -> Rect:
+    """A rectangle in Qt's logical pixels on `screen` in physical pixels (UIA's units): the inverse of to_logical.
+
+    Used for the receiver's own fields, which Qt places (rx_qt_osk_own): the keyboard gets one kind of rectangle whatever
+    reported the field.
+    """
+    (sx, sy, _w, _h), dpr = screen
+    return (sx + round((r[0] - sx) * dpr), sy + round((r[1] - sy) * dpr),
+            sx + round((r[2] - sx) * dpr), sy + round((r[3] - sy) * dpr))

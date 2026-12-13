@@ -6,7 +6,8 @@ pad, physical buttons (before remapping). While PS is held these are PS shortcut
   D-pad up / down    previous / next element (focus); in an expanded list - the item
   D-pad left / right slider: the value, list: the previous / next item, tabs: the tab, pad drawing: the part;
                      elsewhere the same as up / down
-  cross              click (button, check box), expand a list, choose a pad part
+  cross              click (button, check box), expand a list, choose a pad part; on a text box: the on-screen keyboard
+                     (console mode, rx_qt_osk_own) - the D-pad only moves the focus over a text box, ←/→ still change a number
   circle             back: collapse a list, close a drawer (Bluetooth, shortcuts), close Settings, leave full screen
   L1 / R1            previous / next pad (the card on the left)
 In the Console layout (rx_qt_cshell) the same pad buttons drive its own screens instead: L1 / R1 tabs, L2 / R2 pads,
@@ -17,6 +18,7 @@ its buttons (scan, device rows: Pair / Connect / Disconnect, Forget), circle clo
 D-pad up / down scrolls the list.
 In the Test view the tested pad does not control the window (its buttons are being tested); holding circle leaves the test.
 While pairing with the sender (Settings -> Security) no pad controls the window: the sequence is pressed on a pad.
+A pad the on-screen keyboard holds (rx_osk) types instead: it does not control the window until the keyboard gives it back.
 Without an HMAC key (fail-closed: anyone on the network could send pad packets) the pad reaches only the pairing controls -
 the main window's pairing bar and the pairing block in Settings -> Security: D-pad moves between their buttons, cross
 presses one, circle closes Settings; everything else in the window ignores the pad until the sender is paired.
@@ -32,6 +34,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlid
 import rx_buttons as B
 import rx_cnav
 import rx_pairing
+import rx_qt_osk_own
 import rx_state as S
 from rx_qt_number import NumberField
 from rx_config import C, keyless
@@ -122,7 +125,7 @@ class PadNav:
         for i in range(C.NUM_PADS):
             if testing and i == self.win.ed.slot:
                 continue               # Test view: the tested pad does not control the window (exit: hold circle)
-            if S.alive[i]:
+            if S.alive[i] and not S.states[i].osk:      # a pad the on-screen keyboard holds types, it does not navigate
                 raw = S.states[i].raw
                 out |= B.pressed_inputs(*raw)
                 if stick:
@@ -267,9 +270,11 @@ class PadNav:
 
     @staticmethod
     def _activate(fw: QWidget | None) -> None:
-        """Cross: click a button, open a combo box or activate the pad drawing."""
+        """Cross: click a button, open a combo box, activate the pad drawing or open the on-screen keyboard for a text box."""
         from rx_qt_pad import PadView
-        if isinstance(fw, QAbstractButton):
+        if rx_qt_osk_own.text_field(fw) is not None:
+            rx_qt_osk_own.arm(fw)
+        elif isinstance(fw, QAbstractButton):
             fw.click()
         elif isinstance(fw, QComboBox):
             fw.showPopup()

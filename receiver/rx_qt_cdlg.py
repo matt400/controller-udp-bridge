@@ -5,8 +5,9 @@ and saved. The Console layout keeps one such window as a model that is never sho
 their layout order and turns each into a row of the single column: a switch -> a toggle row, a list / a number / a slider ->
 a ``‹ value ›`` row, a button -> a button row (a ``ConfirmButton`` keeps its second press), the screen map -> a value row over
 the screens. A caption label before a control becomes its caption, a section title a heading, a visible status line an info
-line; the explanation under the list is the control's tooltip (or its section's). Text boxes cannot be typed with a pad: they
-show their text as an info line (the on-screen keyboard is a later step).
+line; the explanation under the list is the control's tooltip (or its section's). A text box (one line, or a list of lines)
+becomes a ``text`` row with its text (a list: the number of entries) in a chip; the shell opens an editor over it with the
+on-screen keyboard (rx_qt_ctext) and puts the text back into the box.
 Nothing is stored here: a row's action is a call on the widget, so a change reaches the options exactly like a click in the
 window, and ``save`` is that window's own Save. The one thing kept is a flag on the model window, ``cdirty``: set when a row
 that changes an option (a switch, a value) was used, cleared by loading or saving, read by the shell to warn about unsaved changes.
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (QAbstractButton, QLabel, QLayout, QLayoutItem, QL
 from rx_i18n import _
 from rx_qt_cpages import Row
 from rx_qt_console_util import Columns
+from rx_qt_ctext import shown_text
 from rx_qt_number import NumberInput
 from rx_qt_screenpick import ScreenPicker
 from rx_qt_widgets import Combo, ConfirmButton, SliderRow, Switch, ToggleRow, tip_text
@@ -153,13 +155,8 @@ class _Builder:
             self._slider(w)
         elif isinstance(w, ScreenPicker):
             self._screens(self._caption(w, _("Ekran trybu konsoli")), w)
-        elif isinstance(w, QLineEdit):
-            caption = self._caption(w)
-            self.rows.append(Row("info", f"{caption}:  {w.text() or w.placeholderText() or '—'}" if caption else w.text(),
-                                 desc=_("Tekst wpisuje się w trybie PC (klawiatura ekranowa dla pada jest osobnym krokiem).")))
-        elif isinstance(w, QPlainTextEdit):
-            lines = [x for x in w.toPlainText().splitlines() if x.strip()]
-            self.rows.append(Row("info", f"{self._caption(w)}:  {len(lines)}", desc=_("Listę edytuje się w trybie PC.")))
+        elif isinstance(w, (QLineEdit, QPlainTextEdit)):
+            self._text(w)
         elif isinstance(w, ConfirmButton):
             self.flush()
             self.rows.append(Row("button", w.caption, desc=_desc(w, self.root), confirm=w.armed_text if w.isEnabled() else "",
@@ -172,6 +169,12 @@ class _Builder:
         elif isinstance(w, QPushButton):
             self.flush()
             self.rows.append(Row("button", w.text() or w.toolTip(), desc=_desc(w, self.root), act=w.click if w.isEnabled() else None))
+
+    def _text(self, w: QLineEdit | QPlainTextEdit) -> None:
+        """A text box: a row with its text; cross opens the editor (the shell), ``act`` flags a kept change as unsaved."""
+        usable = w.isEnabled() and not w.isReadOnly()
+        self.rows.append(Row("text", self._caption(w) or w.placeholderText() or _("Tekst"), value=shown_text(w), desc=_desc(w, self.root),
+                             act=self._touched if usable else None, field=w))
 
     def _toggle(self, text: str, w: QWidget, on: bool, act: object) -> None:
         self.rows.append(Row("toggle", text, on=on, desc=_desc(w, self.root),
