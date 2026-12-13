@@ -70,12 +70,12 @@ LIVE_MS, SLOW_MS, APPLY_MS = 33, 400, 150
 NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers the profile status
 
 
-VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
-EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
-DEFAULT_SIZE = QSize(1160, 720)
 WARM_DELAY_MS = 2500   # after startup, the settings form starts being built in the background (one tab per step)
 WARM_STEP_MS = 40      # the pause between two tabs: the window stays responsive while the form is made
 WARM_RETRY_MS = 15000  # a game is in front: try again later (the window is not worth any CPU then)
+VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
+EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
+DEFAULT_SIZE = QSize(1160, 720)
 
 
 @cache
