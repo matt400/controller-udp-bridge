@@ -5,8 +5,9 @@
 Trigger -> button works with a threshold (TRIG_ON), button -> trigger gives the full 255.
 PS + touchpad click (mouse switching) uses RAW inputs, so it cannot be "remapped away".
 
-Sticks: profile["sticks"] = {output: {"src": "left"|"right"|"none", "inv_x": bool, "inv_y": bool}}, where the output is
-"left" / "right" (the stick as the game sees it), and src - which physical stick supplies the data ("none" = centre).
+Sticks: profile["sticks"] = {output: {"src": "left"|"right"|"both"|"none", "inv_x": bool, "inv_y": bool}}, where the output
+is "left" / "right" (the stick as the game sees it), and src - which physical stick supplies the data ("none" = centre,
+"both" = both physical sticks, the one deflected further wins: one stick set to act as the other while that one keeps working).
 A profile = {"buttons", "sticks", "tuning", "gyro", "triggers"} (tuning, gyro and trigger resistance: rx_shape.py); the old format
 (a bare button map) is loaded as "buttons".
 
@@ -162,6 +163,7 @@ def apply_remap(m: ButtonMap, mask: int, hx: int, hy: int, lt: int, rt: int) -> 
 
 
 STICKS = ("left", "right")
+STICK_SRCS = (*STICKS, "both", "none")
 
 
 def normalize_sticks(sm: Any) -> dict[str, dict[str, Any]]:
@@ -173,7 +175,7 @@ def normalize_sticks(sm: Any) -> dict[str, dict[str, Any]]:
         if not isinstance(e, dict):
             continue
         src = e.get("src", name)
-        if src not in STICKS and src != "none":
+        if src not in STICK_SRCS:
             src = name
         ne = {"src": src, "inv_x": bool(e.get("inv_x")), "inv_y": bool(e.get("inv_y"))}
         if ne != {"src": name, "inv_x": False, "inv_y": False}:
@@ -227,7 +229,12 @@ def apply_sticks(sm: Mapping[str, Any], lx: int, ly: int, rx: int, ry: int) -> t
         if e is None:
             out.extend(phys[name])
             continue
-        x, y = phys[e["src"]]
+        src = e["src"]
+        if src == "both":       # both physical sticks feed this output: the one deflected further from the centre wins
+            dl = (lx - AXIS_CENTRE) ** 2 + (ly - AXIS_CENTRE) ** 2
+            dr = (rx - AXIS_CENTRE) ** 2 + (ry - AXIS_CENTRE) ** 2
+            src = "left" if dl >= dr else "right"
+        x, y = phys[src]
         out.append(_inv(x) if e["inv_x"] else x)
         out.append(_inv(y) if e["inv_y"] else y)
     return tuple(out)

@@ -156,71 +156,53 @@ class Editor:
     def _stick_targets(self) -> dict[str, str]:
         """Where each PHYSICAL stick goes: {physical: output stick | "none"}.
 
-        The profile stores the mapping per output (which physical stick feeds it); the window works per physical stick, like
-        the buttons ("this stick acts as"), so this is the inverse view of the profile.
+        The profile stores the mapping per output (which physical stick feeds it, "both" = both of them); the window works
+        per physical stick, like the buttons ("this stick acts as"), so this is the inverse view of the profile.
         """
         srcs = {out: self.stick(out)["src"] for out in B.STICKS}
-        return {phys: next((out for out in B.STICKS if srcs[out] == phys), "none") for phys in B.STICKS}
+        return {phys: next((out for out in B.STICKS if srcs[out] in (phys, "both")), "none") for phys in B.STICKS}
 
     def stick_target(self, phys: str) -> str:
         """What the physical stick `phys` acts as: an output stick ("left" / "right") or "none" (it drives nothing)."""
         return self._stick_targets()[phys]
 
     def set_stick_target(self, phys: str, target: str) -> None:
-        """Make the physical stick `phys` act as `target` ("left" / "right" / "none").
+        """Make the physical stick `phys` act as `target` ("left" / "right" / "none"), one way, like a button remap.
 
-        Pointing a stick at the other one swaps the two: the other physical stick takes over the output `phys` had, so no
-        output is fed twice and none is left without its stick. The stick clicks (L3 / R3) follow a swap while they are
-        not remapped on their own, and go back when the sticks do. Axis inversion stays with the output.
+        Only this stick changes: pointed at the other stick it drives that output too (the other stick keeps working there,
+        the one deflected further wins) and its own output stays centred; the other stick is not touched. Both pointed at
+        each other is a swap. The stick's press (L3 / R3) follows it while the press is not remapped to something else.
+        Axis inversion stays with the output.
         """
-        clicks_were = self._clicks_swapped()
         targets = self._stick_targets()
-        old = targets[phys]
-        targets[phys] = target
-        other = next(p for p in B.STICKS if p != phys)
-        if target != "none" and targets[other] == target:
-            targets[other] = old
+        old, targets[phys] = targets[phys], target
         for out in B.STICKS:
-            self.set_stick(out, src=next((p for p in B.STICKS if targets[p] == out), "none"))
-        self._sync_clicks(clicks_were)
+            feeding = [p for p in B.STICKS if targets[p] == out]
+            self.set_stick(out, src="none" if not feeding else feeding[0] if len(feeding) == 1 else "both")
+        self._sync_click(phys, old, target)
 
-    def set_stick_click(self, phys: str, dst: str | None) -> None:
-        """What the click of the physical stick `phys` acts as; pointed at the other stick's click it swaps the sticks.
+    def _sync_click(self, phys: str, old: str, target: str) -> None:
+        """Let the press of `phys` follow the stick: L3 acts as R3 while the left stick acts as the right one, and back.
 
-        On a stick, "L3 acts as R3" reads as "this stick acts as the other one" (the pad view draws the same arrow between
-        the two sticks), so it swaps the sticks themselves together with the clicks; pointed back at itself it undoes the
-        swap. Any other target remaps only the click.
+        A press remapped to anything but a stick press is left alone, and so is the press of a disabled stick.
         """
         own = CLICK_OF[phys]
-        other = next(p for p in B.STICKS if p != phys)
-        if dst == CLICK_OF[other]:
-            self.set_stick_target(phys, other)
-        elif dst == own and self.sticks_swapped():
-            self.set_stick_target(phys, phys)
-        else:
-            self.set_button(own, dst)
+        if target == "none" or self.target_of(own) not in (CLICK_OF.get(old, own), own):
+            return
+        self.set_button(own, CLICK_OF[target])
 
-    def sticks_swapped(self) -> bool:
-        """Whether the two physical sticks are swapped (each one drives the other output)."""
-        return self._stick_targets() == {"left": "right", "right": "left"}
+    def set_stick_click(self, phys: str, dst: str | None) -> None:
+        """What the press of the physical stick `phys` acts as; pointed at the other stick's press it moves the stick too.
 
-    def _clicks_swapped(self) -> bool:
-        """Whether L3 and R3 are exactly swapped with each other (and nothing else)."""
-        b: B.ButtonMap = self.prof["buttons"]
-        return b.get("l3") == "r3" and b.get("r3") == "l3"
-
-    def _sync_clicks(self, clicks_were_swapped: bool) -> None:
-        """Let the stick clicks follow the sticks: swap them with a stick swap, restore them when the swap goes away.
-
-        Clicks that the user remapped to something else are left alone.
+        On a stick, "L3 acts as R3" reads as "this stick acts as the other one" (the pad view draws the same arrow between
+        the two sticks), so the stick goes with its press (one way); pointed back at itself the stick goes back. Any other
+        target remaps only the press.
         """
-        b = self.prof["buttons"]
-        if self.sticks_swapped():
-            if b.get("l3", "r3") == "r3" and b.get("r3", "l3") == "l3":     # unmapped, or already half of the swap
-                b["l3"], b["r3"] = "r3", "l3"
-        elif clicks_were_swapped and self._clicks_swapped():
-            b.pop("l3")
-            b.pop("r3")
+        stick = next((p for p, c in CLICK_OF.items() if c == dst), None)
+        if stick is not None and (stick != phys or self.stick_target(phys) != phys):
+            self.set_stick_target(phys, stick)
+        else:
+            self.set_button(CLICK_OF[phys], dst)
 
     def tuning(self, name: str) -> dict[str, Any]:
         """The tuning of a stick or trigger with defaults filled in."""
@@ -322,11 +304,13 @@ class Editor:
         """Throw away the unsaved changes (go back to the saved profile)."""
         self.prof = copy.deepcopy(self.saved)
 
-    def clear_stick(self, out: str) -> None:
-        """Remove the stick output entry; undoing one half of a stick swap undoes the whole swap (and its clicks)."""
-        if self.sticks_swapped():
-            self.set_stick_target(out, out)
-        self.prof["sticks"].pop(out, None)
+    def clear_stick(self, phys: str) -> None:
+        """Undo the remap of the physical stick `phys`: it acts as itself again (its press follows)."""
+        self.set_stick_target(phys, phys)
+
+    def clear_stick_inversion(self, out: str) -> None:
+        """Remove the axis inversion of the output stick `out`."""
+        self.set_stick(out, inv_x=False, inv_y=False)
 
     # ---------- state ----------
     def modified(self) -> bool:
@@ -357,10 +341,14 @@ class Editor:
         out: list[tuple[str, Callable[[], None]]] = []
         for src, dst in self.prof["buttons"].items():
             out.append((f"{labels[src]} → {_('wyłączony') if dst is None else labels[dst]}", partial(self.clear_button, src)))
-        for name, e in self.prof["sticks"].items():
-            inv = ", ".join(t for t, on in ((_("odwróć X"), e["inv_x"]), (_("odwróć Y"), e["inv_y"])) if on)
-            src = _("środek") if e["src"] == "none" else _(STICK_NAME[e["src"]])
-            out.append((f"{_(STICK_NAME[name])} ← {src}" + (f" ({inv})" if inv else ""), partial(self.clear_stick, name)))
+        for phys, target in self._stick_targets().items():
+            if target != phys:
+                dst = _("wyłączona") if target == "none" else _(STICK_NAME[target])
+                out.append((f"{_(STICK_NAME[phys])} → {dst}", partial(self.clear_stick, phys)))
+        for name in B.STICKS:
+            e = self.stick(name)
+            if inv := ", ".join(t for t, on in ((_("odwróć X"), e["inv_x"]), (_("odwróć Y"), e["inv_y"])) if on):
+                out.append((f"{_(STICK_NAME[name])}: {inv}", partial(self.clear_stick_inversion, name)))
         out += [(self._describe_tuning(name), partial(self.clear_tuning, name)) for name in self.prof["tuning"]]
         out += [(describe_trigger(name, e), partial(self.clear_trigger_fx, name))
                 for name, e in self.prof["triggers"].items()]

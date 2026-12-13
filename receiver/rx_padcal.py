@@ -163,8 +163,8 @@ def apply_drift(prof: Profile, d: dict[str, float]) -> Profile:
         return prof
     tun = prof["tuning"]
     for out in STICKS:
-        e = prof["sticks"].get(out)
-        dz = d.get(e["src"] if e else out)
+        src = (prof["sticks"].get(out) or {}).get("src", out)
+        dz = max(d.get("left", 0.0), d.get("right", 0.0)) if src == "both" else d.get(src)
         if not dz:
             continue
         cur = tun.get(out) or STICK_DEF

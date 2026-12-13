@@ -1452,14 +1452,14 @@ class ConsoleShell(QWidget):
             self.begin_assign()
         elif name == "square":
             phys = STICK_OF.get(self.win.part or "")
-            if phys is not None and self.win.ed.sticks_swapped():
-                self.win.ed.set_stick_target(phys, phys)        # a stick's remap here is the stick swap (confirm_assign)
+            if phys is not None and self.win.ed.stick_target(phys) != phys:
+                self.win.ed.clear_stick(phys)          # a stick's remap here moves the stick itself (Editor.set_stick_click)
             else:
                 self.win.ed.clear_button(self._src())
             self.win.on_edit()
         elif name == "triangle":
-            if self.win.ed.sticks_swapped():
-                self.win.ed.set_stick_target("left", "left")
+            for phys in STICK_OF.values():
+                self.win.ed.clear_stick(phys)
             for src in list(self.win.ed.prof["buttons"]):
                 self.win.ed.clear_button(src)
             self.win.on_edit()
@@ -1519,8 +1519,8 @@ class ConsoleShell(QWidget):
     def confirm_assign(self) -> None:
         """Step 2 -> 1: the candidate becomes what the button acts as.
 
-        A stick pointed at the other stick swaps the sticks themselves (and their clicks), not only the clicks: the arrow
-        between the two sticks reads as "this stick acts as that one". Pointed back at itself it undoes the swap.
+        A stick pointed at the other stick moves the stick itself (one way, with its press), not only the press: the arrow
+        between the two sticks reads as "this stick acts as that one". Pointed back at itself it goes back.
         """
         self._assign(self.cand or None)
         self.win.on_edit()
