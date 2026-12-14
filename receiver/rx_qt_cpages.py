@@ -74,6 +74,7 @@ class Row:
     chip: str = ""                   # device: its state ("connected"), coloured by ``tone``
     meta: str = ""                   # device: the second line (address, signal)
     bars: int = -1                   # device: signal bars 0-4, -1 = none
+    glyphs: tuple[tuple[str, str], ...] = ()     # value: coloured symbols (symbol, colour) drawn in the chip instead of the text
     field: QWidget | None = None     # text: the settings window's text box the row edits (not part of sig: the value is)
 
     def focusable(self) -> bool:
@@ -83,7 +84,7 @@ class Row:
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
         return (self.kind, self.text, self.value, self.on, self.tone, hash(self.plot), self.keys, self.big, self.head, self.chip,
-                self.meta, self.bars)
+                self.meta, self.bars, self.glyphs)
 
 
 @dataclass(slots=True)
@@ -120,8 +121,9 @@ def _pad_rows(win: MainWindow, slot: int) -> list[Row]:
     if slot == win.ed.slot:
         rows.append(Row("info", _("Profil: {p}").format(p=rx_editor.profile_name(win.ed.key))))
         rows.append(Row("value", _("Gra widzi pada jako"), value=_(rx_editor.QUICK_VPAD_NAMES[win.ed.quick_vpad()]),
-                        adj=win.cycle_vpad, desc=_("Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które "
-                                                   "nie znają PlayStation). Zapisuje się od razu. Skrót: PS + ↑ / ↓.")))
+                        glyphs=rx_editor.QUICK_GLYPHS.get(win.ed.quick_vpad(), ()), adj=win.cycle_vpad,
+                        desc=_("Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które "
+                               "nie znają PlayStation). Zapisuje się od razu. Skrót: PS + ↑ / ↓.")))
     master = rx_master.is_master(slot)
     rows.append(Row("toggle", _("Pad master"), on=master, desc=_("Ten pad może wszystko; pozostałe tylko to, na co mu pozwolisz."),
                     act=card.toggle_master))

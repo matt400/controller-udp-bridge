@@ -9,19 +9,21 @@ The panels read and change the Editor (rx_editor) and tell the window with the `
 from collections.abc import Callable
 from typing import Any, Final
 
-from PySide6.QtCore import QStringListModel, Qt, Signal
+from PySide6.QtCore import QRect, QSize, QStringListModel, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPaintEvent
 from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QStackedWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget)
 
 import rx_buttons as B
 import rx_fbcfg
 import rx_status as ST
 from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX
 from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
-from rx_editor import GYRO_MODES, L3_OF, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
+from rx_editor import GYRO_MODES, L3_OF, QUICK_GLYPHS, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
 from rx_qt_style import px, set_prop
 import rx_qt_tokens as T
+from rx_qt_icons import icon
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
 from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left,
@@ -77,14 +79,22 @@ def scrolled(widget: QWidget) -> QScrollArea:
     return sa
 
 
-QUICK_SHORT: Final = {"auto": "Jak pad", "ds5": "PS", "x360": "Xbox"}      # the cycle button's label (translated where shown)
+QUICK_SHORT: Final = {"auto": "Auto", "ds5": "PS", "x360": "Xbox"}      # the cycle button's label (translated where shown)
+
+
+GLYPHS: Final = QUICK_GLYPHS      # the face-button symbols that stand for PlayStation and Xbox (rx_editor)
+GLYPH_GAP: Final = 5          # px between the symbols (and around the pad icon of "Auto")
+AUTO_ICON: Final = 18         # px, the pad icon of "Auto"
 
 
 class VpadCycle(QPushButton):
     """The quick virtual pad switch as one button: it shows the kind in use and a click moves to the next one.
 
     Three segments would not fit the narrow stage next to the editor panel, so the bar keeps one small button; the cycle
-    order is ``QUICK_VPAD`` (like the pad -> PlayStation -> Xbox -> ...).
+    order is ``QUICK_VPAD`` (auto -> PlayStation -> Xbox -> ...). PlayStation and Xbox are shown only by their four face
+    buttons in colour (no manufacturer logos), "auto" by a pad icon and its name. The button paints that itself: the text
+    stays the plain name (tests and the accessibility name read it) and the size is the widest kind's, so a click never
+    moves the buttons beside it.
     """
 
     changed = Signal(str)
@@ -103,11 +113,77 @@ class VpadCycle(QPushButton):
         """Show ``kind`` without emitting."""
         self.kind = kind if kind in QUICK_VPAD else QUICK_VPAD[0]
         self.setText(_(QUICK_SHORT[self.kind]))
+        self.update()
 
     def _next(self) -> None:
         """Move to the next kind and tell the owner."""
         self.set(QUICK_VPAD[(QUICK_VPAD.index(self.kind) + 1) % len(QUICK_VPAD)])
         self.changed.emit(self.kind)
+
+    def _glyph_font(self) -> QFont:
+        """The symbols' font: the button's own, bold and a little larger, as they carry the whole label."""
+        font = QFont(self.font())
+        font.setBold(True)
+        if font.pointSizeF() > 0:
+            font.setPointSizeF(font.pointSizeF() * 1.15)
+        elif font.pixelSize() > 0:                 # a style sheet that sizes the font in pixels
+            font.setPixelSize(round(font.pixelSize() * 1.15))
+        return font
+
+    def _glyph_width(self, kind: str) -> int:
+        """Width of the symbols of ``kind`` with the gaps between them (0 for a kind without any)."""
+        fm = QFontMetrics(self._glyph_font())
+        glyphs = GLYPHS.get(kind, ())
+        return int(sum(fm.horizontalAdvance(g) for g, _col in glyphs) + px(GLYPH_GAP) * max(0, len(glyphs) - 1))
+
+    def _auto_width(self) -> int:
+        """Width of the "Auto" label: the pad icon, a gap and the name."""
+        return int(px(AUTO_ICON) + px(GLYPH_GAP) + self.fontMetrics().horizontalAdvance(_(QUICK_SHORT["auto"])))
+
+    def sizeHint(self) -> QSize:
+        """Wide enough for the widest kind (symbols or the "Auto" label), whichever one is shown."""
+        base = super().sizeHint()
+        content = max([self._auto_width(), *(self._glyph_width(k) for k in GLYPHS)])
+        return QSize(content + px(24), base.height())
+
+    def minimumSizeHint(self) -> QSize:
+        """The same as the size hint: a clipped symbol would look like a bug."""
+        return self.sizeHint()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """The button's frame from the style, then the content centred: the pad icon and "Auto", or the coloured symbols only."""
+        p = QStylePainter(self)
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        opt.text = ""
+        p.drawControl(QStyle.ControlElement.CE_PushButton, opt)
+        if self.kind in GLYPHS:
+            self._paint_glyphs(p)
+        else:
+            self._paint_auto(p)
+
+    def _paint_glyphs(self, p: QStylePainter) -> None:
+        """The four face-button symbols in their colours, centred, no name."""
+        font = self._glyph_font()
+        fm = QFontMetrics(font)
+        p.setFont(font)
+        x = (self.width() - self._glyph_width(self.kind)) // 2
+        y = (self.height() + fm.ascent() - fm.descent()) // 2
+        for g, colour in GLYPHS[self.kind]:
+            p.setPen(QColor(colour))
+            p.drawText(x, y, g)
+            x += fm.horizontalAdvance(g) + px(GLYPH_GAP)
+
+    def _paint_auto(self, p: QStylePainter) -> None:
+        """The pad icon and "Auto" in the button's text colour."""
+        fm = self.fontMetrics()
+        name = _(QUICK_SHORT["auto"])
+        size = px(AUTO_ICON)
+        x = (self.width() - self._auto_width()) // 2
+        icon("gamepad").paint(p, QRect(x, (self.height() - size) // 2, size, size))
+        p.setFont(self.font())
+        p.setPen(self.palette().buttonText().color())
+        p.drawText(x + size + px(GLYPH_GAP), (self.height() + fm.ascent() - fm.descent()) // 2, name)
 
 
 class ProfileBar(QWidget):
