@@ -54,14 +54,21 @@
   - u góry pasek z kafelkiem na każdy pad: jego rysunek, bateria i opóźnienie pad → gra; do czterech padów dostaje pełne
     kafelki, więcej - kompaktowe (a gdy się nie mieszczą, pasek się przewija). Które kafelki widać, ustawiasz w
     Ustawienia → Pady: **dynamicznie** - tylko podłączone pady, albo **stała liczba** - zawsze pierwsze N slotów
-    (podłączony pad spoza nich też się pojawia). Kliknięcie wybiera pad, drugie kliknięcie wybranego otwiera panel
-    **szczegółów**: kartę pada z baterią, **prawdziwym opóźnieniem pad → gra** (średnia, „zwykle ≤” = 95 na 100
+    (podłączony pad spoza nich też się pojawia). Każdy kafelek ma linię z używanym profilem i sposobem jego wyboru (**auto** = profil
+    gry na pierwszym planie, **ręcznie** = wybrany przez Ciebie do zmiany okna) oraz kropkę stanu: zielona = działa na padzie,
+    bursztynowa (pulsuje) = nadajnik jeszcze nie odpowiedział, więc remap działa, a efekty spustów i lightbar czekają, szara = pad
+    niepodłączony; podpowiedź tłumaczy wybór (okno na wierzchu, reguła, co będzie po zamknięciu gry). Kliknięcie wybiera pad, drugie
+    kliknięcie wybranego otwiera jego **szczegóły** w zakładce Diagnostyka (kliknięcie innego kafelka przełącza tam pad, kliknięcie
+    pokazanego zamyka ją): kartę pada z baterią, **prawdziwym opóźnieniem pad → gra** (średnia, „zwykle ≤” = 95 na 100
     pomiarów i max z 5 s, z paskiem odcinków: Bluetooth / nadajnik / sieć / PC), **przycisk → gra** (to samo tylko dla
     naciśnięć - ostatnie 100, z resetem), aktywnym profilem, testem wibracji, wyłączeniem pada i koroną mastera; ping,
     utrata pakietów i Hz w podpowiedzi;
   - pod dużym padem: profil, „+ Profil dla gry”, remapy jako kolorowe chipy (każdy w kolorze swojej strzałki) i
-    przełącznik Wynik / Fizycznie / Test. Kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
-    prawej; Test też otwiera tam swój panel;
+    przełącznik Wynik / Fizycznie / Test. **Edytuj**, kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
+    prawej (utworzenie profilu gry otwiera go tam od razu); Test też otwiera tam swój panel. Nad oknem pojawia się powiadomienie,
+    gdy pad sam przełączy się na profil gry (**Cofnij** przywraca profil pada do zmiany okna) oraz gdy na wierzch wejdzie gra bez
+    profilu na podłączonym padzie (**Utwórz profil** tworzy go i otwiera edytor; raz na grę i uruchomienie). Powiadomienia czekają,
+    gdy okno jest za grą, i pokazują się po jednym;
   - **dziennik zdarzeń** na dole okna (ikona listy w menu bocznym): połączenia i rozłączenia padów, nadajnik online /
     offline, zmiana mastera, tryb konsoli, błędy, aktualizacje, niska bateria; filtr poziomu (wszystko / ostrzeżenia i
     błędy / tylko błędy), limit linii, kopiowanie, czyszczenie (dwa kliknięcia). Ikona nadajnika włącza **zdarzenia z
@@ -73,7 +80,7 @@
     przy niskim); podczas ładowania po jej górnej krawędzi płynie fala. Raspberry Pi i inne urządzenia bez baterii
     nie pokazują procentów;
   - na środku rysunek podłączonego pada na żywo (DualSense, DualShock 4, Xbox albo Switch Pro) ze strzałkami pokazującymi remapy: kliknij przycisk, spust albo gałkę, żeby ją zremapować lub dostroić;
-  - po prawej profil (domyślny / per gra), pionowe zakładki po lewej: **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes** i przycisk **Save** (Ctrl+S);
+  - po prawej profil (domyślny / per gra), pionowa lista sekcji po lewej (przy każdej liczba zmian w niej): **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes** i przycisk **Save** (Ctrl+S);
   - remapowanie przycisków i gałek, celowanie żyroskopem (prawa gałka / mysz); strefy martwe, krzywe i
     anti-deadzone w zwijanej sekcji „Zaawansowane” (otwiera się sama, gdy coś w niej zmieniono). Gdy sekcja
     **Celowanie żyroskopem** jest rozwinięta, w prawym górnym rogu rysunku pada pojawia się podgląd na żywo (jak przy

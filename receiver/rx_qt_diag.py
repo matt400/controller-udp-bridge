@@ -469,6 +469,7 @@ class DiagPage(QScrollArea):
         lay = QVBoxLayout(body)
         lay.setContentsMargins(0, 0, px(4), 0)
         lay.setSpacing(px(14))
+        self.lay = lay
         n = rx_diag.net
         net_box, net_lay, head = _card(_("SIEĆ  ·  NADAJNIK ↔ RECEIVER"))
         self.status = label("", "dim")
@@ -494,6 +495,11 @@ class DiagPage(QScrollArea):
         lay.addWidget(self.empty)
         lay.addStretch(1)
         self._keepalive = 0.0
+
+    def set_details(self, details: QWidget) -> None:
+        """Put the selected pad's details (the window's stack of pad cards) at the top of the tab, under a heading of its own."""
+        self.lay.insertWidget(0, label(_("WYBRANY PAD  ·  SZCZEGÓŁY"), "h2"))
+        self.lay.insertWidget(1, details)
 
     def refresh(self, now: float | None = None) -> None:
         """Update every card from rx_diag; keep the sender's Bluetooth reporting alive while the tab is on screen."""

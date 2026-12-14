@@ -71,6 +71,12 @@ check(all(w.isVisibleTo(bar) for w in bar._parts) and bar.width() >= bar.minimum
       "both rows are fully there (profile, chips, view switch)")
 win.tabs.setCurrentWidget(win.part_page)
 pump(150)
-check(not bar._compact and win.right_col.width() == px(T.PC.editor), "back to the narrow panel: one row again")
+check(win.right_col.width() == px(T.PC.editor), "back to the narrow panel")
+check(bar._compact, "the section rail makes the panel wider: at 1280 px the bar keeps its two rows")
+win.resize(1500, 720)
+pump(150)
+check(not bar._compact, "a wider window: one row again")
+win.resize(1280, 720)
+pump(150)
 import sys as _s
 _s.exit(1 if fails else 0)

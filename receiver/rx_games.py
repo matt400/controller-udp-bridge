@@ -9,6 +9,7 @@ from __future__ import annotations
 import time
 from typing import Any, Final
 
+import rx_autonote
 import rx_feedback as F
 import rx_state as S
 import rx_winapi as W
@@ -71,12 +72,15 @@ def poll_once() -> None:
         changed = False
     if is_game(exe) and recent[:1] != [exe]:
         recent[:] = [exe, *[e for e in recent if e != exe][:RECENT_MAX - 1]]
-    for i in S.set_game(exe):
+    moved = S.set_game(exe) if changed else []
+    for i in moved:
         if not S.alive[i]:
             continue
         label = S.profile_label(S.active[i])
         print(f"Controller {i}: {exe} -> profile {label}")
         F.pulse(i, "auto_default" if label == "default" else "auto_profile")
+    if changed:
+        rx_autonote.after_change(exe, moved, in_game(exe))
     if changed:
         F.fb_event.set()       # game <-> desktop: the game's lightbar colour applies only in a game (rx_feedback._target)
     release_closed()

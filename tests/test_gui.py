@@ -45,7 +45,7 @@ import rx_settings
 rx_settings.apply(replace(rx_settings.cur, ui=replace(rx_settings.cur.ui, pads_mode="fixed", pads_count=2)))   # the card of a disconnected pad is visible too
 win.slow_tick(); pump(20)
 c0, c1 = win.cards
-win.open_panel("details"); win.slow_tick(); pump(20)          # the cards live in the details panel; only the chosen pad's card is shown
+win.show_diag(True); win.slow_tick(); pump(20)               # the cards live in the Diagnostics; only the chosen pad's card is shown
 assert c0.lat.text() == "ping 1.2 ms" and not c0.lat_bar.isVisible(), "no latency measurement: ping"
 tip = c0.lat.toolTip()
 assert "loss 0.0%" in tip and "pad 540 Hz" in tip and "250 pkt/s" in tip and "older version" in tip, tip
@@ -84,6 +84,7 @@ sent.clear()
 c0.off.click(); assert c0.off.text() == "Turn off?" and not sent, "the first click only arms the button"
 c0.off.click(); assert sum(1 for x in sent if x[0] == T_CMD) == 3 and c0.off.text() == "", "icon without text after the confirmation"
 ok("pad cards: link, battery, low level, game profile, power-off on the second click")
+win.show_diag(False)
 
 # ---------- click on a part -> editor; sliders work live ----------
 S.set_game(None)

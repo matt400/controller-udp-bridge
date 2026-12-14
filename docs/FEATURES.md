@@ -55,13 +55,20 @@
   - on top, a strip with one tile per pad: its picture, battery and pad → game latency; up to four pads get full tiles,
     more get compact ones (and the strip scrolls when they do not fit). Which tiles show is a setting (Settings →
     Pads): **dynamic** - only connected pads, or **fixed** - the first N slots always (a connected pad beyond them shows
-    too). A click picks the pad, a second click on the chosen one opens its **details** panel: the pad card with battery,
+    too). Every tile has a line with the profile in use and how it was chosen (**auto** = the foreground game's profile, **manual** = chosen by
+    hand until the window changes) and a status dot: green = it works on the pad, amber (pulsing) = the sender has not answered yet, so the
+    remap works but trigger and lightbar effects wait, grey = the pad is not connected; the tooltip explains the choice (foreground window,
+    rule, what happens when the game closes). A click picks the pad, a second click on the chosen one opens its **details** in the
+    Diagnostics tab (a click on another tile there switches the pad, a click on the shown one closes it): the pad card with battery,
     **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and max over 5 s, with a segment bar:
     Bluetooth / sender / network / PC), **button → game** (the same for presses only - last 100, with reset), active
     profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
   - under the big pad: the profile, "+ Profile for a game", the remaps as colour chips (each has the colour of its
-    arrow) and the Result / Physical / Test switch. A click on a part of the pad (or a chip) opens the profile editor in
-    a panel on the right; Test opens its panel there too;
+    arrow) and the Result / Physical / Test switch. **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
+    a panel on the right (creating a game profile opens it there at once); Test opens its panel there too. A notice floats over the
+    window when a pad switches to a game profile by itself (**Undo** puts the pad profile back until the window changes) and when a
+    game comes to the front that has no profile on a connected pad (**Create profile** makes it and opens the editor; offered once per
+    game and run). Notices wait while the window is behind a game and show one at a time;
   - **event log** at the bottom of the window (list icon in the side menu): pad connections and disconnections, sender
     online / offline, master change, console mode, errors, updates, low battery; level filter (everything / warnings
     and errors / errors only), line limit, copy, clear (two clicks). The sender icon turns on **sender events**
@@ -74,7 +81,7 @@
     no percentage;
   - in the middle, a live drawing of the connected pad (DualSense, DualShock 4, Xbox or Switch Pro) with remaps shown as arrows: click a button, trigger or stick to remap or tune it;
   - on the right, the profile (default / per game), the **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes**
-    tabs (vertical, on the left edge) and the **Save** button (Ctrl+S);
+    sections (a vertical list on the left edge, each with the number of changes made in it) and the **Save** button (Ctrl+S);
   - remapping buttons and sticks, gyro aiming (right stick / mouse); deadzones, curves and anti-deadzone in the
     collapsible "Advanced" section (it opens by itself when something in it was changed). While the **Gyro aiming**
     section is expanded, a live preview floats over the top-right corner of the pad drawing (like the tilt one; with

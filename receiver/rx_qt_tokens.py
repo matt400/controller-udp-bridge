@@ -88,8 +88,8 @@ class Metrics:
         return Metrics(*(round(getattr(self, f.name) * k) for f in fields(self)))
 
 
-PC: Final = Metrics(text=13, row=36, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=1, pad_strip=58, side=60,
-                    panel=380, editor=390, editor_wide=700, footer=42)
+PC: Final = Metrics(text=13, row=36, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=1, pad_strip=72, side=60,
+                    panel=380, editor=494, editor_wide=804, footer=42)
 CONSOLE: Final = Metrics(text=19, row=52, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=4, pad_strip=58, side=296,
                          panel=380, editor=390, editor_wide=700, footer=54)
 

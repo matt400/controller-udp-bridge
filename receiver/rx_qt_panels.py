@@ -192,6 +192,7 @@ class ProfileBar(QWidget):
     selected = Signal(str)            # the key of the chosen profile
     create = Signal(str, bool)        # (program name, start from the current settings)
     delete = Signal()
+    edit = Signal()                   # open the profile editor
     vpad_picked = Signal(str)         # the quick virtual pad switch: "auto" / "ds5" / "x360"
 
     def __init__(self) -> None:
@@ -211,6 +212,9 @@ class ProfileBar(QWidget):
         self.combo.setMinimumWidth(px(140))         # as wide as the longest profile name, never a sliver
         self.combo.setMaximumWidth(px(320))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
+        self.edit_btn = button(_("Edytuj"))
+        self.edit_btn.setToolTip(_("Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian"))
+        self.edit_btn.clicked.connect(self.edit)
         self.add = button(_("+ Profil dla gry"))
         self.add.setToolTip(_("Nowy profil dla gry"))
         self.add.clicked.connect(self._open_new)
@@ -222,6 +226,7 @@ class ProfileBar(QWidget):
                                "gdy touchpad nie jest myszką."))
         self.vpad.changed.connect(self.vpad_picked)
         row.addWidget(self.combo)
+        row.addWidget(self.edit_btn)
         row.addWidget(self.vpad)
         row.addWidget(self.add)
         row.addWidget(self.remove)
