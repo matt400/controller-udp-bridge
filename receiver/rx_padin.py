@@ -118,8 +118,10 @@ def batt_bytes(pct: int, flags: int) -> tuple[int, int, int]:
 def clear_slot(i: int, forget_id: bool = False) -> None:
     """Reset everything known about the pad in slot i (state, profile effects, shortcuts, latency, mouse).
 
-    Forget_id also forgets the pad identity - for a pad that really left.
+    Forget_id also forgets the pad identity - for a pad that really left. The inputs are released first and once more at the end:
+    a step in between that raises must not leave the game with the last buttons held until the pad is unplugged.
     """
+    S.reset_state(i)
     S.alive[i] = False
     S.tp_down[i] = 0
     S.swallow[i] = False

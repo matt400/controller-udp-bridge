@@ -13,6 +13,7 @@ import rx_audio, rx_console, rx_qt, rx_settings
 from proto import T_IDENT
 from rx_console import Console, ConsoleConfig
 from rx_settings import UiConfig
+from rx_shape import GYRO_DPS_FULL
 from chk import ok
 import itertools
 pump = lambda ms=40: QTest.qWait(ms)
@@ -109,14 +110,15 @@ def set_gyro(**patch):
 
 
 set_gyro(mode="stick", sens=1.0, anti=0.2); win.refresh_all()
-state(0, gyro=(0, -512, 0)); win.live_tick(); pump()
+state(0, gyro=(0, int(-30 * C.GYRO_RES), 0)); win.live_tick(); pump()      # 30 deg/s: above the tremor fading
 assert not win.gyro_preview.isVisible(), "section folded - no preview"
 win.gyro_page.aim_cat.set_open(True); win.live_tick(); pump()
 gp = win.gyro_preview
 assert gp.isVisible() and gp.parent() is win.pad, "the preview above the pad drawing, like the tilt preview"
 assert (gp.pos().x() + gp.width()) <= win.pad.width() and gp.pos().y() == gp.gap
 smp = gp.view.sample
-assert smp.stick_mode and smp.anti == 0.2 and smp.out is not None and smp.rate[0] > 0, smp
+assert smp.stick_mode and smp.anti == 0.2 and smp.out is not None, smp
+assert abs(smp.rate[0] - 30 / GYRO_DPS_FULL) < 1e-6 and abs(smp.rate[1]) < 1e-6, f"30 deg/s at sens 1.0, to the right only: {smp}"
 assert "Rotation" in gp.numbers.text() or "Obrót" in gp.numbers.text()
 assert "Prawa gałka" in gp.numbers.text() or "Right stick" in gp.numbers.text()
 set_gyro(mode="mouse"); win.refresh_all(); win.live_tick(); pump()
