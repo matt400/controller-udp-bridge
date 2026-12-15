@@ -7,7 +7,8 @@ TX = sys.argv[2]
 from rxenv import *
 sys.path.insert(1, TX)
 sys.path.insert(1, TX + "/../common")
-from proto import CMD_POWER_OFF, VER3
+from chk import await_for
+from proto import CMD_POWER_OFF, T_STATE, VER3, Codec
 # --- receiver with a key on a random port ---
 N.send_peer = ORIG_SEND_PEER
 N.send_repeat = ORIG_SEND_REPEAT
@@ -68,6 +69,12 @@ async def main():
     await asyncio.sleep(0.3)
     assert S.states[0].lx == 200 and N.codec.stale == stale + 1, (S.states[0].lx, N.codec.stale)
     print("OK   a recorded packet sent again a few seconds later is rejected (freshness token)")
+    # a fresh packet signed with another key, for a slot nobody uses: neither the freshness nor the sequence check can drop it
+    forged = Codec(b"inny klucz", token=S.clock.ms32).pack(T_STATE, 1, 9, 128, 0, 128, 128, 0, 0, 0, 0, 80, 0, 0, 0, 0, 0, 0, 0)
+    bad_key = N.codec.mismatch_t
+    atk.sendto(forged, ("127.0.0.1", port))
+    assert await await_for(lambda: N.codec.mismatch_t > bad_key) and not S.alive[1], S.alive[1]
+    print("OK   a packet signed with another key is rejected")
     pinger.cancel(); hb.cancel()
 
 asyncio.run(main())

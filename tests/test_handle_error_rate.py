@@ -13,8 +13,10 @@ t0 = 1000.0
 for k in range(500):
     N._handle_error(ValueError("boom"), t0 + k * 0.001)          # 500 errors in half a second
 check(len(logged) == 1 and "boom" in logged[0], f"a burst: one report ({len(logged)})")
+N._handle_error(ValueError("boom"), t0 + N.HANDLE_ERR_LOG_S - 0.01)
+check(len(logged) == 1, "still quiet just before the gap ends")
 N._handle_error(ValueError("boom"), t0 + N.HANDLE_ERR_LOG_S + 0.1)
-check(len(logged) == 2 and "499" in logged[1], f"the next one after the gap carries the count of the skipped: {logged[-1]!r}")
+check(len(logged) == 2 and "500" in logged[1], f"the next one after the gap carries the count of the skipped: {logged[-1]!r}")
 N._handle_error(ValueError("again"), t0 + 2 * N.HANDLE_ERR_LOG_S + 0.2)
 check(len(logged) == 3 and "again" in logged[2] and "kolejnych" not in logged[2] and "more" not in logged[2],
       "nothing skipped in between: no count")

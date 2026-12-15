@@ -11,8 +11,8 @@ import os, random, struct, sys, time, traceback
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 from chk import check, fails
-import pairing, rx_dsu, rx_pairing
-from proto import BY_SIZE, HEADER_LEN, VER, VER3, VER_SHIFT, Codec
+import pairing, proto, rx_dsu, rx_pairing, rx_report, rx_settings as R, rx_xbox
+from proto import BY_SIZE, HEADER_LEN, VER, VER3, VER_SHIFT, Codec, SeqFilter
 
 SEED = int(os.environ.get("FUZZ_SEED", "20261206"))
 ROUNDS = int(os.environ.get("FUZZ_ROUNDS", "40"))
@@ -21,6 +21,8 @@ ADDR = ("192.168.1.20", 40000)
 S.peer = None                                         # nothing is sent anywhere
 N.send_peer = lambda pkt: None
 link, debug = N.LinkStats(C.NUM_PADS), N._DebugStats()
+
+R.apply(R.Settings(log=R.LogConfig(sender=True)))     # off by default: T_EVENT would stop before its parser
 
 
 def blob(n):
@@ -51,23 +53,53 @@ for key in (b"", b"fuzz-key-0123456789"):
         bad += not run("header", dispatch, bytes([ver << VER_SHIFT | rng.randrange(16)]) + blob(rng.randrange(2, 1200)))
 check(not bad, f"random datagrams through the dispatch, with and without a key ({bad} exceptions)")
 
+reached = set()
+real_handle = PI.handle
+
+
+def counted_handle(t, i, *a, **k):
+    reached.add(t)
+    return real_handle(t, i, *a, **k)
+
+
+def reports():
+    """Every report built from the live state: the virtual pads' and the DSU server's."""
+    for i in range(C.NUM_PADS):
+        out = S.output(i)
+        for build in (rx_report.build_ds5_report, rx_report.build_report, rx_xbox.build_state):
+            build(out, 0, False)
+        rx_dsu.build_data_packet(i, out, 0)
+
+
+PI.handle = counted_handle
 bad = 0
 C.KEY, N.codec = b"", Codec()                        # no key: every known length reaches its handler with a random body
 for (wire, size) in sorted(BY_SIZE):
     for _ in range(ROUNDS):
-        idx = rng.choice((0, 1, C.NUM_PADS, 254, 255, rng.randrange(256)))
+        idx = rng.choice((0, 1, 0, 1, C.NUM_PADS, 254, 255, rng.randrange(256)))
+        S.seen, S.ignore_until[:] = SeqFilter(1.0), [0.0] * C.NUM_PADS      # a random number / the second after a bye must not hide a handler
         pkt = bytes([VER << VER_SHIFT | wire, idx]) + blob(HEADER_LEN - 2) + blob(size)
         bad += not run(f"type {BY_SIZE[(wire, size)]:#x}", dispatch, pkt)
+        bad += not run(f"reports after {pkt!r:.80}", lambda _p: reports(), pkt)
+PI.handle = real_handle
+check(reached == N.RX_TYPES - {proto.T_PING}, f"every per-pad type reached its handler (missing: {[hex(t) for t in N.RX_TYPES - {proto.T_PING} - reached]})")
 C.KEY = TEST_KEY
 check(not bad, f"every packet type with a random body and pad index reaches its handler without an exception ({bad})")
 
 bad = 0
+PARTY = pairing.Party()
 for op, body in pairing.BODY.items():
     for _ in range(ROUNDS * 5):
         n = body.size if rng.random() < 0.7 else rng.randrange(0, body.size + 8)
         pkt = bytes([pairing.PAIR_VER << VER_SHIFT | op]) + blob(HEADER_LEN - 1) + blob(n)
         bad += not run("pairing.parse", pairing.parse, pkt)
         bad += not run("rx_pairing.on_packet", rx_pairing.on_packet, pkt)
+        if n == body.size and n >= pairing.SESSION_LEN:          # for the running session: the body gets past the id check
+            now = time.monotonic()
+            rx_pairing._cur = rx_pairing._Session(blob(pairing.SESSION_LEN), blob(pairing.NONCE_LEN), PARTY, now, now, now, peer=ADDR)
+            live = pkt[:HEADER_LEN] + rx_pairing._cur.session + pkt[HEADER_LEN + pairing.SESSION_LEN:]
+            bad += not run("rx_pairing.on_packet (live session)", rx_pairing.on_packet, live, ADDR)
+            rx_pairing.reset()
 check(not bad, f"pairing packets: the parser and the window's handler ({bad})")
 
 

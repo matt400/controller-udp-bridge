@@ -9,5 +9,6 @@ assert utf8_field("abc", 8) == b"abc"
 assert utf8_field("abcdefghij", 6, "…") == "abc…".encode()
 assert utf8_field("abcdefghij", 2, "…") == "…".encode(), "suffix wider than the field: cut to nothing, no negative slice"
 assert utf8_field("abcdefghij", 0) == b""
+assert utf8_field("ąąą", 3) == "ą".encode(), "cut inside a two-byte letter: the half is dropped"
 assert utf8_field(None, 4) == b""
 print("PROTO FIELDS OK")
