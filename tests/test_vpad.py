@@ -73,7 +73,9 @@ check(wait_for(lambda: not alive_pads), f"all pads removed (HIDMaestro Dispose):
 # without the fixed order: pad 2 alone = one virtual pad
 vpad(fixed_slots=False, slot_grace_ms=300)
 S.want[1].set(); S.wake[1].set()
-check(wait_for(lambda: S.plugged[1]) and not S.plugged[0], "fixed_slots=false: only slot 1 (the old behaviour)")
+check(wait_for(lambda: S.plugged[1]), "fixed_slots=false: slot 1 plugged")
+time.sleep(0.2)                                    # a placeholder would come up right after slot 1
+check(S.plugged[1] and not S.plugged[0], "fixed_slots=false: only slot 1 (the old behaviour)")
 # turning the fixed order on midway: slot 0 gets the placeholder at once (the slot thread checks needed)
 vpad(fixed_slots=True, slot_grace_ms=300)
 check(wait_for(lambda: S.plugged[0]), "fixed_slots turned on midway: placeholder slot 0")
@@ -81,9 +83,11 @@ S.want[1].clear(); S.wake[1].set()
 check(wait_for(lambda: not S.plugged[0] and not S.plugged[1]), "cleanup")
 
 # placeholder mode, pad 1 joins within the grace time (slot_grace_ms): no placeholder device is ever created
+vpad(slot_grace_ms=1500)
 created.clear()
 S.want[1].set(); S.wake[1].set()
-time.sleep(0.1)
+time.sleep(0.2)
+check(not created, f"grace: pad 2 waits, no placeholder yet: {created}")
 S.want[0].set(); S.wake[0].set()
 check(wait_for(lambda: S.plugged[0] and S.plugged[1]), "grace: both pads plugged in")
 check(len(created) == 2 and created.index(pad_id(0)) < created.index(pad_id(1)), f"grace: exactly two devices, slot 0 first: {created}")
@@ -92,11 +96,11 @@ check(wait_for(lambda: not S.plugged[0] and not S.plugged[1]), "grace: cleanup")
 check(not rx_vpad.holding, "grace: nothing left in holding")
 
 # hold mode: no placeholder device ever; pad 2 waits for pad 1, then both are plugged in slot order
-vpad(slot_mode="hold")
+vpad(slot_mode="hold", slot_grace_ms=50)           # a short grace time: hold waits HOLD_WAIT, not that
 created.clear()
 S.want[1].set(); S.wake[1].set()
 time.sleep(0.5)
-check(not S.plugged[0] and not S.plugged[1], "hold: pad 2 alone waits, no placeholder and no early pad 2")
+check(not created and not S.plugged[0] and not S.plugged[1], "hold: pad 2 alone waits, no placeholder and no early pad 2")
 S.want[0].set(); S.wake[0].set()
 check(wait_for(lambda: S.plugged[0] and S.plugged[1]), "hold: pad 1 arrived, both plugged in")
 check(created.index(pad_id(0)) < created.index(pad_id(1)), f"hold: slot 0 created before slot 1: {created}")
@@ -104,12 +108,13 @@ S.want[0].clear(); S.wake[0].set()
 check(wait_for(lambda: not S.plugged[0]) and S.plugged[1], "hold: pad 1 leaving does not leave a placeholder behind")
 S.want[1].clear(); S.wake[1].set()
 check(wait_for(lambda: not S.plugged[1]), "hold: cleanup")
-# pad 2 leaves while waiting: nothing is plugged afterwards
+# pad 2 leaves while waiting: nothing is plugged afterwards, not even for a moment
+created.clear()
 S.want[1].set(); S.wake[1].set()
 time.sleep(0.2)
 S.want[1].clear(); S.wake[1].set()
 time.sleep(0.3)
-check(not S.plugged[1], "hold: pad 2 left while waiting - nothing plugged")
+check(not created and not S.plugged[1], f"hold: pad 2 left while waiting - nothing plugged: {created}")
 # the wait is bounded: pad 1 never comes -> pad 2 plugs in alone
 rx_vpad.HOLD_WAIT = 0.4
 S.want[1].set(); S.wake[1].set()
@@ -141,6 +146,9 @@ motors, rgb, trig = rx_hm_output.parse_output(0x02, data)
 check(motors == (200, 40) and rgb == (1, 2, 3) and trig is None, f"parse_output: left = big, right = small, colour: {motors} {rgb}")
 check(rx_hm_output.parse_output(0x02, bytearray(47)) == (None, None, None), "without validity flags nothing changes")
 check(rx_hm_output.parse_output(0x05, data) == (None, None, None), "another report ignored")
+for flag in (0x01, 0x02):                           # compatible vibration / haptics select: games set either one
+    check(rx_hm_output.parse_output(0x02, bytes((flag, 0)) + data[2:])[0] == (200, 40), f"motors with flag {flag:#x} alone")
+check(rx_hm_output.parse_output(0x02, data[:46]) == (None, None, None), "one byte short of the fields we read: ignored")
 tdata = bytearray(47)
 tdata[0] = 0x08                                     # only the left trigger (L2)
 tdata[21:32] = bytes([0x25, 0x30, 0, 5] + [0] * 7)
@@ -156,9 +164,9 @@ class OutPkt:
 class OutEvent:
     def __iadd__(self, h): return self
     def __isub__(self, h): return self
-got_fb, copy = [], mem_copy()
+got_fb, extra, copy = [], [], mem_copy()
 hm_pad = rx_hm.Pad(types.SimpleNamespace(IntPtr=int, submit_fn=lambda c, p, n: None, mem_copy=lambda: copy),
-                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t, *_: got_fb.append((m, c, t)))
+                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t, *rest: (got_fb.append((m, c, t)), extra.append(rest)))
 hm_pad._on_output(None, OutPkt(list(data) + [0] * 16))
 check(got_fb == [((200, 40), (1, 2, 3), None)] and copy.calls == 1, f"HIDMaestro output: one copy call per packet - {got_fb}")
 got_fb.clear()
@@ -166,6 +174,23 @@ hm_pad._on_output(None, OutPkt(list(tdata) + [0] * 16))
 check(got_fb == [(None, None, (bytes(tdata[21:32]), bytes(tdata[10:21])))] and copy.calls == 2,
       f"HIDMaestro output: trigger effects from the same copy ({got_fb})")
 got_fb.clear()
+extra.clear()
+more = bytearray(63)                                # the other parts of report 0x02, each with its validity flag
+more[1], more[8], more[43] = 0x11, 2, 0x15          # the mute LED and the player LEDs
+hm_pad._on_output(None, OutPkt(more))
+more[1], more[36] = 0x40, 0x7F                      # reduce motor power (only the bits 0x77 count)
+hm_pad._on_output(None, OutPkt(more))
+more[0], more[1], more[2], more[3] = 0x01, 0, 40, 200     # motors with the legacy rumble emulation
+hm_pad._on_output(None, OutPkt(more))
+more[38] = 0x04                                     # the improved rumble of newer firmware: not legacy
+hm_pad._on_output(None, OutPkt(more))
+check(extra == [((2, 0x15),), (None, 0x77, False), (None, None, True), ()], f"LEDs, motor power and legacy rumble reach the callback: {extra}")
+got_fb.clear()
+copy.calls = 2
+xinput = OutPkt(list(data) + [0] * 16)
+xinput.Source = rx_hm.XINPUT_OUTPUT
+hm_pad._on_output(None, xinput)
+check(got_fb == [] and copy.calls == 2, "a packet from another source is not read")
 hm_pad._on_output(None, OutPkt(list(data[:10])))
 check(got_fb == [], "too short an output report - no feedback and no exception")
 p.on_fb(motors, rgb)
@@ -181,6 +206,7 @@ vpad()
 check(wait_for(lambda: S.plugged[0] and len(hm.pads) == 3), "and back")
 vpad(mirror=False)
 vpad()
+time.sleep(0.2)                                    # a re-plug would take a moment
 check(len(hm.pads) == 3 and S.plugged[0], "the mirror switch leaves a DualSense alone")
 
 # a HIDMaestro create error: no pad, the reason in the log and on the pad card, the next connection tries again

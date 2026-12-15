@@ -149,6 +149,11 @@ check(S.states[0].ts > 0 and S.last_seen[0] != 123.5, "a call without now (tests
 same = all(PI.batt_bytes(pct, fl) == (*PI.batt_codes(pct, fl), PI.ds5_batt_byte(pct, fl))
            for pct in range(256) for fl in (0, 1, 2, 3))
 check(same, "batt_bytes = batt_codes + ds5_batt_byte for every percentage and flag")
+dsu = {0: 1, 9: 1, 10: 2, 29: 2, 30: 3, 59: 3, 60: 4, 89: 4, 90: 5, 100: 5}       # both sides of every DSU step
+check({p: PI.batt_codes(p, 0)[0] for p in dsu} == dsu, "DSU battery level: dying, low, medium, high, full")
+check([PI.batt_codes(p, 0)[1] for p in (0, 12, 13, 50, 99, 100)] == [0, 0, 1, 4, 7, 8], "DS4 battery level without a cable: 0..8")
+check([PI.batt_codes(p, 1) for p in (0, 55, 99, 100)] == [(0xEE, 0x10), (0xEE, 0x15), (0xEE, 0x19), (0xEF, 0x1B)], "... on the cable: charging, full")
+check(PI.batt_codes(255, 0) == (5, 0x1B), "an unknown level looks full")
 state(0, batt=37)
 check((S.states[0].batt_dsu, S.states[0].batt_ds4, S.states[0].batt_ds5) == PI.batt_bytes(37, 0),
       "a state packet stores the memoised battery codes")

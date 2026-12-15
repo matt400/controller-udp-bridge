@@ -1,7 +1,7 @@
 """Receiver: DualShock 4 and Xbox 360 pads on HIDMaestro - the Xbox state block, the DS4 / XInput output parsing, the pad classes
 over a fake controller, the choice of the virtual pad, the placeholder keeping the slot's last kind.
     python3 tests/test_hm_pads.py receiver"""
-import ctypes, os, sys, types
+import ctypes, itertools, os, sys, tracemalloc, types
 from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
@@ -38,16 +38,36 @@ check(v[6] == rx_xbox.HM_A | rx_xbox.HM_Y | rx_xbox.HM_LB | rx_xbox.HM_GUIDE and
 v = unpack(rx_xbox.build_state(state(mask=BIT[308] | BIT[305] | BIT[314] | BIT[315] | BIT[317] | BIT[318] | BIT[311], hx=-1, hy=-1), 0, False))
 check(v[6] == rx_xbox.HM_X | rx_xbox.HM_B | rx_xbox.HM_BACK | rx_xbox.HM_START | rx_xbox.HM_LS | rx_xbox.HM_RS | rx_xbox.HM_RB and v[7] == 8,
       "square = X, circle = B, create = Back, options = Start, L3 / R3, R1 = RB; up-left = NorthWest (8)")
+hats = {(0, 0): 0, (0, -1): 1, (1, -1): 2, (1, 0): 3, (1, 1): 4, (0, 1): 5, (-1, 1): 6, (-1, 0): 7, (-1, -1): 8}   # HMHat: clockwise from north
+check(all(unpack(rx_xbox.build_state(state(hx=hx, hy=hy), 0, False))[7] == n for (hx, hy), n in hats.items()), "every D-pad direction")
 check(rx_xbox.STATE.size <= rx_xbox.STATE_LEN and rx_xbox.STATE.unpack_from(bytes(range(32)), 0) and
       (rx_xbox.STATE_BUTTONS, rx_xbox.STATE_HAT) == (24, 28), "the block layout the IL fill method reads")
 buf = bytearray(rx_xbox.STATE_LEN)
 s_hot = state(lx=3, ly=250, mask=BIT[304], hx=0, hy=1)
 for _unused in range(50):
     rx_xbox.build_state(s_hot, 0, False, buf)            # warm the button cache
-before = sys.getallocatedblocks()
-for _unused in range(2000):
-    rx_xbox.build_state(s_hot, 0, False, buf)
-check(sys.getallocatedblocks() - before < 20, f"hot path: building the Xbox state allocates nothing ({sys.getallocatedblocks() - before} blocks)")
+
+
+def peak(build) -> int:
+    """The most memory [B] calls of build hold above the level before them: also what is freed again at once counts."""
+    tracer = sys.gettrace()                             # COVERAGE=1: the tracer allocates for every line
+    sys.settrace(None)
+    tracemalloc.start()
+    for _unused in itertools.repeat(None, 50):
+        build(s_hot, 0, False, buf)
+    base = tracemalloc.get_traced_memory()[0]
+    tracemalloc.reset_peak()
+    for _unused in itertools.repeat(None, 500):
+        build(s_hot, 0, False, buf)
+    top = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    sys.settrace(tracer)
+    return top - base
+
+
+ONE_BUFFER = sys.getsizeof(bytes(rx_xbox.STATE_LEN))     # below it: only the few bytes of the measurement's own numbers
+check(peak(rx_xbox.build_state) < ONE_BUFFER, f"hot path: building the Xbox state allocates nothing ({peak(rx_xbox.build_state)} B)")
+check(peak(lambda s, n, m, _b: rx_xbox.build_state(s, n, m)) >= ONE_BUFFER, "... and a new buffer per report would show")
 
 # ---------- output parsing ----------
 out = [0] * 31
@@ -57,8 +77,9 @@ out[0] = 0x01
 check(rx_hm_output.parse_ds4_output(0x05, out) == ((200, 40), None), "motors only: the colour flag decides")
 out[0] = 0x02
 check(rx_hm_output.parse_ds4_output(0x05, out) == (None, (9, 8, 7)), "colour only")
-check(rx_hm_output.parse_ds4_output(0x11, out) == (None, None) and rx_hm_output.parse_ds4_output(0x05, out[:5]) == (None, None),
-      "another report or too short: nothing")
+check(rx_hm_output.parse_ds4_output(0x11, out) == (None, None) and rx_hm_output.parse_ds4_output(0x05, out[:7]) == (None, None),
+      "another report or one byte too short: nothing")
+check(rx_hm_output.parse_ds4_output(0x05, out[:8]) == (None, (9, 8, 7)), "the shortest report that carries the colour")
 check(rx_hm_output.parse_xinput([0, 0, 255, 30, 2]) == (255, 30), "xinput SET_STATE (flags 2): bytes 2 / 3 = large / small")
 check(rx_hm_output.parse_xinput([0, 0, 0, 0, 2]) == (0, 0), "xinput SET_STATE with the motors off: a stop")
 check(rx_hm_output.parse_xinput([0, 0x0D, 0, 0, 1]) is None, "WGI's LED probe (flags 1): no motors, the rumble keeps going")

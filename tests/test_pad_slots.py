@@ -1,9 +1,10 @@
 """Slot count 1-8: the saved choice, receiver.toml / --pads winning over it, DSU's four slots, the XInput limit."""
+import os
 import sys
 
 sys.argv[1:] = sys.argv[1:2]
 
-from rxenv import C, S                                            # noqa: F401
+from rxenv import TMP, C, S                                            # noqa: F401
 from chk import check
 
 import rx_config
@@ -31,6 +32,13 @@ rx_config._merge_settings(args)
 check(C.PADS_SOURCE == "--pads", "the source of a fixed count: the command line")
 rx_config._merge_settings(rx_config._parse_args(["--config", ""]))
 check(C.PADS_SOURCE == "", "nothing fixes the count")
+toml = os.path.join(TMP, "receiver.toml")
+with open(toml, "w") as f:
+    f.write("pads = 3\n")
+merged, _used = rx_config._merge_settings(rx_config._parse_args(["--config", toml]))
+check(C.PADS_SOURCE == "receiver.toml" and merged["pads"] == 3, "the source of a fixed count: the config file")
+rx_config._merge_settings(rx_config._parse_args(["--config", toml, "--pads", "6"]))
+check(C.PADS_SOURCE == "--pads", "the command line wins over the file")
 
 read = rx_settings.VpadConfig.V["slot_count"]
 check(read(8) == 8, "8 slots are valid")

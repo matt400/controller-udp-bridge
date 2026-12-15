@@ -44,9 +44,9 @@ S.want[2].clear(); S.wake[2].set()
 check(wait_for(lambda: not any(S.plugged)), f"the pad leaves: both placeholders go too {S.plugged}")
 check(not rx_vpad.holding, f"nothing left in holding: {rx_vpad.holding}")
 
-# hold mode never plugs a placeholder (unchanged): the pad waits for the lower ones, then comes up alone
+# hold mode never plugs a placeholder: the pad waits for the lower ones (HOLD_WAIT, far longer than the grace time set here)
 created.clear()
-rx_settings.apply(replace(rx_settings.cur, vpad=replace(rx_settings.VpadConfig(), slot_mode="hold")))
+rx_settings.apply(replace(rx_settings.cur, vpad=replace(rx_settings.VpadConfig(), slot_mode="hold", slot_grace_ms=50)))
 S.want[2].set(); S.wake[2].set()
 time.sleep(0.4)
 check(not any(S.plugged) and not created, f"hold: no placeholder, the pad waits {S.plugged}")

@@ -83,6 +83,18 @@ vals = [r[2] for r in reports]
 dups = sum(1 for a, b in itertools.pairwise(vals) if a == b)
 check(dups == 0, f"no duplicate reports (push + slot thread): {dups} duplicates out of {len(vals)}")
 check(vals[-1] == seq[-1], "the last state always gets through")
+gaps = [b[1] - a[1] for a, b in itertools.pairwise(reports)]
+check(rx_vpad.interval > 0 and min(gaps) >= rx_vpad.interval, f"never faster than pad_hz: shortest gap {min(gaps) * 1000:.2f} ms")
+reports.clear()
+with rx_vpad.outs[0].lock:                                # another report of this pad is being sent right now
+    state(0, sticks=(77, 128, 128, 128))
+    check(not reports, "busy: the network thread does not wait for the other report")
+    time.sleep(0.05)                                      # the slot thread is past its pad_hz pause and waits for the lock
+    pad_hz_gap, rx_vpad.interval = rx_vpad.interval, 0.2
+    rx_vpad.outs[0].last = other = time.perf_counter()    # ... when that other report goes out
+check(wait_for(lambda: reports and reports[-1][2] == 77), "busy: the slot thread sends the change afterwards")
+check(reports[-1][1] - other >= 0.2, f"... and only after the pad_hz gap ({reports[-1][1] - other:.3f} s)")
+rx_vpad.interval = pad_hz_gap
 S.want[0].clear(); S.wake[0].set(); t.join(2)
 check(rx_vpad.outs[0] is None and not S.plugged[0], "detach: push no longer uses the detached pad")
 state(0, sticks=(50, 128, 128, 128))                      # after detach it only wakes the slot thread, no exception
