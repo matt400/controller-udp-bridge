@@ -7,7 +7,7 @@ from rxenv import *
 
 import rx_padin, rx_swap
 import receiver_controller as RC
-from proto import T_STATE, Codec
+from proto import T_BYE, T_IDENT, T_STATE, Codec
 from chk import check, fails
 
 tx = Codec()
@@ -47,6 +47,64 @@ N.check_stale(time.monotonic())
 N._handle_error, rx_swap.end = orig_err, orig_end
 check(not S.alive[1] and S.states[1].raw[0] == 0, "slot 1 is reset although slot 0's cleanup keeps failing")
 check(len(errors) == 2, f"each failing slot is reported ({len(errors)})")
+
+check(not S.want[0].is_set(), "the failing slot itself is unplugged too, not retried on every check")
+
+# a failure after the buttons (recompute): the sender's repeat of the same state is handled, not dropped as "unchanged"
+def fail(*_a, **_k):
+    raise RuntimeError("bug")
+
+
+def fresh_slot() -> None:
+    """Slot 0 as before a pad connects."""
+    rx_padin.clear_slot(0, forget_id=True)
+    S.want[0].clear()
+    S.ignore_until[0] = 0.0
+
+
+def swallow(fn, *args) -> int:
+    """Call like the network loop does (a handler's exception is only reported); 1 when it raised."""
+    try:
+        fn(*args)
+    except RuntimeError:
+        return 1
+    return 0
+
+
+fresh_slot()
+rx_padin.handle(T_STATE, 0, state(1), 0, time.monotonic())
+real_recompute, S.recompute = S.recompute, fail
+check(swallow(rx_padin.handle, T_STATE, 0, state(0), 0, time.monotonic()) == 1, "a failing recompute is reported")
+S.recompute = real_recompute
+rx_padin.handle(T_STATE, 0, state(0), 0, time.monotonic())
+check(S.states[0].mask == 0, "the repeat of the release reaches the virtual pad")
+
+# bye / connect while the swap cleanup fails
+rx_padin.handle(T_STATE, 0, state(1), 0, time.monotonic())
+rx_swap.end = fail
+swallow(rx_padin.handle, T_BYE, 0, b"", 0, time.monotonic())
+check(not S.want[0].is_set() and S.states[0].mask == 0, "a bye unplugs the pad although the swap cleanup failed")
+check(S.ignore_until[0] > time.monotonic(), "and late packets stay muted")
+fresh_slot()
+raised = sum(swallow(rx_padin.handle, T_STATE, 0, state(n & 1), 0, time.monotonic()) for n in range(20))
+rx_swap.end = orig_end
+check(S.want[0].is_set() and raised == 1, f"a connecting pad gets its virtual pad; the failure is not repeated per packet ({raised})")
+
+# clear_slot: a module's reset fails - the game still sees a neutral pad
+rx_padin.handle(T_STATE, 0, state(1), 0, time.monotonic())
+real_reset, rx_padin.hotkeys.reset = rx_padin.hotkeys.reset, fail
+swallow(rx_padin.clear_slot, 0)
+rx_padin.hotkeys.reset = real_reset
+check(S.states[0].mask == 0 and S.states[0].raw[0] == 0, "the state is neutral although a later reset step failed")
+
+# ident: a profile that failed to load is tried again with the next ident
+fresh_slot()
+MAC = b"aa:bb:cc:dd:ee:01"
+real_reload, S.reload_profile = S.reload_profile, fail
+swallow(feed, T_IDENT, 0, MAC)
+S.reload_profile = real_reload
+feed(T_IDENT, 0, MAC)
+check(S.active[0] == MAC.decode(), "the next ident loads the pad's profile")
 
 # shutdown: every step runs even when an earlier one raises
 ran = []

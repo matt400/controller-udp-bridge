@@ -125,6 +125,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
     S.swallow[i] = False
     S.last_v[i] = None
     S.last_touch[i] = None
+    S.reset_state(i)                   # first: whatever fails below, the game no longer sees the last buttons and sticks
     S.batt_info[i] = (BATT_UNKNOWN, 0)
     S.info[i] = None
     S.seen.forget(lambda k: k[1] == i)
@@ -148,7 +149,6 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
             S.active[i] = S.active_key(i)
             S.remap_maps[i] = S.effective_profile(i, S.active[i])
             S.vpad_kind[i], S.vpad_game[i] = None, None    # the next pad starts as its own kind (its profile decides at ident)
-    S.reset_state(i)
     mouse.reset(i)
     S.slots_touched()                  # alive / identity changed: rx_vpad and rx_haptics waits look again
     if forget_id:
@@ -168,16 +168,31 @@ def _latency(lat: Sequence[int], arr: int) -> tuple[int, int, int, int] | None:
     return arr, phone, bt, max(0, net)
 
 
+def unplug(i: int) -> None:
+    """The pad in slot i is gone (bye, silence): forget it and have the slot thread remove the virtual pad.
+
+    The virtual pad goes whatever fails on the way: the exception reaches the caller after the slot has been released, so a
+    broken step can neither keep a pad nobody holds plugged in nor be retried on every silence check.
+    """
+    try:
+        rx_swap.end(_("pad się rozłączył"))  # before the virtual pad goes away: the routing and the game feedback return first
+    finally:
+        try:
+            # the next pad in this slot (maybe another) must send its identifier - otherwise it would get the previous one's
+            # profile, and if that was the master, it would switch on the console mode and the master's rights
+            clear_slot(i, forget_id=True)
+        finally:
+            S.connected_at[i] = None
+            S.want[i].clear()
+            S.slots_touched()
+            S.wake[i].set()
+
+
 def _on_bye(i: int) -> None:
     """The sender reports that the pad disconnected: unplug the virtual pad and ignore late packets for a moment."""
     was = S.want[i].is_set() or S.alive[i]
-    rx_swap.end(_("pad się rozłączył"))      # before the virtual pad goes away: the routing and the game feedback return first
-    clear_slot(i, forget_id=True)
-    S.want[i].clear()
-    S.connected_at[i] = None
-    S.slots_touched()
-    S.wake[i].set()
     S.ignore_until[i] = time.monotonic() + 1.0   # late packets must not recreate it
+    unplug(i)
     if was:
         print(f"Controller {i}: disconnected by sender")
         ev.info(_("{pad} rozłączony").format(pad=ev.pad_name(i)))
@@ -196,10 +211,12 @@ def _mark_alive(i: int, now: float) -> None:
         print(f"Controller {i}: data stream started")
     if not S.want[i].is_set():
         S.connected_at[i] = now                  # the pad card shows how long ago
+        try:
+            rx_swap.end(_("połączył się pad"))    # the swap was made for the pair that was connected then
+        finally:
+            S.want[i].set()   # the slot thread will create the virtual pad; set even after a failure, or every packet would retry
         rx_diag.pad_connected(i)
         ev.info(_("{pad} połączony").format(pad=ev.pad_name(i)))   # after a short silence the virtual pad stays: not a new connection
-        rx_swap.end(_("połączył się pad"))    # the swap was made for the pair that was connected then
-        S.want[i].set()   # the slot thread will create the virtual pad
         rx_console.pad_connected(i)       # the master pad with an already known id -> auto-ON of the console mode
 
 
@@ -430,7 +447,11 @@ def _on_ident(i: int, data: bytes) -> None:
         with S.profile_lock:              # the game thread (set_game) must not recompute the profile halfway through a pad change
             S.pad_id[i] = pid
             S.override[i] = known.active(pid) or None    # the profile chosen by hand for this pad earlier (checked by active_key)
-            S.reload_profile(i)
+            try:
+                S.reload_profile(i)
+            except Exception:
+                S.pad_id[i] = None        # not taken over: the sender's next ident (every few heartbeats) tries again
+                raise
             _remember(i)
         S.slots_touched()                 # rx_haptics waits for the identity of a pad that just connected
         rx_console.pad_connected(i, ident=True)   # a new pad in the slot - if it is the master, auto-ON of the console mode
@@ -506,7 +527,11 @@ def handle(t: int, i: int, data: bytes, arr: int = 0, now: float | None = None) 
         now = time.monotonic()
     _mark_alive(i, now)
     if t in STATES:
-        _on_state(t, i, data, arr, now)
+        try:
+            _on_state(t, i, data, arr, now)
+        except Exception:
+            S.last_v[i] = None      # not handled: the sender's repeat of this very state must not be dropped as "unchanged"
+            raise
     elif t == T_CALRES:
         on_calres(i, data)
     elif (handler := _HANDLERS.get(t)) is not None:
