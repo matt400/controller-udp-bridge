@@ -192,8 +192,8 @@ def refresh_ghosts() -> dict[int, int]:
     """Show the known pads that are not connected in the slots nobody uses; -> {old slot: new slot} for pads that connected.
 
     A slot keeps its offline pad while it stays unused, so the selection does not jump around. A slot that gets a pad drops
-    its offline pad (and the manual profile choice made for it, which now belongs to ``known.active``). The returned map tells
-    the window where the offline pad it was editing went when that pad connected in another slot.
+    its offline pad; the profile in use there is already the connected pad's (S.drop_offline, then its ident), so it is left
+    alone. The returned map tells the window where the offline pad it was editing went when that pad connected in another slot.
     """
     moved: dict[int, int] = {}
     owner = {S.pad_id[i]: i for i in range(len(S.pad_id)) if S.pad_id[i]}
@@ -201,10 +201,11 @@ def refresh_ghosts() -> dict[int, int]:
         for i, mac in enumerate(S.ghost):
             if mac and (in_use(i) or S.pad_id[i] or mac in owner):
                 S.ghost[i] = None
-                S.override[i] = None
                 if mac in owner and owner[mac] != i:
                     moved[i] = owner[mac]
-                S.reload_profile(i)
+                if not (in_use(i) or S.pad_id[i]):      # still an empty slot: nothing of the offline pad may stay
+                    S.override[i] = None
+                    S.reload_profile(i)
         shown = {m for m in S.ghost if m} | owner.keys()
         free = [i for i in range(len(S.ghost)) if not in_use(i) and not S.pad_id[i] and S.ghost[i] is None]
         for p in [p for p in pads() if p.mac not in shown][:MAX_OFFLINE]:

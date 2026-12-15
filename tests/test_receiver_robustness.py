@@ -6,9 +6,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 
-import rx_console, rx_dsu, rx_haptics, rx_padin, rx_winapi
+import rx_console, rx_dsu, rx_haptics, rx_known, rx_padin, rx_swap, rx_winapi
 import receiver_controller as RC
-from proto import T_STATE, Codec
+from proto import T_BYE, T_IDENT, T_STATE, Codec
 from chk import check, fails
 
 tx = Codec()
@@ -60,6 +60,10 @@ with mock.patch.object(N, "_handle_error", lambda e, _now: errors.append(str(e))
     N.check_stale(now)
 check(errors == ["slot 0 bug"], f"only the failing slot is reported ({errors})")
 check(not S.alive[1] and S.states[1].mask == 0 and not S.want[1].is_set(), "slot 1 is released and unplugged although slot 0 failed")
+with mock.patch.object(N, "_handle_error", lambda e, _now: None), \
+     mock.patch.object(rx_padin.hotkeys, "reset", raiser("slot 0 bug")):
+    N.check_stale(now + N.CHECK_EVERY_S)
+check(not S.want[0].is_set(), "the failing slot itself is unplugged by the next check, although its cleanup still fails")
 
 # the failing slot itself must not keep its button either
 hold(0)
@@ -69,6 +73,57 @@ with mock.patch.object(N, "_handle_error", lambda e, _now: None), \
     N.check_stale(now)
 check(S.states[0].mask == 0, "a slot whose cleanup failed does not keep its held button")
 rx_padin.clear_slot(0, forget_id=True)
+
+
+# ---------- a failure in the middle of a packet or a connection change ----------
+def swallow(fn, *args) -> int:
+    """Call like the network loop does (a handler's exception is only reported); 1 when it raised."""
+    try:
+        fn(*args)
+    except RuntimeError:
+        return 1
+    return 0
+
+
+def fresh_slot() -> None:
+    """Slot 0 as before a pad connects."""
+    rx_padin.clear_slot(0, forget_id=True)
+    S.want[0].clear()
+    S.ignore_until[0] = 0.0
+
+
+# after the buttons (recompute): the sender's repeat of the same state is handled, not dropped as "unchanged"
+fresh_slot()
+hold(0)
+with mock.patch.object(S, "recompute", raiser("recompute bug")):
+    check(swallow(rx_padin.handle, T_STATE, 0, state(0), 0, time.monotonic()) == 1, "a failing recompute is reported")
+rx_padin.handle(T_STATE, 0, state(0), 0, time.monotonic())
+check(S.states[0].mask == 0, "the repeat of the release reaches the virtual pad")
+
+# silence / bye / connect while the swap cleanup fails
+hold(0)
+S.last_seen[0] = now - C.UNPLUG_S - 1
+with mock.patch.object(rx_swap, "end", raiser("swap bug")):
+    with mock.patch.object(N, "_handle_error", lambda e, _now: None):
+        N.check_stale(now)
+    check(not S.want[0].is_set() and S.states[0].mask == 0, "a silent pad is unplugged although the swap cleanup failed")
+hold(0)
+with mock.patch.object(rx_swap, "end", raiser("swap bug")):
+    swallow(rx_padin.handle, T_BYE, 0, b"", 0, time.monotonic())
+    check(not S.want[0].is_set() and S.states[0].mask == 0, "a bye unplugs the pad although the swap cleanup failed")
+    check(S.ignore_until[0] > time.monotonic(), "and late packets stay muted")
+    fresh_slot()
+    count = sum(swallow(rx_padin.handle, T_STATE, 0, state(n & 1), 0, time.monotonic()) for n in range(20))
+check(S.want[0].is_set() and count == 1, f"a connecting pad gets its virtual pad; the failure is not repeated per packet ({count})")
+
+# ident: a profile that failed to load is tried again with the next ident
+fresh_slot()
+MAC = b"aa:bb:cc:dd:ee:01"
+with mock.patch.object(S, "reload_profile", raiser("profile bug")):
+    swallow(feed, T_IDENT, 0, MAC)
+feed(T_IDENT, 0, MAC)
+check(S.active[0] == MAC.decode(), "the next ident loads the pad's profile")
+fresh_slot()
 
 # ---------- shutdown: EVERY step of the real _shutdown fails, all of them still run ----------
 ran = []
@@ -81,8 +136,8 @@ def failing(name):
     return step
 
 
-STEPS = [(F, "release_triggers"), (rx_haptics, "stop_all"), (rx_padin, "clear_slot"), (rx_console, "close"),
-         (N, "close"), (rx_dsu, "close"), (rx_winapi, "release_single_instance"), (rx_winapi, "end_timer")]
+STEPS = [(F, "release_triggers"), (rx_haptics, "stop_all"), (rx_padin, "clear_slot"), (rx_known, "flush"),
+         (rx_console, "close"), (N, "close"), (rx_dsu, "close"), (rx_winapi, "release_single_instance"), (rx_winapi, "end_timer")]
 fake_thread = types.SimpleNamespace(join=lambda timeout=None: None)
 patches = [mock.patch.object(mod, name, failing(f"{mod.__name__}.{name}")) for mod, name in STEPS]
 patches += [mock.patch.object(rx_console, "is_on", lambda: False), mock.patch.object(C, "log_handle", None)]
