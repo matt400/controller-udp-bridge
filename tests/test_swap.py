@@ -4,7 +4,7 @@ import json, os, sys, time, types
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rxenv
-import rx_vpad, rx_feedback as F, rx_master, rx_settings, rx_swap
+import rx_latency, rx_vpad, rx_feedback as F, rx_master, rx_settings, rx_swap
 import rx_state as S
 from proto import T_IDENT
 from rx_settings import MasterConfig, MouseConfig, Settings
@@ -19,9 +19,10 @@ F.pulse = lambda i, kind, force=False: pulses.append((i, kind))
 
 # stub virtual pads: they remember whose state they got (Out.send calls build(state, counter, mouse_mode, buf))
 reports = {0: [], 1: []}
+modes = {}                                           # virtual pad -> the mouse mode its last report was built with
 def fake_out(idx):
     pad = types.SimpleNamespace(buf=bytearray(64), submit=lambda: None,
-                                build=lambda st, counter, mouse, ba, i=idx: reports[i].append(st.mask))
+                                build=lambda st, counter, mouse, ba, i=idx: (reports[i].append(st.mask), modes.__setitem__(i, mouse)))
     return rx_vpad.Out(pad)
 
 C.NUM_PADS = 3                                       # a third slot: checks that the swap works only with exactly two pads
@@ -52,16 +53,28 @@ S.want[2].clear(); S.alive[2] = False
 
 # ---------- swap: the state goes to the partner ----------
 state(0, mask=BIT[CROSS]); state(1, mask=0)
+for r in reports.values():
+    r.clear()
 ok, msg = rx_swap.toggle()
 check(ok and rx_swap.active() and rx_swap.route(0) == 1 and rx_swap.route(1) == 0 and rx_swap.route(2) == 2,
       f"two pads: swap on: {rx_swap.pair}")
+check(reports == {0: [0], 1: [BIT[CROSS]]}, f"both virtual pads get their new player's state at once: {reports}")
 for r in reports.values():
     r.clear()
 state(0, mask=BIT[CROSS] | BIT[SQUARE])             # a change on physical pad 0 ...
 check(reports[1] and reports[1][-1] & BIT[SQUARE] and not reports[0], f"... reaches virtual pad 1: {reports}")
 state(1, mask=BIT[TRIANGLE])                            # (PS does not fit: PS alone reaches the game only after release)
 check(reports[0] and reports[0][-1] & BIT[TRIANGLE] and not reports[0][-1] & BIT[SQUARE], "pad 1 drives virtual pad 0")
-check(any(m & BIT[CROSS] for m in reports[1]), "virtual pad 1 got the state of pad 0 right after the switch / change")
+S.mouse_mode[0] = True
+state(0, mask=BIT[CROSS])
+check(modes[1] is True, "the touchpad mouse mode is the one of the physical pad")
+S.mouse_mode[0] = False
+measured, real_add = [], (rx_latency.add, rx_latency.add_button)
+rx_latency.add = rx_latency.add_button = lambda i, lat, done: measured.append((i, lat))
+S.states[0].lat = S.states[0].blat = lat = (time.perf_counter_ns(), 0, 0, 0)
+S.notify(0)
+check(measured == [(0, lat)] * 2, f"the latency samples belong to the physical pad: {measured}")
+rx_latency.add, rx_latency.add_button = real_add
 
 # ---------- game feedback: the virtual pad's rumble goes to the physical pad that drives it ----------
 F.game(0, large=200, small=10)                       # the game rumbles player 0 = (after the swap) physical pad 1
@@ -90,9 +103,9 @@ check(rx_swap.active(), "the pad came back - can be turned on again")
 S.want[1].clear(); S.alive[1] = False; S.last_seen[1] = 0
 N.check_stale(time.monotonic() + 3600)
 check(not rx_swap.active(), "a pad signal loss (virtual detach) ends the swap")
-ident(1, B); state(1)
+ident(0, A); state(0); ident(1, B); state(1)          # the silence above took both pads away
 rx_swap.toggle()
-S.want[2].clear()
+check(rx_swap.active(), "both pads back: on again")
 state(2)                                              # a new, third pad
 check(not rx_swap.active(), "a new pad ends the swap")
 PI._on_bye(2)

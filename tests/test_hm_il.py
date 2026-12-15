@@ -22,7 +22,7 @@ try:
     from pythonnet import load
     load("coreclr")
     import clr
-    from System import Action, Array, Byte, IntPtr, Object, ReadOnlyMemory
+    from System import Action, Array, Byte, Int32, Int64, IntPtr, Object, ReadOnlyMemory, Void
 except Exception as e:  # noqa: BLE001
     print("SKIP  no pythonnet / CoreCLR:", type(e).__name__)
     sys.exit(0)
@@ -63,6 +63,52 @@ on_out = Action[Object, pkt_t](lambda _c, pkt: parsed.append(rx_hm_output.parse_
 on_out.Invoke(None, pkt_t(ReadOnlyMemory[Byte](Array[Byte](report)), 2))
 assert parsed == [((200, 40), (1, 2, 3), None)], parsed
 print("OK  an output packet's Data (a struct field) copied and parsed")
+
+
+
+def recorder(name, *params):
+    """A .NET class with one method `name` that stores its arguments in fields a0, a1 ...: what a controller really receives.
+
+    params: (the parameter's type, "span" | "ref" | "value"); a span is stored as an array, a by-reference struct as its value.
+    Returns an instance (its Python type is the ctrl_type of the delegates).
+    """
+    from System import Activator, Guid, Type
+    from System.Reflection import AssemblyName, FieldAttributes, MethodAttributes, TypeAttributes
+    from System.Reflection.Emit import AssemblyBuilder, AssemblyBuilderAccess, OpCodes
+    mod = AssemblyBuilder.DefineDynamicAssembly(AssemblyName("rec" + str(Guid.NewGuid())), AssemblyBuilderAccess.Run).DefineDynamicModule("m")
+    tb = mod.DefineType("Rec" + name, TypeAttributes.Public)
+    fields = [tb.DefineField(f"a{n}", t.GetMethod("ToArray").ReturnType if how == "span" else t, FieldAttributes.Public)
+              for n, (t, how) in enumerate(params)]
+    args = Array[Type]([t.MakeByRefType() if how == "ref" else t for t, how in params])
+    il = tb.DefineMethod(name, MethodAttributes.Public, clr.GetClrType(Void), args).GetILGenerator()
+    for n, ((t, how), field) in enumerate(zip(params, fields, strict=True), 1):
+        il.Emit(OpCodes.Ldarg_0)
+        if how == "span":
+            il.Emit(OpCodes.Ldarga_S, Byte(n))
+            il.Emit(OpCodes.Call, t.GetMethod("ToArray"))
+        else:
+            il.Emit(OpCodes.Ldarg_S, Byte(n))
+            if how == "ref":
+                il.Emit(OpCodes.Ldobj, t)
+        il.Emit(OpCodes.Stfld, field)
+    il.Emit(OpCodes.Ret)
+    return Activator.CreateInstance(tb.CreateType())
+
+
+def span_of(net_type):
+    return clr.GetClrType(Byte).Assembly.GetType("System.ReadOnlySpan`1").MakeGenericType(clr.GetClrType(net_type))
+
+
+# the hot path of every DualSense / DS4 report: the controller gets exactly the bytes of the buffer
+rec = recorder("SubmitRawReport", (span_of(Byte), "span"))
+scratch[:] = bytes(range(CAP))
+rx_hm_il.submit_delegate(clr, type(rec))(rec, ptr, rx_hm.REPORT_LEN)
+assert bytes(rec.a0) == bytes(range(rx_hm.REPORT_LEN)), bytes(rec.a0)
+print("OK  SubmitRawReport receives the buffer, REPORT_LEN bytes long")
+rec = recorder("SubmitTouch", (span_of(Int32), "span"), (clr.GetClrType(Int64), "value"))
+rx_hm_il.touch_delegate(clr, type(rec), Int32, Int64)(rec, Array[Int32]([5, 6, 7]), 2, Int64(9))
+assert (list(rec.a0), int(rec.a1)) == ([5, 6], 9), (list(rec.a0), rec.a1)
+print("OK  SubmitTouch receives the first `count` contacts and the buttons")
 
 dll = os.environ.get("HM_DLL")
 if not dll:
@@ -113,6 +159,12 @@ assert int(st.Buttons) == int(HMButton.A) | int(HMButton.Y) | int(HMButton.Guide
 assert int(st.Hat) == int(HMHat.NorthEast), int(st.Hat)
 assert st.Axes is not None and int(axes.Count) == 6
 print("OK  SubmitState fill: axes, buttons, hat")
+from HIDMaestro import HMGamepadState
+rec = recorder("SubmitState", (clr.GetClrType(HMGamepadState), "ref"))
+axes.Clear()
+rx_hm_il.state_delegates(clr, type(rec), keys)[1](rec, IntPtr(ctypes.addressof(bview)), axes)
+assert [float(rec.a0.Axes[k]) for k in keys] == vals and (int(rec.a0.Buttons), int(rec.a0.Hat)) == (int(st.Buttons), int(st.Hat)), rec.a0
+print("OK  SubmitState receives that state")
 
 # the constants rx_xbox / rx_hm hardcode (so the hot path needs no .NET lookups) are the DLL's own enum values
 from HIDMaestro import HMOutputSource
@@ -150,5 +202,8 @@ except Exception as e:  # noqa: BLE001 - a null controller: the IL ran up to the
     assert "NullReference" in type(e).__name__ + str(e), repr(e)
 else:
     raise AssertionError("SubmitMouse on a null controller did not throw")
+rec = recorder("SubmitMouse", (clr.GetClrType(HMMouseState), "ref"))
+rx_hm_il.mouse_delegate(clr, type(rec), HMMouseState)(rec, ms)
+assert (int(rec.a0.X), int(rec.a0.Y), int(rec.a0.Wheel), int(rec.a0.Pan), int(rec.a0.Buttons)) == (-300, 7, 1, -2, 1), rec.a0
 print("OK  HID mouse: profile", int(mp.InputReportSize), "B, buttons, HMMouseState")
 print("HM IL OK (with", os.path.basename(os.path.dirname(dll)), ")")

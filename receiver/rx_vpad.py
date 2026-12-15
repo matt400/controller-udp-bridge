@@ -421,6 +421,8 @@ def _pump(idx: int, o: Out, my_gen: int, family: int) -> None:
         with o.lock:
             if not S.wake[idx].is_set():
                 continue           # in the meantime push (the network thread) has sent it - no second identical one
+            if time.perf_counter() - o.last < interval:
+                continue           # push sent a report during the sleep and a newer change came right after: wait for pad_hz again
             S.wake[idx].clear()
             o.send(idx)
 

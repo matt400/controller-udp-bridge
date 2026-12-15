@@ -5,10 +5,10 @@ receiver's remap is then at Steam's mercy. With "vpad": "x360" in the game's pro
 pad when the game comes to the front, kept while the player alt-tabs to the desktop, and given back when the game exits or
 another game comes up.
 """
-import os, sys, threading
+import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_buttons as B, rx_editor, rx_games, rx_vpad
+import rx_buttons as B, rx_editor, rx_games, rx_vpad, rx_xbox
 from proto import T_IDENT
 from proto import PK_DS4, PK_DUALSENSE, PK_XBOX
 from chk import check, wait_for
@@ -47,7 +47,8 @@ check(wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "outside the game: still the 
 S.set_game("awayout.exe")
 check(S.active[0] == key and wait_for(lambda: rx_vpad.kinds[0] == "x360"), "the game in front: re-plugged as an Xbox 360 pad")
 state(0, sticks=(220, 60, 128, 128))
-check(wait_for(lambda: S.plugged[0] and pads[-1].reports), "the Xbox pad gets reports")
+check(wait_for(lambda: pads[-1].reports and abs(rx_xbox.STATE.unpack_from(pads[-1].reports[-1])[0] - rx_xbox.STICK[220]) < 1e-6),
+      "the Xbox pad gets the pad's state")
 
 S.set_game("explorer.exe")                      # alt-tab to the desktop
 check(S.active[0] != key and rx_vpad.kinds[0] == "x360" and bool(S.vpad_kind[0]), "alt-tab to the desktop keeps the Xbox pad")
@@ -55,6 +56,7 @@ rx_games.release_closed()                       # the game still runs (the stub'
 check(bool(S.vpad_kind[0]), "a game that may still run keeps it")
 S.release_vpad(lambda exe: True)
 check(bool(S.vpad_kind[0]), "a running game keeps it")
+time.sleep(0.05)                                # the slot thread is idle again: only the release itself may wake it
 S.release_vpad(lambda exe: exe != "awayout.exe")
 check(not bool(S.vpad_kind[0]) and wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "the game exited: back to the DualSense")
 
@@ -68,6 +70,10 @@ ed.select(S.profile_key(0))
 ed.set_vpad_kind("x360")
 ed.apply(True)
 check(wait_for(lambda: rx_vpad.kinds[0] == "x360"), "a pad profile with the option: Xbox")
+S.set_game("explorer.exe")
+ed.set_vpad_kind(None); ed.apply(True)
+check(S.vpad_kind[0] is None, "taken out of the pad profile on the desktop: gone at once (only a game's kind is kept over an alt-tab)")
+ed.set_vpad_kind("x360"); ed.apply(True)
 S.set_game("awayout.exe")
 ed.select(key); ed.set_vpad_kind(None); ed.apply(True)
 check(bool(S.vpad_kind[0]), "a game profile without the option inherits it from the pad profile")
