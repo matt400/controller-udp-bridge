@@ -1,6 +1,6 @@
 """Receiver: a weak hand-set HMAC key (key / --key / PADKEY) is reported - in the log at startup and in Settings -> Security.
     python3 tests/test_key_strength.py receiver"""
-import contextlib, io, os, sys
+import contextlib, io, os, shlex, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 from chk import check, fails
@@ -15,6 +15,11 @@ for strong in (proto.generate_key().encode(), b"0123456789abcdef" * 2 + b"0f", b
     check(not proto.key_is_weak(strong), f"strong enough: {strong!r} (~{proto.key_bits(strong):.0f} bits)")
 check(round(proto.key_bits(b"0" * 32 + b"f")) == 132 and round(proto.key_bits(b"G" * 22)) == 132,
       "hex counts 4 bits a character, URL-safe base64 6")
+
+# a key that starts with "-" could not be passed as "--key KEY": both ways to make one give hex only
+hinted = subprocess.run([sys.executable, *shlex.split(proto.KEY_HINT)[1:]], capture_output=True, text=True, check=True).stdout.strip()
+for name, key in (("generate_key", proto.generate_key()), ("the command in the hint", hinted)):
+    check(len(key) == 48 and set(key) <= set("0123456789abcdef"), f"{name}: 192 random bits as hex, never a leading dash")
 
 out = io.StringIO()
 with contextlib.redirect_stdout(out):

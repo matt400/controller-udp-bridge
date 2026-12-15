@@ -613,13 +613,16 @@ def token_fresh(token: int, now_ms: int) -> bool:
 
 
 def generate_key() -> str:
-    """Return a random HMAC key to enter on both sides (``key = ...`` / ``--key`` / ``PADKEY``)."""
-    return secrets.token_urlsafe(24)
+    """Return a random 192-bit HMAC key to enter on both sides (``key = ...`` / ``--key`` / ``PADKEY``).
+
+    Hex, not URL-safe base64: one base64 key in 64 starts with "-", and ``--key -abc`` is then read as an option without a value.
+    """
+    return secrets.token_hex(24)
 
 
 KEY_MIN_BITS: Final = 128                               # a hand-set key weaker than this is reported (key_is_weak)
 KEY_MIN_DISTINCT: Final = 8                             # ... and so is one built from fewer different characters
-KEY_HINT: Final = 'python3 -c "import secrets; print(secrets.token_urlsafe(24))"'
+KEY_HINT: Final = 'python3 -c "import secrets; print(secrets.token_hex(24))"'
 _HEX: Final = frozenset(b"0123456789abcdefABCDEF")
 _B64URL: Final = frozenset(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 _LOWER, _UPPER, _DIGITS = frozenset(range(97, 123)), frozenset(range(65, 91)), frozenset(range(48, 58))
@@ -630,7 +633,7 @@ _BYTE_ALPHABET: Final = 256
 def key_bits(key: bytes) -> float:
     """Estimate the strength of a hand-set key in bits, generously: its length times log2 of the alphabet it seems drawn from.
 
-    All hex digits -> 16 symbols (32 of them = 128 bits); all URL-safe base64 -> 64 (22 = 132 bits, generate_key gives 192);
+    All hex digits -> 16 symbols (32 of them = 128 bits, generate_key gives 192); all URL-safe base64 -> 64 (22 = 132 bits);
     otherwise the union of the classes present (lower case, upper case, digits, other printable, any other byte). It is an
     upper bound - a word or a pattern is far weaker - so it only catches keys that are clearly too short.
     """

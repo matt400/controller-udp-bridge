@@ -95,7 +95,7 @@ nowy klucz.
 ## Ręczne ustawienie klucza
 
 1. Wygeneruj: Ustawienia → Bezpieczeństwo → **Kopiuj nowy klucz** (klucz jest oznaczony tak, żeby historia schowka
-   Windows i schowek w chmurze go nie zatrzymały) albo `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+   Windows i schowek w chmurze go nie zatrzymały) albo `python -c "import secrets; print(secrets.token_hex(24))"`.
 2. Receiver: `key = "..."` w `receiver.toml` (albo zmienna środowiskowa `PADKEY`). W przeciwieństwie do klucza z
    parowania (zaszyfrowanego, czytelnego tylko dla administratorów) klucz wpisany tutaj zostaje jawnym tekstem, który
    mogą odczytać Twoje programy; bezpieczniej jest sparować.

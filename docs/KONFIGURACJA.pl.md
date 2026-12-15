@@ -104,7 +104,7 @@ Zmiany wymagają klucza HMAC po obu stronach i protokołu v3; bez nich nadajnik 
 
 Z czym powinien działać PC, na którym grasz codziennie:
 - **Sparowany klucz**, `key` puste po obu stronach (Ustawienia → Bezpieczeństwo → Sparuj z nadajnikiem). Ręczny klucz
-  tylko losowy (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); słaby jest zgłaszany przy starcie.
+  tylko losowy (`python3 -c "import secrets; print(secrets.token_hex(24))"`); słaby jest zgłaszany przy starcie.
 - **`in_bind` = adres PC w sieci nadajnika** (Ustawienia → Bezpieczeństwo podają go, gdy nadajnik się połączy), a nie
   `0.0.0.0`: pakiety z VPN albo publicznego Wi-Fi nie dotrą do receivera.
 - **Reguła zapory Windows dla UDP `in_port` tylko w profilu prywatnym** (i sieć ustawiona jako prywatna), zamiast

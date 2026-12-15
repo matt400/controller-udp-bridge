@@ -92,7 +92,7 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
 ## Setting a key by hand
 
 1. Generate one: Settings → Security → **Copy a new key** (the key is marked so that the Windows clipboard history and
-   the cloud clipboard do not keep it), or `python -c "import secrets; print(secrets.token_urlsafe(24))"`.
+   the cloud clipboard do not keep it), or `python -c "import secrets; print(secrets.token_hex(24))"`.
 2. Receiver: `key = "..."` in `receiver.toml` (or the `PADKEY` environment variable). Unlike a paired key (encrypted,
    readable by administrators only), a key written there stays plain text that your programs can read; pairing is the
    safer way.

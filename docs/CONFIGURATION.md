@@ -105,7 +105,7 @@ Changes need the HMAC key on both sides and protocol v3; without them the sender
 
 What a PC you play on every day should run with:
 - **A paired key**, `key` empty on both sides (Settings → Security → Pair with the sender). A hand-typed key only if it is
-  random (`python3 -c "import secrets; print(secrets.token_urlsafe(24))"`); a weak one is reported at startup.
+  random (`python3 -c "import secrets; print(secrets.token_hex(24))"`); a weak one is reported at startup.
 - **`in_bind` = the PC's address on the sender's network** (Settings → Security names it once the sender is connected),
   not `0.0.0.0`: packets from a VPN or public Wi-Fi never reach the receiver.
 - **Windows firewall rule for UDP `in_port` on the Private profile only** (and the network set to Private), instead of
