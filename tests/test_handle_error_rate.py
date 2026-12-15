@@ -18,5 +18,34 @@ check(len(logged) == 2 and "499" in logged[1], f"the next one after the gap carr
 N._handle_error(ValueError("again"), t0 + 2 * N.HANDLE_ERR_LOG_S + 0.2)
 check(len(logged) == 3 and "again" in logged[2] and "kolejnych" not in logged[2] and "more" not in logged[2],
       "nothing skipped in between: no count")
+
+# two bugs at once: the noisy one does not hide the other, and each keeps its own count
+def noisy(n: int) -> None:
+    raise ValueError(f"noisy {n}")
+
+
+def rare() -> None:
+    raise ValueError("rare")
+
+
+def report(fn, now: float, *args) -> None:
+    """Report what fn raises, as the network loop does."""
+    try:
+        fn(*args)
+    except ValueError as e:
+        N._handle_error(e, now)
+
+
+logged.clear()
+known = len(N._times.handle_errs)
+t1 = t0 + 100.0
+for k in range(100):
+    report(noisy, t1 + k * 0.001, k)
+report(rare, t1 + 0.2)
+check(len(logged) == 2 and "rare" in logged[1] and "kolejnych" not in logged[1] and "more" not in logged[1],
+      f"a different error is reported at once, without the other's count ({logged})")
+report(noisy, t1 + N.HANDLE_ERR_LOG_S + 0.1, 100)
+check(len(logged) == 3 and "99" in logged[2], f"the noisy one keeps its own count: {logged[-1]!r}")
+check(len(N._times.handle_errs) == known + 2, "the table grows with the places that fail, not with the messages")
 ev.error = real_error
 sys.exit(1 if fails else 0)
