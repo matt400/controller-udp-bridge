@@ -118,14 +118,15 @@ def batt_bytes(pct: int, flags: int) -> tuple[int, int, int]:
 def clear_slot(i: int, forget_id: bool = False) -> None:
     """Reset everything known about the pad in slot i (state, profile effects, shortcuts, latency, mouse).
 
-    Forget_id also forgets the pad identity - for a pad that really left.
+    Forget_id also forgets the pad identity - for a pad that really left. The inputs are released first and once more at the end:
+    a step in between that raises must not leave the game with the last buttons held until the pad is unplugged.
     """
+    S.reset_state(i)
     S.alive[i] = False
     S.tp_down[i] = 0
     S.swallow[i] = False
     S.last_v[i] = None
     S.last_touch[i] = None
-    S.reset_state(i)                   # first: whatever fails below, the game no longer sees the last buttons and sticks
     S.batt_info[i] = (BATT_UNKNOWN, 0)
     S.info[i] = None
     S.seen.forget(lambda k: k[1] == i)
@@ -149,6 +150,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
             S.active[i] = S.active_key(i)
             S.remap_maps[i] = S.effective_profile(i, S.active[i])
             S.vpad_kind[i], S.vpad_game[i] = None, None    # the next pad starts as its own kind (its profile decides at ident)
+    S.reset_state(i)                   # again: a PS pulse that ended in between may have recomputed the output
     mouse.reset(i)
     S.slots_touched()                  # alive / identity changed: rx_vpad and rx_haptics waits look again
     if forget_id:
@@ -238,17 +240,19 @@ def _buttons_changed(i: int, dig: tuple[int, ...], inputs: tuple[int, int, int, 
         return False, e
 
 
-def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
+def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> Exception | None:
     """A state / state2 packet (the hot path, up to ~1 kHz per pad): sticks, triggers, buttons, battery and motion.
 
     now = time.monotonic() at the packet's arrival; the sample time (us, s.ts) is derived from it.
 
     Shortcuts run only on a button change, the latency measurement only when state2 carries one.
+
+    Returns the exception of a failed shortcut: the state itself went out, so the sender's repeats of it are still dropped.
     """
     full = BODY[t].unpack_from(data, HEADER_LEN)
     v = full[:STATE_FIELDS]
     if v == S.last_v[i]:
-        return      # a repeat (heartbeat) - nothing changed, no latency sample to compute either
+        return None      # a repeat (heartbeat) - nothing changed, no latency sample to compute either
     S.last_v[i] = v
     lat = _latency(full[STATE_FIELDS:], arr) if t == T_STATE2 else None
     now_us = int(now * 1_000_000)
@@ -294,8 +298,7 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     S.notify(i)
     if gyro:
         S.gyro_wake.set()
-    if side_effect_error is not None:
-        raise side_effect_error         # reported by the network loop (rate limited), after the state went out
+    return side_effect_error
 
 
 def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: bool, first: bool = False) -> bool:
@@ -528,10 +531,12 @@ def handle(t: int, i: int, data: bytes, arr: int = 0, now: float | None = None) 
     _mark_alive(i, now)
     if t in STATES:
         try:
-            _on_state(t, i, data, arr, now)
+            failed = _on_state(t, i, data, arr, now)
         except Exception:
             S.last_v[i] = None      # not handled: the sender's repeat of this very state must not be dropped as "unchanged"
             raise
+        if failed is not None:
+            raise failed            # reported by the network loop (rate limited), after the state went out
     elif t == T_CALRES:
         on_calres(i, data)
     elif (handler := _HANDLERS.get(t)) is not None:
