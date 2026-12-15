@@ -7,7 +7,7 @@ from rxenv import *
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from chk import check, fails, settle_drawers
+from chk import check, fails, qwait_for, settle_drawers
 from rx_buttons import BIT, BUTTON_CODES
 
 C.cfg["tray"] = False
@@ -59,7 +59,8 @@ check(win.ed.slot == slot, "no key: L1 / R1 do not switch the pad")
 press("circle")
 check(win.fullscreen(), "no key: circle does not leave full screen")
 
-press("cross"); pump(100)
+S.last_pkt = time.monotonic()                                   # still online, however long the steps above took
+press("cross"); assert qwait_for(lambda: rx_pairing.active(), 5), "pairing did not start"
 dlg = win.settings_dlg
 check(dlg is not None and dlg.isVisible() and rx_pairing.active() and pairing_sent,
       "no key: cross on 'Pair now' opens Security and starts pairing")

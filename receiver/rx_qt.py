@@ -836,6 +836,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         if self._warming is None or self._warming[0] != kind:
             self._drop_warming()
             self._warming = (kind, self._new_settings(kind != "window", lazy=True))
+            self._warming[1].hide()             # explicitly: made while this window is hidden (the tray), it would show up with it
         if self._warming[1].build_next():
             self._warm_timer.start(WARM_STEP_MS)
         else:

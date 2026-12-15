@@ -47,6 +47,7 @@ def run_wizard(ap, rim, rest=(128, 128, 130, 127)):
 feed(T_IDENT, 0, PAD.encode()); state(0)
 S.sender_info[0] = (proto.SENDER_VERSION, RUMBLE_HIDRAW, 0)
 rx_padcal.reload()
+rx_qt.WARM_DELAY_MS = 3_600_000       # no settings form built in the background: it would stall the timed steps below
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 900); win.show(); pump(150)
 win.activateWindow(); win.open_panel("edit"); win.tabs.setCurrentWidget(win.access_scroll); pump()
 panel = win.test_panel

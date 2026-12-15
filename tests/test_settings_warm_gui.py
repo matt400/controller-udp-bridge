@@ -11,6 +11,7 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import C, F, TMP
+from PySide6.QtGui import QHideEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -66,10 +67,24 @@ win._warm_timer.stop()
 win.warm_settings()
 half = win._warming[1]
 assert not half.built(), "one step in, the form is not complete"
+QApplication.sendEvent(half, QHideEvent())            # the main window minimised or hidden in the first seconds after startup
+assert not half.built(), "hiding a half-built form neither fails nor builds the rest"
 win.open_settings()
 assert win.settings_dlg is half and half.built() and win._warming is None, "opening early finishes the half-built form"
 win.close_settings()
 ok("opening before the background build ends finishes that form (no second one)")
+
+win.settings_dlg = None                               # the build starts while the window is in the tray, then the window opens
+win._warm_timer.stop()
+win.hide()
+win.warm_settings()
+win._warm_timer.stop()
+half = win._warming[1]
+win.show()
+QTest.qWait(50)
+assert not half.built() and not half.isVisible(), "a half-built form does not show up with the window"
+win._drop_warming()
+ok("a form started while the window is hidden stays hidden")
 
 win._settings_model = None
 win._warm_timer.stop()

@@ -15,10 +15,17 @@ import rx_editor, rx_games, rx_qt, rx_qt_style
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
 app = QApplication.instance()
 win.resize(1160, 720); win.show()
-from chk import ok
+from chk import ok, qwait_for
 pump = lambda ms=60: QTest.qWait(ms)
 base = S.profile_key(0)
 pump(150)
+
+
+def applied():
+    """Wait until the last edit has reached the pad's profile: the window sends it APPLY_MS after the change, later when the
+    event loop is busy (the settings form is built in the background a few seconds after startup)."""
+    pump(20)
+    assert qwait_for(lambda: not win.apply_timer.isActive(), 15), "the edit was never sent"
 
 
 def click_part(name):
@@ -97,7 +104,7 @@ assert modes == ["off", "res", "click", "vib"] and pp.fx_mode.currentData() == "
 assert not any(r.isVisible() for r in pp.fx.values()) and not rp.gain.isVisibleTo(rp)
 pp.fx_mode.changed.emit("res"); pump(50)
 assert pp.fx["start"].isVisible() and pp.fx["force"].isVisible() and not pp.fx["pos"].isVisible()
-pp.fx["force"].slider.setValue(5); pp.fx["start"].slider.setValue(3); pump(300)
+pp.fx["force"].slider.setValue(5); pp.fx["start"].slider.setValue(3); applied()
 assert store.get(base)["triggers"] == {"r2": {"mode": "res", "start": 3, "force": 6}}, store.get(base)["triggers"]
 assert any(b[3] == "fx" and b[2] == "resist 6" for b in win.pad.badges)
 assert any(t == "Resistance R2: from 30%, strength 6/8" for t, _u in win.ed.changes())
@@ -106,48 +113,48 @@ assert pp.fx_warn.isVisible() and "different version" in pp.fx_warn.text(), "a s
 S.sender_info[0] = (proto.SENDER_VERSION, 7, 0); win.slow_tick(); assert not pp.fx_warn.isVisible()
 S.sender_info[0] = (proto.SENDER_VERSION, 1, 0); win.slow_tick(); assert pp.fx_warn.isVisible() and "HID" in pp.fx_warn.text()
 S.sender_info[0] = (proto.SENDER_VERSION, 7, 0)
-pp.fx_mode.changed.emit("click"); pump(300)
+pp.fx_mode.changed.emit("click"); applied()
 assert pp.fx["pos"].isVisible() and not pp.fx["start"].isVisible() and pp.fx["force"].val.text() == "6 / 8"
 assert store.get(base)["triggers"] == {"r2": {"mode": "click", "pos": 5, "force": 6}}, "strength remembered on a mode change"
 win.slow_tick(); assert not pp.fx_warn.isVisible(), "click works with the HID report"
-rp.mode.changed.emit("on"); pump(300)
+rp.mode.changed.emit("on"); applied()
 assert rp.gain.isVisibleTo(rp) and store.get(base)["triggers"]["rumble"] == {"on": True, "gain": 100, "freq": 40}
 assert any(b[3] == "fx" and b[2] == "click 6 + game rumble" for b in win.pad.badges)
 assert any(b[3] == "fx" and b[2] == "game rumble" for b in win.pad.badges), "L2 without an effect - game rumble only"
-rp.gain.slider.setValue(5); pump(300)
+rp.gain.slider.setValue(5); applied()
 assert store.get(base)["triggers"]["rumble"]["gain"] == 60
 assert not rp.warn.isVisibleTo(rp)
 S.sender_info[0] = (proto.SENDER_VERSION, 1, 0); win.slow_tick(); assert rp.warn.isVisibleTo(rp) and "HID" in rp.warn.text()
 S.sender_info[0] = None
-pp.fx_mode.changed.emit("off"); rp.mode.changed.emit("off"); pump(300)
+pp.fx_mode.changed.emit("off"); rp.mode.changed.emit("off"); applied()
 assert not rp.gain.isVisibleTo(rp) and not rp.warn.isVisibleTo(rp)
 assert store.get(base)["triggers"] == {"rumble": {"on": False, "gain": 60, "freq": 40}}, "an explicit off is kept"
-rp.mode.changed.emit("inherit"); pump(300)
+rp.mode.changed.emit("inherit"); applied()
 assert store.get(base)["triggers"] == {}, "as in Settings = no entry"
 row = rp.fb_rows["vib"]
 assert not row.own.isChecked() and not row.row.isEnabled() and row.row.value() == 8, "no own value: the main setting, greyed"
-row.own.setChecked(True); row.row.slider.setValue(3); pump(300)
+row.own.setChecked(True); row.row.slider.setValue(3); applied()
 assert store.get(base)["feedback"] == {"vib": 3} and row.row.val.text() in ("37,5 %", "37.5 %")
 if os.environ.get("SHOTS"):
     win.tabs.setCurrentWidget(rp); pump(); win.grab().save(os.path.join(os.environ["SHOTS"], "gui_rumble_page.png"))
-row.own.setChecked(False); pump(300)
+row.own.setChecked(False); applied()
 assert store.get(base)["feedback"] == {} and row.row.value() == 8 and not row.row.isEnabled(), "back to inherited"
 assert pp.trig_adv.is_open(), "trigger response is expanded like every other section"
 ok("trigger effect: modes and their sliders, game rumble, profile, badges, sender warnings")
 click_part("cross"); assert not win.part_page.trig.isVisible()
-win.part_page.dst.changed.emit("circle"); pump(300)
+win.part_page.dst.changed.emit("circle"); applied()
 assert store.get(base)["buttons"] == {"cross": "circle"} and S.remap_maps[0]["buttons"] == {"cross": "circle"}
 assert "Applied live" in win.status.text() and win.tabs.tabText(4) == "Changes (1)"
 click_part("r2")
 win.part_page.trig_adv.set_open(True)
-win.part_page.tdz.slider.setValue(30); pump(300)
+win.part_page.tdz.slider.setValue(30); applied()
 assert store.get(base)["tuning"] == {"r2": {"dz": 30, "max": 255}}
 click_part("left_stick")
-win.part_page.dz.slider.setValue(12); win.part_page.curve.slider.setValue(round((1.5 - 0.3) / 0.05)); pump(300)
+win.part_page.dz.slider.setValue(12); win.part_page.curve.slider.setValue(round((1.5 - 0.3) / 0.05)); applied()
 assert store.get(base)["tuning"]["left"] == {"dz": 0.12, "outer": 1.0, "curve": 1.5, "anti": 0.0}
-win.part_page.invx.setChecked(True); win.part_page.ssrc.changed.emit("none"); pump(300)
+win.part_page.invx.setChecked(True); win.part_page.ssrc.changed.emit("none"); applied()
 assert store.get(base)["sticks"]["left"] == {"src": "none", "inv_x": True, "inv_y": False}
-win.part_page.l3.changed.emit("__none"); pump(300)
+win.part_page.l3.changed.emit("__none"); applied()
 assert store.get(base)["buttons"]["l3"] is None
 assert any(x.dst is None for x in win.pad.links) and any(b[2] == "∿" for b in win.pad.badges)
 ok("click on the pad: part choice, button, trigger, stick (zone, curve, swap, L3), badges")
@@ -159,10 +166,10 @@ assert gp.aim_cat.is_open()
 assert not gp.body.isVisibleTo(gp) and gp.mode_row.toolTip(), "off: the options are hidden, the hint is the row's tooltip"
 win.gyro_page.mode.changed.emit("stick"); win.gyro_page.hold.changed.emit("l2"); pump(20)
 assert gp.body.isVisibleTo(gp) and gp.anti.isVisibleTo(gp)
-win.gyro_page.sens.slider.setValue(round((1.75 - 0.1) / 0.05)); pump(300)
+win.gyro_page.sens.slider.setValue(round((1.75 - 0.1) / 0.05)); applied()
 assert store.get(base)["gyro"]["mode"] == "stick" and store.get(base)["gyro"]["hold"] == "l2" and store.get(base)["gyro"]["sens"] == 1.75
 win.gyro_page.mode.changed.emit("mouse"); pump(20); assert not gp.anti.isVisibleTo(gp)
-win.gyro_page.mode.changed.emit("stick"); pump(300)
+win.gyro_page.mode.changed.emit("stick"); applied()
 state(0, lt=200, gyro=(0, -1024 * 40, 0)); win.live_tick()
 assert "Gyro active" in win.gyro_page.live.text(), win.gyro_page.live.text()
 state(0, lt=0, gyro=(0, 0, 0)); win.live_tick()
@@ -176,7 +183,7 @@ assert win.tabs.tabText(4) == "Changes (7)", win.tabs.tabText(4)
 texts = [lb.text() for lb in win.changes_page.box.findChildren(QLabel)]
 assert any("Gyro: right stick, hold L2" in t for t in texts) and any("Left stick response" in t for t in texts), texts
 first = win.changes_page.box.findChildren(QFrame, "row")[0]
-first.findChild(QToolButton).click(); pump(300)          # × at the first item (Cross → Circle)
+first.findChild(QToolButton).click(); applied()          # × at the first item (Cross → Circle)
 assert "cross" not in store.get(base)["buttons"] and win.tabs.tabText(4) == "Changes (6)"
 win.save_btn.click(); pump(100)
 saved = json.load(open(C.REMAP_PATH))["profiles"][base]
