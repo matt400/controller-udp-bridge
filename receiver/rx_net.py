@@ -24,7 +24,6 @@ import rx_selftest
 import rx_sender_cfg
 import rx_settings
 import rx_state as S
-import rx_swap
 from proto import (BATT_CHARGING, BATT_UNKNOWN, BODY, HEADER_LEN, NO_PAD, PAD_KEYS, SCFG_EVENTS, SCFG_WOL, UINT32_MASK, WIRE, Codec,
                    T_BTCTRL, T_BTDEV, T_BTLINK, T_BTSTATE, T_BUILD3, T_BYE, T_CALRES, T_CFGVAL, T_CLICK,
                    T_CMD, T_EVENT, T_FB, T_HAPT, T_IDENT, T_INFO, T_LEDS, NS_PER_MS, SEQ_MASK,
@@ -447,14 +446,7 @@ def _check_slot_stale(i: int, now: float) -> None:
     if S.want[i].is_set() and silent > C.UNPLUG_S:
         print(f"Controller {i}: no data for {C.UNPLUG_S}s - unplugging the virtual pad")
         ev.warn(_("{pad}: brak sygnału przez {s} s - odłączony").format(pad=ev.pad_name(i), s=f"{C.UNPLUG_S:g}"))
-        rx_swap.end(_("pad się rozłączył"))
-        S.want[i].clear()
-        S.connected_at[i] = None
-        S.slots_touched()
-        S.wake[i].set()
-        # like after a bye packet: the next pad in this slot (maybe another) must send its identifier - otherwise it
-        # would get the previous one's profile, and if that was the master, it would switch on the console mode and the master's rights
-        rx_padin.clear_slot(i, forget_id=True)
+        rx_padin.unplug(i)
 
 
 def check_key(now: float) -> None:
