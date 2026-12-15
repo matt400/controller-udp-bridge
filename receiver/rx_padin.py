@@ -191,6 +191,7 @@ def _mark_alive(i: int, now: float) -> None:
     S.last_seen[i] = now
     if not S.alive[i]:
         S.alive[i] = True
+        S.drop_offline(i)                        # before the first state and before the slot thread picks the virtual pad
         S.slots_touched()
         print(f"Controller {i}: data stream started")
     if not S.want[i].is_set():
