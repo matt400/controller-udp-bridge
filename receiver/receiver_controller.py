@@ -54,6 +54,7 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Callable
 from types import ModuleType, TracebackType
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
@@ -322,6 +323,25 @@ def _run(use_gui: bool) -> None:
     net_thread.join(2)
 
 
+def _best_effort(what: str, fn: Callable[..., object], *args: object, **kwargs: object) -> None:
+    """Run one shutdown step; a failure is printed and the steps after it still run (pads, screens, port, instance lock)."""
+    try:
+        fn(*args, **kwargs)
+    except Exception as e:  # noqa: BLE001 - one broken step must not leave the virtual pads, the screens or the port behind
+        print(f"Shutdown: {what} failed: {e!r}")
+
+
+def _release_slot(i: int) -> None:
+    """Drop the slot's pad request and state so its slot thread removes the virtual pad."""
+    import rx_padin
+    import rx_state as S
+    S.want[i].clear()
+    try:
+        rx_padin.clear_slot(i)
+    finally:
+        S.wake[i].set()                 # the slot thread must wake even when the state reset failed
+
+
 def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread) -> None:
     """Stop everything in the order that leaves no stuck state behind.
 
@@ -333,7 +353,6 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     import rx_feedback
     import rx_haptics
     import rx_net
-    import rx_padin
     import rx_state as S
     import rx_winapi
 
@@ -347,20 +366,18 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
         guard.start()
     rx_feedback.fb_event.set()          # the feedback thread ends soon - afterwards the trigger effects would not come back
     fb_thread.join(1.0)
-    rx_feedback.release_triggers(rx_net.send_triggers)   # the pad must not stay with a hard trigger after exit
-    rx_haptics.stop_all()               # ends a running haptics stream (HAPT_END) before the socket closes
+    _best_effort("release triggers", rx_feedback.release_triggers, rx_net.send_triggers)   # no pad left with a hard trigger
+    _best_effort("stop haptics", rx_haptics.stop_all)       # ends a running haptics stream (HAPT_END) before the socket closes
     for i in range(C.NUM_PADS):
-        S.want[i].clear()
-        rx_padin.clear_slot(i)
-        S.wake[i].set()
+        _best_effort(f"release slot {i}", _release_slot, i)
     deadline = time.monotonic() + 2.0
     for t in slot_threads:      # slot threads remove their virtual pads (HIDMaestro Dispose; thread end = removed)
         t.join(max(0.0, deadline - time.monotonic()))
-    rx_console.close(restart=bool(S.restart))
-    rx_net.close()
-    rx_dsu.close()
-    rx_winapi.release_single_instance()
-    rx_winapi.end_timer()
+    _best_effort("console", rx_console.close, restart=bool(S.restart))
+    _best_effort("network socket", rx_net.close)
+    _best_effort("DSU socket", rx_dsu.close)
+    _best_effort("instance lock", rx_winapi.release_single_instance)
+    _best_effort("timer", rx_winapi.end_timer)
     if guard is not None:       # the cleanup finished in time: the guard has nothing left to do
         guard.cancel()
     if S.restart:               # ports, virtual pads and the instance lock are already released - the new process starts as from autostart

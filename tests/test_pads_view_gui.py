@@ -97,9 +97,18 @@ ok("settings: vertical tabs on the left, pad mode saved and applied at once")
 # ---------- gyro aim preview ----------
 win = rx_qt.create_window(os.path.join(TMP, "ui2.ini")); win.resize(1180, 760); win.show(); pump(120)
 feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:01")
+win.ed.sync(); win.refresh_all()        # follow the pad id that arrived meanwhile (else the edits below land on its old profile key)
 win.open_panel("edit"); win.tabs.setCurrentIndex(2); pump()      # Gyro tab
 win.gyro_page.aim_cat.set_open(False)
-win.ed.set_gyro(mode="stick", sens=1.0, anti=0.2); win.refresh_all()
+def set_gyro(**patch):
+    """Edit the gyro settings and send them to the store at once: an edit left only in the editor is thrown away when the window's
+    periodic sync reloads it, and the preview then sees the mode "off"."""
+    win.ed.sync()
+    win.ed.set_gyro(**patch)
+    win.do_apply(False)
+
+
+set_gyro(mode="stick", sens=1.0, anti=0.2); win.refresh_all()
 state(0, gyro=(0, -512, 0)); win.live_tick(); pump()
 assert not win.gyro_preview.isVisible(), "section folded - no preview"
 win.gyro_page.aim_cat.set_open(True); win.live_tick(); pump()
@@ -110,15 +119,15 @@ smp = gp.view.sample
 assert smp.stick_mode and smp.anti == 0.2 and smp.out is not None and smp.rate[0] > 0, smp
 assert "Rotation" in gp.numbers.text() or "Obrót" in gp.numbers.text()
 assert "Prawa gałka" in gp.numbers.text() or "Right stick" in gp.numbers.text()
-win.ed.set_gyro(mode="mouse"); win.refresh_all(); win.live_tick(); pump()
+set_gyro(mode="mouse"); win.refresh_all(); win.live_tick(); pump()
 assert gp.view.sample.out is None and ("Kursor" in gp.numbers.text() or "Cursor" in gp.numbers.text())
-win.ed.set_gyro(mode="off"); win.refresh_all(); win.live_tick(); pump()
+set_gyro(mode="off"); win.refresh_all(); win.live_tick(); pump()
 assert not gp.isVisible(), "gyro off: no preview over the pad (the sections start open, a preview of nothing would only cover the pad)"
 tilt_cat = win.gyro_page.tilt.cats[0]
 tilt_cat.set_open(True); win.live_tick(); pump()
 assert not win.tilt_preview.isVisible(), "tilt off: no preview either"
 win.gyro_page.tilt.on.setChecked(True)
-win.ed.set_gyro(mode="stick"); win.refresh_all(); win.live_tick(); pump()
+set_gyro(mode="stick"); win.refresh_all(); win.live_tick(); pump()
 tp = win.tilt_preview
 assert tp.isVisible() and tp.y_offset == gp.height() + gp.gap and tp.pos().y() >= gp.pos().y() + gp.height(), \
     "both previews open: tilt below aim, they do not overlap"
