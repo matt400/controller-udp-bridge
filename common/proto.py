@@ -219,7 +219,7 @@ FRESH_EXEMPT = frozenset({T_PING})
 # ---------------------------------------------------------------------------------------------------------------------
 # Capabilities and limits announced in the version packet, trigger effects.
 # ---------------------------------------------------------------------------------------------------------------------
-SENDER_VERSION: Final = 26                              # 26: feedback flags (the game's rumble mode)
+SENDER_VERSION: Final = 27                              # 27: the padkind packet carries the pad's firmware version
 FB_LEGACY: Final = 1                                    # feedback flag: legacy ("compatible") rumble emulation
 TOUCH_MAX_X: Final = 1919                               # the touch packet's scale: the DualSense touchpad, 0-based
 TOUCH_MAX_Y: Final = 1079
@@ -422,7 +422,7 @@ BODY: Final[dict[int, struct.Struct]] = {
     T_BTLINK: struct.Struct("!6sbBBB"),         # MAC, RSSI [dBm], link quality 0-255, BTL_*, N of hciN
     T_HAPT: struct.Struct(f"!IB{HAPT_CHUNK}s"),  # the first frame's number (3 kHz), HAPT_* flags, HAPT_FRAMES stereo frames (s8)
     T_SPK: struct.Struct(f"!IB{SPK_BYTES}s"),    # the frame's number (10 ms), SPK_* flags, SPK_FRAME mono samples (s16 little endian)
-    T_PADKIND: struct.Struct("!BBHH"),          # family PK_*, features PF_*, USB vendor id, USB product id (0 = not known)
+    T_PADKIND: struct.Struct("!BBHHH"),         # family PK_*, features PF_*, USB vendor, USB product id (0 = not known), firmware (0 = ?)
     T_STCMD: struct.Struct("!BBHIH"),           # operation ST_*, argument, reference, a 32-bit value, a 16-bit value
     T_STRES: struct.Struct("!BBH6I"),           # kind SR_*, flags, reference, six values
     T_LEDS: struct.Struct("!3B"),                # LEDS_* flags, the mute LED MUTE_*, the player LEDs (5 bits)

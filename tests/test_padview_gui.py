@@ -80,3 +80,41 @@ view.tick(before + 5)
 check(view.t == before, "a hidden window does not animate")
 
 sys.exit(1 if fails else 0)
+
+# ---------- a stick has two independent arrows: movement and press ----------
+check(arrows.stick_moves({}) == {}, "sticks acting as themselves: no movement arrows")
+check(arrows.stick_moves({"right": {"src": "both"}, "left": {"src": "none"}}) == {"left_stick": "right_stick"},
+      "left acts as right (right keeps its own): one movement arrow")
+check(arrows.stick_moves({"right": {"src": "left"}, "left": {"src": "right"}}) == {"left_stick": "right_stick", "right_stick": "left_stick"},
+      "a swap of the sticks")
+check(arrows.stick_moves({"left": {"src": "none"}}) == {"left_stick": None}, "a stick driving nothing: a disabled mark")
+both = arrows.links({"l3": "r3"}, {"left_stick": "right_stick"})
+check([(x.src, x.dst, x.kind) for x in both] == [("l3", "r3", "button"), ("left_stick", "right_stick", "move")],
+      "the press and the movement of one stick are two links")
+check(both[0].colour != both[1].colour and both[1].colour in arrows.MOVE_PALETTE, "different colours")
+check(arrows.involved(both[1]) >= {"left_stick", "l3", "r3"}, "a stick in focus lights its movement arrow too")
+swap = arrows.links({}, {"left_stick": "right_stick", "right_stick": "left_stick"})
+check(len(swap) == 1 and swap[0].swap, "swapped sticks: one double-headed arrow")
+view.set_kind(A.DUALSENSE) if hasattr(view, "set_kind") else None
+view.set_profile({"buttons": {"l3": "cross"}, "sticks": {"right": {"src": "both", "inv_x": False, "inv_y": False},
+                                                          "left": {"src": "none", "inv_x": False, "inv_y": False}},
+                  "tuning": {}, "gyro": {}, "triggers": {}})
+check({x.kind for x in view.links} == {"button", "move"}, "the pad view shows both kinds")
+view.hover = "left_stick"
+check("→" in view.bubble_text() and "·" in view.bubble_text(), "the stick bubble names the movement and the press")
+view.grab()                                                  # the new arrows paint without errors
+
+# ---------- style C: chips, fading removed arrows, the live source ----------
+view.set_profile({"buttons": {"cross": "circle"}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
+check(view._label(view.links[0]).count("→") == 1, "a chip names source and target")
+view.t = 10.0
+view.set_profile({"buttons": {}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
+check(len(view.dying) == 1, "a removed arrow fades out instead of vanishing")
+view.t = 10.0 + arrows.FADE_S + 0.1
+view.grab()
+check(not view.dying, "and is gone when the fade ends")
+view.set_profile({"buttons": {"cross": "circle"}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
+view.set_live({"cross"}, (128, 128), (128, 128), 0, 0)
+check(view._link_live(view.links[0]), "a held source makes its arrow live")
+view.set_live(set(), (128, 128), (128, 128), 0, 0)
+check(not view._link_live(view.links[0]), "released: calm again")

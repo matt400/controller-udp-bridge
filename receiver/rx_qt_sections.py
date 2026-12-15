@@ -26,10 +26,11 @@ class SectionRail(QWidget):
 
     picked = Signal(int)
 
-    def __init__(self, names: list[str], can_animate: Callable[[], bool]) -> None:
-        """One row per name; the first section is chosen."""
+    def __init__(self, names: list[str], can_animate: Callable[[], bool], count_tip: str = "") -> None:
+        """One row per name; the first section is chosen. ``count_tip`` ("... {n}") explains a badge in the row's tooltip."""
         super().__init__()
         self.names = names
+        self.count_tip = count_tip
         self.counts = [0] * len(names)
         self.current = 0
         self.hover = -1
@@ -82,6 +83,7 @@ class SectionRail(QWidget):
         i = self._row_at(e.position().y())
         if i != self.hover:
             self.hover = i
+            self.setToolTip(self.count_tip.format(n=self.counts[i]) if i >= 0 and self.counts[i] and self.count_tip else "")
             self.update()
 
     def leaveEvent(self, _e: QEvent) -> None:

@@ -22,16 +22,15 @@ win.slow_tick(); pump()
 base = S.profile_key(0)
 bar = win.profile_bar
 
-check(bar.vpad.kind == "auto", "the profile bar has the quick switch")
-check(bar.vpad.text() != "Xbox", "it starts on 'like the pad'")
-bar.vpad.click(); bar.vpad.click(); pump()
+check(bar.vpad.value() == "auto", "the profile bar has the quick switch, on 'like the pad'")
+bar.vpad.buttons["ds5"].click(); bar.vpad.buttons["x360"].click(); pump()
 check(S.vpad_kind[0] == "x360", "two clicks reach Xbox: the virtual pad asks for it")
 check(store.get_saved(base).get("vpad") == "x360", "and it is saved, not only applied")
 win.slow_tick(); pump()
-check(bar.vpad.kind == "x360" and "Xbox" in bar.vpad.text(), "the switch shows it")
+check(bar.vpad.value() == "x360" and "Xbox" in bar.vpad.buttons["x360"].text(), "the switch shows it")
 S.quick_vpad(0, "auto")                         # the pad shortcut changes it behind the window's back
 win.slow_tick(); pump()
-check(bar.vpad.kind == "auto", "the switch follows the shortcut")
+check(bar.vpad.value() == "auto", "the switch follows the shortcut")
 
 # ---------- Console ----------
 rows = pages._pad_rows(win, 0)

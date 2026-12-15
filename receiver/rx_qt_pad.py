@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from proto import TOUCH_MAX_X, TOUCH_MAX_Y
 import rx_buttons as B
-from rx_editor import L3_OF
+from rx_editor import L3_OF, STICK_NAME, STICK_OF
 from rx_i18n import _
 import rx_pairing
 import rx_qt_arrows as arrows
@@ -36,6 +36,7 @@ VIEW_W, VIEW_H, VIEW_CX, VIEW_CY = 920, 610, 500, 325  # the part of the 1000 x 
 TOUCH_CLICK_TWO = 2     # touchpad click state: 0 = none, 1 = pressed, 2 = pressed with two fingers
 FINGER = (QColor("#ffb547"), QColor("#5bc0ff"))       # first / second finger
 GROW_S, APPEAR_S, APPEAR_RISE = 0.7, 0.45, 26         # a new arrow grows; a switched pad fades in and rises (px)
+LIVE_STICK, LIVE_TRIGGER = 40, 20                     # a stick / trigger value that counts as held (the arrow's dots speed up)
 DIMMED = 0.22                                         # the other arrows while one control is in focus
 Badge: TypeAlias = tuple[float, float, str, bool | str]    # (x, y, text, kind): kind True = disabled, "fx" = trigger effect
 
@@ -101,6 +102,9 @@ class PadView(QWidget):
         self.badges: list[Badge] = []
         self.links: tuple[arrows.Link, ...] = ()
         self.born: dict[tuple[str, str | None], float] = {}     # when each arrow appeared (it grows from there)
+        self.dying: dict[arrows.Link, float] = {}               # removed arrows: when each went (it fades out)
+        self._flow: dict[tuple[str, str | None], float] = {}    # the running phase of each arrow's dots
+        self._flow_t = 0.0
         self.assign: tuple[str, str] | None = None        # Console remap, step 2: (source input, candidate input; "" = disabled)
         self.test = False                                 # the Test view: no badges and no clicking, touch on the drawing
         self.touch_live: tuple[tuple[tuple[int, int], ...], int] = ((), 0)   # (fingers (x, y) in the DS4 scale, touchpad click 0/1/2)
@@ -171,7 +175,7 @@ class PadView(QWidget):
 
     def set_profile(self, prof: Profile) -> None:
         """Arrows for the remapped buttons and badges for the stick, trigger and gyro changes."""
-        links = arrows.links(prof["buttons"])
+        links = arrows.links(prof["buttons"], arrows.stick_moves(prof["sticks"]))
         badges = self._badges(prof)
         if links == self.links and badges == self.badges:
             self._fresh = False
@@ -179,6 +183,9 @@ class PadView(QWidget):
         shown = {(x.src, x.dst) for x in self.links}
         if not self._fresh:
             self.born.update({(x.src, x.dst): self.t for x in links if (x.src, x.dst) not in shown})
+            self.dying.update({x: self.t for x in self.links if x not in links and x.dst is not None})
+        for x in links:
+            self.dying.pop(x, None)
         self.links, self.badges, self._fresh = links, badges, False
         self.update()
 
@@ -203,10 +210,11 @@ class PadView(QWidget):
         for out_name, e in prof["sticks"].items():
             r = self.by_name[out_name + "_stick"].path.boundingRect()
             src = e["src"]
-            tag = "" if src == out_name else "∅" if src == "none" else "← L+R" if src == "both" else "← " + src[0].upper()
+            tag = "∅" if src == "none" else ""             # a moved stick is an arrow, not a badge
             if e["inv_x"] or e["inv_y"]:
                 tag += " " + ("⇄" if e["inv_x"] else "") + ("⇅" if e["inv_y"] else "")
-            out.append((r.center().x(), r.top() - 12, tag.strip(), e["src"] == "none"))
+            if tag.strip():
+                out.append((r.center().x(), r.top() - 12, tag.strip(), e["src"] == "none"))
         for out_name in ("left", "right"):
             if out_name in prof["tuning"]:
                 r = self.by_name[out_name + "_stick"].path.boundingRect()
@@ -345,19 +353,45 @@ class PadView(QWidget):
         """How strongly a link is drawn: dimmed when some other, remapped control is in focus."""
         if self.assign is not None:                       # the preview is the subject: the arrows already made step back
             return DIMMED * 0.8
-        involved = {x.src for x in self.links} | {x.dst for x in self.links}
-        return 1.0 if focus not in involved or focus in (link.src, link.dst) else DIMMED
+        involved = set().union(*(arrows.involved(x) for x in self.links))
+        return 1.0 if focus not in involved or focus in arrows.involved(link) else DIMMED
+
+    def _label(self, link: arrows.Link) -> str:
+        """The chip on an arrow: "L3 → R3", "✕ ⇄ ○"; a stick's movement is just "L → R"."""
+        if link.dst is None:
+            return ""
+        short = link.kind == "move"
+        src, dst = (n[0].upper() if short else self.name_of(n) for n in (link.src, link.dst))
+        return f"{src} {'⇄' if link.swap else '→'} {dst}"
+
+    def _arrow_for(self, link: arrows.Link, grow: float, strength: float) -> tuple[arrows.Arrow, float]:
+        """The arrow of a link (its destination is known) with the strength it is drawn at."""
+        assert link.dst is not None
+        arrow = arrows.Arrow(self._control(link.src), self._control(link.dst), link.colour, link.swap, grow, link.kind,
+                             self._label(link))
+        arrow.key = (link.src, link.dst)
+        return arrow, strength
 
     def _build_arrows(self, focus: str | None) -> list[tuple[arrows.Arrow, float]]:
-        """The arrows of the current links, each with its growth and drawing strength."""
+        """The arrows of the current links, each with its growth and drawing strength; removed ones fade out behind them."""
         out = []
         for link in self.links:
             if link.dst is not None:
                 born = self.born.get((link.src, link.dst))
                 grow = 1.0 if born is None else _smooth((self.t - born) / GROW_S)
-                arrow = arrows.Arrow(self._control(link.src), self._control(link.dst), link.colour, link.swap, grow)
-                out.append((arrow, self._strength(link, focus)))
+                out.append(self._arrow_for(link, grow, self._strength(link, focus)))
+        for link, gone in self.dying.items():
+            out.append(self._arrow_for(link, 1.0, self._strength(link, focus) * max(0.0, 1 - (self.t - gone) / arrows.FADE_S)))
         return out
+
+    def _link_live(self, link: arrows.Link) -> bool:
+        """Whether the source of a link is held / deflected right now (its dots run faster and the target lights up)."""
+        on = self.live["on"]
+        if link.kind == "move":
+            return any(abs(v - 128) > LIVE_STICK for v in self.live["ls" if link.src == "left_stick" else "rs"])
+        if link.src in ("l2", "r2"):
+            return bool(self.live[link.src] > LIVE_TRIGGER)
+        return link.src in on or (link.swap and link.dst in on)
 
     def _still_layer(self, focus: str | None) -> tuple[QImage, list[tuple[arrows.Arrow, float]]]:
         """The cached image of the arrows' still part, rebuilt when the links, the focus or the geometry change."""
@@ -386,7 +420,8 @@ class PadView(QWidget):
                 p.drawLine(c + QPointF(-18, -18), c + QPointF(18, 18))
         focus = self._focus()
         self.born = {k: v for k, v in self.born.items() if self.t - v < GROW_S}
-        if self.born:                                     # growing: drawn directly, the shapes change every frame
+        self.dying = {k: v for k, v in self.dying.items() if self.t - v < arrows.FADE_S}
+        if self.born or self.dying:                       # growing / fading: drawn directly, the shapes change every frame
             built = self._build_arrows(focus)
             for arrow, strength in built:
                 arrow.draw_still(p, strength)
@@ -396,8 +431,15 @@ class PadView(QWidget):
             p.resetTransform()
             p.drawImage(0, 0, img)
             p.restore()
+        dt = min(0.1, max(0.0, self.t - self._flow_t))
+        self._flow_t = self.t
+        by_key = {(x.src, x.dst): x for x in self.links}
         for arrow, strength in built:
-            arrow.draw_moving(p, self.t, strength)
+            key = arrow.key or ("", None)
+            src_link = by_key.get(key)
+            live = src_link is not None and self._link_live(src_link)
+            flow = self._flow[key] = self._flow.get(key, 0.0) + dt * (1 + 3 * live)    # faster while held, never jumps
+            arrow.draw_moving(p, flow, self.t, strength, live)
 
     def _focus_ring(self, p: QPainter) -> None:
         """A pulsing ring around the control in focus, dark under white so it shows on any shell."""
@@ -443,7 +485,7 @@ class PadView(QWidget):
         b = QPointF(*controls[cand])
         preview = arrows.Arrow(a, b, T.CYAN, False)
         preview.draw_still(p, 1.0)
-        preview.draw_moving(p, self.t, 1.0)
+        preview.draw_moving(p, self.t, self.t, 1.0)
         for colour, width in ((DARK, 13.0), (ACCENT, 6.0)):
             p.setPen(QPen(colour, width))
             p.setBrush(QColor(53, 214, 255, 40) if colour is ACCENT else Qt.BrushStyle.NoBrush)
@@ -451,20 +493,24 @@ class PadView(QWidget):
         self._tag(p, b, _("DO") + "  " + self.name_of(cand), ACCENT, False)
 
     def name_of(self, name: str) -> str:
-        """An input as it is called on this pad; the D-pad has translated names."""
+        """An input as it is called on this pad; the D-pad has translated names, a stick part is the stick's movement."""
+        if name in STICK_OF:
+            return _(STICK_NAME[STICK_OF[name]])
         return _(B.LABELS[name]) if name in B.DIRS else A.MODELS[self.kind].names[name]
 
     def bubble_text(self) -> str:
-        """The hover bubble: "X → Y" for a button, the description for a stick that is not remapped."""
+        """The hover bubble: "X → Y" for a button; a stick says where its movement and its press go (separately)."""
         if self.hover is None or self.test:
             return ""
-        src = L3_OF.get(self.hover, self.hover)
         remap = {x.src: x.dst for x in self.links}
         remap.update({x.dst: x.src for x in self.links if x.swap and x.dst is not None})
-        if self.hover in L3_OF and src not in remap:
-            return self.by_name[self.hover].tip
-        dst = remap.get(src, src)
-        return f"{self.name_of(src)}  →  {_('wyłączony') if dst is None else self.name_of(dst)}"
+        if self.hover in L3_OF:
+            press = L3_OF[self.hover]
+            parts = [f"{self.name_of(n)}  →  {self.name_of(t) if (t := remap[n]) is not None else _('wyłączony')}"
+                     for n in (self.hover, press) if n in remap]
+            return "   ·   ".join(parts) if parts else self.by_name[self.hover].tip
+        dst = remap.get(self.hover, self.hover)
+        return f"{self.name_of(self.hover)}  →  {_('wyłączony') if dst is None else self.name_of(dst)}"
 
     def _bubble(self, p: QPainter) -> None:
         """The bubble above the hovered control, kept inside the widget."""

@@ -1,7 +1,10 @@
-"""Receiver: remap arrows - tapered glowing ribbons with light running from the source to the target.
+"""Receiver: remap arrows - a ring on the source, a ring on the target and dots flowing from one to the other.
 
-A swap (a -> b and b -> a) is one double-headed ribbon. An arrow has a still part (rings, shadow, glow, ribbon),
-which the pad view caches as an image, and a moving part (comets, the target's ripple) drawn on every frame.
+No arrow head: the flow of the dots shows the direction (a swap flows both ways) and a small chip in the middle says
+"source -> target". A stick has two independent arrows: its MOVEMENT (a wide ring, warm colours, bowed further out) and its
+PRESS (L3 / R3, an ordinary button arrow, blue). An arrow has a still part (the faint track, the rings, the chip), which the
+pad view caches as an image, and a moving part (the flow, the breathing source ring, the target's ripple, the flash while the
+source is held) drawn on every frame.
 """
 from __future__ import annotations
 
@@ -10,13 +13,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
+
+import rx_qt_tokens as T
 
 PALETTE: Final = ("#35d6ff", "#ffa53d", "#b48cff", "#4fe0a0", "#ff7ab6")
-SAMPLES: Final = 36
-HEAD_PX: Final = 46                     # the length of an arrow head along the path
-CHEVRON_GAP: Final = 80                 # the distance between the direction chevrons on the shaft
+MOVE_PALETTE: Final = ("#ffd84a", "#ff8a5c")      # stick movement: warm, so it never reads as the same arrow as the press
+RING_BUTTON, RING_MOVE = 31.0, 46.0               # the ring around a button / around a stick moved as a whole
+MOVE_LIFT: Final = 84.0                           # a movement arrow bows out this much further than a press arrow
+STICK_PARTS: Final = ("left_stick", "right_stick")
+SAMPLES: Final = 48                     # the points of the drawn track (a polyline of the curve, up to the growth)
+FLOW_SPEED: Final = 15.0                # the dots' speed in dash units per second (a unit = the pen width)
+FADE_S: Final = 0.35                    # a removed arrow fades out this long
 NEIGHBOURS: Final = 150                 # closer ends loop out around both buttons
 ARRIVED: Final = 0.95                   # grown this far, the target gets its ring and ripple
 _CENTRE: Final = QPointF(500, 330)      # the middle of the pad: ribbons bow away from it
@@ -30,24 +39,58 @@ class Link:
     dst: str | None
     swap: bool
     colour: str
+    kind: str = "button"            # "button" (a button or a stick press) or "move" (the movement of a stick)
 
 
-def links(remap: Mapping[str, str | None]) -> tuple[Link, ...]:
-    """One link per visible arrow (a swap counts once); colours are stable for a given remap order."""
+def stick_moves(sticks: Mapping[str, Mapping[str, object]]) -> dict[str, str | None]:
+    """Where each physical stick's MOVEMENT goes, only for the sticks that do not act as themselves.
+
+    `sticks` is the profile's per-output table (which physical stick feeds the output, "both" = both of them); the result is
+    the inverse, per physical stick, as part names: {"left_stick": "right_stick"}, None = the stick drives nothing.
+    """
+    outs = ("left", "right")
+    srcs = {out: sticks.get(out, {}).get("src", out) for out in outs}
+    moves: dict[str, str | None] = {}
+    for phys in outs:
+        target = next((out for out in outs if srcs[out] in (phys, "both")), None)
+        if target != phys:
+            moves[phys + "_stick"] = None if target is None else target + "_stick"
+    return moves
+
+
+def links(remap: Mapping[str, str | None], moves: Mapping[str, str | None] | None = None) -> tuple[Link, ...]:
+    """One link per visible arrow (a swap counts once); colours are stable for a given remap order.
+
+    `moves` are the stick movements (stick_moves): they get their own palette and never merge with a press arrow.
+    """
     out: list[Link] = []
-    seen: set[str] = set()
-    for src, dst in remap.items():
-        if src in seen:
-            continue
-        swap = dst is not None and remap.get(dst) == src
-        if swap and dst is not None:
-            seen.add(dst)
-        out.append(Link(src, dst, swap, PALETTE[len(out) % len(PALETTE)]))
+    for kind, table, palette in (("button", remap, PALETTE), ("move", moves or {}, MOVE_PALETTE)):
+        seen: set[str] = set()
+        first = len(out)
+        for src, dst in table.items():
+            if src in seen:
+                continue
+            swap = dst is not None and table.get(dst) == src
+            if swap and dst is not None:
+                seen.add(dst)
+            out.append(Link(src, dst, swap, palette[(len(out) - first) % len(palette)], kind))
     return tuple(out)
 
 
-def route(a: QPointF, b: QPointF) -> QPainterPath:
-    """A curve bowed away from the middle of the pad, so ribbons run around the controls instead of across them."""
+def involved(link: Link) -> frozenset[str]:
+    """The control names a link belongs to (a stick movement also belongs to the stick's press: same spot on the pad)."""
+    names = {link.src, link.dst} - {None}
+    if link.kind == "move":
+        names |= {"l3" if n == "left_stick" else "r3" for n in names}
+    return frozenset(n for n in names if n is not None)
+
+
+def route(a: QPointF, b: QPointF, ring: float = RING_BUTTON, lift: float = 0.0) -> QPainterPath:
+    """A curve bowed away from the middle of the pad, so ribbons run around the controls instead of across them.
+
+    The ends stop at the ring of the control; `lift` bows the curve further out (the movement arrow of a stick, so it does not
+    lie on the press arrow between the same two spots).
+    """
     d = b - a
     length = max(1.0, math.hypot(d.x(), d.y()))
     n = QPointF(d.y() / length, -d.x() / length)
@@ -59,8 +102,8 @@ def route(a: QPointF, b: QPointF) -> QPainterPath:
         path = QPainterPath(a + n * 34)
         path.cubicTo(a + n * 118 - d * 0.22, b + n * 118 + d * 0.22, b + n * 34)
         return path
-    bow = max(88.0, min(190.0, length * 0.34))
-    trim = 25 / length
+    bow = max(88.0, min(190.0, length * 0.34)) + lift
+    trim = (ring - 6) / length
     path = QPainterPath(a + d * trim + n * 14)
     path.quadTo(mid + n * bow, b - d * trim + n * 14)
     return path
@@ -73,129 +116,89 @@ def _alpha(c: QColor, a: float) -> QColor:
     return out
 
 
-def _normal(path: QPainterPath, pct: float) -> tuple[QPointF, QPointF]:
-    """(point, unit normal) at a fraction of the path."""
-    p0 = path.pointAtPercent(max(0.0, pct - 0.01))
-    p1 = path.pointAtPercent(min(1.0, pct + 0.01))
-    d = p1 - p0
-    length = max(0.001, math.hypot(d.x(), d.y()))
-    return path.pointAtPercent(pct), QPointF(-d.y() / length, d.x() / length)
-
-
-def _ribbon(path: QPainterPath, start: float, end: float, double: bool) -> QPainterPath:
-    """The shaft: thin at the source and wide at the target, or thin in the middle of a swap."""
-    w0, w1 = (20, 12) if double else (8, 26)
-    left: list[QPointF] = []
-    right: list[QPointF] = []
-    for i in range(SAMPLES + 1):
-        f = i / SAMPLES
-        pt, n = _normal(path, start + (end - start) * f)
-        w = (w0 + (w1 - w0) * (abs(f - 0.5) * 2 if double else f)) / 2
-        left.append(pt + n * w)
-        right.append(pt - n * w)
-    shape = QPainterPath(left[0])
-    for pt in left[1:] + right[::-1]:
-        shape.lineTo(pt)
-    shape.closeSubpath()
-    return shape
-
-
-def _head(path: QPainterPath, tip_pct: float, base_pct: float) -> QPainterPath:
-    """The arrow head with its tip at tip_pct of the path."""
-    tip = path.pointAtPercent(tip_pct)
-    base, n = _normal(path, base_pct)
-    d = tip - base
-    shape = QPainterPath(tip)
-    shape.quadTo(tip - d * 0.55 + n * 15, base + n * 30 - d * 0.18)
-    shape.quadTo(base + d * 0.16, base - n * 30 - d * 0.18)
-    shape.quadTo(tip - d * 0.55 - n * 15, tip)
-    return shape
-
-
 class Arrow:
-    """The geometry of one link, grown to `grow` (0..1)."""
+    """The geometry of one link, grown to `grow` (0..1); `key` and `label` are set by the pad view."""
 
-    __slots__ = ("a", "b", "colour", "double", "path", "shaft", "heads", "start", "end", "grow")
+    __slots__ = ("a", "b", "colour", "double", "ring", "path", "trail", "grow", "label", "key")
 
-    def __init__(self, a: QPointF, b: QPointF, colour: str, double: bool, grow: float = 1.0) -> None:
-        """Route the arrow from control a to control b and build its shapes."""
-        self.a, self.b, self.colour, self.double = a, b, QColor(colour), double
+    def __init__(self, a: QPointF, b: QPointF, colour: str, double: bool, grow: float = 1.0, kind: str = "button",
+                 label: str = "") -> None:
+        """Route the arrow from control a to control b and build its track, drawn from the source up to `grow`."""
+        self.a, self.b, self.colour, self.double, self.label = a, b, QColor(colour), double, label
+        self.key: tuple[str, str | None] | None = None
+        self.ring = RING_MOVE if kind == "move" else RING_BUTTON
         self.grow = max(0.04, min(1.0, grow))
-        self.path = route(a, b)
-        length = max(1.0, self.path.length())
-        head = min(0.3, HEAD_PX / length)
-        tip = self.path.percentAtLength(length * self.grow)
-        self.start = head * 0.8 if double else 0.0
-        self.end = max(0.001, tip - head * 0.8)
-        self.shaft = _ribbon(self.path, self.start, max(self.start + 0.001, self.end), double)
-        self.heads = [_head(self.path, tip, max(0.0, tip - head))]
-        if double:
-            self.heads.append(_head(self.path, 0.0, head))
+        self.path = route(a, b, self.ring, MOVE_LIFT if kind == "move" else 0.0)
+        tip = self.path.percentAtLength(max(1.0, self.path.length()) * self.grow)
+        self.trail = QPainterPath(self.path.pointAtPercent(0))
+        for i in range(1, SAMPLES + 1):                    # a polyline: Qt has no "path up to a length", and the dashes follow it
+            self.trail.lineTo(self.path.pointAtPercent(tip * i / SAMPLES))
+
+    @property
+    def arrived(self) -> bool:
+        """Whether the track has reached the target (it then gets its ring and ripple)."""
+        return self.grow > ARRIVED
 
     def draw_still(self, p: QPainter, strength: float) -> None:
-        """Rings on both ends, then the ribbon with its shadow and glow; `strength` dims the arrows not in focus."""
+        """The faint track, the ring on the source, the ring on the target and the chip; `strength` dims arrows not in focus."""
+        c = self.colour
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(_alpha(self.colour, 0.95 * strength), 3))
-        p.drawEllipse(self.a, 31, 31)
-        if self.grow > ARRIVED:
-            p.drawEllipse(self.b, 31, 31)
-        shapes = [self.shaft, *self.heads]
-        for s in shapes:                                                   # the shadow lifts the arrow off the shell
-            p.fillPath(s.translated(0, 7), QColor(0, 0, 0, int(85 * strength)))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for width, a in ((30, 0.10), (16, 0.22), (7, 0.7)):
-            p.setPen(QPen(_alpha(self.colour, a * strength), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                          Qt.PenJoinStyle.RoundJoin))
-            for s in shapes:
-                p.drawPath(s)
-        g = QLinearGradient(self.path.pointAtPercent(0), self.path.pointAtPercent(1))
-        g.setColorAt(0, _alpha(self.colour.lighter(135) if self.double else self.colour.darker(125), strength))
-        g.setColorAt(0.5, _alpha(self.colour, strength))
-        g.setColorAt(1, _alpha(self.colour.lighter(135), strength))
-        for s in shapes:
-            p.fillPath(s, g)
-        self._chevrons(p, strength)
-
-    def _chevrons(self, p: QPainter, strength: float) -> None:
-        """Small white chevrons along the shaft: they show the direction (a swap points both ways, so it gets none)."""
-        if self.double:
-            return
-        count = max(2, int(self.path.length() / CHEVRON_GAP))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(255, 255, 255, int(235 * strength)), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                      Qt.PenJoinStyle.RoundJoin))
-        for i in range(1, count + 1):
-            f = self.start + (self.end - self.start) * i / (count + 1)
-            pt, n = _normal(self.path, f)
-            ahead = self.path.pointAtPercent(min(1.0, f + 0.01)) - pt
-            ln = max(0.01, math.hypot(ahead.x(), ahead.y()))
-            d = QPointF(ahead.x() / ln, ahead.y() / ln)
-            chevron = QPainterPath(pt - d * 7 + n * 8)
-            chevron.lineTo(pt + d * 5)
-            chevron.lineTo(pt - d * 7 - n * 8)
-            p.drawPath(chevron)
-
-    def draw_moving(self, p: QPainter, t: float, strength: float) -> None:
-        """The ripple at the target(s) and the comets running along the ribbon at time t."""
-        f = (t * 0.8) % 1.0
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(_alpha(self.colour, (1 - f) * 0.8 * strength), 3))
-        if self.grow > ARRIVED:
-            for c in ((self.a, self.b) if self.double else (self.b,)):
-                p.drawEllipse(c, 31 + 20 * f, 31 + 20 * f)
+        p.setPen(QPen(_alpha(c, 0.22 * strength), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.drawPath(self.trail)
+        p.setPen(QPen(_alpha(c, 0.95 * strength), 2.5))
+        p.drawEllipse(self.a, self.ring, self.ring)
+        ends = [self.a]
+        if self.arrived:
+            p.setBrush(_alpha(c, 0.14 * strength))
+            p.drawEllipse(self.b, self.ring, self.ring)
+            ends = [self.a, self.b] if self.double else [self.a]
+            self._chip(p, strength)
         p.setPen(Qt.PenStyle.NoPen)
-        for k in range(3):                                                 # comets: a head dot with a fading tail
-            phase = (t * 0.55 + k / 3) % 1.0
-            for back in ((False, True) if self.double else (False,)):
-                self._comet(p, phase, back, strength)
+        p.setBrush(_alpha(c, strength))
+        for end in ends:
+            p.drawEllipse(end, 6, 6)
 
-    def _comet(self, p: QPainter, phase: float, back: bool, strength: float) -> None:
-        """One comet at `phase` of the shaft, running backwards for the second direction of a swap."""
-        for j in range(8):
-            f = phase - j * 0.016
-            if not 0 <= f <= 1:
-                continue
-            pos = self.start + (self.end - self.start) * ((1 - f) if back else f)
-            p.setBrush(QColor(255, 255, 255, int(235 * (1 - j / 8) * math.sin(math.pi * f) * strength)))
-            r = 5.2 * (1 - j / 11)
-            p.drawEllipse(self.path.pointAtPercent(pos), r, r)
+    def _chip(self, p: QPainter, strength: float) -> None:
+        """The small label in the middle of the track ("L3 -> R3")."""
+        if not self.label:
+            return
+        font = QFont(T.FONTS[0])
+        font.setPixelSize(22)
+        font.setBold(True)
+        w = QFontMetricsF(font).horizontalAdvance(self.label) + 24
+        mid = self.path.pointAtPercent(0.5)
+        box = QRectF(mid.x() - w / 2, mid.y() - 17, w, 34)
+        p.setFont(font)
+        p.setPen(QPen(_alpha(self.colour, 0.9 * strength), 2))
+        p.setBrush(_alpha(QColor(T.BG), 0.92 * strength))
+        p.drawRoundedRect(box, 17, 17)
+        p.setPen(_alpha(QColor(T.WHITE), strength))
+        p.drawText(box, Qt.AlignmentFlag.AlignCenter, self.label)
+
+    def draw_moving(self, p: QPainter, flow: float, t: float, strength: float, live: bool = False) -> None:
+        """The flowing dots, the breathing source ring and the ripple on the target; `live` = the source is held right now.
+
+        `flow` is the arrow's own running phase (the pad view advances it faster while the source is held, so a change of
+        speed never makes the dots jump), `t` the animation clock.
+        """
+        c = self.colour
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        pen = QPen(_alpha(c.lighter(125), strength), 4, Qt.PenStyle.CustomDashLine, Qt.PenCapStyle.RoundCap)
+        pen.setDashPattern([0.3, 3.1])                       # in pen widths: a dot, a gap
+        for sign in ((-1, 1) if self.double else (-1,)):    # a negative offset slides the dots along the drawing direction
+            pen.setDashOffset(sign * flow * FLOW_SPEED)
+            p.setPen(pen)
+            p.drawPath(self.trail)
+        p.setPen(QPen(_alpha(c, 0.35 * strength), 2))
+        breath = self.ring + 3 + 2 * math.sin(t * 2.6)
+        p.drawEllipse(self.a, breath, breath)
+        if not self.arrived:
+            return
+        f = (t * 0.42) % 1.0
+        p.setPen(QPen(_alpha(c, (1 - f) * 0.7 * strength), 2.5))
+        for end in ((self.a, self.b) if self.double else (self.b,)):
+            p.drawEllipse(end, self.ring + 18 * f, self.ring + 18 * f)
+        if live:                                             # the source is held: the target lights up
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_alpha(c, 0.32 * strength))
+            p.drawEllipse(self.b, self.ring, self.ring)

@@ -45,7 +45,7 @@ async def late_attach():
         await asyncio.sleep(3600)
     async def slow_rumble(_c):
         await asyncio.sleep(0.15)
-        return types.SimpleNamespace(set_triggers=lambda t: None, bits=0, why=0, owns_lightbar=False,
+        return types.SimpleNamespace(set_triggers=lambda t: None, bits=0, why=0, fw=None, owns_lightbar=False,
                                      set=lambda *a, **k: applied.append(a))
     applied = []
     real = (streams.stream_pad, streams.stream_battery, streams.stream_motion, sup._open_rumble, sup.grab, sup.events.info)

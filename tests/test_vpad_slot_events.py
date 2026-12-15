@@ -36,7 +36,7 @@ def timed(fn) -> float:
 for slot in (0, 1):                         # connected and alive already, so only the packet's own handler wakes the waits
     S.want[slot].set()
     S.alive[slot] = True
-later(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6)
+later(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6, 0)
 took = timed(lambda: rx_vpad.wait_kind(0, timeout=2.0))
 check(S.pad_kind[0] == (PK_DUALSENSE, PF_MOTION) and took < 0.5, f"wait_kind returns when padkind arrives ({took:.3f} s, timeout 2 s)")
 rx_haptics.SENDER_WAIT_S = 2.0

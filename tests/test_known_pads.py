@@ -18,7 +18,7 @@ A, B_ = "aa:aa:aa:aa:aa:01", "bb:bb:bb:bb:bb:02"
 
 def connect(slot, mac, family=0, vendor=0):
     feed(T_IDENT, slot, mac.encode())
-    feed(T_PADKIND, slot, family, 0, vendor, 0)
+    feed(T_PADKIND, slot, family, 0, vendor, 0, 0)
     S.alive[slot] = True
 
 

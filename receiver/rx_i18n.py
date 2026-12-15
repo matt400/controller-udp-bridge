@@ -85,9 +85,9 @@ EN: Final[dict[str, str]] = {
     "Jak pad": "Like the pad",
     "Gra widzi pada jako: {kind}": "The game sees the pad as: {kind}",
     "Typ pada: {kind}": "Pad type: {kind}",
-    "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. Klik przełącza po kolei. "
+    "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
     "Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), gdy touchpad nie jest myszką.":
-        "Which pad the game takes this profile for: the one held, PlayStation (DualSense) or Xbox 360. A click cycles them. Saved at once. "
+        "Which pad the game takes this profile for: the one held, PlayStation (DualSense) or Xbox 360. Saved at once. "
         "Pad shortcut: PS + ↑ (Xbox) / ↓ (like the pad) while the touchpad is not the mouse.",
     "Dla tego profilu: taki pad, jaki trzymasz, PlayStation albo Xbox 360 (gry, które nie znają PlayStation). "
     "Zapisuje się od razu. Skrót: PS + ↑ / ↓.":
@@ -488,7 +488,59 @@ EN: Final[dict[str, str]] = {
     "Pełny ekran (F11)": "Full screen (F11)",
     "Wyjdź z pełnego ekranu (F11)": "Exit full screen (F11)",
     "Kliknij część pada, aby ją zremapować.": "Click any part of the pad to remap it.",
-    "Wybrane": "Selected",
+    "Profil": "Profile",
+    "Adres Bluetooth": "Bluetooth address",
+    "Bateria": "Battery",
+    "Czas od odebrania raportu pada przez nadajnik do oddania go wirtualnemu padowi, średnia z ostatnich 5 sekund; "
+    "linia pokazuje ostatnią minutę. Stała część radia Bluetooth (~1–2 ms) jest niemierzalna.":
+        "From the sender receiving the pad's report to handing it to the virtual pad, the mean of the last 5 seconds; the line "
+        "shows the last minute. The fixed part of the Bluetooth radio (~1-2 ms) cannot be measured.",
+    "Gra widzi": "Game sees",
+    "Nie obowiązuje": "Not in force",
+    "Obowiązuje": "In force",
+    "Obowiązuje · ręcznie": "In force · by hand",
+    "Obowiązuje · auto": "In force · auto",
+    "Profile gier włączają się same, gdy dana gra jest na wierzchu.": "Game profiles switch on by themselves while their game is in front.",
+    "Spusty adaptacyjne": "Adaptive triggers",
+    "Sygnał Bluetooth": "Bluetooth signal",
+    "Typ pada": "Pad type",
+    "Szczegóły": "Details",
+    "niedostępne": "unavailable",
+    "działają": "working",
+    "Nadajnik nie odczytał wersji firmware tego pada (to nie DualSense albo brak dostępu do hidraw).":
+        "The sender could not read this pad's firmware version (not a DualSense, or no hidraw access).",
+    "Odczytane z pada przy połączeniu.": "Read from the pad when it connected.",
+    "Wirtualny pad": "Virtual pad",
+    "Za jaki pad gra uważa tego pada (ustawia się to na pasku nad padem).":
+        "Which pad the game takes this pad for (set on the bar above the pad).",
+    "brak - gra go nie widzi": "none - the game cannot see it",
+    "inna niż receiver": "differs from the receiver",
+    "pad master": "master pad",
+    "zwykły pad": "ordinary pad",
+    "ładuje się": "charging",
+    "Taki jak pad": "Like the pad",
+    "Fizyczny": "Physical",
+    "PS": "PS",
+    "Xbox": "Xbox",
+    "Firmware": "Firmware",
+    "Ile raportów na sekundę nadajnik dostaje od pada przez Bluetooth.":
+        "How many reports per second the sender gets from the pad over Bluetooth.",
+    "Informacje o padzie": "Pad information",
+    "Jakość łącza": "Link quality",
+    "Odczytane podczas ostatniego samotestu pada.": "Read during the last pad self-test.",
+    "Pad master może sterować oknem i skrótami tylko dla siebie.":
+        "The master pad can control the window and the shortcuts for itself only.",
+    "PlayStation": "PlayStation",
+    "Pad nie jest teraz połączony - poniżej to, co o nim wiadomo.": "The pad is not connected now - below is what is known about it.",
+    "Pad → gra (średnia z ostatnich sekund)": "Pad → game (mean of the last seconds)",
+    "Przycisk → gra: brak pomiaru - naciśnij kilka przycisków.": "Button → game: no measurement yet - press a few buttons.",
+    "Przycisk → gra: {avg} ms · {stats} · {n} z ostatnich {keep} naciśnięć":
+        "Button → game: {avg} ms · {stats} · {n} of the last {keep} presses",
+    "Raport pada": "Pad report rate",
+    "Rola": "Role",
+    "Zmienione ustawienia w tej sekcji (w całym profilu): {n}": "Settings changed in this section (whole profile): {n}",
+    "Edytujesz profil: {name}": "Editing profile: {name}",
+    "Edytujesz „{edit}”, ale teraz obowiązuje „{use}”": "You are editing “{edit}”, but “{use}” is in force now",
     "Gyro": "Gyro",
     "Dostępność": "Accessibility",
     "Zmiany": "Changes",
@@ -530,7 +582,7 @@ EN: Final[dict[str, str]] = {
     "Strefa martwa (ignoruj lekkie dotknięcia do)": "Deadzone (ignore light touches up to)",
     "Pełne wciśnięcie od": "Full press at",
     "Domyślna reakcja": "Default response",
-    "Ta gałka działa jak": "This stick acts as",
+    "Ruch gałki działa jak": "Stick movement acts as",
     "Odwróć X": "Invert X",
     "Odwróć Y": "Invert Y",
     "Strefa martwa": "Deadzone",

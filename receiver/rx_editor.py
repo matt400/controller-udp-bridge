@@ -183,38 +183,18 @@ class Editor:
 
         Only this stick changes: pointed at the other stick it drives that output too (the other stick keeps working there,
         the one deflected further wins) and its own output stays centred; the other stick is not touched. Both pointed at
-        each other is a swap. The stick's press (L3 / R3) follows it while the press is not remapped to something else.
+        each other is a swap. The stick's press (L3 / R3) is a setting of its own (``set_button``): moving a stick never touches it.
         Axis inversion stays with the output.
         """
         targets = self._stick_targets()
-        old, targets[phys] = targets[phys], target
+        targets[phys] = target
         for out in B.STICKS:
             feeding = [p for p in B.STICKS if targets[p] == out]
             self.set_stick(out, src="none" if not feeding else feeding[0] if len(feeding) == 1 else "both")
-        self._sync_click(phys, old, target)
-
-    def _sync_click(self, phys: str, old: str, target: str) -> None:
-        """Let the press of `phys` follow the stick: L3 acts as R3 while the left stick acts as the right one, and back.
-
-        A press remapped to anything but a stick press is left alone, and so is the press of a disabled stick.
-        """
-        own = CLICK_OF[phys]
-        if target == "none" or self.target_of(own) not in (CLICK_OF.get(old, own), own):
-            return
-        self.set_button(own, CLICK_OF[target])
 
     def set_stick_click(self, phys: str, dst: str | None) -> None:
-        """What the press of the physical stick `phys` acts as; pointed at the other stick's press it moves the stick too.
-
-        On a stick, "L3 acts as R3" reads as "this stick acts as the other one" (the pad view draws the same arrow between
-        the two sticks), so the stick goes with its press (one way); pointed back at itself the stick goes back. Any other
-        target remaps only the press.
-        """
-        stick = next((p for p, c in CLICK_OF.items() if c == dst), None)
-        if stick is not None and (stick != phys or self.stick_target(phys) != phys):
-            self.set_stick_target(phys, stick)
-        else:
-            self.set_button(CLICK_OF[phys], dst)
+        """What the press of the physical stick `phys` acts as (L3 / R3): independent of where the stick's movement goes."""
+        self.set_button(CLICK_OF[phys], dst)
 
     def tuning(self, name: str) -> dict[str, Any]:
         """The tuning of a stick or trigger with defaults filled in."""
@@ -340,7 +320,7 @@ class Editor:
         self.prof = copy.deepcopy(self.saved)
 
     def clear_stick(self, phys: str) -> None:
-        """Undo the remap of the physical stick `phys`: it acts as itself again (its press follows)."""
+        """Undo the remap of the physical stick `phys`: it acts as itself again (its press is a separate setting and stays)."""
         self.set_stick_target(phys, phys)
 
     def clear_stick_inversion(self, out: str) -> None:

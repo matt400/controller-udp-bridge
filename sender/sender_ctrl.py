@@ -272,8 +272,8 @@ class Ctrl:
         """Tell the receiver which pad this is (identifier) and what the sender can do (version, capability bits, rumble mode)."""
         net.emit(T_IDENT, self.idx, pad_ident(self.key).encode("ascii", "replace")[:IDENT_LEN])
         k = self.kind
-        net.emit(T_PADKIND, self.idx, k.family, k.features, k.vendor, k.product)
         r = self.rumble
+        net.emit(T_PADKIND, self.idx, k.family, k.features, k.vendor, k.product, (r.fw or 0) if r is not None else 0)
         net.emit(T_VERSION, self.idx, SENDER_VERSION, r.bits if r is not None else 0,
                  r.why if r is not None else WHY_OFF)
 

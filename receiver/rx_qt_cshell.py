@@ -1490,7 +1490,7 @@ class ConsoleShell(QWidget):
         elif name == "square":
             phys = STICK_OF.get(self.win.part or "")
             if phys is not None and self.win.ed.stick_target(phys) != phys:
-                self.win.ed.clear_stick(phys)          # a stick's remap here moves the stick itself (Editor.set_stick_click)
+                self.win.ed.clear_stick(phys)          # a stick remapped in the PC editor: square gives its movement back first
             else:
                 self.win.ed.clear_button(self._src())
             self.win.on_edit()
@@ -1559,8 +1559,7 @@ class ConsoleShell(QWidget):
     def confirm_assign(self) -> None:
         """Step 2 -> 1: the candidate becomes what the button acts as.
 
-        A stick pointed at the other stick moves the stick itself (one way, with its press), not only the press: the arrow
-        between the two sticks reads as "this stick acts as that one". Pointed back at itself it goes back.
+        On a stick this sets what its PRESS (L3 / R3) acts as; the stick's movement is a separate setting of the PC editor.
         """
         self._assign(self.cand or None)
         self.win.on_edit()

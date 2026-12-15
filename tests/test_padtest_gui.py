@@ -41,7 +41,7 @@ win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 860); w
 panel = win.test_panel
 
 # ---------- switch and lock ----------
-assert list(win.seg.buttons) == ["out", "in", "test"] and win.right_stack.currentIndex() == 0
+assert list(win.seg.buttons) == ["out", "in", "test", "details"] and win.right_stack.currentIndex() == 0
 assert not S.states[0].blocked
 sent.clear()
 win.seg.buttons["test"].click(); pump()

@@ -19,6 +19,7 @@ LEVEL = {"ok": OK, "warn": WARN, "bad": BAD, "charge": CHARGE}     # level from 
 # latency segments (pad card, rx_latency): Bluetooth, phone, network, PC
 SEGMENT = {"bt": "#a78bfa", "phone": "#34d3c9", "net": ACCENT, "pc": OK}
 TV_SCALE = 1.35
+PANEL_GLASS_ALPHA = 0.86     # opacity of the side panel lying over the pad stage: the pad shows through
 
 scale = 1.0
 _palette = False      # dark palette already set (once - a scale change only swaps the QSS)
@@ -93,6 +94,7 @@ QFrame#row QComboBox {{ background: {BG}; border-color: {BG}; }}
 QFrame#row QComboBox:hover, QFrame#row QComboBox:focus {{ border-color: {ACCENT}; }}
 QLabel[box="true"] {{ border: 1px solid {WARN}; background: {T.WARN_BG}; border-radius: {p(T.PC.r_row)}; padding: {p(8)} {p(10)}; }}
 QFrame#panel {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_panel)}; }}
+QFrame#panel[overlay="true"] {{ background: {_tint(CARD, PANEL_GLASS_ALPHA)}; }}
 QFrame#drawer {{ background: {CARD}; border: 1px solid {LINE}; border-left: none;
                  border-top-right-radius: {p(14)}; border-bottom-right-radius: {p(14)}; }}
 QWidget#scrim {{ background: rgba(0, 0, 0, 120); }}
