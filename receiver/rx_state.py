@@ -445,6 +445,20 @@ def reload_profile(i: int) -> bool:
         return changed
 
 
+def drop_offline(i: int) -> None:
+    """A pad comes up in a slot that stood for an offline pad: its packets must not run through that pad's profile.
+
+    The slot's profile, manual choice and virtual pad kind go back to those of a pad that has not said who it is yet (its ident
+    follows). Call it with alive[i] already set. ghost[i] itself stays: rx_known.refresh_ghosts clears it and tells the window.
+    """
+    if ghost[i] is None or pad_id[i] is not None:
+        return
+    with profile_lock:
+        override[i] = None
+        vpad_kind[i], vpad_game[i] = None, None     # before the reload: sync_vpad may keep a kind that belongs to a game
+        reload_profile(i)
+
+
 def sync_vpad(i: int, prof: Profile, from_game: str | None) -> None:
     """Make the slot's virtual pad the kind the profile in use asks for (call under profile_lock).
 

@@ -93,6 +93,28 @@ leave(0)
 connect(0, A)
 check(S.active[0] == A + "@g.exe", "the stored choice is applied again on the next connection")
 
+K.refresh_ghosts()                       # the window's next pass
+leave(0)
+K.refresh_ghosts()
+check(S.ghost[0] == A, "the pad that left is shown in its own slot")
+connect(0, A)
+K.refresh_ghosts()
+check(S.ghost[0] is None and S.active[0] == A + "@g.exe", "the window's pass after the connection keeps the chosen profile")
+
+# ---------- a pad whose state comes before its ident (the link is back after an outage) in a slot showing another offline pad ----------
+leave(0)
+K.set_active(A, "")
+store.save(A, {"buttons": {"cross": "square"}, "vpad": "x360"})
+K.refresh_ghosts()
+slot = S.ghost.index(A)
+S.use_profile(slot, A)
+check(S.vpad_kind[slot] == "x360", "the offline pad's profile is in force in its slot")
+state(slot, mask=BIT[rx_buttons.BUTTON_CODES["cross"]])
+check(S.active[slot] == f"slot{slot}" and S.states[slot].mask == S.states[slot].raw[0], "the state does not run through the offline pad's remap")
+check(S.vpad_kind[slot] is None, "nor does the virtual pad take the kind its profile asks for")
+leave(slot)
+store.delete(A)
+
 # ---------- a broken file ----------
 K.reset()
 with open(K.path(), "w") as f:
