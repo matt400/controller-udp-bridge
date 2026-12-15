@@ -11,7 +11,7 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Final
 
 import gitupdate
@@ -131,8 +131,8 @@ class _LinkTimes:
     stale_warned: float = float("-inf")     # the last "stale packets (a replayed recording)" warning
     first_ping: float | None = None         # the sender's first ping seen by this process
     peer: float = float("-inf")             # the last fresh, non-ping packet from S.peer (_adopt_peer)
-    handle_err: float = float("-inf")       # the last reported handler error (_handle_error)
-    handle_err_skipped: int = 0             # handler errors not reported since then
+    # handler errors (_handle_error) by where they were raised: [the last report, how many were not reported since then]
+    handle_errs: dict[tuple[type[Exception], str, int], list[float]] = field(default_factory=dict)
 
 
 _times = _LinkTimes()
@@ -639,17 +639,33 @@ def _accepted(t: int, i: int, sq: int, now: float) -> bool:
     return bool(S.seen.fresh((WIRE.get(t, t), i), sq, now))      # state and state2: one counter
 
 
+def _error_source(e: Exception) -> tuple[type[Exception], str, int]:
+    """What tells one bug from another: the exception type and the line that raised it.
+
+    Never the message: it can contain packet data, so it would neither limit the reports nor bound their table.
+    """
+    tb = e.__traceback__
+    if tb is None:
+        return type(e), "", 0
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    return type(e), tb.tb_frame.f_code.co_filename, tb.tb_lineno
+
+
 def _handle_error(e: Exception, now: float) -> None:
     """Report a packet handler's exception: the first at once, then at most every HANDLE_ERR_LOG_S with a count.
+
+    Each source of errors has its own limit, so one that repeats on every packet does not hide a different one.
 
     A bug that every state packet hits would otherwise put up to a thousand lines a second into the console and the
     window's event log (whose model and widget are not built for that).
     """
-    if now - _times.handle_err < HANDLE_ERR_LOG_S:
-        _times.handle_err_skipped += 1
+    entry = _times.handle_errs.setdefault(_error_source(e), [float("-inf"), 0])
+    if now - entry[0] < HANDLE_ERR_LOG_S:
+        entry[1] += 1
         return
-    more = _times.handle_err_skipped
-    _times.handle_err, _times.handle_err_skipped = now, 0
+    more = int(entry[1])
+    entry[:] = now, 0
     suffix = f" (+{more} more since the last report)" if more else ""
     print(f"handle error: {e!r}{suffix}")
     ev.error(_("Błąd obsługi pakietu: {err}").format(err=repr(e))
