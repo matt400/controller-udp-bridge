@@ -13,11 +13,11 @@ S.want[0].set()                                            # the virtual pad is 
 state(0, mask=BIT[BTN_SOUTH], rt=255)
 check(S.states[0].raw[0] and S.alive[0], "a held cross and a full throttle")
 now = time.monotonic()
-S.last_seen[0] = now - 0.7                                 # a 0.7 s Wi-Fi hiccup
+S.last_seen[0] = now - (C.STALE_S - 0.01)                  # just below the threshold
 N.check_stale(now)
-check(S.alive[0] and S.states[0].raw[0] and S.states[0].raw[4] == 255, "a gap below stale_s keeps the held buttons and triggers")
-S.last_seen[0] = now - 1.2
+check(S.alive[0] and S.states[0].raw[0] and S.output(0).rt == 255 and S.output(0).mask, "a gap below stale_s keeps the held buttons and triggers")
+S.last_seen[0] = now - (C.STALE_S + 0.01)
 N.check_stale(now)
-check(not S.alive[0] and not S.states[0].raw[0] and S.states[0].raw[4] == 0 and S.want[0].is_set(),
+check(not S.alive[0] and not S.states[0].raw[0] and S.output(0).rt == 0 and not S.output(0).mask and S.want[0].is_set(),
       "a longer silence releases everything, the virtual pad stays (unplug_s)")
 sys.exit(1 if fails else 0)

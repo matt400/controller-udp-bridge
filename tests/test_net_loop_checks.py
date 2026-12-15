@@ -51,6 +51,26 @@ check(alive and any("handler bug" in e for e in errors) and any("check bug" in e
       f"a raising control handler and a raising check are reported, net_loop keeps running ({len(errors)})")
 check(0 in cleared, "check_stale still runs after the other check raised: the held state is released after stale_s")
 
+# every check in turn raises: all the others still run, whatever their order in _checks
+import types, rx_pairing
+NAMES = ("stale", "link", "watch", "key", "pairing")
+orig = (N.check_stale, N.check_key, rx_pairing.tick, N._handle_error)
+N._handle_error = lambda e, now: None
+try:
+    for bad in NAMES:
+        ran = []
+        def tick(name, bad=bad, ran=ran):
+            def run(_now):
+                ran.append(name)
+                if name == bad:
+                    raise RuntimeError(name)
+            return run
+        N.check_stale, N.check_key, rx_pairing.tick = tick("stale"), tick("key"), tick("pairing")
+        N._checks(0.0, types.SimpleNamespace(tick=tick("link")), types.SimpleNamespace(tick=tick("watch")))
+        check(sorted(ran) == sorted(NAMES), f"{bad} raises: every other check still runs ({ran})")
+finally:
+    N.check_stale, N.check_key, rx_pairing.tick, N._handle_error = orig
+
 # a thread that crashes shows up in the window's event log, not only in print (pythonw: no console)
 import rx_events as ev
 seen = []

@@ -75,6 +75,9 @@ send(real, SENDER, T_EVENT, NO_PAD, 3, 0, 1, 0, b"real", at=t + 0.1)
 check(len(ev._events) == n_events + 1, "the real sender's events still reach the log")
 
 # ---------- after SENDER_TIMEOUT of silence the new address is taken over ----------
+for k in range(30):                       # the new address sends all the time (a restarted sender does): it must not keep the old one alive
+    send(fake, ATTACKER, T_STATE, 0, *state(201), at=t + 0.1 + k * 0.1)
+check(S.peer == SENDER and S.states[0].lx == 110, "not before the timeout, however much it sends")
 later = t + 0.1 + S.SENDER_TIMEOUT + 0.1
 send(fake, ATTACKER, T_STATE, 0, *state(200), at=later)
 check(S.peer == ATTACKER and S.states[0].lx == 200, "the old address silent for SENDER_TIMEOUT: the new one is taken (as before)")

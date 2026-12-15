@@ -13,6 +13,7 @@ rng = random.Random(int(os.environ.get("NETEM_SEED", "20261208")))
 LOSS, DUP, JITTER_MS = 0.2, 0.1, 30.0                     # ~ "tc netem loss 20% duplicate 10% delay 5ms 30ms"
 link, debug = rx_net.LinkStats(C.NUM_PADS), rx_net._DebugStats()
 tx = Codec()
+tx._seq = itertools.count(0xFFFF - 100)                     # the 16-bit number wraps in the middle of the stream
 SENDER = ("192.168.1.20", 40000)
 S.peer = None
 
@@ -31,12 +32,16 @@ for t_ms, pkt in sent:
     for _copy in range(2 if rng.random() < DUP else 1):
         n += 1
         heapq.heappush(wire, (t_ms + (rng.uniform(0, JITTER_MS) if t_ms < 800 else 0), n, pkt))
-seen_lx, t0 = [], time.monotonic()
+seen_lx, vers, t0 = [], [], time.monotonic()
 while wire:
     at_ms, _n, pkt = heapq.heappop(wire)
     rx_net._dispatch(pkt, SENDER, 0, t0 + at_ms / 1000, link, debug)
-    seen_lx.append(S.states[0].rawst[0])
+    out = S.output(0)                                       # what the virtual pad's report is built from
+    seen_lx.append(out.lx); vers.append(S.states[0].ver)
 check(all(b >= a for a, b in itertools.pairwise(seen_lx)), "a late (reordered) or duplicated packet never moves the state back")
 check(seen_lx[-1] == 200 and S.alive[0], f"after the link calms down the receiver shows the last state sent ({seen_lx[-1]})")
+check(all((b > a) == (y > x) for (a, b), (x, y) in zip(itertools.pairwise(seen_lx), itertools.pairwise(vers), strict=True)),
+      "a copy or a heartbeat makes no new report (ver moves only with the state)")
+check(link.last == int.from_bytes(sent[-1][1][2:4], "big"), "the link statistics follow the number over its wrap")
 check(link.dup > 0 and link.late > 0, f"the duplicates and the late packets were counted ({link.dup} dup, {link.late} late)")
 sys.exit(1 if fails else 0)

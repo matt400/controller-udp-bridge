@@ -32,9 +32,10 @@ def run(gap_packets, gap_s, rate=500):
 
 loss = run(gap_packets=1500, gap_s=3.0)
 check(loss is not None and loss > 90, f"a 3 s gap (1500 packets lost) = ~97 % loss, not 0 % ({loss})")
-check((run(gap_packets=20, gap_s=0.04) or 0) > 20, "a short gap still counted as before")
+loss = run(gap_packets=20, gap_s=0.04)
+check(loss is not None and abs(loss - 100 * 20 / 70) < 0.5, f"20 of 70 packets lost = 28.6 % ({loss})")
 loss = run(gap_packets=30000, gap_s=2.0)
-check(loss is None or loss < 1, f"a sender restart (a jump of 30000 after 2 s) is not a loss ({loss})")
+check(loss == 0, f"a sender restart (a jump of 30000 after 2 s) is not a loss ({loss})")
 
 # ---------- false warning about expired packets after a restart ----------
 codec = N.codec

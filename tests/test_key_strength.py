@@ -23,7 +23,7 @@ check("WARNING: the HMAC key" in out.getvalue() and proto.KEY_HINT in out.getval
 check(any(i.code == "weak_key" for i in rx_security.issues()), "and in Settings -> Security")
 out = io.StringIO()
 with contextlib.redirect_stdout(out):
-    rx_config.init(["--key", proto.generate_key()])
+    rx_config.init(["--key=" + proto.generate_key()])      # "=": one key in 64 starts with "-", which argparse would take for an option
 check("WARNING: the HMAC key" not in out.getvalue() and not any(i.code == "weak_key" for i in rx_security.issues()),
       "a generated key: no warning")
 C.KEY, C.KEY_FIXED = b"1234", False

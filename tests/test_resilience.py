@@ -3,10 +3,9 @@ import sys, os, time, threading
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_games, rx_gyro, rx_feedback as F
+from chk import wait_for
 threading.excepthook = lambda a: None            # do not clutter the output - the behaviour is what counts
-run = getattr(S, "run_forever", None)
-start = (lambda name, fn, *a: threading.Thread(target=run, args=(name, fn, *a), daemon=True).start()) if run else \
-        (lambda name, fn, *a: threading.Thread(target=fn, args=a, daemon=True).start())
+start = S.start_thread                           # what receiver_controller uses
 S.alive[0] = True
 res = {}
 
@@ -19,8 +18,8 @@ def fg():
     return "game.exe"
 W.foreground_exe = fg
 rx_games.POLL_S = 0.05
-start("games", rx_games.watch_thread); time.sleep(0.8)
-res["game detection works after an error"] = S.game == "game.exe"
+start("games", rx_games.watch_thread)
+res["game detection works after an error"] = wait_for(lambda: S.game == "game.exe")
 
 # feedback: one send error
 sent = []
