@@ -64,7 +64,7 @@ PACKETS = {0: {'fmt': '!HBBH56s',
       'wire': 14},
  15: {'fmt': '!4B', 'high': 'ffffffff', 'low': '00000000', 'pattern': '03101d2a', 'size': 4, 'wire': 15},
  262: {'fmt': '!3B', 'high': 'ffffff', 'low': '000000', 'pattern': '03101d', 'size': 3, 'wire': 6},
- 1036: {'fmt': '!BBHH', 'high': 'ffffffffffff', 'low': '000000000000', 'pattern': '0310001d002a', 'size': 6, 'wire': 12},
+ 1036: {'fmt': '!BBHHH', 'high': 'ffffffffffffffff', 'low': '0000000000000000', 'pattern': '0310001d002a0037', 'size': 8, 'wire': 12},
  257: {'fmt': '!6BbbHBB6iIHH',
        'high': 'ffffffffffff7f7fffffffff7fffffff7fffffff7fffffff7fffffff7fffffff7fffffffffffffffffffffff',
        'low': '0000000000008080000000008000000080000000800000008000000080000000800000000000000000000000',
@@ -186,7 +186,7 @@ CONSTANTS = {'BODY_LEN': {0: 62,
               15: 4,
               257: 44,
               262: 3,
-              1036: 6,
+              1036: 8,
               263: 16,
               265: 44,
               266: 14,
@@ -279,7 +279,7 @@ CONSTANTS = {'BODY_LEN': {0: 62,
              ([11, 6], 11),
              ([11, 30], 267),
              ([12, 3], 12),
-             ([12, 6], 1036),
+             ([12, 8], 1036),
              ([12, 10], 780),
              ([12, 15], 268),
              ([13, 12], 13),
@@ -500,7 +500,7 @@ CONSTANTS["BY_SIZE"] = [e for e in CONSTANTS["BY_SIZE"] if e[1] not in DROPPED]
 for _name in ("CAP_CALIB", "CAP_TRIG_FX", "CAP_TRIG_RAW", "CFGR_NO_V3", "LEDS_SENDER", "PADKIND_SENDER", "SELFTEST_SENDER",
               "SCFG_BATT", "T_BUILD2", "T_TRIG2", "KEY_FINGERPRINT_BYTES"):
     CONSTANTS.pop(_name, None)
-CONSTANTS["SENDER_VERSION"] = 26                                   # 26: feedback gained a flags byte (the game's rumble mode)
+CONSTANTS["SENDER_VERSION"] = 27                                   # 27: the padkind packet carries the pad's firmware
 PACKETS[6] = {"fmt": "!6B", "high": "ffffffffffff", "low": "000000000000", "pattern": "03101d2a3744", "size": 6, "wire": 6}
 CONSTANTS["BODY_LEN"][6] = 6
 CONSTANTS["BY_SIZE"] = [([w, 6] if t == 6 else [w, n], t) for (w, n), t in CONSTANTS["BY_SIZE"]]

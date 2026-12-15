@@ -61,7 +61,7 @@ vpad()
 
 # ---------- the packet ----------
 check(S.pad_kind[0] is None, "no padkind packet yet = unknown (a DualSense)")
-feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13)
+feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13, 0)
 check(S.pad_kind[0] == (PK_XBOX, PF_RUMBLE), f"the packet is stored ({S.pad_kind[0]})")
 check(rx_vpad.physical_family(0) == PK_XBOX and rx_vpad.physical_family(1) == PK_DUALSENSE, "the slot's family; an empty slot = a DualSense")
 check(rx_vpad.virtual_family(0) == PK_XBOX, "mirror on (the default): the virtual pad is an Xbox pad")
@@ -112,7 +112,7 @@ t = threading.Thread(target=rx_vpad.slot_thread, args=(0,), daemon=True)
 t.start()
 S.want[0].set()
 check(wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "a pad without a padkind packet gets a DualSense")
-feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13)
+feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13, 0)
 check(wait_for(lambda: rx_vpad.kinds[0] == "x360"), f"the padkind packet re-plugs the slot as an Xbox 360 pad ({rx_vpad.kinds[0]})")
 check(any(e[0] == "ds5" and e[2] == "unplug" for e in log), "the DualSense was unplugged first")
 x = rx_vpad.outs[0].pad if rx_vpad.outs[0] is not None else None
@@ -149,7 +149,7 @@ rx_vpad.last_family[0] = PK_DUALSENSE
 log.clear()
 S.want[0].set()
 check(waiting.wait(2.5) and not log, "the slot thread waits for the padkind packet before it creates the pad")
-feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13)
+feed(T_PADKIND, 0, PK_XBOX, PF_RUMBLE, 0x045E, 0x0B13, 0)
 check(wait_for(lambda: rx_vpad.kinds[0] == "x360") and [e[0] for e in log] == ["x360"], f"one virtual pad, of the right kind: {log}")
 rx_vpad.wait_kind = real_wait
 S.want[0].clear()
@@ -157,3 +157,9 @@ S.stop.set()
 S.wake[0].set()
 
 sys.exit(1 if fails else 0)
+
+# ---------- the firmware version rides in the padkind packet ----------
+feed(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6, 0x0224)
+check(S.pad_fw[0] == 0x0224, "the padkind packet's firmware reaches the state")
+feed(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6, 0)
+check(S.pad_fw[0] == 0, "0 = the sender could not read it")

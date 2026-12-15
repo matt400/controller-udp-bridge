@@ -53,7 +53,7 @@ win.activateWindow(); win.open_panel("edit"); win.tabs.setCurrentWidget(win.acce
 panel = win.test_panel
 ap = win.access_page
 assert win.tabs.tabPosition() == QTabWidget.TabPosition.North, "editor tabs in a row on top"
-assert [win.tabs.tabText(i) for i in range(win.tabs.count())] == ["Wybrane", "Wibracje", "Gyro", "Dostępność", "Zmiany"]
+assert [win.tabs.tabText(i) for i in range(win.tabs.count())] == ["Przyciski", "Wibracje", "Gyro", "Dostępność", "Zmiany"]
 assert not hasattr(panel, "access") and ap.isVisible(), "accessibility panel is in the tab, not in the Test view"
 
 # ---------- switch and sliders ----------

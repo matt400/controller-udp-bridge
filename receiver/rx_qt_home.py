@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen, QResizeEvent,
                            QWheelEvent)
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
@@ -431,17 +431,16 @@ class RemapChips(QWidget):
 
 
 class HomeBar(QWidget):
-    """The bar under the stage: the profile on the left, the remap chips in the middle, the view switch on the right.
+    """The bar under the stage: the remap chips on the left (they take what is left), the view switch on the right.
 
-    In a narrow stage (the wide editor panel is open) it takes two rows - the profile on top, the chips and the switch under it -
-    so the window need not grow. The row count follows the width on every resize (the height changes, the width does not, so
-    there is no feedback).
+    In a narrow stage it takes two rows - the chips on top, the switch under them - so the window need not grow. The row
+    count follows the width on every resize (the height changes, the width does not, so there is no feedback).
     """
 
-    def __init__(self, profile: QWidget, chips: RemapChips, view: QWidget) -> None:
-        """Lay the three parts out in one row."""
+    def __init__(self, chips: RemapChips, view: QWidget) -> None:
+        """Lay the two parts out in one row."""
         super().__init__()
-        self._parts = (profile, chips, view)
+        self._parts = (chips, view)
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
         self._grid.setSpacing(px(T.PC.gap))
@@ -449,37 +448,32 @@ class HomeBar(QWidget):
         self._arrange(False)
 
     def _need(self) -> int:
-        """The width that one row needs: the profile, a few chips and the view switch."""
-        profile, _chips, view = self._parts
-        return int(profile.sizeHint().width() + px(ONE_ROW_CHIPS_W) + view.sizeHint().width() + 2 * px(T.PC.gap))
+        """The width that one row needs: a few chips and the view switch."""
+        _chips, view = self._parts
+        return int(px(ONE_ROW_CHIPS_W) + view.sizeHint().width() + px(T.PC.gap))
 
     def _arrange(self, compact: bool) -> None:
         """Put the parts in one row or in two."""
         if compact == self._compact:
             return
         self._compact = compact
-        profile, chips, view = self._parts
+        chips, view = self._parts
         for w in self._parts:
             self._grid.removeWidget(w)
-        for col in range(3):
-            self._grid.setColumnStretch(col, 0)
+        self._grid.setColumnStretch(0, 1)
         if compact:
-            self._grid.addWidget(profile, 0, 0, 1, 2, Qt.AlignmentFlag.AlignLeft)
-            self._grid.addWidget(chips, 1, 0)
-            self._grid.addWidget(view, 1, 1)
-            self._grid.setColumnStretch(0, 1)
+            self._grid.addWidget(chips, 0, 0)
+            self._grid.addWidget(view, 1, 0, Qt.AlignmentFlag.AlignRight)
             self.setFixedHeight(2 * px(T.PC.footer) + px(T.PC.gap))
         else:
-            self._grid.addWidget(profile, 0, 0)
-            self._grid.addWidget(chips, 0, 1)
-            self._grid.addWidget(view, 0, 2)
-            self._grid.setColumnStretch(1, 1)
+            self._grid.addWidget(chips, 0, 0)
+            self._grid.addWidget(view, 0, 1)
             self.setFixedHeight(px(T.PC.footer))
 
     def minimumSizeHint(self) -> QSize:
         """As narrow as the two-row form."""
-        profile, _chips, view = self._parts
-        return QSize(max(profile.sizeHint().width(), view.sizeHint().width() + px(COMPACT_MIN_W)), px(T.PC.footer))
+        _chips, view = self._parts
+        return QSize(view.sizeHint().width(), px(T.PC.footer))
 
     def resizeEvent(self, e: QResizeEvent) -> None:
         """One row while it fits, two rows when it does not."""
@@ -496,6 +490,7 @@ class SidePanel(QFrame):
     """
 
     closed = Signal()
+    placed = Signal()                 # the page, its width or its visibility changed: the host places the panel again
 
     def __init__(self, animate: Callable[[], bool]) -> None:
         """A closed panel; ``animate`` is a callable that says whether a slide is worth drawing now."""
@@ -542,6 +537,7 @@ class SidePanel(QFrame):
         self.close_btn.setVisible(closable)
         self.setFixedWidth(width)
         self.show()
+        self.placed.emit()
         if opening and self._animate():
             self.slide.start()
         else:
@@ -553,9 +549,68 @@ class SidePanel(QFrame):
         self.slide.stop()
         self.page = None
         self.hide()
+        self.placed.emit()
 
     def changeEvent(self, e: QEvent) -> None:
         """Hidden / disabled: a running slide stops."""
         super().changeEvent(e)
         if e.type() == QEvent.Type.EnabledChange and not self.isEnabled():
             self.slide.stop()
+
+
+class WorkArea(QWidget):
+    """The pad stage and the side panel over it: the panel is a fixed-width overlay on the right edge, it never resizes the stage.
+
+    The panel covers the stage only - from under the bar above it to above the bar below it - so both bars stay usable. While the
+    stage keeps room for the panel and a usable pad next to it, it keeps a margin the width of the panel (the pad moves aside once,
+    when the panel opens - not on every tab change, the panel's width is constant). In a narrower window the panel simply lies over
+    the stage; its background is translucent, so the pad stays visible under it. A ``solid`` page (the Test view, where the panel is
+    the view) always takes its place in the layout and the full height.
+    """
+
+    def __init__(self, panel: SidePanel, pad_min: int) -> None:
+        """Host ``panel`` as an overlay; ``pad_min`` = the narrowest stage [px at scale 1] worth keeping next to it."""
+        super().__init__()
+        self.panel, self.pad_min = panel, pad_min
+        self.solid = False
+        self.anchors: tuple[QWidget, QWidget] | None = None
+        self.lay = QHBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        panel.setParent(self)
+        panel.placed.connect(self.place)
+        panel.hide()
+
+    def set_anchors(self, above: QWidget, below: QWidget) -> None:
+        """The bars the panel stays clear of (they are watched: the panel follows when they move or resize)."""
+        self.anchors = (above, below)
+        for w in self.anchors:
+            w.installEventFilter(self)
+
+    def eventFilter(self, obj: QObject, e: QEvent) -> bool:
+        """An anchor bar moved or changed its size: place the panel again."""
+        if e.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self.place()
+        return False
+
+    def place(self) -> None:
+        """Put the panel on the right edge and set the stage's margin (once per open / close / resize)."""
+        panel = self.panel
+        gap = px(T.PC.gap)
+        w = panel.width() if panel.isVisible() else 0
+        item = self.lay.itemAt(0)
+        stage_min = max(px(self.pad_min), item.minimumSize().width() if item is not None else 0)
+        reserve = w + gap if w and (self.solid or self.width() - w - gap >= stage_min) else 0
+        if self.lay.contentsMargins().right() != reserve:
+            self.lay.setContentsMargins(0, 0, reserve, 0)
+        top, bottom = 0, self.height()
+        if self.anchors is not None and not self.solid:
+            above, below = self.anchors
+            top = max(0, above.geometry().bottom() + 1 + gap)
+            bottom = min(self.height(), below.geometry().top() - gap) if below.isVisible() else self.height()
+        panel.setGeometry(self.width() - w, top, w, max(0, bottom - top))
+        panel.raise_()
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """The panel follows the edge."""
+        super().resizeEvent(e)
+        self.place()

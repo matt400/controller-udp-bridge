@@ -18,6 +18,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Final
 
+import rx_latency
 import rx_state as S
 from proto import BODY, BTL_LQ, BTL_RSSI, NS_PER_MS, T_BTLINK, mac_text
 
@@ -82,6 +83,7 @@ class PadDiag:
     pps: Series = field(default_factory=Series)           # state packets per second reaching the PC
     rssi: Series = field(default_factory=Series)
     quality: Series = field(default_factory=Series)       # as a percentage (0-100)
+    lat: Series = field(default_factory=Series)           # pad -> game latency, the mean of the last seconds [ms]
     link: Link | None = None
     connects: int = 0                                     # connections since the receiver started
 
@@ -198,6 +200,8 @@ def sample(now: float | None = None) -> None:
         info = S.info[i] if alive else None
         p.hz.add(info[1] if info is not None and now - info[3] < S.SENDER_TIMEOUT else None)
         p.pps.add(S.pps[i] if alive else None)
+        lat = rx_latency.summary(i) if alive else None
+        p.lat.add(lat.avg if lat is not None else None)
         lk = link_of(i, now) if alive else None
         p.rssi.add(lk.rssi if lk is not None else None)
         p.quality.add(None if lk is None or lk.quality is None else lk.quality * 100 / 255)

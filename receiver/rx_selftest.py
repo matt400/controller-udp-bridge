@@ -499,7 +499,9 @@ class SelfTest:
             self._ask(ST_BEGIN, 0)
             self.sender_ok = inbox.wait(lambda: bool(inbox.sys), self.plan.ack_s)
         if self.sender_ok:
-            r.data["pad_firmware"] = _firmware(inbox.sys[0][5])
+            r.data["pad_firmware"] = fw = _firmware(inbox.sys[0][5])
+            if fw and S.pad_id[i]:
+                known_firmware[S.pad_id[i] or ""] = fw
         elif not ver:
             r.note = "the sender has not described the pad (no version packet): its steps are skipped"
         else:
@@ -759,6 +761,9 @@ class SelfTest:
 def _mask_mac(mac: str | None) -> str | None:
     """A pad's MAC with the last three bytes hidden (the report may be pasted anywhere)."""
     return None if not mac else ":".join(mac.split(":")[:3] + ["xx"] * 3)
+
+
+known_firmware: dict[str, str] = {}      # pad id -> the firmware version the last self-test read (the Details view shows it)
 
 
 def _firmware(v: int) -> str | None:

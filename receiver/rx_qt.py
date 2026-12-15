@@ -29,6 +29,7 @@ import rx_diag
 import rx_events as ev
 import rx_autonote
 import rx_games
+import rx_profsrc
 import rx_known as known
 import rx_minimize
 import rx_pairing
@@ -45,6 +46,7 @@ from rx_editor import QUICK_VPAD, Editor
 from rx_icon import ICON_LOW, ICON_OK, icon_png, render_icon
 from rx_qt_access import AccessPanel
 from rx_qt_bt import BtDrawer, indicator_button
+from rx_qt_details import DetailsView
 from rx_qt_diag import DiagPage
 from rx_qt_keys import KeysDrawer
 from rx_qt_console import ConsoleSettings
@@ -55,7 +57,7 @@ from rx_qt_mode import ModeSwitch
 from rx_qt_gstick import TiltPreview
 from rx_qt_gyro import GyroPreview
 from rx_qt_battery import ChargeBadge
-from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, tile_data
+from rx_qt_home import Chip, HomeBar, PadStrip, RemapChips, SidePanel, WorkArea, tile_data
 from rx_qt_pad import PadView, drawing_kind
 from rx_qt_padcard import PadCard, n_changes
 from rx_qt_panels import ChangesPage, GyroPage, PartPage, ProfileBar, RumblePage, scrolled
@@ -78,10 +80,11 @@ NOTE_S = 6.0           # for this many seconds a message (e.g. "Saved") covers t
 WARM_DELAY_MS = 2500   # after startup, the settings form starts being built in the background (one tab per step)
 WARM_STEP_MS = 40      # the pause between two tabs: the window stays responsive while the form is made
 WARM_RETRY_MS = 15000  # a game is in front: try again later (the window is not worth any CPU then)
-VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
+VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"), ("details", "Szczegóły"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
-PANEL_ROOM = 560       # window width kept for the icon rail and a usable pad stage next to a wide side panel [px at scale 1]
+PANEL_ROOM = 560       # window width kept for the icon rail and a usable pad stage next to the wide Test panel [px at scale 1]
+PAD_STAGE_MIN = 520    # the narrowest pad stage worth keeping next to the side panel; narrower, the panel lies over it [px at scale 1]
 MIN_TOP = 220          # the area above the log keeps at least this height [px at scale 1]; below its minimum it scrolls
 
 
@@ -254,12 +257,10 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         column = QVBoxLayout()
         column.setSpacing(px(T.PC.gap))
         column.addWidget(self._strip())
-        work = QWidget()                         # the pad stage + the side panel ...
-        wl = QHBoxLayout(work)
-        wl.setContentsMargins(0, 0, 0, 0)
-        wl.setSpacing(px(T.PC.gap))
-        wl.addLayout(self._center(), 1)
-        wl.addWidget(self._right())
+        center = self._center()
+        work = self.work = WorkArea(self._right(), PAD_STAGE_MIN)      # the pad stage + the side panel lying over it ...
+        work.lay.addLayout(center, 1)
+        work.set_anchors(self.profile_bar, self.home_bar)
         self.diag_page = self._diag()            # ... or the diagnostics (the side menu's icon), which also hold the pad's details
         self.main_stack = QStackedWidget()
         self.main_stack.addWidget(work)
@@ -490,16 +491,14 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.pad = PadView()
         self.pad.part_clicked.connect(self.on_part)
         self.pad_lay = lay                       # the Console layout borrows the pad drawing and gives it back here
+        lay.addWidget(self.profile_bar_make())
         lay.addWidget(self.pad, 1)
+        self.details_view = DetailsView(len(rx_diag.pads))      # the Details view: it takes the stage's place
+        self.details_view.hide()
+        lay.addWidget(self.details_view, 1)
         self._stage_info(self.pad)
         self.tilt_preview = TiltPreview(self.pad)     # over the pad's top-right corner while a tilt category is expanded
         self.gyro_preview = GyroPreview(self.pad)     # the same corner while the gyro aim section is expanded (the tilt one goes under)
-        self.profile_bar = ProfileBar()
-        self.profile_bar.selected.connect(self.on_profile)
-        self.profile_bar.edit.connect(lambda: self.open_panel("edit"))
-        self.profile_bar.create.connect(self.on_create)
-        self.profile_bar.delete.connect(self.on_delete)
-        self.profile_bar.vpad_picked.connect(self.on_vpad)
         self.chips = RemapChips()
         self.chips.picked.connect(self.on_part)
         self.seg = Segmented([(k, _(t)) for k, t in VIEWS])
@@ -507,9 +506,25 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.seg.setToolTip(_("Wynik = to, co dostaje gra po remapowaniu. Fizycznie = to, co robi sam pad. "
                               "Test = przyciski, spusty, gałki, touchpad i ruch na żywo, dryf gałek, kalibracja żyroskopu."))
         self.seg.changed.connect(self.set_view)
-        self.home_bar = HomeBar(self.profile_bar, self.chips, self.seg)
+        self.home_bar = HomeBar(self.chips, self.seg)
         lay.addWidget(self.home_bar)
         return lay
+
+    def profile_bar_make(self) -> ProfileBar:
+        """The bar above the pad stage: the profile, the quick virtual pad choice and which profile is in force."""
+        bar = self.profile_bar = ProfileBar()
+        bar.selected.connect(self.on_profile)
+        bar.edit.connect(self.open_editor)
+        bar.create.connect(self.on_create)
+        bar.delete.connect(self.on_delete)
+        bar.vpad_picked.connect(self.on_vpad)
+        return bar
+
+    def open_editor(self) -> None:
+        """The Edit button: the profile editor over the pad (from the Details view the pad comes back first)."""
+        if self.view == "details":
+            self.set_view(self.edit_view)
+        self.open_panel("edit")
 
     def _build_tabs(self) -> None:
         """The profile editor's tabs (Selected, Rumble, Gyro, Accessibility, Changes): pills in a row on top of the column."""
@@ -522,11 +537,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.tabs = QTabWidget()
         self.tabs.tabBar().hide()                                    # the sections are chosen on the rail left of the pages
         names = []
-        for page, name in ((self.part_page, _("Wybrane")), (self.rumble_page, _("Wibracje")), (self.gyro_page, _("Gyro")),
+        for page, name in ((self.part_page, _("Przyciski")), (self.rumble_page, _("Wibracje")), (self.gyro_page, _("Gyro")),
                            (self.access_scroll, _("Dostępność")), (self.changes_page, _("Zmiany"))):
             self.tabs.addTab(page, name)
             names.append(name)
-        self.rail = SectionRail(names, self._can_slide)
+        self.rail = SectionRail(names, self._can_slide, _("Zmienione ustawienia w tej sekcji (w całym profilu): {n}"))
         self.rail.picked.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(self.rail.set_current)
         self.tabs.currentChanged.connect(self.on_tab)
@@ -556,16 +571,13 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         test_lay.addWidget(self.test_hint)
         test_lay.addWidget(self.test_panel, 1)
         self.right_stack.addWidget(test_box)
-        self.center_lay.insertWidget(1, self.test_panel.motion_card)     # the motion charts under the pad drawing (Test view only)
+        self.center_lay.insertWidget(3, self.test_panel.motion_card)     # the motion charts under the pad drawing (Test view only)
         self.test_panel.motion_card.hide()
         self._build_tabs()
         self.ed_name = label("", "name")           # which profile the panel edits (the name) and when it is used
-        self.ed_state = label("", "dim", wrap=True)
         head = QVBoxLayout()
         head.setContentsMargins(px(4), 0, 0, 0)
-        head.setSpacing(px(1))
         head.addWidget(self.ed_name)
-        head.addWidget(self.ed_state)
         lay.addLayout(head)
         sections = QHBoxLayout()
         sections.setSpacing(px(4))
@@ -608,17 +620,14 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def open_panel(self, page: str) -> None:
         """Open the side panel on a page: "edit" or "test"."""
-        index, title, width = {"edit": (0, _("Edytor profilu"), self._editor_width()), "test": (1, _("Test"), T.PC.editor_wide)}[page]
+        index, title, width = {"edit": (0, _("Edytor profilu"), T.PC.editor), "test": (1, _("Test"), T.PC.editor_wide)}[page]
         self.panel_page = page
-        self.right_col.show_page(index, self._panel_px(width), title, closable=page != "test", titled=page != "edit")
-
-    def _panel_px(self, width: int) -> int:
-        """The panel's width in pixels: ``width`` (at scale 1) when the window has room for it next to a usable pad stage.
-
-        Otherwise the normal editor width; a wide page (two columns of options) then stacks its content into one column.
-        """
-        wide = px(width)
-        return wide if wide <= self.width() - px(PANEL_ROOM) else px(T.PC.editor)
+        self.work.solid = page == "test"         # the Test view is the panel: it gets its place, the editor lies over the stage
+        set_prop(self.right_col, "overlay", page == "edit")
+        wide = px(width)         # the Test panel needs room next to a usable pad stage; in a small window it is editor-wide
+        if page == "test" and wide > self.width() - px(PANEL_ROOM):
+            wide = px(T.PC.editor)
+        self.right_col.show_page(index, wide, title, closable=page != "test", titled=page != "edit")
 
     def close_panel(self) -> None:
         """Close the side panel (not in the Test view, where the panel is the view) and drop the selected pad part."""
@@ -665,6 +674,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.open_panel(self.panel_page)
         self.side.rescale()
         self.diag_page.rescale()
+        self.details_view.rescale()
         for c in self.cards:
             c.lat_bar.setFixedHeight(px(5))
             c.crown.setIconSize(QSize(px(18), px(18)))
@@ -977,17 +987,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
                                  _("Diagnostyka") + " - " + _("Opóźnienie, jitter i straty pakietów w sieci oraz jakość "
                                                               "łącza Bluetooth każdego pada na żywo"))
 
-    def _editor_width(self) -> int:
-        """The editor panel's width [px at scale 1]: the Gyro tab has many options, so it gets two columns."""
-        return T.PC.editor_wide if self.tabs.currentWidget() is self.gyro_page else T.PC.editor
-
     def on_tab(self, i: int) -> None:
-        """Another editor tab: sets the panel width (Gyro = two columns).
+        """Another editor tab (the panel keeps its width).
 
         Entering Dostępność reloads the stored values, leaving it saves an edit and stops the wizard.
         """
-        if self.panel_page == "edit":
-            self.right_col.setFixedWidth(self._panel_px(self._editor_width()))
         if self.tabs.widget(i) is self.access_scroll:
             self.access_page.refresh()
         else:
@@ -1007,6 +1011,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         for t in self.strip.tiles:
             t.set_selected(t.slot == slot)
         self.details_stack.setCurrentIndex(slot)
+        self.details_view.set_slot(slot)
         self.strip.ensure_visible(slot)
         self.test_panel.set_slot(slot)
         self.access_page.set_slot(slot)
@@ -1016,7 +1021,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     def set_view(self, view: str) -> None:
         """Switch between Result, Physical and Test; entering or leaving Test activates / cancels the Test panel and updates the lock."""
         was_test, self.view = self.view == "test", view
-        if view != "test":
+        if view in ("out", "in"):
             self.edit_view = view
         elif not was_test:
             rx_testmode.rearm()                # entering Test after leaving from the pad (Options + Create) - works again
@@ -1032,9 +1037,16 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def _apply_view(self) -> None:
         """The Test view: the test panel on the right, the drawing without badges and clicking, the hint under the pad."""
-        test = self.view == "test"
+        test, details = self.view == "test", self.view == "details"
         self.pad.set_test(test)
-        if test:
+        self.pad.setVisible(not details)
+        self.details_view.setVisible(details)
+        if details:
+            self.details_view.set_slot(self.ed.slot)
+            self.details_view.refresh()
+            self.close_panel()
+            hint = ""
+        elif test:
             self.open_panel("test")
             hint = _("Naciskaj przyciski, ruszaj gałkami, dotykaj touchpada - wszystko widać na żywo.")
             if self.fullscreen():
@@ -1219,13 +1231,29 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         The 400 ms pass calls this all the time; the widgets are touched only when something they show changed (force: after
         an edit, when the combo may have been changed by the user).
         """
-        state = (tuple(self.ed.profiles()), self.ed.key, self.ed.info(), tuple(rx_games.recent), self.ed.quick_vpad())
+        src = rx_profsrc.source(self.ed.slot)
+        state = (tuple(self.ed.profiles()), self.ed.key, self.ed.info(), tuple(rx_games.recent), self.ed.quick_vpad(), src,
+                 S.active[self.ed.slot])
         if force or state != self._bar_state:
             self._bar_state = state
             self.profile_bar.reload(list(state[0]), state[1], state[2], list(state[3]), state[4])
-            name = next((n for k, n, _use in state[0] if k == state[1]), "")
-            self.ed_name.setText(_("Profil: {name}").format(name=name))
-            self.ed_state.setText(state[2].split("  ")[0])       # the first sentence of the profile's description
+            names = {k: n for k, n, _use in state[0]}
+            self.ed_name.setText(_("Edytujesz profil: {name}").format(name=names.get(state[1], "")))
+            self.profile_bar.set_state(*self._profile_line(src, names, state[1], state[6]))
+
+    @staticmethod
+    def _profile_line(src: rx_profsrc.ProfileSource, names: dict[str, str], edited: str, active: str) -> tuple[str, str, str]:
+        """The pill by the profile: is it in force on the pad now -> (text, level, tooltip with the reason).
+
+        A game profile takes over by itself while its game is in front, so the line says which one applies instead of leaving
+        the user to guess whether the chosen profile is the one the game gets.
+        """
+        use = names.get(active) or rx_profsrc.name(src)
+        if edited != active:
+            why = _("Edytujesz „{edit}”, ale teraz obowiązuje „{use}”").format(edit=names.get(edited, ""), use=use)
+            return _("Nie obowiązuje"), "warn", why
+        text = {rx_profsrc.PINNED: _("Obowiązuje · ręcznie"), rx_profsrc.GAME: _("Obowiązuje · auto")}.get(src.kind, _("Obowiązuje"))
+        return text, "ok", rx_profsrc.explain(src) + "\n" + _("Profile gier włączają się same, gdy dana gra jest na wierzchu.")
 
     def update_changes(self) -> None:
         """Refresh the list of changes and the tab title with their count."""
@@ -1331,6 +1359,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         rx_diag.sample(now)                        # the history behind the Diagnostics tab fills also while the tab is closed
         if self.diag_btn.isChecked() and self.isVisible():
             self.diag_page.refresh(now)
+        if self.view == "details" and self.isVisible():
+            self.details_view.refresh(now)
         online = S.sender_online(now)
         self._refresh_sender_label(online)
         self._refresh_banner()

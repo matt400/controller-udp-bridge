@@ -474,8 +474,9 @@ def _remember(i: int) -> None:
 
 def _on_padkind(i: int, data: bytes) -> None:
     """What kind of pad is in the slot (DualSense / DualShock 4 / Xbox / other): the virtual pad is chosen to match (rx_vpad)."""
-    family, features, vendor, product = BODY[T_PADKIND].unpack_from(data, HEADER_LEN)
+    family, features, vendor, product, firmware = BODY[T_PADKIND].unpack_from(data, HEADER_LEN)
     kind = (family, features)
+    S.pad_fw[i] = firmware            # 0 = the sender could not read it (the Details view shows it)
     S.pad_vendor[i] = vendor          # a Nintendo pad is "other" by family: the vendor tells its labels (the pairing sequence)
     if kind != S.pad_kind[i]:
         S.pad_kind[i] = kind

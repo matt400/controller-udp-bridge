@@ -359,7 +359,7 @@ from PySide6.QtWidgets import QPushButton as _QPB
 texts = {b.text() for b in w2.findChildren(_QPB)}
 tips = {b.toolTip().split(" - ")[0] for b in w2.findChildren(_QPB) if b.property("iconic")}
 assert {"Save", "Revert"} <= texts and {"Settings", "Quit", "Update", "Restart"} <= tips, (texts, tips)
-assert w2.tabs.tabText(0) == "Selected" and w2.cards[0].off.toolTip().startswith("Power off")
+assert w2.tabs.tabText(0) == "Buttons" and w2.cards[0].off.toolTip().startswith("Power off")
 w2.hide(); rx_i18n.set_lang("pl")
 pulses = []
 F.pulse = lambda i, kind, force=False: pulses.append((i, kind, force))

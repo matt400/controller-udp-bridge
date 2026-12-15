@@ -34,7 +34,7 @@ async def start_order():
     async def fake_rumble(_c):
         order.append("rumble")
         assert c.starting, "still starting while the rumble backend opens"
-        return types.SimpleNamespace(set_triggers=lambda t: None, bits=0, why=0)
+        return types.SimpleNamespace(set_triggers=lambda t: None, bits=0, why=0, fw=None)
     async def idle(_c):
         await asyncio.sleep(3600)
     sup.grab = lambda dev, label: order.append("grab")

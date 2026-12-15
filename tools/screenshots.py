@@ -85,7 +85,9 @@ for i, mac in enumerate(PADS):
     feed(T_IDENT, i, mac.encode())
 rx_master.set_master(0)
 base = S.profile_key(0)
-store.save(base, {"buttons": {"cross": "circle", "circle": "cross"},
+store.save(base, {"buttons": {"cross": "circle", "circle": "cross", "l3": "r3"},
+                  "sticks": {"right": {"src": "both", "inv_x": False, "inv_y": False},
+                             "left": {"src": "none", "inv_x": False, "inv_y": False}},
                   "triggers": {"r2": {"mode": "click", "pos": 5, "force": 6}}})
 S.reload_profile(0)
 online()
@@ -166,6 +168,7 @@ for k in range(rx_diag.HISTORY):
         p.pps.add(240 - 4 * i + 3 * math.sin(a + i))
         p.rssi.add(-46 - 14 * i - 3 * abs(math.sin(a / 2)))
         p.quality.add(96 - 14 * i - 4 * abs(math.sin(a / 3)))
+        p.lat.add(1.5 + 0.3 * i + 0.4 * abs(math.sin(a)) + (2.5 if k in (50, 51) else 0))
 rx_diag.net.lost, rx_diag.net.late, rx_diag.net.dup = 3, 1, 0
 for i, p in enumerate(rx_diag.pads):
     p.connects = 1 + i
@@ -182,6 +185,16 @@ win.diag_page.refresh()
 pump()
 save(win, "diagnostics")
 win.diag_btn.click()
+pump()
+
+# ---------- Details: everything about the selected pad, with the latency chart ----------
+win.seg.buttons["details"].click()
+pump(150)
+win.slow_tick()
+win.details_view.refresh()
+pump()
+save(win, "details")
+win.seg.buttons["out"].click()
 pump()
 
 # ---------- sender Bluetooth: the slide-out panel ----------

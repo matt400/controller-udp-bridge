@@ -36,9 +36,9 @@ FOCUS: Final = "#253757"           # the fill of the focused row (Console) and a
 WARN_BG: Final = "#2c2312"
 
 # ---------- typography ----------
-# Inter ships in receiver/fonts (OFL) and is registered by load_fonts(); if the files are missing the chain falls back
+# Roboto ships in receiver/fonts (OFL) and is registered by load_fonts(); if the files are missing the chain falls back
 # to the Windows UI font
-FONTS: Final = ("Inter", "Segoe UI Variable Text", "Segoe UI", "Noto Sans")
+FONTS: Final = ("Roboto", "Segoe UI Variable Text", "Segoe UI", "Noto Sans")
 CSS_FONTS: Final = ", ".join(f'"{name}"' for name in FONTS) + ", sans-serif"
 
 
@@ -47,12 +47,12 @@ _fonts_loaded = False
 
 
 def load_fonts() -> int:
-    """Register the bundled Inter weights with Qt once (needs a QGuiApplication); returns how many files loaded."""
+    """Register the bundled Roboto weights with Qt once (needs a QGuiApplication); returns how many files loaded."""
     global _fonts_loaded
     if _fonts_loaded:
         return 0
     _fonts_loaded = True
-    return sum(QFontDatabase.addApplicationFont(str(f)) >= 0 for f in sorted(FONT_DIR.glob("Inter-*.otf")))
+    return sum(QFontDatabase.addApplicationFont(str(f)) >= 0 for f in sorted(FONT_DIR.glob("Roboto-*.ttf")))
 
 
 def ui_font(pixels: float, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
@@ -80,7 +80,7 @@ class Metrics:
     side: int                 # width: the PC icon rail / the Console category list
     panel: int                # width: the pad details panel
     editor: int               # width: the profile editor panel
-    editor_wide: int          # width: the editor with two columns of options
+    editor_wide: int          # width: the Test view's panel
     footer: int               # height of the bar at the bottom
 
     def scaled(self, k: float) -> Metrics:
@@ -89,7 +89,7 @@ class Metrics:
 
 
 PC: Final = Metrics(text=13, row=36, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=1, pad_strip=72, side=60,
-                    panel=380, editor=494, editor_wide=804, footer=42)
+                    panel=380, editor=460, editor_wide=804, footer=42)
 CONSOLE: Final = Metrics(text=19, row=52, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=4, pad_strip=58, side=296,
                          panel=380, editor=390, editor_wide=700, footer=54)
 

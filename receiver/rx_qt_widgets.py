@@ -1176,9 +1176,10 @@ class Segmented(QFrame):
     changed = Signal(str)
     GAP = 4
 
-    def __init__(self, options: Iterable[tuple[str, str]]) -> None:
-        """`options` = [(key, text)], laid out in one rail."""
+    def __init__(self, options: Iterable[tuple[str, str]], pad: int = 36, equal: bool = True) -> None:
+        """`options` = [(key, text)], laid out in one rail; `pad` = the space around a text, `equal` = one width for all."""
         super().__init__()
+        self._pad, self._equal = pad, equal
         self.setObjectName("segment")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(3, 3, 3, 3)
@@ -1198,14 +1199,14 @@ class Segmented(QFrame):
 
     def _equalize(self) -> None:
         """Equal option width (the width of the longest text, measured for the bold - selected - version)."""
-        widths = []
-        for b in self.buttons.values():
+        widths = {}
+        for key, b in self.buttons.items():
             f = b.font()
             f.setBold(True)
-            widths.append(QFontMetrics(f).horizontalAdvance(b.text()))
-        w = max(widths, default=0) + 36
-        for b in self.buttons.values():
-            b.setMinimumWidth(w)
+            widths[key] = QFontMetrics(f).horizontalAdvance(b.text())
+        longest = max(widths.values(), default=0)
+        for key, b in self.buttons.items():
+            b.setMinimumWidth((longest if self._equal else widths[key]) + self._pad)
 
     def set(self, key: str) -> None:
         """Check the option with this key."""

@@ -9,26 +9,25 @@ The panels read and change the Editor (rx_editor) and tell the window with the `
 from collections.abc import Callable
 from typing import Any, Final
 
-from PySide6.QtCore import QRect, QSize, QStringListModel, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPaintEvent
-from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QStackedWidget,
-                               QStyle, QStyleOptionButton, QStylePainter, QToolButton, QVBoxLayout, QWidget)
+from PySide6.QtCore import QSize, QStringListModel, Qt, Signal
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
 
 import rx_buttons as B
 import rx_fbcfg
 import rx_status as ST
 from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX
 from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
-from rx_editor import GYRO_MODES, L3_OF, QUICK_GLYPHS, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
+from rx_editor import GYRO_MODES, L3_OF, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
 from rx_qt_style import px, set_prop
-import rx_qt_tokens as T
-from rx_qt_icons import icon
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
-from rx_qt_widgets import (Collapsible, Columns, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left,
-                           plain_tip, setting_row)
+from rx_qt_widgets import (Collapsible, Columns, Combo, ConfirmButton, Segmented, SliderRow, ToggleRow, button, icon_button, input_items,
+                           label, left, plain_tip, setting_row)
 
+VPAD_CHOICES: Final = {"auto": "Fizyczny", "ds5": "PS", "x360": "Xbox"}   # the quick switch (translated where shown)
 NONE = "__none"
 # trigger effect mode -> (name, tooltip); "inherit" only in a game profile
 FX_MODES = {
@@ -79,113 +78,6 @@ def scrolled(widget: QWidget) -> QScrollArea:
     return sa
 
 
-QUICK_SHORT: Final = {"auto": "Auto", "ds5": "PS", "x360": "Xbox"}      # the cycle button's label (translated where shown)
-
-
-GLYPHS: Final = QUICK_GLYPHS      # the face-button symbols that stand for PlayStation and Xbox (rx_editor)
-GLYPH_GAP: Final = 5          # px between the symbols (and around the pad icon of "Auto")
-AUTO_ICON: Final = 18         # px, the pad icon of "Auto"
-
-
-class VpadCycle(QPushButton):
-    """The quick virtual pad switch as one button: it shows the kind in use and a click moves to the next one.
-
-    Three segments would not fit the narrow stage next to the editor panel, so the bar keeps one small button; the cycle
-    order is ``QUICK_VPAD`` (auto -> PlayStation -> Xbox -> ...). PlayStation and Xbox are shown only by their four face
-    buttons in colour (no manufacturer logos), "auto" by a pad icon and its name. The button paints that itself: the text
-    stays the plain name (tests and the accessibility name read it) and the size is the widest kind's, so a click never
-    moves the buttons beside it.
-    """
-
-    changed = Signal(str)
-
-    def __init__(self) -> None:
-        """Start on "like the pad"."""
-        super().__init__()
-        self.setProperty("small", True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.kind = QUICK_VPAD[0]
-        self.set(self.kind)
-        self.clicked.connect(self._next)
-
-    def set(self, kind: str) -> None:
-        """Show ``kind`` without emitting."""
-        self.kind = kind if kind in QUICK_VPAD else QUICK_VPAD[0]
-        self.setText(_(QUICK_SHORT[self.kind]))
-        self.update()
-
-    def _next(self) -> None:
-        """Move to the next kind and tell the owner."""
-        self.set(QUICK_VPAD[(QUICK_VPAD.index(self.kind) + 1) % len(QUICK_VPAD)])
-        self.changed.emit(self.kind)
-
-    def _glyph_font(self) -> QFont:
-        """The symbols' font: the button's own, bold and a little larger, as they carry the whole label."""
-        font = QFont(self.font())
-        font.setBold(True)
-        if font.pointSizeF() > 0:
-            font.setPointSizeF(font.pointSizeF() * 1.15)
-        elif font.pixelSize() > 0:                 # a style sheet that sizes the font in pixels
-            font.setPixelSize(round(font.pixelSize() * 1.15))
-        return font
-
-    def _glyph_width(self, kind: str) -> int:
-        """Width of the symbols of ``kind`` with the gaps between them (0 for a kind without any)."""
-        fm = QFontMetrics(self._glyph_font())
-        glyphs = GLYPHS.get(kind, ())
-        return int(sum(fm.horizontalAdvance(g) for g, _col in glyphs) + px(GLYPH_GAP) * max(0, len(glyphs) - 1))
-
-    def _auto_width(self) -> int:
-        """Width of the "Auto" label: the pad icon, a gap and the name."""
-        return int(px(AUTO_ICON) + px(GLYPH_GAP) + self.fontMetrics().horizontalAdvance(_(QUICK_SHORT["auto"])))
-
-    def sizeHint(self) -> QSize:
-        """Wide enough for the widest kind (symbols or the "Auto" label), whichever one is shown."""
-        base = super().sizeHint()
-        content = max([self._auto_width(), *(self._glyph_width(k) for k in GLYPHS)])
-        return QSize(content + px(24), base.height())
-
-    def minimumSizeHint(self) -> QSize:
-        """The same as the size hint: a clipped symbol would look like a bug."""
-        return self.sizeHint()
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        """The button's frame from the style, then the content centred: the pad icon and "Auto", or the coloured symbols only."""
-        p = QStylePainter(self)
-        opt = QStyleOptionButton()
-        self.initStyleOption(opt)
-        opt.text = ""
-        p.drawControl(QStyle.ControlElement.CE_PushButton, opt)
-        if self.kind in GLYPHS:
-            self._paint_glyphs(p)
-        else:
-            self._paint_auto(p)
-
-    def _paint_glyphs(self, p: QStylePainter) -> None:
-        """The four face-button symbols in their colours, centred, no name."""
-        font = self._glyph_font()
-        fm = QFontMetrics(font)
-        p.setFont(font)
-        x = (self.width() - self._glyph_width(self.kind)) // 2
-        y = (self.height() + fm.ascent() - fm.descent()) // 2
-        for g, colour in GLYPHS[self.kind]:
-            p.setPen(QColor(colour))
-            p.drawText(x, y, g)
-            x += fm.horizontalAdvance(g) + px(GLYPH_GAP)
-
-    def _paint_auto(self, p: QStylePainter) -> None:
-        """The pad icon and "Auto" in the button's text colour."""
-        fm = self.fontMetrics()
-        name = _(QUICK_SHORT["auto"])
-        size = px(AUTO_ICON)
-        x = (self.width() - self._auto_width()) // 2
-        icon("gamepad").paint(p, QRect(x, (self.height() - size) // 2, size, size))
-        p.setFont(self.font())
-        p.setPen(self.palette().buttonText().color())
-        p.drawText(x + size + px(GLYPH_GAP), (self.height() + fm.ascent() - fm.descent()) // 2, name)
-
-
 class ProfileBar(QWidget):
     """The pad's profile list (default + games), a new game profile and deleting."""
 
@@ -196,7 +88,7 @@ class ProfileBar(QWidget):
     vpad_picked = Signal(str)         # the quick virtual pad switch: "auto" / "ds5" / "x360"
 
     def __init__(self) -> None:
-        """Build one row: the profile combo, the quick Xbox / PlayStation switch, "+ Profile for a game" and delete.
+        """Build the bar above the pad: the profile row, the "game sees" choice and the line saying which profile is in force.
 
         The new-profile form pops up over the window.
         """
@@ -205,37 +97,58 @@ class ProfileBar(QWidget):
         self.recent: list[str] = []
         self.existing: set[str] = set()
         self.form_host: QWidget | None = None       # the widget the form floats over (the window), set by the window
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(px(T.PC.gap))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("row")                   # one card for the whole bar: the controls inside share its dark inset style
+        outer.addWidget(card)
+        self.grid = QGridLayout(card)
+        self.grid.setContentsMargins(px(10), px(6), px(10), px(6))
+        self.grid.setHorizontalSpacing(px(8))
+        self.grid.setVerticalSpacing(px(6))
+        row = QHBoxLayout()
+        row.setSpacing(px(8))
         self.combo = Combo()
-        self.combo.setMinimumWidth(px(140))         # as wide as the longest profile name, never a sliver
-        self.combo.setMaximumWidth(px(320))
+        self.combo.setMinimumWidth(px(150))         # as wide as the longest profile name, never a sliver
+        self.combo.setMaximumWidth(px(300))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
-        self.edit_btn = button(_("Edytuj"))
-        self.edit_btn.setIcon(icon("edit"))
-        self.edit_btn.setIconSize(QSize(px(16), px(16)))
-        self.edit_btn.setToolTip(_("Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian"))
+        self.state = label("", None)                # a small pill: is this profile in force right now (tooltip: why)
+        self.state.setObjectName("chip")
+        self.edit_btn = icon_button("edit", _("Edytuj") + " - " + _(
+            "Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian"), 18)
         self.edit_btn.clicked.connect(self.edit)
-        self.add = button(_("+ Profil dla gry"))
-        self.add.setToolTip(_("Nowy profil dla gry"))
+        self.add = icon_button("window", _("Nowy profil dla gry"), 18)
         self.add.clicked.connect(self._open_new)
         self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True, iconic="trash",
                                     tip=_("Usuń") + " - " + _("Kasuje ten profil gry (drugie kliknięcie potwierdza)"))
         self.remove.confirmed.connect(self.delete)
-        self.vpad = VpadCycle()
-        self.vpad.setToolTip(_("Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
-                               "Klik przełącza po kolei. Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), "
-                               "gdy touchpad nie jest myszką."))
-        self.vpad.changed.connect(self.vpad_picked)
         row.addWidget(self.combo)
-        row.addWidget(self.edit_btn)
-        row.addWidget(self.vpad)
-        row.addWidget(self.add)
-        row.addWidget(self.remove)
+        row.addWidget(self.state)
+        row.addStretch(1)
+        self.left = row
+        self._build_game()
+        self._compact: bool | None = None
+        self._arrange(False)
         self.info = ""                              # the profile's state line, shown as the combo's tooltip
 
         self._build_form()
+
+    def _build_game(self) -> None:
+        """The "game sees" choice: a label and the three-segment switch (the quick virtual pad kind)."""
+        self.vpad = Segmented([(k, _(VPAD_CHOICES[k])) for k in QUICK_VPAD], pad=24, equal=False)
+        self.vpad.setToolTip(_("Gra widzi") + "\n" + _(
+            "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
+            "Zapisuje się od razu. Skrót na padzie: PS + ↑ (Xbox) / ↓ (jak pad), gdy touchpad nie jest myszką."))
+        self.vpad.changed.connect(lambda key: self.vpad_picked.emit(key))
+        self.game = QWidget()                       # right of the profile, or a row of its own when narrow
+        game = QHBoxLayout(self.game)
+        game.setContentsMargins(0, 0, 0, 0)
+        game.setSpacing(px(8))
+        game.addWidget(self.vpad)
+        game.addSpacing(px(4))
+        game.addWidget(self.edit_btn)
+        game.addWidget(self.add)
+        game.addWidget(self.remove)
 
     def _build_form(self) -> None:
         """The new-profile form: a program name with completion, "start from the current settings", Create / Cancel."""
@@ -288,6 +201,40 @@ class ProfileBar(QWidget):
         if recent != self.recent:
             self.recent = recent
             self.completer_model.setStringList(recent)
+
+    def _arrange(self, compact: bool) -> None:
+        """The "game sees" choice beside the profile controls, or under them in a narrow stage."""
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self.grid.removeItem(self.left)
+        self.grid.removeWidget(self.game)
+        self.grid.addLayout(self.left, 0, 0)
+        if compact:
+            self.grid.addWidget(self.game, 1, 0, Qt.AlignmentFlag.AlignRight)
+            self.grid.setColumnStretch(1, 0)
+        else:
+            self.grid.addWidget(self.game, 0, 1)
+            self.grid.setColumnStretch(0, 1)
+
+    def _need(self) -> int:
+        """The width one row needs: the profile controls and the "game sees" choice."""
+        return int(self.left.sizeHint().width() + self.game.sizeHint().width() + px(40))
+
+    def minimumSizeHint(self) -> QSize:
+        """As narrow as the two-row form."""
+        return QSize(self.left.minimumSize().width() + px(40), super().minimumSizeHint().height())
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """One row while it fits, two rows when it does not."""
+        super().resizeEvent(e)
+        self._arrange(self.width() < self._need())
+
+    def set_state(self, text: str, level: str, tip: str) -> None:
+        """The pill by the profile: is it in force right now (level: ok / warn); ``tip`` says why in full."""
+        self.state.setText(text)
+        self.state.setToolTip(tip)
+        set_prop(self.state, "level", level)
 
     def _open_new(self) -> None:
         """Show the new profile form, pre-filled with the most recent program that has no profile yet."""
@@ -403,14 +350,14 @@ class PartPage(QWidget):
         return self.trig
 
     def _stick_page(self) -> QScrollArea:
-        """The page for a stick: the source stick, axis inversion, the stick-click target and the response tuning."""
+        """The page for a stick: where its movement goes, axis inversion, what its press does (separate) and the tuning."""
         w = QWidget()
         lay = _vbox(w)
         self.stick_title = label("", "h2")
         lay.addWidget(self.stick_title)
         self.ssrc = Combo([(k, _(STICK_NAME[k])) for k in ("left", "right", "none")])
         self.ssrc.changed.connect(self._stick_target)
-        lay.addWidget(setting_row(_("Ta gałka działa jak"), self.ssrc))
+        lay.addWidget(setting_row(_("Ruch gałki działa jak"), self.ssrc))
         self.invx, self.invy = ToggleRow(_("Odwróć X")), ToggleRow(_("Odwróć Y"))
         self.invx.toggled.connect(lambda on: self._stick(inv_x=on))
         self.invy.toggled.connect(lambda on: self._stick(inv_y=on))
@@ -482,11 +429,11 @@ class PartPage(QWidget):
         """Make the selected physical stick act as `target` (one way: the other stick keeps working)."""
         if self.name is not None and self.name in STICK_OF:
             self.ed.set_stick_target(STICK_OF[self.name], target)
-            self.refresh()                  # the inversion shown and the press row follow the stick
+            self.refresh()                  # the inversion shown follows the stick
             self.edited.emit()
 
     def _stick_click(self, value: str) -> None:
-        """The stick's press row; pointed at the other stick's press the stick goes with it (Editor.set_stick_click)."""
+        """The stick's press row: independent of where the stick's movement goes (Editor.set_stick_click)."""
         self.ed.set_stick_click(STICK_OF[self._part], None if value == NONE else value)
         self.refresh()
         self.edited.emit()

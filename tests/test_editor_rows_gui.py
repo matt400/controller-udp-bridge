@@ -1,5 +1,5 @@
 """Window: the PC editor's rows - the switch and its row (toggle by click, no signal while loading), the inline slider, the profile
-bar that takes two rows in a narrow stage, and the editor panel that gets wide on the Gyro tab without growing the window."""
+bottom bar, and the editor panel (a fixed-width overlay that never resizes the stage)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -53,38 +53,27 @@ sl.changed.connect(got.append)
 sl.slider.setValue(55)
 check(got == [55], "inline slider emits only on a user move")
 
-# ---------- the editor panel and the bar in a narrow stage ----------
+# ---------- the editor panel: a fixed-width overlay, the same on every tab ----------
 bar = win.home_bar
 check(not bar._compact and bar.height() == px(T.PC.footer), "wide stage: the bar is one row")
 win.open_panel("edit")
 win.tabs.setCurrentWidget(win.part_page)
 pump(100)
-check(win.right_col.width() == px(T.PC.editor), "editor tab: the narrow panel")
+check(win.right_col.width() == px(T.PC.editor), "editor tab: the panel has its fixed width")
 check(not win.right_col.title.isVisibleTo(win.right_col) and win.right_col.close_btn.isVisibleTo(win.right_col),
       "the editor has no title, but keeps the close button")
+stage = win.pad.width()
 win.tabs.setCurrentWidget(win.gyro_page)
 pump(150)
-check(win.right_col.width() == px(T.PC.editor), "Gyro tab in a 1280 px window: no room for two columns, the normal width")
+check(win.right_col.width() == px(T.PC.editor), "Gyro tab: the same width (no second column, no jumping panel)")
+check(win.pad.width() == stage, "switching tabs does not resize the pad stage")
 check(win.width() == 1280, "the panel does not make the window grow")
-check(bar._compact and bar.height() > px(T.PC.footer), "narrow stage: the bar takes two rows")
-check(all(w.isVisibleTo(bar) for w in bar._parts) and bar.width() >= bar.minimumSizeHint().width(),
-      "both rows are fully there (profile, chips, view switch)")
+check(win.right_col.parent() is win.work and win.right_col.geometry().right() <= win.work.width(), "the panel lies inside the work area")
+bar_bottom = win.profile_bar.geometry().bottom()
+check(win.right_col.geometry().top() > bar_bottom, "the panel starts under the profile bar, which stays usable")
 win.resize(1500, 720)
 pump(150)
-win.open_panel("edit")
-pump(150)
-check(win.right_col.width() == px(T.PC.editor_wide), "Gyro tab in a 1500 px window: the wide panel with two columns")
-win.resize(1280, 720)
-pump(150)
-win.open_panel("edit")
-pump(150)
-win.tabs.setCurrentWidget(win.part_page)
-pump(150)
-check(win.right_col.width() == px(T.PC.editor), "back to the narrow panel")
-check(bar._compact, "the section rail makes the panel wider: at 1280 px the bar keeps its two rows")
-win.resize(1500, 720)
-pump(150)
-check(not bar._compact, "a wider window: one row again")
+check(win.right_col.width() == px(T.PC.editor) and not bar._compact, "a wider window: the same panel, the bar still one row")
 win.resize(1280, 720)
 pump(150)
 import sys as _s

@@ -130,6 +130,7 @@ sender_info: list[tuple[Any, ...] | None] = []    # (sender version, rumble ways
 probe: list[list[tuple[int, ...]] | None] = []           # drift measurement samples (lx, ly, rx, ry) or None
 gyro_cal: list[tuple[Any, ...] | None] = []       # the last calres packet
 pad_kind: list[tuple[int, int] | None] = []   # (family PK_*, features PF_*) from the padkind packet; None = not known yet (a DualSense)
+pad_fw: list[int] = []                # the pad's firmware version from the padkind packet (0 = not known)
 pad_vendor: list[int] = []              # the pad's USB vendor id from the padkind packet (0 = not known): tells a Nintendo pad apart
 osk_until: list[float] = []             # the on-screen keyboard holds the slot until then (monotonic); rx_osk refreshes it on
                                         # every tick, the network thread releases a slot whose time ran out (rx_padin)
@@ -154,7 +155,7 @@ def init(store_: RemapStore) -> None:
     """Create the per-slot lists for C.NUM_PADS pads and bind the remap store."""
     global states, wake, want, plugged, last_seen, connected_at, alive, ignore_until, mouse_mode
     global tp_down, swallow, last_v, last_touch, batt_info, pad_id, remap_maps, store
-    global override, ghost, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, _neutral, osk_until
+    global override, ghost, active, info, pps, sender_info, probe, gyro_cal, pad_kind, pad_vendor, pad_fw, _neutral, osk_until
     global vpad_kind, vpad_game
     n = C.NUM_PADS
     store = store_
@@ -185,6 +186,7 @@ def init(store_: RemapStore) -> None:
     gyro_cal = [None] * n                            # the last calres packet: (state, flags, saved, current, time, received)
     pad_kind = [None] * n                            # the padkind packet: (family, features); None = not known yet - a DualSense
     pad_vendor = [0] * n                             # the padkind packet: the USB vendor id (0 = not known)
+    pad_fw = [0] * n                                 # the padkind packet: the pad's firmware version (0 = not known)
     osk_until = [0.0] * n                            # the on-screen keyboard's hold on the slot (rx_osk)
     vpad_kind = [None] * n
     vpad_game = [None] * n
