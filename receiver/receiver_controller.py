@@ -352,6 +352,7 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     import rx_dsu
     import rx_feedback
     import rx_haptics
+    import rx_known
     import rx_net
     import rx_state as S
     import rx_winapi
@@ -373,6 +374,7 @@ def _shutdown(slot_threads: list[threading.Thread], fb_thread: threading.Thread)
     deadline = time.monotonic() + 2.0
     for t in slot_threads:      # slot threads remove their virtual pads (HIDMaestro Dispose; thread end = removed)
         t.join(max(0.0, deadline - time.monotonic()))
+    _best_effort("known pads", rx_known.flush)       # otherwise only the window's periodic pass writes them (never without a window)
     _best_effort("console", rx_console.close, restart=bool(S.restart))
     _best_effort("network socket", rx_net.close)
     _best_effort("DSU socket", rx_dsu.close)

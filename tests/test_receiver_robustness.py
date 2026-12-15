@@ -1,7 +1,7 @@
 """Receiver: a failing side effect must not freeze the pad state, one slot's cleanup failure must not starve the others,
 a failing shutdown step must not skip the rest, damaged datagrams never create a pad.
     python3 tests/test_receiver_robustness.py receiver"""
-import os, sys, time
+import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 
@@ -111,6 +111,34 @@ ran = []
 RC._best_effort("first", lambda: (_ for _ in ()).throw(OSError("driver gone")))
 RC._best_effort("second", ran.append, "ran")
 check(ran == ["ran"], "a failing shutdown step does not skip the next one")
+
+# the real _shutdown with every step failing: all of them are still called, and the slots are released
+import rx_console, rx_dsu, rx_feedback, rx_haptics, rx_known, rx_winapi
+called: list[str] = []
+STEPS = ((rx_feedback, "release_triggers"), (rx_haptics, "stop_all"), (rx_known, "flush"), (rx_console, "close"), (N, "close"),
+         (rx_dsu, "close"), (rx_winapi, "release_single_instance"), (rx_winapi, "end_timer"))
+saved = [(m, n, getattr(m, n)) for m, n in STEPS]
+
+
+def failing(name: str):
+    """A step that notes its call and raises."""
+    def step(*_a, **_k):
+        called.append(name)
+        raise RuntimeError(name)
+    return step
+
+
+for mod, name in STEPS:
+    setattr(mod, name, failing(f"{mod.__name__}.{name}"))
+S.want[0].set()
+done = threading.Thread(target=lambda: None)
+done.start()
+RC._shutdown([done], done)
+for mod, name, fn in saved:
+    setattr(mod, name, fn)
+S.stop.clear()
+check(called == [f"{m.__name__}.{n}" for m, n in STEPS], f"_shutdown runs every step in order ({called})")
+check(not S.want[0].is_set(), "and releases the slots")
 
 # damaged datagrams: every truncation / extension of a valid packet is dropped without an exception and creates no pad
 link, debug = N.LinkStats(C.NUM_PADS), N._DebugStats()
