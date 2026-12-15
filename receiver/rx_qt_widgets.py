@@ -11,13 +11,17 @@ from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, cast
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QWheelEvent
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap,
+                           QResizeEvent, QWheelEvent)
+from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox,
                                QStylePainter, QToolTip, QVBoxLayout, QWidget, QWidgetItem)
 
 import rx_qt_battery as batt
 from rx_qt_style import ACCENT, ACCENT_HI, BAD, CARD_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
+
+ROW_MIN_H = 42                  # px at scale 1: every row of the PC editor (list, switch, slider) is at least this tall,
+                                # so a column of mixed rows lines up
 
 
 def label(text: str = "", role: str | None = None, wrap: bool = False) -> QLabel:
@@ -312,6 +316,7 @@ def setting_row(caption: str, control: QWidget, tip: str = "") -> QFrame:
     """One row of the PC editor: the caption on the left, the control (a list, a button) on the right; ``tip`` shows on hover."""
     row = QFrame()
     row.setObjectName("row")
+    row.setMinimumHeight(px(ROW_MIN_H))
     lay = QHBoxLayout(row)
     lay.setContentsMargins(px(12), px(4), px(8), px(4))
     lay.setSpacing(px(10))
@@ -376,6 +381,7 @@ class ToggleRow(QFrame):
         """A row with the caption and a switch (off); ``tip`` = the description on hover."""
         super().__init__()
         self.setObjectName("row")
+        self.setMinimumHeight(px(ROW_MIN_H))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.title = label(caption, wrap=True)
         self.switch = Switch()
@@ -503,7 +509,7 @@ class Combo(QComboBox):
         sp = QStylePainter(self)
         opt = QStyleOptionComboBox()
         self.initStyleOption(opt)
-        text, icon = opt.currentText, opt.currentIcon
+        text, icon = opt.currentText, QIcon(opt.currentIcon)     # a copy: the option's own icon is cleared just below
         opt.currentText, opt.currentIcon = "", QIcon()
         sp.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt)
         field = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, opt, QStyle.SubControl.SC_ComboBoxEditField, self)
@@ -555,6 +561,7 @@ class SliderRow(QFrame):
         self.slider.valueChanged.connect(self._moved)
         if inline:
             self.setObjectName("row")
+            self.setMinimumHeight(px(ROW_MIN_H))
             row = QHBoxLayout(self)
             row.setContentsMargins(px(12), px(5), px(10), px(5))
             row.setSpacing(px(10))
@@ -752,15 +759,15 @@ class ProgressRing(QObject):
 
 
 class Collapsible(QWidget):
-    """A collapsible section ("▸ ADVANCED"): rarely changed settings tucked away so the panel does not overwhelm.
+    """A section with a clickable header ("▾ TILT: BASICS"): expanded by default, so every option is in view and the panel scrolls.
 
-    set_open(True) from code when something inside has been changed (so it is visible that the setting is in effect).
+    The user can fold what they do not need; set_open(True) from code shows a section again (e.g. when something in it was changed).
     """
 
     toggled = Signal(bool)
 
-    def __init__(self, title: str, *items: QWidget | QLayout, opened: bool = False) -> None:
-        """Wrap `items` (widgets or layouts) under a clickable header; `opened` = initially expanded."""
+    def __init__(self, title: str, *items: QWidget | QLayout, opened: bool = True) -> None:
+        """Wrap `items` (widgets or layouts) under a clickable header; `opened` = initially expanded (the default)."""
         super().__init__()
         self._title = title
         self.head = QPushButton()
@@ -1207,3 +1214,44 @@ class Segmented(QFrame):
     def value(self) -> str:
         """The key of the checked option; the first one when nothing is checked yet (never raises)."""
         return next((k for k, b in self.buttons.items() if b.isChecked()), next(iter(self.buttons), ""))
+
+
+class Columns(QWidget):
+    """Two columns of options that fall back to one stacked column when the panel is narrow.
+
+    ``left`` and ``right`` are vertical layouts to fill. The direction is chosen from the width the widget actually
+    gets (``resizeEvent``), not from the window size, so a panel that was clamped to a small window stacks the columns too.
+    """
+
+    NARROW = 600                 # px at scale 1: below this width one column
+    GAP = 14                     # px between the columns side by side (stacked: the same gap as between rows of a column)
+
+    def __init__(self) -> None:
+        """Empty columns, side by side until the first resize says otherwise."""
+        super().__init__()
+        self.left, self.right = QVBoxLayout(), QVBoxLayout()
+        for col in (self.left, self.right):
+            col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(px(10))
+        self._box = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self._box.setContentsMargins(0, 0, 0, 0)
+        self._box.setSpacing(px(self.GAP))
+        self._box.addLayout(self.left, 1)
+        self._box.addLayout(self.right, 1)
+        self._side = True
+
+    @property
+    def side_by_side(self) -> bool:
+        """Whether the two columns are next to each other."""
+        return self._side
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """Switch between side by side and stacked (only when the choice changes)."""
+        super().resizeEvent(e)
+        side = e.size().width() >= px(self.NARROW)
+        if side != self._side:
+            self._side = side
+            self._box.setDirection(QBoxLayout.Direction.LeftToRight if side else QBoxLayout.Direction.TopToBottom)
+            self._box.setStretchFactor(self.left, 1 if side else 0)
+            self._box.setStretchFactor(self.right, 1 if side else 0)
+            self._box.setSpacing(px(self.GAP if side else 10))

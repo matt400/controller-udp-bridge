@@ -59,7 +59,7 @@
     hand until the window changes) and a status dot: green = it works on the pad, amber (pulsing) = the sender has not answered yet, so the
     remap works but trigger and lightbar effects wait, grey = the pad is not connected; the tooltip explains the choice (foreground window,
     rule, what happens when the game closes). A click picks the pad, a second click on the chosen one opens its **details** in the
-    Diagnostics tab (a click on another tile there switches the pad, a click on the shown one closes it): the pad card with battery,
+    Diagnostics tab (a click on another tile there switches the pad, a click on the shown one closes it): the pad card with
     **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and max over 5 s, with a segment bar:
     Bluetooth / sender / network / PC), **button → game** (the same for presses only - last 100, with reset), active
     profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
@@ -81,13 +81,13 @@
     no percentage;
   - in the middle, a live drawing of the connected pad (DualSense, DualShock 4, Xbox or Switch Pro) with remaps shown as arrows: click a button, trigger or stick to remap or tune it;
   - on the right, the profile (default / per game), the **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes**
-    sections (a vertical list on the left edge, each with the number of changes made in it) and the **Save** button (Ctrl+S);
+    sections (a vertical list on the left edge, each with the number of changes made in it; the name of the edited profile and when it is used on top) and the **Save** button (Ctrl+S);
   - remapping buttons and sticks, gyro aiming (right stick / mouse); deadzones, curves and anti-deadzone in the
-    collapsible "Advanced" section (it opens by itself when something in it was changed). While the **Gyro aiming**
-    section is expanded, a live preview floats over the top-right corner of the pad drawing (like the tilt one; with
+    "Advanced" section (every section is expanded by default and the panel scrolls; a header folds it). While the
+    **Gyro aiming** section is expanded and the gyro is on, a live preview floats over the top-right corner of the pad drawing (like the tilt one; with
     both open they sit one under the other): the rotation of the pad, the anti-deadzone ring and - in the stick mode -
     the right stick the game gets, in the mouse mode the cursor speed;
-  - **Pad tilt as a stick** (the **Gyro** tab: collapsed categories - basics, range and filter, automation, feedback; while one is expanded a live preview floats over the top-right corner of the pad drawing, and the stick in the drawing moves with the tilt): tilting the pad drives an analog stick (or the d-pad), per pad (saved by MAC in `gyrostick.json` next
+  - **Pad tilt as a stick** (the **Gyro** tab: categories - basics, range and filter, automation, feedback - all expanded; while the tilt is on, a live preview floats over the top-right corner of the pad drawing, and the stick in the drawing moves with the tilt): tilting the pad drives an analog stick (or the d-pad), per pad (saved by MAC in `gyrostick.json` next
     to `remap.json`, applied immediately - not part of the profile). Front down = stick up, left / right = stick left /
     right, full 360° range. Settings: deadzone, max outer zone, smoothing (EMA), vertical / horizontal ratio, response
     curve (linear / cubic / aggressive), invert pitch / roll, clutch button (tilt works only while it is held), auto-sleep

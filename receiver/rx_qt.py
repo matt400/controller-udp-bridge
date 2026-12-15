@@ -81,6 +81,7 @@ WARM_RETRY_MS = 15000  # a game is in front: try again later (the window is not 
 VIEWS = (("out", "Wynik"), ("in", "Fizycznie"), ("test", "Test"))
 EXIT_HOLD_S = 1.0      # the Test view in TV mode: how long ○ of the pad under test must be held to leave the test
 DEFAULT_SIZE = QSize(1160, 720)
+PANEL_ROOM = 560       # window width kept for the icon rail and a usable pad stage next to a wide side panel [px at scale 1]
 MIN_TOP = 220          # the area above the log keeps at least this height [px at scale 1]; below its minimum it scrolls
 
 
@@ -542,7 +543,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.right_stack = panel.stack           # 0 = the editor, 1 = the Test panel, 2 = the pad details
         edit = QWidget()
         lay = QVBoxLayout(edit)
-        lay.setContentsMargins(px(12), px(12), px(12), px(12))
+        lay.setContentsMargins(px(8), px(10), px(10), px(12))
         lay.setSpacing(px(10))
         self.right_stack.addWidget(edit)
         self.test_panel = TestPanel(str(self.settings.value("test_block", "true")).lower() == "true")
@@ -558,8 +559,16 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.center_lay.insertWidget(1, self.test_panel.motion_card)     # the motion charts under the pad drawing (Test view only)
         self.test_panel.motion_card.hide()
         self._build_tabs()
+        self.ed_name = label("", "name")           # which profile the panel edits (the name) and when it is used
+        self.ed_state = label("", "dim", wrap=True)
+        head = QVBoxLayout()
+        head.setContentsMargins(px(4), 0, 0, 0)
+        head.setSpacing(px(1))
+        head.addWidget(self.ed_name)
+        head.addWidget(self.ed_state)
+        lay.addLayout(head)
         sections = QHBoxLayout()
-        sections.setSpacing(px(8))
+        sections.setSpacing(px(4))
         sections.addWidget(self.rail, 0, Qt.AlignmentFlag.AlignTop)
         sections.addWidget(self.tabs, 1)
         lay.addLayout(sections, 1)
@@ -601,7 +610,15 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """Open the side panel on a page: "edit" or "test"."""
         index, title, width = {"edit": (0, _("Edytor profilu"), self._editor_width()), "test": (1, _("Test"), T.PC.editor_wide)}[page]
         self.panel_page = page
-        self.right_col.show_page(index, px(width), title, closable=page != "test", titled=page != "edit")
+        self.right_col.show_page(index, self._panel_px(width), title, closable=page != "test", titled=page != "edit")
+
+    def _panel_px(self, width: int) -> int:
+        """The panel's width in pixels: ``width`` (at scale 1) when the window has room for it next to a usable pad stage.
+
+        Otherwise the normal editor width; a wide page (two columns of options) then stacks its content into one column.
+        """
+        wide = px(width)
+        return wide if wide <= self.width() - px(PANEL_ROOM) else px(T.PC.editor)
 
     def close_panel(self) -> None:
         """Close the side panel (not in the Test view, where the panel is the view) and drop the selected pad part."""
@@ -649,7 +666,6 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.side.rescale()
         self.diag_page.rescale()
         for c in self.cards:
-            c.bar.setFixedHeight(px(8))
             c.lat_bar.setFixedHeight(px(5))
             c.crown.setIconSize(QSize(px(18), px(18)))
             c._key = None
@@ -970,7 +986,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         Entering Dostępność reloads the stored values, leaving it saves an edit and stops the wizard.
         """
         if self.panel_page == "edit":
-            self.right_col.setFixedWidth(px(self._editor_width()))
+            self.right_col.setFixedWidth(self._panel_px(self._editor_width()))
         if self.tabs.widget(i) is self.access_scroll:
             self.access_page.refresh()
         else:
@@ -1206,6 +1222,9 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         if force or state != self._bar_state:
             self._bar_state = state
             self.profile_bar.reload(list(state[0]), state[1], state[2], list(state[3]), state[4])
+            name = next((n for k, n, _use in state[0] if k == state[1]), "")
+            self.ed_name.setText(_("Profil: {name}").format(name=name))
+            self.ed_state.setText(state[2].split("  ")[0])       # the first sentence of the profile's description
 
     def update_changes(self) -> None:
         """Refresh the list of changes and the tab title with their count."""
@@ -1258,11 +1277,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         if on_gyro:
             self.gyro_page.tilt.tick()
         tilt = self.gyro_page.tilt
-        aim = on_gyro and self.gyro_page.aim_cat.is_open()
+        aim = on_gyro and self.gyro_page.aim_cat.is_open() and self.ed.gyro()["mode"] != "off"    # no preview of a feature that is off
         self.gyro_preview.tick(aim, self.ed.gyro(), S.states[self.ed.slot].gyro,
                                self.ed.key == live["active"] and live["gyro_on"], live["rs_out"])
         self.tilt_preview.set_offset(self.gyro_preview.height() + PREVIEW_GAP if aim else 0)    # both open: the tilt one under the aim one
-        self.tilt_preview.tick(on_gyro and tilt.any_open(), self.ed.slot, tilt.cfg)
+        self.tilt_preview.tick(on_gyro and tilt.any_open() and tilt.cfg.enabled, self.ed.slot, tilt.cfg)
 
     @staticmethod
     def _with_tilt(live: dict[str, Any], pressed: Iterable[str], ls: Sequence[int],

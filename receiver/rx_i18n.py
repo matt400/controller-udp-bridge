@@ -513,6 +513,9 @@ EN: Final[dict[str, str]] = {
     # ---------- panels ----------
     "Nowy profil dla gry": "New profile for a game",
     "Usuń": "Delete",
+    "Kasuje ten profil gry (drugie kliknięcie potwierdza)": "Deletes this game profile (a second click confirms)",
+    "Profil: {name}": "Profile: {name}",
+    "Edytuj profil": "Edit profile",
     "Usunąć?": "Sure?",
     "Nazwa programu jak w Menedżerze zadań → Szczegóły": "Program name as shown in Task Manager → Details",
     "Zacznij od bieżących ustawień": "Start from the current settings",
@@ -896,6 +899,7 @@ EN: Final[dict[str, str]] = {
         "usually = 95 of 100 measurements were this fast or faster (from 50 samples; before that the median), "
         "max = the slowest measurement",
     "Przycisk → gra": "Button → game",
+    "Pad → gra": "Pad → game",
     "średnia · {stats} ms · {n} z ostatnich {keep} naciśnięć": "average · {stats} ms · {n} of the last {keep} presses",
     "Tylko przyciski, D-pad i spusty (wciśnięcie / puszczenie) - bez gałek i żyroskopu.":
         "Buttons, D-pad and triggers only (press / release) - no sticks or gyro.",

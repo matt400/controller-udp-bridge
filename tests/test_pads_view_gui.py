@@ -113,9 +113,12 @@ assert "Prawa gałka" in gp.numbers.text() or "Right stick" in gp.numbers.text()
 win.ed.set_gyro(mode="mouse"); win.refresh_all(); win.live_tick(); pump()
 assert gp.view.sample.out is None and ("Kursor" in gp.numbers.text() or "Cursor" in gp.numbers.text())
 win.ed.set_gyro(mode="off"); win.refresh_all(); win.live_tick(); pump()
-assert gp.isVisible() and ("wyłączone" in gp.status.text() or "off" in gp.status.text()), gp.status.text()
+assert not gp.isVisible(), "gyro off: no preview over the pad (the sections start open, a preview of nothing would only cover the pad)"
 tilt_cat = win.gyro_page.tilt.cats[0]
 tilt_cat.set_open(True); win.live_tick(); pump()
+assert not win.tilt_preview.isVisible(), "tilt off: no preview either"
+win.gyro_page.tilt.on.setChecked(True)
+win.ed.set_gyro(mode="stick"); win.refresh_all(); win.live_tick(); pump()
 tp = win.tilt_preview
 assert tp.isVisible() and tp.y_offset == gp.height() + gp.gap and tp.pos().y() >= gp.pos().y() + gp.height(), \
     "both previews open: tilt below aim, they do not overlap"

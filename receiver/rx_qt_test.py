@@ -36,7 +36,7 @@ from rx_qt_panels import _vbox, scrolled
 from rx_qt_selftest import SelfTestBox
 from rx_qt_style import ACCENT, BORDER, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
 from rx_qt_tokens import ui_font
-from rx_qt_widgets import ConfirmButton, SegmentBar, ToggleRow, button, label, titled
+from rx_qt_widgets import Columns, ConfirmButton, SegmentBar, ToggleRow, button, label, titled
 from rx_shape import unit
 
 CHART_S = 5.0
@@ -285,11 +285,9 @@ class TestPanel(QWidget):
         self.query_t = 0.0               # when we last asked the sender for the calibration state
         self._shown: tuple[Any, ...] | None = None    # the state refresh() last drew (tick() redraws only when it differs)
         body = QWidget()
-        cols = QHBoxLayout(body)                      # two columns: the checks on the left, the self-test on the right
-        cols.setSpacing(px(14))
-        lay, side = _vbox(), _vbox()
-        cols.addLayout(lay, 1)
-        cols.addLayout(side, 1)
+        cols = Columns()                              # the checks on the left, the self-test on the right; stacked in a narrow panel
+        lay, side = cols.left, cols.right
+        _vbox(body).addWidget(cols)
         _vbox(self).addWidget(scrolled(body))
 
         self._build_lock(lay, block_on)

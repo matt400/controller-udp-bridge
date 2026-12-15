@@ -59,7 +59,7 @@
     bursztynowa (pulsuje) = nadajnik jeszcze nie odpowiedział, więc remap działa, a efekty spustów i lightbar czekają, szara = pad
     niepodłączony; podpowiedź tłumaczy wybór (okno na wierzchu, reguła, co będzie po zamknięciu gry). Kliknięcie wybiera pad, drugie
     kliknięcie wybranego otwiera jego **szczegóły** w zakładce Diagnostyka (kliknięcie innego kafelka przełącza tam pad, kliknięcie
-    pokazanego zamyka ją): kartę pada z baterią, **prawdziwym opóźnieniem pad → gra** (średnia, „zwykle ≤” = 95 na 100
+    pokazanego zamyka ją): kartę pada z **prawdziwym opóźnieniem pad → gra** (średnia, „zwykle ≤” = 95 na 100
     pomiarów i max z 5 s, z paskiem odcinków: Bluetooth / nadajnik / sieć / PC), **przycisk → gra** (to samo tylko dla
     naciśnięć - ostatnie 100, z resetem), aktywnym profilem, testem wibracji, wyłączeniem pada i koroną mastera; ping,
     utrata pakietów i Hz w podpowiedzi;
@@ -80,13 +80,13 @@
     przy niskim); podczas ładowania po jej górnej krawędzi płynie fala. Raspberry Pi i inne urządzenia bez baterii
     nie pokazują procentów;
   - na środku rysunek podłączonego pada na żywo (DualSense, DualShock 4, Xbox albo Switch Pro) ze strzałkami pokazującymi remapy: kliknij przycisk, spust albo gałkę, żeby ją zremapować lub dostroić;
-  - po prawej profil (domyślny / per gra), pionowa lista sekcji po lewej (przy każdej liczba zmian w niej): **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes** i przycisk **Save** (Ctrl+S);
+  - po prawej profil (domyślny / per gra), pionowa lista sekcji po lewej (przy każdej liczba zmian w niej; u góry nazwa edytowanego profilu i kiedy jest używany): **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes** i przycisk **Save** (Ctrl+S);
   - remapowanie przycisków i gałek, celowanie żyroskopem (prawa gałka / mysz); strefy martwe, krzywe i
-    anti-deadzone w zwijanej sekcji „Zaawansowane” (otwiera się sama, gdy coś w niej zmieniono). Gdy sekcja
-    **Celowanie żyroskopem** jest rozwinięta, w prawym górnym rogu rysunku pada pojawia się podgląd na żywo (jak przy
+    anti-deadzone w sekcji „Zaawansowane” (każda sekcja jest domyślnie rozwinięta, panel się przewija, nagłówek ją zwija).
+    Gdy sekcja **Celowanie żyroskopem** jest rozwinięta, a gyro włączone, w prawym górnym rogu rysunku pada pojawia się podgląd na żywo (jak przy
     przechyle; gdy otwarte są oba, leżą jeden pod drugim): obrót pada, pierścień anty-strefy martwej i - w trybie
     gałki - prawa gałka, którą dostaje gra, w trybie myszy prędkość kursora;
-  - **przechył pada jako gałka** (zakładka **Gyro**: zwinięte kategorie - podstawowe, zakres i filtr, automatyka, sygnał zwrotny; gdy któraś jest rozwinięta, w prawym górnym rogu rysunku pada pojawia się podgląd na żywo, a gałka na rysunku rusza się razem z przechyłem): przechył pada steruje gałką analogową (albo D-padem), osobno dla każdego pada (zapis po MAC w
+  - **przechył pada jako gałka** (zakładka **Gyro**: kategorie - podstawowe, zakres i filtr, automatyka, sygnał zwrotny - wszystkie rozwinięte; gdy przechył jest włączony, w prawym górnym rogu rysunku pada pojawia się podgląd na żywo, a gałka na rysunku rusza się razem z przechyłem): przechył pada steruje gałką analogową (albo D-padem), osobno dla każdego pada (zapis po MAC w
     `gyrostick.json` obok `remap.json`, działa od razu - nie jest częścią profilu). Przód w dół = gałka w górę, lewo /
     prawo = gałka w lewo / prawo, pełny zakres 360°. Ustawienia: martwa strefa, maksymalne wychylenie, wygładzanie (EMA),
     stosunek pion / poziom, krzywa odpowiedzi (liniowa / sześcienna / agresywna), odwrócenie pitch / roll, przycisk

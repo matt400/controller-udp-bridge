@@ -26,7 +26,8 @@ EXTRA_TIPS = {"crown": "Pad master", "mouse": "Touchpad jako mysz", "touchpad": 
               "trash": "Wyczyść", "phone": "Nadajnik", "lightbar": "Lightbar", "wake": "Wake-on-LAN",
               "target": "Dryf gałek", "gyro": "Kalibracja żyroskopu", "shield": "Blokada wyjścia do gry",
               "pulse": "Ruch pada", "bluetooth": "Bluetooth nadajnika", "keys": "Skróty pada",
-              "collapse": "Zwiń kolumnę padów", "expand": "Rozwiń kolumnę padów", "diag": "Diagnostyka"}
+              "collapse": "Zwiń kolumnę padów", "expand": "Rozwiń kolumnę padów", "diag": "Diagnostyka",
+              "edit": "Edytuj profil"}
 SIZES = (16, 20, 24, 32, 48)
 GRID_MID = 12                         # the centre of the 24x24 icon grid
 
@@ -275,6 +276,20 @@ def _plus(p: QPainter) -> None:
     p.drawLine(QPointF(5, 12), QPointF(19, 12))
 
 
+def _pencil(p: QPainter) -> None:
+    """A pencil: edit the profile."""
+    p.setPen(_pen(FG, 1.6))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath(QPointF(5, 19))
+    path.lineTo(6, 14.5)
+    path.lineTo(15, 5.5)
+    path.lineTo(18.5, 9)
+    path.lineTo(9.5, 18)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.drawLine(QPointF(13, 7.5), QPointF(16.5, 11))
+
+
 def _press(p: QPainter) -> None:
     """A finger (an arrow) pressing a round button - the latency of presses only."""
     p.setPen(_pen(FG, 1.6))
@@ -492,7 +507,7 @@ def _draw(p: QPainter, name: str) -> None:
          "stopwatch": _stopwatch, "plus": _plus, "press": _press, "reset": _reset, "log": _log, "copy": _copy,
          "trash": _trash, "phone": _phone, "lightbar": _lightbar, "wake": _wake, "target": _target, "gyro": _gyro,
          "shield": _shield, "pulse": _pulse, "bluetooth": _bluetooth, "keys": _keys, "usb": _usb,
-         "collapse": _collapse, "expand": _expand, "diag": _diag, "gamepad": _gamepad}[name](p)
+         "collapse": _collapse, "expand": _expand, "diag": _diag, "gamepad": _gamepad, "edit": _pencil}[name](p)
 
 
 def pixmap(name: str, size: int = 24, dim: bool = False) -> QPixmap:
@@ -523,4 +538,4 @@ def has_icon(name: str) -> bool:
     return name in FACE or name in BADGES or name.startswith("dpad_") or name in (
         "ps", "share", "options", "crown", "mouse", "touchpad", "tv", "power", "restart", "window", "fullscreen", "rumble", "gear",
         "update", "backup", "stopwatch", "plus", "press", "reset", "log", "copy", "trash", "phone", "lightbar", "wake",
-        "target", "gyro", "shield", "pulse", "bluetooth", "keys", "usb", "collapse", "expand", "diag")
+        "target", "gyro", "shield", "pulse", "bluetooth", "keys", "usb", "collapse", "expand", "diag", "edit")

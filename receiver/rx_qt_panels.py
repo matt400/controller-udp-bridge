@@ -26,7 +26,7 @@ import rx_qt_tokens as T
 from rx_qt_icons import icon
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
-from rx_qt_widgets import (Collapsible, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left,
+from rx_qt_widgets import (Collapsible, Columns, Combo, ConfirmButton, SliderRow, ToggleRow, button, input_items, label, left,
                            plain_tip, setting_row)
 
 NONE = "__none"
@@ -59,7 +59,7 @@ def r3(v: float) -> float:
     return round(v, 3)
 
 
-def _vbox(parent: QWidget | None = None, spacing: int = 10) -> QVBoxLayout:
+def _vbox(parent: QWidget | None = None, spacing: int = 6) -> QVBoxLayout:
     """A vertical layout without margins (on `parent` when given)."""
     lay = QVBoxLayout(parent)
     lay.setContentsMargins(0, 0, 0, 0)
@@ -74,7 +74,7 @@ def scrolled(widget: QWidget) -> QScrollArea:
     sa.setFrameShape(QFrame.Shape.NoFrame)
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     if (lay := widget.layout()) is not None:
-        lay.setContentsMargins(0, 12, 6, 0)      # a gap under the tabs and room for the scroll bar
+        lay.setContentsMargins(0, 2, 6, 0)       # room for the scroll bar; no gap on top: the section rail starts at the same height
     sa.setWidget(widget)
     return sa
 
@@ -213,12 +213,15 @@ class ProfileBar(QWidget):
         self.combo.setMaximumWidth(px(320))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
         self.edit_btn = button(_("Edytuj"))
+        self.edit_btn.setIcon(icon("edit"))
+        self.edit_btn.setIconSize(QSize(px(16), px(16)))
         self.edit_btn.setToolTip(_("Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian"))
         self.edit_btn.clicked.connect(self.edit)
         self.add = button(_("+ Profil dla gry"))
         self.add.setToolTip(_("Nowy profil dla gry"))
         self.add.clicked.connect(self._open_new)
-        self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True)
+        self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True, iconic="trash",
+                                    tip=_("Usuń") + " - " + _("Kasuje ten profil gry (drugie kliknięcie potwierdza)"))
         self.remove.confirmed.connect(self.delete)
         self.vpad = VpadCycle()
         self.vpad.setToolTip(_("Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
@@ -274,7 +277,9 @@ class ProfileBar(QWidget):
         sig = tuple(profiles)
         if sig != self._sig:
             self._sig = sig
-            self.combo.set_items([(k, n + ("  ●" if use else "")) for k, n, use in profiles])
+            self.combo.set_items([(k, n + ("  ●" if use else ""), "window" if B.is_game_key(k) else "gamepad") for k, n, use in profiles])
+            for i in range(self.combo.count()):
+                self.combo.setItemData(i, "", Qt.ItemDataRole.ToolTipRole)      # the icons' own tips would mislead here
         self.combo.set_data(key)
         self.remove.setVisible(B.is_game_key(key))
         self.info = info
@@ -364,7 +369,7 @@ class PartPage(QWidget):
         """L2 / R2 only: the trigger effect and the (collapsed) response tuning (game rumble has its own tab: RumblePage)."""
         self.trig = QWidget()
         tl = _vbox(self.trig)
-        tl.addSpacing(4)
+        tl.addSpacing(8)               # + the row spacing = the gap between sections
         head = label(_("EFEKT SPUSTU"), "h2")
         head.setToolTip(_("Gra przez DS4 nie ustawi efektów DualSense, więc robi to nadajnik. W profilu gry "
                           "„Jak w profilu pada” bierze ustawienie z profilu domyślnego."))
@@ -428,7 +433,7 @@ class PartPage(QWidget):
         self.sdef.clicked.connect(lambda: self._reset_tuning(STICK_OF[self._part]))
         self.stick_adv = Collapsible(_("ZAAWANSOWANE: REAKCJA GAŁKI"), self.dz, self.outer, self.curve, self.anti,
                                      self.sdef)
-        lay.addSpacing(4)
+        lay.addSpacing(8)
         lay.addWidget(self.stick_adv)
         lay.addStretch(1)
         return scrolled(w)
@@ -747,18 +752,15 @@ class GyroPage(QWidget):
         self.tilt.committed.connect(lambda slot, cfg: runner.set_config(slot, cfg))                # debounced write
         lay.addWidget(self.tilt)
         # two columns (the panel is wide on this tab): aiming and the basics on the left, the rest of the tilt on the right
-        cols = QHBoxLayout()
-        cols.setSpacing(px(14))
-        left_col, right_col = _vbox(), _vbox()
+        cols = Columns()                    # stacked into one column when the panel is narrow
+        left_col, right_col = cols.left, cols.right
         for widget in (self.aim_cat, *self.tilt.cats[:2]):
             left_col.addWidget(widget)
         for widget in self.tilt.cats[2:]:
             right_col.addWidget(widget)
         left_col.addStretch(1)
         right_col.addStretch(1)
-        cols.addLayout(left_col, 1)
-        cols.addLayout(right_col, 1)
-        lay.addLayout(cols)
+        lay.addWidget(cols)
         lay.addStretch(1)
 
     def _set(self, relayout: bool = False, **patch: Any) -> None:

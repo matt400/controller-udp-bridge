@@ -50,7 +50,7 @@ assert c0.lat.text() == "ping 1.2 ms" and not c0.lat_bar.isVisible(), "no latenc
 tip = c0.lat.toolTip()
 assert "loss 0.0%" in tip and "pad 540 Hz" in tip and "250 pkt/s" in tip and "older version" in tip, tip
 assert c0.profile.text().startswith("profile: doom.exe"), c0.profile.text()
-assert c0.pct.text() == "64%" and c1.pct.text() == "12%" and "connected" in c0.status.text() and "not connected" in c1.status.text()
+assert "connected" in c0.status.text() and "not connected" in c1.status.text()
 assert c0.off.isEnabled() and not c1.off.isEnabled() and not c1.body.isVisibleTo(c1) and c1.property("off") is True
 assert not c0.status.isVisible() and c1.status.isVisibleTo(c1), "status only for a disconnected pad / no signal"
 # pad -> game latency measurement: median on the card, segments on the bar and in the tooltip
@@ -132,7 +132,7 @@ if os.environ.get("SHOTS"):
     win.tabs.setCurrentWidget(rp); pump(); win.grab().save(os.path.join(os.environ["SHOTS"], "gui_rumble_page.png"))
 row.own.setChecked(False); pump(300)
 assert store.get(base)["feedback"] == {} and row.row.value() == 8 and not row.row.isEnabled(), "back to inherited"
-assert not pp.trig_adv.is_open(), "trigger response folded until something in it changes"
+assert pp.trig_adv.is_open(), "trigger response is expanded like every other section"
 ok("trigger effect: modes and their sliders, game rumble, profile, badges, sender warnings")
 click_part("cross"); assert not win.part_page.trig.isVisible()
 win.part_page.dst.changed.emit("circle"); pump(300)
@@ -154,9 +154,8 @@ ok("click on the pad: part choice, button, trigger, stick (zone, curve, swap, L3
 
 # ---------- gyro ----------
 win.tabs.setCurrentIndex(2)
-gp = win.gyro_page   # the aiming settings sit in a category that starts collapsed
-assert not gp.aim_cat.is_open()
-gp.aim_cat.set_open(True)
+gp = win.gyro_page   # the aiming settings sit in a category that starts expanded
+assert gp.aim_cat.is_open()
 assert not gp.body.isVisibleTo(gp) and gp.mode_row.toolTip(), "off: the options are hidden, the hint is the row's tooltip"
 win.gyro_page.mode.changed.emit("stick"); win.gyro_page.hold.changed.emit("l2"); pump(20)
 assert gp.body.isVisibleTo(gp) and gp.anti.isVisibleTo(gp)
