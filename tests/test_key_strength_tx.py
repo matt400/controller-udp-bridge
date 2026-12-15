@@ -10,7 +10,7 @@ import sender_config
 for key, weak in (("1234", True), (proto.generate_key(), False)):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        sender_config.init(["127.0.0.1", "--key", key])
+        sender_config.init(["127.0.0.1", "--key=" + key])      # "=": a generated key may start with "-"
     check(("WARNING: the HMAC key" in out.getvalue()) == weak and key.encode() == sender_config.C.KEY,
           f"key {key!r}: {'a warning' if weak else 'no warning'} at startup, the key still used")
 sys.exit(1 if fails else 0)
