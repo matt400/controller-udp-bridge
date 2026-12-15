@@ -22,6 +22,7 @@ import rx_diag
 import rx_qt
 from chk import ok
 from rx_console import Console, ConsoleConfig
+import rx_qt_tokens as T
 from rx_qt_style import px
 
 rx_audio.list_outputs = lambda: [("1", "Speakers")]
@@ -44,7 +45,7 @@ pump(150)
 tiles = [t for t in win.strip.tiles if t.isVisible()]
 assert len(tiles) == 8, "eight connected pads have eight tiles"
 assert win.height() == 720 and win.minimumSizeHint().height() <= 720, f"the window stays on the screen ({win.height()} px)"
-assert win.strip.height() == px(58), "the strip does not grow with the number of pads"
+assert win.strip.height() == px(T.PC.pad_strip), "the strip does not grow with the number of pads"
 ok("eight pads: one strip row, the window keeps its height")
 
 win.resize(800, 720)

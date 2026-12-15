@@ -63,7 +63,7 @@ ok("tiles show the values from rx_diag, no pads = a message")
 # ---------- connection time on the pad card ----------
 S.connected_at[0] = time.monotonic() - 125
 win.slow_tick(); pump()
-win.open_panel("details"); win.slow_tick(); pump()
+win.show_diag(True); win.slow_tick(); pump()               # the pad card lives in the Diagnostics
 assert win.cards[0].since.text(), "the pad card shows how long the pad has been connected"
 S.connected_at[0] = None
 win.slow_tick(); pump()

@@ -1,4 +1,4 @@
-"""Receiver window: the pad card in the left column (battery, latency, profile, touchpad mode, warnings) - part of rx_qt.
+"""Receiver window: the pad card in the left column (latency, profile, touchpad mode, warnings) - part of rx_qt.
 
 Split out of rx_qt (the main window) to keep that module readable; rx_qt builds one card per slot and refreshes them on its
 slow timer. ``n_changes`` (the Polish plural of "N changes") lives here too and is shared with the main window.
@@ -20,8 +20,8 @@ import rx_status as ST
 from rx_i18n import _
 from rx_qt_diag import age_text
 from rx_qt_icons import icon, pixmap
-from rx_qt_style import DIM, LEVEL, SEGMENT, px, set_prop
-from rx_qt_widgets import BatteryBar, ConfirmButton, SegmentBar, icon_button, icon_label, label, plain_tip
+from rx_qt_style import DIM, SEGMENT, px, set_prop
+from rx_qt_widgets import ConfirmButton, SegmentBar, icon_button, icon_label, label, plain_tip
 
 
 def n_changes(n: int) -> str:
@@ -45,10 +45,10 @@ STATS_HELP = ("zwykle = 95 na 100 pomiarów było tak szybkich albo szybszych (o
 class PadCard(QFrame):
     """The pad card on the left - only what matters at first glance.
 
-    The battery, the pad -> game latency (with a bar of segments), the profile and the touchpad mode; details (the
-    latency breakdown, ping, loss, Hz) in a tooltip. A problem (no signal, rumble unavailable) shows as one warning
-    line. A disconnected pad = the name only. A click = edit this pad; a click on the crown = this pad becomes the
-    master (a second click - no master).
+    The pad -> game and the button -> game latency (the first with a bar of segments), the profile and the touchpad
+    mode; the battery is on the pad's tile, not repeated here. Details (the latency breakdown, ping, loss, Hz) are in a
+    tooltip. A problem (no signal, rumble unavailable) shows as one warning line. A disconnected pad = the name only.
+    A click = edit this pad; a click on the crown = this pad becomes the master (a second click - no master).
     """
 
     clicked = Signal(int)
@@ -57,7 +57,7 @@ class PadCard(QFrame):
     def __init__(self, slot: int) -> None:
         """Build the card: the header (state dot, crown, rumble test, power off).
 
-        The status line and the body with the battery, latency, button latency and the profile line.
+        The status line and the body with the two latency metrics and the profile line.
         """
         super().__init__()
         self.slot, self._since = slot, ("", "")
@@ -104,51 +104,85 @@ class PadCard(QFrame):
         return head
 
     def _build_body(self) -> QWidget:
-        """The part for a connected pad: battery, latency with its bar, button latency and the profile line."""
+        """The part for a connected pad: two latency metrics side by side, then the profile line with the touchpad mode.
+
+        The battery is not repeated here: the pad's tile above the tab already shows it.
+        """
         self.body = QWidget()                         # everything below - for a connected pad only
         bl = QVBoxLayout(self.body)
         bl.setContentsMargins(0, 0, 0, 0)
-        bl.setSpacing(px(7))
-        batt = QHBoxLayout()
-        self.bar, self.pct = BatteryBar(px(8)), label("", "val")
-        self.pct.setMinimumWidth(px(44))
-        self.pct.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        batt.addWidget(self.bar, 1)
-        batt.addWidget(self.pct)
-        bl.addLayout(batt)
-        lat = QHBoxLayout()
-        lat.setSpacing(px(6))
-        self.lat_icon = icon_label("stopwatch", px(16))
-        self.lat = label("", "big")                  # the average pad -> game latency (or the ping when there is no measurement)
-        self.lat_stats = label("", "small")          # usually ≤ p95 · max
+        bl.setSpacing(px(10))
+        metrics = QHBoxLayout()
+        metrics.setSpacing(px(10))
+        metrics.addWidget(self._build_pad_metric(), 1)
+        metrics.addWidget(self._build_button_metric(), 1)
+        bl.addLayout(metrics)
+        foot = QHBoxLayout()
+        foot.setSpacing(px(8))
+        self.profile = label("", "dim")
         self.mode_icon = label("")
-        lat.addWidget(self.lat_icon)
-        lat.addWidget(self.lat)
-        lat.addWidget(self.lat_stats, 0, Qt.AlignmentFlag.AlignBottom)
-        lat.addStretch(1)
-        lat.addWidget(self.mode_icon)
-        bl.addLayout(lat)
+        foot.addWidget(self.profile, 1)
+        foot.addWidget(self.mode_icon)
+        bl.addLayout(foot)
+        return self.body
+
+    @staticmethod
+    def _metric_frame() -> tuple[QFrame, QVBoxLayout]:
+        """A small inner card for one metric (a caption, a value with its statistics, an optional bar)."""
+        box = QFrame()
+        box.setObjectName("metric")
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(px(12), px(9), px(12), px(10))
+        lay.setSpacing(px(4))
+        return box, lay
+
+    @staticmethod
+    def _caption_row() -> tuple[QWidget, QHBoxLayout]:
+        """The caption row of a metric, a fixed height in both boxes (one has a reset button), so the two values line up."""
+        row = QWidget()
+        row.setFixedHeight(px(22))
+        cap = QHBoxLayout(row)
+        cap.setSpacing(px(6))
+        cap.setContentsMargins(0, 0, 0, 0)
+        return row, cap
+
+    def _build_pad_metric(self) -> QFrame:
+        """Pad -> game latency: the average, the usual / worst values and the bar of the segments."""
+        box, lay = self._metric_frame()
+        row, cap = self._caption_row()
+        self.lat_icon = icon_label("stopwatch", px(14))
+        cap.addWidget(self.lat_icon)
+        cap.addWidget(label(_("Pad → gra"), "small"), 1)
+        lay.addWidget(row)
+        self.lat = label("", "metric")               # the average pad -> game latency (or the ping when there is no measurement)
+        self.lat_stats = label("", "small")          # median · max
+        lay.addWidget(self.lat)
+        lay.addWidget(self.lat_stats)
         self.lat_bar = SegmentBar(px(5))
-        bl.addWidget(self.lat_bar)
-        self.btn_row = QWidget()                      # button -> game: presses only (no sticks and gyro)
-        br = QHBoxLayout(self.btn_row)
-        br.setContentsMargins(0, 0, 0, 0)
-        br.setSpacing(px(6))
-        self.btn_icon = icon_label("press", px(16))
-        self.btn_lat = label("", "val")
-        self.btn_stats = label("", "small")
+        lay.addWidget(self.lat_bar)
+        self.lat_box = box
+        return box
+
+    def _build_button_metric(self) -> QFrame:
+        """Button -> game latency: presses only (no sticks and gyro); hidden until the first press is measured."""
+        box, lay = self._metric_frame()
+        row, cap = self._caption_row()
+        self.btn_icon = icon_label("press", px(14))
+        cap.addWidget(self.btn_icon)
+        cap.addWidget(label(_("Przycisk → gra"), "small"), 1)
         self.btn_reset = icon_button("reset", _("Wyzeruj pomiar przycisk → gra"), 14)
         self.btn_reset.setProperty("mini", True)
+        self.btn_reset.setFixedSize(px(22), px(22))
         self.btn_reset.clicked.connect(self.reset_buttons)
-        br.addWidget(self.btn_icon)
-        br.addWidget(self.btn_lat)
-        br.addWidget(self.btn_stats, 0, Qt.AlignmentFlag.AlignBottom)
-        br.addStretch(1)
-        br.addWidget(self.btn_reset)
-        bl.addWidget(self.btn_row)
-        self.profile = label("", "dim")
-        bl.addWidget(self.profile)
-        return self.body
+        cap.addWidget(self.btn_reset)
+        lay.addWidget(row)
+        self.btn_lat = label("", "metric")
+        self.btn_stats = label("", "small")
+        lay.addWidget(self.btn_lat)
+        lay.addWidget(self.btn_stats)
+        lay.addStretch(1)
+        self.btn_row = box
+        return box
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
         """A left click selects this pad for editing."""
@@ -281,7 +315,6 @@ class PadCard(QFrame):
         self._key = key
         self._lat = None
         self._show_connection(alive, want, master, low)
-        self._show_battery(pct, bool(flags & 1), low)
         self._show_mode(kind)
         self._show_note(alive, no_vpad, hidden)
         if shown:
@@ -324,16 +357,6 @@ class PadCard(QFrame):
         set_prop(self.warn, "level", note_level)
         self.rumble.setToolTip(_("Test wibracji") + " - " + (text if text else _("Krótka wibracja i mignięcie lightbara - "
                                                                                  "sprawdza, czy wibracja dochodzi do pada")))
-
-    def _show_battery(self, pct: int, charging: bool, low: bool) -> None:
-        """The battery bar and percentage ("b/d" when the pad reports no level)."""
-        if pct > ST.PCT_MAX:                 # the battery level is unknown
-            self.bar.set(None, LEVEL["ok"])
-            self.pct.setText(_("b/d"))
-        else:
-            self.bar.set(pct, LEVEL[ST.battery_level(pct, charging, ST.low_pct())])
-            self.pct.setText(f"{pct}%" + (" ⚡" if charging else ""))
-        set_prop(self.pct, "level", "bad" if low else "")
 
     def _show_mode(self, kind: str | None) -> None:
         """The touchpad mode icon with its tooltip and the profile line (name and the number of changes)."""

@@ -154,8 +154,13 @@ class ChargeClock(QObject):
         if rx_games.in_game():
             return
         for w in list(self._widgets):
-            if w.isVisible() and not w.window().isMinimized():
-                w.update()
+            try:
+                if w.isVisible() and not w.window().isMinimized():
+                    w.update()
+            except RuntimeError:             # the widget's window was destroyed (a test, a rebuilt window): stop watching it
+                self._widgets.discard(w)
+        if not self._widgets and self._timer is not None:
+            self._timer.stop()
 
 
 CLOCK = ChargeClock()

@@ -400,6 +400,17 @@ class Editor:
                         self.clear_gyro))
         return out
 
+    def change_counts(self) -> dict[str, int]:
+        """The number of changes per editor section ("part": buttons, sticks, triggers; "rumble": feedback and the virtual pad; "gyro").
+
+        The same entries as changes(), counted without building their texts (the window asks on every refresh).
+        """
+        sticks = sum(1 for phys, target in self._stick_targets().items() if target != phys)
+        inverted = sum(1 for name in B.STICKS if (e := self.stick(name))["inv_x"] or e["inv_y"])
+        return {"part": len(self.prof["buttons"]) + sticks + inverted + len(self.prof["tuning"]) + len(self.prof["triggers"]),
+                "rumble": len(self.prof.get("feedback", {})) + (self.vpad_kind() is not None),
+                "gyro": int(self.gyro()["mode"] != "off")}
+
     def _describe_tuning(self, name: str) -> str:
         """Describe a tuning entry for the change list (only the non-default parts of a stick)."""
         t = self.tuning(name)

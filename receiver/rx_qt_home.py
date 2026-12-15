@@ -7,8 +7,9 @@ refresh that runs every 400 ms costs a comparison per pad.
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
@@ -17,6 +18,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QKeyEvent, QMous
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QStackedWidget, QVBoxLayout, QWidget
 
 import rx_master
+import rx_profsrc
 import rx_qt_battery as batt
 import rx_qt_padart as art
 import rx_qt_tokens as T
@@ -61,6 +63,7 @@ class TileData:
     ms: str = ""                     # "1.5 ms", empty = no measurement
     level: str = ""                  # the latency level ("", "warn", "bad")
     master: bool = False
+    src: rx_profsrc.ProfileSource = field(default_factory=rx_profsrc.ProfileSource)     # the profile in use: how chosen, pad state
 
 
 def tile_data(slot: int, now: float, measure: bool) -> TileData:
@@ -74,7 +77,7 @@ def tile_data(slot: int, now: float, measure: bool) -> TileData:
     return TileData(kind=kind, title=art.MODELS[kind].title, online=alive, waiting=S.want[slot].is_set() and not alive,
                     pct=None if pct > ST.PCT_MAX else pct, low=ST.is_low(slot, ST.low_pct()),
                     charging=alive and bool(flags & STATE_CHARGING), ms=ms, level=level,
-                    master=rx_master.is_master(slot))
+                    master=rx_master.is_master(slot), src=rx_profsrc.source(slot))
 
 
 class PadTile(QWidget):
@@ -93,14 +96,21 @@ class PadTile(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.setToolTip(_("Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły."))
+        self.setToolTip(self._tip(self.data))
 
     def set_data(self, data: TileData) -> None:
         """Show new data (nothing is repainted when it is the same)."""
         if data != self.data:
+            if data.src != self.data.src:
+                self.setToolTip(self._tip(data))
             self.data = data
             batt.CLOCK.watch(self, animated(data))
             self.update()
+
+    @staticmethod
+    def _tip(d: TileData) -> str:
+        """The tooltip: why this profile is in use (rx_profsrc.explain) and what a click does."""
+        return rx_profsrc.explain(d.src) + "\n\n" + _("Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły w Diagnostyce.")
 
     def set_selected(self, on: bool) -> None:
         """Mark the tile as the pad being edited."""
@@ -169,12 +179,17 @@ class PadTile(QWidget):
         p.setFont(fm_font)
         p.setPen(QColor(T.FG if d.online else T.DIM))
         crown = px(14) if d.master else 0
+        if self.compact:
+            self._dot(p, QPointF(x + px(3), r.y() + px(15)))
+            x += px(11)
         name_rect = QRectF(x, r.y() + px(5), right - x - (crown + px(4) if crown else 0), px(20))
         elided = QFontMetrics(fm_font).elidedText(name, Qt.TextElideMode.ElideRight, int(name_rect.width()))
         p.drawText(name_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
         if d.master:
             p.drawPixmap(int(right - crown), int(r.y() + px(8)), pixmap("crown", px(14)))
         p.setFont(small)
+        if not self.compact:
+            self._profile_line(p, QRectF(x, r.y() + px(26), right - x, px(16)), small)
         base = QRectF(x, r.bottom() - px(24), right - x, px(18))
         if not d.online:
             p.setPen(QColor(T.WARN if d.waiting else T.DIM))
@@ -195,6 +210,35 @@ class PadTile(QWidget):
         p.setPen(_level_colour(d.level))
         p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, d.ms)
 
+    def _dot(self, p: QPainter, centre: QPointF) -> None:
+        """The status dot of the profile: green = works on the pad, amber (pulsing) = waiting for the sender, grey = offline."""
+        state = self.data.src.state
+        colour = QColor({rx_profsrc.APPLIED: T.OK, rx_profsrc.WAITING: T.WARN}.get(state, T.TRACK_OFF))
+        if state == rx_profsrc.WAITING:
+            colour.setAlphaF(0.45 + 0.55 * math.sin(batt.phase() * math.pi))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(colour)
+        p.drawEllipse(centre, px(3), px(3))
+
+    def _profile_line(self, p: QPainter, box: QRectF, font: QFont) -> None:
+        """The status dot and "<profile> · <how>" (the manual choice in cyan); the how-part goes first when the name is long."""
+        d = self.data
+        self._dot(p, QPointF(box.x() + px(3), box.center().y()))
+        name, how = rx_profsrc.name(d.src), rx_profsrc.how(d.src)
+        fm = QFontMetrics(font)
+        x = box.x() + px(12)
+        room = int(box.right() - x)
+        tail = f" · {how}" if how else ""
+        tail_w = fm.horizontalAdvance(tail) if tail and fm.horizontalAdvance(name + tail) > room else 0
+        y = box.center().y() + fm.ascent() / 2 - px(1)
+        p.setFont(font)
+        p.setPen(QColor(T.FG if d.online else T.DIM))
+        shown = fm.elidedText(name, Qt.TextElideMode.ElideRight, room - tail_w)
+        p.drawText(QPointF(x, y), shown)
+        if tail and room - tail_w > 0:
+            p.setPen(QColor(T.CYAN if d.src.kind == rx_profsrc.PINNED else T.DIM))
+            p.drawText(QPointF(x + fm.horizontalAdvance(shown), y), tail)
+
     @staticmethod
     def _battery_bar(p: QPainter, track: QRectF, d: TileData) -> None:
         """The thin battery bar of a compact tile."""
@@ -205,13 +249,18 @@ class PadTile(QWidget):
             p.setBrush(batt.level_colour(d.pct, d.low, d.charging))
             fill = QRectF(track.x(), track.y(), track.width() * max(0, min(100, d.pct)) / 100, track.height())
             p.drawRoundedRect(fill, track.height() / 2, track.height() / 2)
-            if animated(d):
+            if d.online and charging(d):
                 batt.paint_light(p, fill, track.height() / 2)
 
 
+def charging(d: TileData) -> bool:
+    """Whether the battery's light moves: a pad on the cable that is not full yet."""
+    return d.charging and d.pct is not None and d.pct < batt.FULL
+
+
 def animated(d: TileData) -> bool:
-    """Whether the tile's battery moves: a pad on the cable that is not full yet."""
-    return d.online and d.charging and d.pct is not None and d.pct < batt.FULL
+    """Whether the tile moves: the charging light, or the pulsing dot of a profile that waits for the sender."""
+    return d.online and (charging(d) or d.src.state == rx_profsrc.WAITING)
 
 
 class PadStrip(QWidget):

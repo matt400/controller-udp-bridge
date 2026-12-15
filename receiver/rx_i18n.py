@@ -437,6 +437,26 @@ EN: Final[dict[str, str]] = {
     "mysz": "mouse",
     "profil: {name}": "profile: {name}",
     "domyślny": "default",
+    "Okno na wierzchu: {x}": "Foreground window: {x}",
+    "Wybrany ręcznie: {x}": "Chosen by hand: {x}",
+    "Do zmiany okna: potem wraca wybór automatyczny": "Until the window changes, then the automatic choice returns",
+    "Reguła: profil gry {x}": "Rule: the profile of {x}",
+    "Po zamknięciu gry: profil domyślny pada": "When the game closes: the pad's default profile",
+    "Reguła: brak profilu dla tego okna, profil domyślny pada": "Rule: no profile for this window, the pad's default profile",
+    "Pad niepodłączony: profil zadziała po połączeniu": "Pad not connected: the profile takes effect when it connects",
+    "Czekam na nadajnik: remap działa, efekty spustów i lightbar dojdą po jego odpowiedzi":
+        "Waiting for the sender: the remap works, trigger effects and the lightbar follow once it answers",
+    "ręcznie": "manual",
+    "auto": "auto",
+    "Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły w Diagnostyce.":
+        "Click: select the pad. Click the selected pad: details in Diagnostics.",
+    "{pad}: {exe} nie ma jeszcze profilu.": "{pad}: {exe} has no profile yet.",
+    "{pad} → {exe}. Po zamknięciu gry wróci profil domyślny.": "{pad} → {exe}. The default profile returns when the game closes.",
+    "Utwórz profil": "Create profile",
+    "Nie teraz": "Not now",
+    "Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian":
+        "Opens the profile editor: buttons, triggers, gyro, rumble, accessibility and the list of changes",
+    "WYBRANY PAD  ·  SZCZEGÓŁY": "SELECTED PAD  ·  DETAILS",
     "Touchpad jako mysz": "Touchpad as mouse",
     "Receiver (gesty receivera)": "Receiver (receiver gestures)",
     "Sterownik HIDMaestro (touchpad Windows)": "HIDMaestro driver (Windows touchpad)",
@@ -493,6 +513,9 @@ EN: Final[dict[str, str]] = {
     # ---------- panels ----------
     "Nowy profil dla gry": "New profile for a game",
     "Usuń": "Delete",
+    "Kasuje ten profil gry (drugie kliknięcie potwierdza)": "Deletes this game profile (a second click confirms)",
+    "Profil: {name}": "Profile: {name}",
+    "Edytuj profil": "Edit profile",
     "Usunąć?": "Sure?",
     "Nazwa programu jak w Menedżerze zadań → Szczegóły": "Program name as shown in Task Manager → Details",
     "Zacznij od bieżących ustawień": "Start from the current settings",
@@ -876,6 +899,7 @@ EN: Final[dict[str, str]] = {
         "usually = 95 of 100 measurements were this fast or faster (from 50 samples; before that the median), "
         "max = the slowest measurement",
     "Przycisk → gra": "Button → game",
+    "Pad → gra": "Pad → game",
     "średnia · {stats} ms · {n} z ostatnich {keep} naciśnięć": "average · {stats} ms · {n} of the last {keep} presses",
     "Tylko przyciski, D-pad i spusty (wciśnięcie / puszczenie) - bez gałek i żyroskopu.":
         "Buttons, D-pad and triggers only (press / release) - no sticks or gyro.",

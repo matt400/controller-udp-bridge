@@ -1,0 +1,143 @@
+"""Window: the profile UX - the status line of the pad tiles, the section rail with change counts, the pad details in the
+Diagnostics, the toast (switch with undo, offer of a game profile) and the create-then-edit flow."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from rxenv import C, F, FG, S, TMP, state, store
+from PySide6.QtTest import QTest
+
+C.cfg["tray"] = False
+C.CONSOLE_PATH = os.path.join(TMP, "console.json")
+C.GAME_PROFILES = True
+
+import rx_audio
+import rx_autonote
+import rx_console
+import rx_games
+import rx_profsrc
+import rx_qt
+from chk import check
+from rx_console import Console, ConsoleConfig
+
+rx_audio.list_outputs = lambda: [("1", "Speakers")]
+rx_console.ctl = Console(ConsoleConfig())
+F.pulse = lambda i, kind: None
+pump = lambda ms=60: QTest.qWait(ms)
+
+win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
+win.resize(1280, 720)
+win.show()
+win.activateWindow()
+pump(150)
+S.alive[0] = True
+S.want[0].set()
+state(0, batt=80)
+win.slow_tick()
+pump()
+
+# ---------- the tile's status line and its explanation ----------
+tile = win.strip.tiles[0]
+check(tile.data.src.kind == rx_profsrc.PAD and tile.data.src.state == rx_profsrc.WAITING,
+      "a pad whose sender has not answered: its own profile, waiting")
+check("nadajnik" in tile.toolTip(), "the tooltip tells why the dot is amber")
+S.sender_info[0] = (1, 0, "")
+win.slow_tick()
+check(tile.data.src.state == rx_profsrc.APPLIED and "nadajnik" not in tile.toolTip(), "the sender answered: applied, no waiting note")
+check(tile.grab().width() > 0, "the tile paints")
+
+# ---------- a game switches the profile: the tile and the toast ----------
+exe = "eldenring.exe"
+store.save(S.game_key(S.profile_key(0), exe), {"buttons": {"cross": "circle"}})
+rx_autonote.reset()
+FG[0] = "explorer.exe"
+rx_games.poll_once()
+FG[0] = exe
+rx_games.poll_once()
+win.slow_tick()
+pump()
+check(tile.data.src.kind == rx_profsrc.GAME and tile.data.src.exe == exe, "the tile shows the game profile, chosen automatically")
+check(win.toast.isVisible() and win.toast.tag == f"switch:0:{exe}", "the switch toast is up")
+win.toast.buttons[0][1].click()
+pump()
+check(S.active[0] == S.profile_key(0) and not win.toast.isVisible(), "Undo: back on the pad profile, the toast closed")
+win.slow_tick()
+check(tile.data.src.kind == rx_profsrc.PINNED, "the undo is a manual choice (until the window changes)")
+
+# ---------- two things at once: the switch first, the offer after it ----------
+S.alive[1] = True
+S.want[1].set()
+S.sender_info[1] = (1, 0, "")
+state(1, batt=70)
+rx_autonote.reset()
+FG[0] = "explorer.exe"
+rx_games.poll_once()
+FG[0] = exe
+rx_games.poll_once()
+win.slow_tick()
+pump()
+check(win.toast.tag == f"switch:0:{exe}", "the switch toast comes first")
+win.slow_tick()
+check(win.toast.tag == f"switch:0:{exe}", "a notice that is up is not replaced")
+win.toast.buttons[0][1].click()
+win.slow_tick()
+pump()
+check(win.toast.tag == f"offer:1:{exe}", "then the offer for the pad that has no profile")
+win.toast.hide_note()
+S.alive[1] = False
+S.want[1].clear()
+
+# ---------- a game without a profile: the offer creates it and opens the editor ----------
+FG[0] = "explorer.exe"
+rx_games.poll_once()
+FG[0] = "newgame.exe"
+rx_games.poll_once()
+win.slow_tick()
+pump()
+check(win.toast.isVisible() and win.toast.tag == "offer:0:newgame.exe", "a game without a profile: the offer")
+win.toast.buttons[0][1].click()
+pump(300)
+check(win.ed.key == S.game_key(S.profile_key(0), "newgame.exe"), "the new profile is the one in the editor")
+check(win.panel_page == "edit" and win.right_col.isVisible(), "creating a profile opens the editor at once")
+
+# ---------- the toast waits while the window is not in front ----------
+rx_autonote.reset()
+rx_autonote._queue.append(rx_autonote.Note(rx_autonote.SWITCHED, 0, exe, __import__("time").monotonic()))
+win.toast.hide_note()
+win.isActiveWindow = lambda: False          # type: ignore[method-assign]
+win.slow_tick()
+check(not win.toast.isVisible() and len(rx_autonote._queue) == 1, "behind a game: nothing shown, the note kept")
+del win.isActiveWindow
+win.slow_tick()
+check(win.toast.isVisible() and win.toast.tag == f"switch:0:{exe}", "back in front: the kept note is shown")
+
+# ---------- the section rail counts the changes of each section ----------
+win.open_panel("edit")
+win.ed.set_slot(0)
+win.ed.select(S.profile_key(0))
+win.ed.set_button("square", "triangle")
+win.on_edit()
+pump()
+by = win.ed.change_counts()
+check(sum(by.values()) == len(win.ed.changes()), f"counts add up to the list of changes: {by}")
+check(win.rail.counts[4] == len(win.ed.changes()) and win.rail.counts[0] == by["part"], "the rail shows the counts")
+win.rail.picked.emit(2)
+pump(250)
+check(win.tabs.currentWidget() is win.gyro_page and win.rail.current == 2, "a click on the rail changes the page")
+check(not win.tabs.tabBar().isVisible(), "the old tab pills are hidden")
+check(win.rail.grab().width() > 0, "the rail paints")
+
+# ---------- the pad details live in the Diagnostics ----------
+win.show_diag(False)
+win.diag_btn.setChecked(False)
+win.select_pad(0)
+win._tile_clicked(0)
+pump()
+check(win.diag_btn.isChecked() and win.main_stack.currentIndex() == 1, "a click on the selected tile opens the Diagnostics")
+check(win.details_stack.isVisibleTo(win.diag_page) and win.details_stack.currentIndex() == 0, "the pad's card is in them")
+win._tile_clicked(0)
+pump()
+check(not win.diag_btn.isChecked() and win.main_stack.currentIndex() == 0, "another click closes them")
+check(win.right_stack.count() == 2, "the side panel has only the editor and the Test view")
+print("PROFILE UX GUI OK")

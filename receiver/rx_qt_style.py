@@ -88,6 +88,7 @@ QFrame#card[selected="true"] {{ border: 1px solid {ACCENT}; background: {CARD_HI
 QFrame#card[low="true"] {{ border: 1px solid {BAD}; }}
 QFrame#card[off="true"] {{ background: transparent; border: 1px dashed {BORDER}; }}
 QFrame#row {{ background: {TRACK}; border-radius: {p(T.PC.r_row)}; }}
+QFrame#metric {{ background: {TRACK}; border-radius: {p(T.PC.r_row)}; }}
 QFrame#row QComboBox {{ background: {BG}; border-color: {BG}; }}
 QFrame#row QComboBox:hover, QFrame#row QComboBox:focus {{ border-color: {ACCENT}; }}
 QLabel[box="true"] {{ border: 1px solid {WARN}; background: {T.WARN_BG}; border-radius: {p(T.PC.r_row)}; padding: {p(8)} {p(10)}; }}

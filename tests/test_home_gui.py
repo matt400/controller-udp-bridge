@@ -58,7 +58,7 @@ check(win.strip.empty.isVisible() and not any(t.isVisible() for t in win.strip.t
 connect(4)
 tiles = [t for t in win.strip.tiles if t.isVisible()]
 check(len(tiles) == 4 and not win.strip.empty.isVisible(), "four pads: four tiles")
-check(win.strip.height() == px(T.PC.pad_strip), "the strip height is the token (58 px)")
+check(win.strip.height() == px(T.PC.pad_strip), "the strip height is the token")
 check(not any(t.compact for t in tiles), "four pads get full tiles")
 check(win.side.width() == px(T.PC.side), "the rail is as wide as the token (60 px)")
 check(all(t.data.online for t in tiles), "a connected pad's tile is online")
@@ -76,20 +76,24 @@ check(tiles[7].geometry().right() <= win.strip.width() + 1 and win.strip.offset 
 win.resize(1280, 720)
 pump(120)
 
-# ---------- a click selects, a second click opens the details ----------
+# ---------- a click selects, a second click opens the pad's details (the Diagnostics) ----------
 connect(4)
 win.select_pad(0)
 tiles[1].clicked.emit(1)
 pump()
 check(win.ed.slot == 1 and tiles[1].selected and not tiles[0].selected, "a click on a tile selects that pad")
-check(win.panel_page is None and not win.right_col.isVisible(), "selecting another pad does not open a panel")
+check(win.panel_page is None and not win.right_col.isVisible() and not win.diag_btn.isChecked(), "selecting another pad opens nothing")
 tiles[1].clicked.emit(1)
 pump(400)
-check(win.panel_page == "details" and win.right_col.isVisible() and win.right_col.width() == px(T.PC.panel), "a click on the chosen tile opens the 380 px details")
-check(win.details_stack.currentIndex() == 1 and win.cards[1].isVisible(), "the details show the card of the chosen pad")
-tiles[1].clicked.emit(1)
+check(win.diag_btn.isChecked() and win.main_stack.currentIndex() == 1, "a click on the chosen tile opens the Diagnostics")
+check(win.details_stack.currentIndex() == 1 and win.cards[1].isVisibleTo(win.diag_page), "the details show the card of the chosen pad")
+tiles[2].clicked.emit(2)
 pump()
-check(win.panel_page is None and not win.right_col.isVisible(), "a third click closes the details")
+check(win.diag_btn.isChecked() and win.ed.slot == 2 and win.details_stack.currentIndex() == 2, "another tile changes the pad shown there")
+tiles[2].clicked.emit(2)
+pump()
+check(not win.diag_btn.isChecked() and win.main_stack.currentIndex() == 0, "a click on the shown pad closes the Diagnostics")
+win.select_pad(0)
 
 # ---------- remap chips: one per link, with the arrow's colour ----------
 win.select_pad(0)

@@ -246,7 +246,9 @@ else:
     page.on.setChecked(True); page.sl["deadzone"].set(5); page.sl["deadzone"]._moved(0)
     page.target.set_data("right"); page.target.changed.emit("right")
     check(got and got[-1].target == "right" and got[-1].enabled and got[-1].deadzone == 5.0, "window: switches and sliders emit Config")
-    check(not page.any_open() and all(not c.is_open() for c in page.cats), "every tilt category starts collapsed")
+    check(page.any_open() and all(c.is_open() for c in page.cats), "every tilt category starts expanded")
+    for c in page.cats:
+        c.set_open(False)
     from PySide6.QtWidgets import QWidget
     from rx_qt_gstick import TiltPreview
     host = QWidget(); host.resize(600, 400); host.show(); pv = TiltPreview(host)
