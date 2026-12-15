@@ -33,6 +33,7 @@ for i, mac in enumerate(("a0:5a:5c:8e:12:41", "a0:5a:5c:3b:77:c2")):
     feed(T_IDENT, i, mac.encode())
     S.alive[i] = True
     state(i, batt=80)
+rx_qt.WARM_DELAY_MS = 3_600_000       # no settings form built in the background: it would stall the timed steps below
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
 win.resize(1280, 720)
 win.show()

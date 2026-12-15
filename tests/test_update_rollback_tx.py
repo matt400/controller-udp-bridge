@@ -3,7 +3,7 @@ ping loop going (or died at an earlier start) is reset to the previous commit an
 rollback; sender/service/rollback.py (the systemd OnFailure unit) does the same from outside and agrees with gitupdate on
 the note's format.
     python3 tests/test_update_rollback_tx.py sender"""
-import os, subprocess, sys, tempfile, time
+import os, subprocess, sys, tempfile
 TX = os.path.abspath(sys.argv[1])
 sys.path.insert(0, TX)
 sys.path.insert(1, TX + "/../common")
@@ -13,7 +13,7 @@ import sender_config; sender_config.init(["127.0.0.1"])
 import gitupdate as G
 import rollback as RB
 import sender_update as U
-from chk import check, fails
+from chk import check, fails, wait_for
 from proto import UPD_FAILED
 
 ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
@@ -40,7 +40,7 @@ check((RB.STATE, RB.PROBATION, RB.ROLLED_BACK) == (G.UPDATE_STATE, G.PROBATION, 
       "rollback.py and gitupdate share the note's path and states")
 execs = []
 U._exec = lambda exe, argv: execs.append(argv)
-G.PROBATION_S, G.HEALTHY_S = 0.4, 0.1
+G.PROBATION_S = G.HEALTHY_S = 60.0         # no timer fires on its own; a section that needs one shortens it
 
 # ---------- healthy: the ping loop runs for HEALTHY_S ----------
 work, old, new = repo()
@@ -50,17 +50,20 @@ U.check_probation()
 check(U._probation_t is not None and G.update_state(work)["boots"] == 1, "the first start of the new code: on probation, counted")
 U.note_alive()
 check(G.update_state(work).get("state") == G.PROBATION, "not healthy before HEALTHY_S")
-time.sleep(0.15)
+G.HEALTHY_S = 0.0
 U.note_alive()
 check(U._probation_t is None and G.update_state(work) == {} and git(work, "rev-parse", "HEAD") == new,
       "healthy after HEALTHY_S of the ping loop: the note is gone, the new code stays")
-time.sleep(0.4)
+check(U._watchdog.finished.is_set(), "a healthy start cancels the watchdog")
+U._probation_expired()                                     # it fired just before it was cancelled
 check(not execs, "the watchdog of a healthy start does nothing")
 
 # ---------- a hang: no ping loop within PROBATION_S ----------
+G.PROBATION_S = 0.05
 G.begin_probation(work, old, new)
 U.check_probation()
-time.sleep(0.6)
+wait_for(lambda: execs, 30)                                # the re-execution is the last step, after several git calls
+G.PROBATION_S = 60.0
 st = G.update_state(work)
 check(git(work, "rev-parse", "HEAD") == old and st.get("state") == G.ROLLED_BACK and st.get("failed") == new and execs,
       "the watchdog: reset to the previous commit, a rollback note, the previous version re-executed")

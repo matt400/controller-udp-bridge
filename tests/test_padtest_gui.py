@@ -30,7 +30,10 @@ def activate(w):
     pump()
 
 
-cmds = lambda: [BODY[T_CMD].unpack_from(pkt, 4) for t, _i, _sq, pkt in sent if t == T_CMD]
+def cmds(kind):
+    """The commands of one kind sent so far (the panel repeats its calibration query on its own while a test runs)."""
+    return [c for c in (BODY[T_CMD].unpack_from(pkt, 4) for t, _i, _sq, pkt in sent if t == T_CMD) if c[0] == kind]
+
 
 feed(T_IDENT, 0, A.encode()); state(0)
 S.sender_info[0] = (proto.SENDER_VERSION, RUMBLE_HIDRAW, 0)
@@ -44,7 +47,7 @@ sent.clear()
 win.seg.buttons["test"].click(); pump()
 assert win.view == "test" and win.right_stack.currentIndex() == 1 and win.pad.test
 assert S.states[0].blocked and not S.states[1].blocked, "only the tested pad locked"
-assert cmds() == [(CMD_GYRO_CAL, 0)] * 3, f"entering the test asks the sender for the calibration state: {cmds()}"
+assert cmds(CMD_GYRO_CAL)[:3] == [(CMD_GYRO_CAL, 0)] * 3, f"entering the test asks the sender for the calibration state: {cmds(CMD_GYRO_CAL)}"
 assert "na żywo" in win.test_hint.text()
 panel.block.setChecked(False); pump()
 assert not S.states[0].blocked
@@ -100,13 +103,13 @@ ok("live: buttons and triggers (values) on the drawing, 2 fingers and the touchp
 # ---------- drift: measurement -> proposal -> "Zastosuj" (apply) ----------
 sent.clear()
 QTest.mouseClick(panel.measure, Qt.MouseButton.LeftButton); pump()
-assert panel.run is not None and not panel.measure.isEnabled() and cmds() == [(CMD_RAW_STICKS, D.RAW_S)] * 3
+assert panel.run is not None and not panel.measure.isEnabled() and cmds(CMD_RAW_STICKS) == [(CMD_RAW_STICKS, D.RAW_S)] * 3
 t0 = panel.run.t0
 panel._drift_tick(t0 + D.SETTLE_S)
 for lx in (132, 126, 133):
     state(0, sticks=(lx, 128, 128, 129))
 panel._drift_tick(t0 + D.SETTLE_S + D.MEASURE_S); panel.refresh(); pump()
-assert panel.run is None and panel.result is not None and cmds()[-1] == (CMD_RAW_STICKS, 0)
+assert panel.run is None and panel.result is not None and cmds(CMD_RAW_STICKS)[-1] == (CMD_RAW_STICKS, 0)
 assert "3.9%" in panel.drift_res.text() and "→" in panel.drift_res.text() and panel.apply.isEnabled(), panel.drift_res.text()
 assert panel.scope.peak["left"] == panel.result.left.peak
 QTest.mouseClick(panel.apply, Qt.MouseButton.LeftButton); pump()
@@ -128,7 +131,7 @@ feed(T_CALRES, 0, 3, 0, 0, 0, 0, 512, 0, -256, 0)
 panel.refresh()
 assert "Brak zapisanej" in panel.cal_text.text() and "+0.50" in panel.cal_text.text(), panel.cal_text.text()
 QTest.mouseClick(panel.cal_btn, Qt.MouseButton.LeftButton); pump()
-assert cmds() == [(CMD_GYRO_CAL, 3)] * 3 and not panel.cal_btn.isEnabled() and "nie ruszaj" in panel.cal_text.text()
+assert cmds(CMD_GYRO_CAL).count((CMD_GYRO_CAL, 3)) == 3 and not panel.cal_btn.isEnabled() and "nie ruszaj" in panel.cal_text.text()
 feed(T_CALRES, 0, CAL_RUNNING, 0, 0, 0, 0, 512, 0, -256, 0)
 panel._cal_tick(time.monotonic()); panel.refresh()
 assert panel.cal_t0 is not None, "'in progress' is not a result yet"

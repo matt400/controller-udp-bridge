@@ -771,7 +771,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def hideEvent(self, e: QHideEvent) -> None:
         """On hiding: stop a pad button capture, the HIDMaestro status timer, the Sender tab's refresh and a running pairing."""
         super().hideEvent(e)
-        if not isValid(self._hm_timer):       # the page hides while the window is being destroyed: its children are gone
+        # nothing runs yet in a form still being built in the background (the main window was minimised right after startup), and
+        # a page that hides while the window is being destroyed has no children left
+        if not isValid(self._cap_timer) or not self.built():
             return
         if self._cap_timer.isActive():
             self._stop_capture()

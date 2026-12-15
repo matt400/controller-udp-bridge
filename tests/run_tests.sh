@@ -5,6 +5,7 @@
 set -u
 cd "$(dirname "$0")/.."
 T=tests; RX=receiver; TX=sender; CM=common
+export PYTHONUNBUFFERED=1      # a failing test prints its last lines: the traceback must come after the output before it, not above it
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"      # the window tests need no display
 export PATH="$PWD/$T/fakebin:$PATH"
 fail=0

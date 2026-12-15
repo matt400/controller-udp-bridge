@@ -20,6 +20,7 @@ rx_console.ctl = ctl = Console(ConsoleConfig())
 F.pulse = lambda i, kind: None
 feed(T_IDENT, 0, A.encode()); feed(T_IDENT, 1, B.encode()); state(0); state(1)
 
+rx_qt.WARM_DELAY_MS = 3_600_000       # no settings form built in the background: it would stall the timed steps below
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 760); win.show(); pump(150)
 os.makedirs(os.path.join(os.path.dirname(__file__)), exist_ok=True)
 win.grab().save(os.path.join(os.path.dirname(__file__), "gui_master.png"))
