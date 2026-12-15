@@ -425,24 +425,36 @@ def on_event(i: int, data: bytes) -> ev.Event | None:
 
 
 def check_stale(now: float) -> None:
-    """Silence from the sender: first a state reset (stale_s), then unplugging the virtual pad (unplug_s)."""
+    """Silence from the sender: first a state reset (stale_s), then unplugging the virtual pad (unplug_s).
+
+    Each slot is checked on its own: a failure while cleaning one slot (log, swap, a module's reset) is reported and must
+    not leave the slots after it holding their last buttons and stick positions.
+    """
     for i in range(C.NUM_PADS):
-        silent = now - S.last_seen[i]
-        if S.alive[i] and silent > C.STALE_S:
-            print(f"Controller {i}: no data for {C.STALE_S}s - state reset")
-            ev.warn(_("{pad}: przerwa w sygnale ponad {s} s").format(pad=ev.pad_name(i), s=f"{C.STALE_S:g}"))
-            rx_padin.clear_slot(i)
-        if S.want[i].is_set() and silent > C.UNPLUG_S:
-            print(f"Controller {i}: no data for {C.UNPLUG_S}s - unplugging the virtual pad")
-            ev.warn(_("{pad}: brak sygnału przez {s} s - odłączony").format(pad=ev.pad_name(i), s=f"{C.UNPLUG_S:g}"))
-            rx_swap.end(_("pad się rozłączył"))
-            S.want[i].clear()
-            S.connected_at[i] = None
-            S.slots_touched()
-            S.wake[i].set()
-            # like after a bye packet: the next pad in this slot (maybe another) must send its identifier - otherwise it
-            # would get the previous one's profile, and if that was the master, it would switch on the console mode and the master's rights
-            rx_padin.clear_slot(i, forget_id=True)
+        try:
+            _check_slot_stale(i, now)
+        except Exception as e:  # noqa: BLE001 - see above
+            _handle_error(e, now)
+
+
+def _check_slot_stale(i: int, now: float) -> None:
+    """The silence checks of one slot (see check_stale)."""
+    silent = now - S.last_seen[i]
+    if S.alive[i] and silent > C.STALE_S:
+        print(f"Controller {i}: no data for {C.STALE_S}s - state reset")
+        ev.warn(_("{pad}: przerwa w sygnale ponad {s} s").format(pad=ev.pad_name(i), s=f"{C.STALE_S:g}"))
+        rx_padin.clear_slot(i)
+    if S.want[i].is_set() and silent > C.UNPLUG_S:
+        print(f"Controller {i}: no data for {C.UNPLUG_S}s - unplugging the virtual pad")
+        ev.warn(_("{pad}: brak sygnału przez {s} s - odłączony").format(pad=ev.pad_name(i), s=f"{C.UNPLUG_S:g}"))
+        rx_swap.end(_("pad się rozłączył"))
+        S.want[i].clear()
+        S.connected_at[i] = None
+        S.slots_touched()
+        S.wake[i].set()
+        # like after a bye packet: the next pad in this slot (maybe another) must send its identifier - otherwise it
+        # would get the previous one's profile, and if that was the master, it would switch on the console mode and the master's rights
+        rx_padin.clear_slot(i, forget_id=True)
 
 
 def check_key(now: float) -> None:

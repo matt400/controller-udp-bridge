@@ -202,6 +202,24 @@ def _mark_alive(i: int, now: float) -> None:
         rx_console.pad_connected(i)       # the master pad with an already known id -> auto-ON of the console mode
 
 
+def _buttons_changed(i: int, dig: tuple[int, ...], inputs: tuple[int, int, int, int, int], blocked: bool) -> tuple[bool, Exception | None]:
+    """Run the button-change side effects (shortcuts, master, console mode) when `dig` differs from the slot's last one.
+
+    Returns (the change ended the Test view, the exception a side effect raised or None). The exception is handed back, not
+    raised: S.last_v is already set, so the sender's repeats of this very state are dropped as "unchanged", and a release
+    whose shortcut handling failed would otherwise never reach the pad (a stuck button). The caller raises it after the state
+    went out.
+    """
+    if dig == _digital[i]:
+        return False, None
+    first = _digital[i] is None         # not on every gyro and stick sample (250 Hz)
+    _digital[i] = dig
+    try:
+        return _on_buttons(i, *inputs, blocked, first), None
+    except Exception as e:  # noqa: BLE001 - see above
+        return False, e
+
+
 def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     """A state / state2 packet (the hot path, up to ~1 kHz per pad): sticks, triggers, buttons, battery and motion.
 
@@ -234,11 +252,9 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     pressed = (lat is not None and measured and _pressed[i] is not None   # the first state after connecting
                and btn != _pressed[i])                                       # is not a press
     _pressed[i] = btn
-    if dig != _digital[i]:              # shortcuts / master / console mode only on a button change,
-        first = _digital[i] is None     # not on every gyro and stick sample (250 Hz)
-        _digital[i] = dig
-        if _on_buttons(i, mask, hx, hy, lt, rt, blocked, first):
-            blocked = False
+    unblocked, side_effect_error = _buttons_changed(i, dig, (mask, hx, hy, lt, rt), blocked)
+    if unblocked:
+        blocked = False
     with S.lock:
         s = S.states[i]
         s.raw = (mask, hx, hy, lt, rt)
@@ -260,6 +276,8 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> None:
     S.notify(i)
     if gyro:
         S.gyro_wake.set()
+    if side_effect_error is not None:
+        raise side_effect_error         # reported by the network loop (rate limited), after the state went out
 
 
 def _on_buttons(i: int, mask: int, hx: int, hy: int, lt: int, rt: int, blocked: bool, first: bool = False) -> bool:
