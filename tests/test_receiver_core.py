@@ -193,9 +193,9 @@ ok("PC colour (Steam) outside a game skipped - own colour; in a game the game co
 import rx_report, rx_dsu
 state(0, mask=BIT[304]); rep = rx_report.build_report(S.states[0], 1, False); assert len(rep) == 63 and rep[4] & 0x20
 pkt = rx_dsu.build_data_packet(0, S.states[0], 1); assert len(pkt) == 100 and pkt[37] == 0x40
-S.states[0].touch = ((1, 3, 1919, 1079), (0, 0, 0, 0)); S.mouse_mode[0] = False
+S.states[0].touch = ((1, 3, 1919, 1079), (1, 4, 960, 540)); S.mouse_mode[0] = False
 pkt = rx_dsu.build_data_packet(0, S.states[0], 2)
-assert rx_dsu.DSU_TOUCH.unpack_from(pkt, len(pkt) - 80 + 36)[:4] == (1, 3, 1919, rx_report.DS4_TOUCH_MAX_Y), pkt.hex()
+assert rx_dsu.DSU_TOUCH.unpack_from(pkt, len(pkt) - 80 + 36) == (1, 3, 1919, rx_report.DS4_TOUCH_MAX_Y, 1, 4, 960, 471), pkt.hex()
 S.states[0].touch = ((0, 0, 0, 0), (0, 0, 0, 0))
 ok("DS4 / DSU report; DSU gets the touch in the DS4 scale")
 import socket as _socket
