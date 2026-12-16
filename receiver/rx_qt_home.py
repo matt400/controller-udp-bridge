@@ -522,6 +522,15 @@ class SidePanel(QFrame):
         self.slide.valueChanged.connect(self._slid)
         self.hide()
 
+    def _stop_slide(self) -> None:
+        """Stop a running slide and put the content back in its place.
+
+        A slide that is cut short (the panel closed or disabled in the middle of it) would otherwise leave the left margin at
+        whatever frame it reached, and the whole content would stay shifted to the right until the next opening.
+        """
+        self.slide.stop()
+        self.lay.setContentsMargins(0, 0, 0, 0)
+
     def _slid(self, v: float) -> None:
         """One frame of the slide: the panel's content is short on the left and grows into its place (smoothstep)."""
         self.lay.setContentsMargins(px(SLIDE_PX * (1.0 - smooth(v))), 0, 0, 0)
@@ -541,12 +550,11 @@ class SidePanel(QFrame):
         if opening and self._animate():
             self.slide.start()
         else:
-            self.slide.stop()
-            self.lay.setContentsMargins(0, 0, 0, 0)
+            self._stop_slide()
 
     def close_panel(self) -> None:
         """Close the panel at once."""
-        self.slide.stop()
+        self._stop_slide()
         self.page = None
         self.hide()
         self.placed.emit()
@@ -555,7 +563,7 @@ class SidePanel(QFrame):
         """Hidden / disabled: a running slide stops."""
         super().changeEvent(e)
         if e.type() == QEvent.Type.EnabledChange and not self.isEnabled():
-            self.slide.stop()
+            self._stop_slide()
 
 
 class WorkArea(QWidget):
