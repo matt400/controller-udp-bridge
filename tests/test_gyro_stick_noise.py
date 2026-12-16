@@ -29,6 +29,8 @@ check(abs(a - b) < 0.01, f"no step at the edge of the fade band ({a:.3f} vs {b:.
 # without an anti-deadzone nothing changed
 x, _y = gyro_stick(128, 128, (15.0, 0.0), {**g, "anti": 0.0})
 check(x == 128 + round(0.1 * 127), f"plain gyro stick unchanged ({x})")
+x, _y = gyro_stick(128, 128, (15.0, 0.0), {**g, "anti": 0.0, "sens": 2.0})
+check(x == 128 + round(0.2 * 127), f"twice the sensitivity: twice the deflection ({x})")
 
 # tilt stick: full scale both ways, the same bytes as a physical stick
 check(G.to_u8(-1.0) == 0 and G.to_u8(1.0) == 255 and G.to_u8(0.0) == 128, "tilt stick: -1 -> 0, +1 -> 255, 0 -> 128")

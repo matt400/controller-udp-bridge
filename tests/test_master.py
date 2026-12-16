@@ -80,13 +80,17 @@ rx_console._display = lambda mode: calls.append(mode)
 rx_console._audio = rx_console._toast = lambda *a: None
 c = Console(ConsoleConfig(toggle_button="r2", auto_on_master=False)); c.start(); rx_console.ctl = c
 wait_for(lambda: calls); calls.clear(); pulses.clear()
-for _i in (1, 1):
-    state(1, rt=255); clock.advance(0.03); state(1); clock.advance(0.03)
-clock.advance(0.3)
-check(not c.on and (1, "denied") in pulses, f"pad 1 (not master): double R2 switches nothing, a red flash: {pulses}")
+def double_r2(i):
+    for _ in range(2):
+        state(i, rt=255); clock.advance(0.03); state(i); clock.advance(0.03)
 import rx_events
-check(sum("tylko pad master" in e.text or "master pad only" in e.text for e in rx_events.since(0)) == 1,
-      "not master: the refusal is in the window log (once, despite two clicks close together)")
+def refusals():
+    return sum("tylko pad master" in e.text or "master pad only" in e.text for e in rx_events.since(0))
+double_r2(1); double_r2(1)
+check(not c.on and pulses == [(1, "denied")] * 2, f"pad 1 (not master): double R2 switches nothing, a red flash each time: {pulses}")
+check(refusals() == 1, "not master: the refusal is in the window log (once, despite two refusals close together)")
+clock.advance(rx_master.DENIED_LOG_GAP_S); double_r2(1)
+check(refusals() == 2, "a refusal after the gap is logged again")
 state(0, rt=255); clock.advance(0.03); state(0); clock.advance(0.03); state(0, rt=255); clock.advance(0.03); state(0)
 check(wait_for(lambda: c.on), "master: double R2 switches console mode")
 c.close(restart=True); rx_console.ctl = None
@@ -109,6 +113,21 @@ settings(pad=A, only_master=("console",))
 state(1, mask=BIT[PS]); clock.advance(0.02); state(1)
 check(wait_for(lambda: S.states[1].mask & BIT[PS], 0.5), "PS not restricted -> works on every pad")
 clock.advance(0.2)
+settings(pad=A, only_master=("ps_hold", "profile", "sens", "vpad"))
+pad1 = S.profile_key(1)
+store.save(pad1 + "@g.exe", {}); S.reload_profile(1); rxenv.calls.clear(); pulses.clear()
+before = (M.sens[1], S.active[1], S.vpad_kind[1])
+for S.mouse_mode[1], hat in ((True, (0, -1)), (False, (0, -1)), (False, (1, 0))):     # sensitivity, virtual pad kind, profile
+    state(1, mask=BIT[PS]); state(1, mask=BIT[PS], hat=hat); state(1)
+state(1, mask=BIT[PS]); clock.advance(C.PS_HOLD_S + 0.1); state(1)
+check((M.sens[1], S.active[1], S.vpad_kind[1]) == before and not rxenv.calls and pulses == [(1, "denied")] * 4,
+      f"not master: PS + D-pad and a long PS do nothing, each with a red flash: {pulses} {rxenv.calls}")
+store.delete(pad1 + "@g.exe"); clock.advance(0.2)
+settings(pad=A, only_master=("ps_game",))
+C.PS_MODIFIER = False                            # PS goes to the game directly, so the restriction has to filter it
+state(0, mask=BIT[PS]); state(1, mask=BIT[PS])
+check(S.states[0].mask & BIT[PS] and not S.states[1].mask & BIT[PS], "shortcuts off: PS still reaches the game from the master only")
+state(0); state(1); C.PS_MODIFIER = True
 ok("enforcement: console mode, PS to the game, PS + Share, PS + touchpad")
 
 # ---------- PS + button actions ----------
@@ -118,9 +137,10 @@ rxenv.calls.clear(); actions.clear()
 state(0, mask=BIT[PS]); state(0, mask=BIT[PS] | BIT[OPT])
 check(wait_for(lambda: ("k", W.VK_ESCAPE) in rxenv.calls), "PS + Options -> Esc (pause)")
 check(not S.states[0].mask & BIT[OPT], "Options from the combo does not reach the game")
-state(0, mask=BIT[OPT]); clock.advance(0.2)
-check(not S.states[0].mask & BIT[OPT], "PS released, a held Options stays blocked until released")
+state(0, mask=BIT[OPT])                          # checked at once: a wrong PS pulse would end by itself after TAP_S
 check(not S.states[0].mask & BIT[PS], "PS used in a combo does not reach the game on release")
+clock.advance(0.2)
+check(not S.states[0].mask & BIT[OPT], "PS released, a held Options stays blocked until released")
 state(0); state(0, mask=BIT[OPT])
 check(S.states[0].mask & BIT[OPT], "after release Options works normally again")
 state(0)
@@ -128,7 +148,9 @@ state(0)
 S.game = "ittakestwo.exe"
 state(0, mask=BIT[PS]); state(0, mask=BIT[PS] | BIT[TRI]); clock.advance(0.05); state(0, mask=BIT[PS]); clock.advance(0.3)
 check("close" not in actions, "closing the game: released too early -> nothing")
-state(0, mask=BIT[PS] | BIT[TRI]); clock.advance(0.2)
+state(0, mask=BIT[PS] | BIT[TRI]); clock.advance(rx_master.HOLD_S - 0.01)
+check("close" not in actions, "closing the game: not before HOLD_S")
+clock.advance(0.02)
 check("close" in actions, "closing the game: held -> WM_CLOSE")
 state(0)
 S.game = "explorer.exe"; actions.clear()
@@ -143,7 +165,10 @@ rx_console.power_off = lambda why: actions.append(("console off", why)) or True
 state(0, mask=BIT[PS]); state(0, mask=BIT[PS] | BIT[CROSS]); clock.advance(0.2)
 check("shutdown" in actions, "master: PS + cross held -> PC shutdown")
 check(actions[-2:] == [("console off", "wyłączanie komputera"), "shutdown"], f"console mode OFF first, then the shutdown: {actions}")
-state(0)
+state(0); actions.clear()
+settings(pad=A, actions={"pause": "", "close_game": "", "sleep": "circle", "shutdown": "cross"})
+state(0, mask=BIT[PS]); state(0, mask=BIT[PS] | BIT[305]); clock.advance(0.2); state(0)
+check(actions == [("console off", "usypianie komputera"), "sleep"], f"PS + circle held -> console mode OFF, then sleep (not a shutdown): {actions}")
 ok("master actions: pause, closing the game with a hold, shutdown; combo buttons do not reach the game")
 
 # ---------- master takeover: PS + R3 ----------
@@ -163,9 +188,15 @@ clock.advance(0.25)
 check((0, "master") in pulses and rx_settings.cur.master.pad == A, "the master's own PS + R3: a gold flash, no change")
 state(0); pulses.clear()
 S.alive[0] = False; S.want[0].clear()            # master A is away (lost, flat battery)
+state(1, mask=BIT[PS]); state(1, mask=BIT[PS] | BIT[R3]); clock.advance(0.1)
+S.alive[0] = True; clock.advance(0.2); S.alive[0] = False
+check(rx_settings.cur.master.pad == A and (1, "denied") in pulses, "the master comes back during the hold: the claim is refused")
+state(1); pulses.clear()
 state(1, mask=BIT[PS]); state(1, mask=BIT[PS] | BIT[R3])
 check(not S.states[1].mask & BIT[R3], "R3 from the combo does not reach the game")
-clock.advance(0.25)
+clock.advance(rx_master.CLAIM_S - 0.01)
+check(rx_settings.cur.master.pad == A, "not before CLAIM_S")
+clock.advance(0.02)
 check(rx_settings.cur.master.pad == B, "master offline: PS + R3 held CLAIM_S -> pad B is the master")
 state(1)
 def _saved_master():
@@ -190,6 +221,7 @@ S.mouse_mode[0] = True; M.reset(0); rxenv.calls.clear()
 feed(T_MOUSE, 0, 50, 0, 0)                       # old motion - outside the rewind window
 clock.advance(0.12)
 feed(T_MOUSE, 0, 3, 1, 0); feed(T_MOUSE, 0, 2, -1, 0)     # finger pressing down right before the click
+check(len(M.hist[0]) == 2, "moves older than the rewind window are dropped, the list does not grow")
 rxenv.calls.clear()
 feed(T_CLICK, 0, 1)
 moves = [x for x in rxenv.calls if x[0] == "m" and x[1] == M.MOVE]
@@ -201,7 +233,7 @@ check(not rxenv.calls, "motion is skipped during freeze")
 clock.advance(0.11)
 feed(T_MOUSE, 0, 10, 5, 0)
 check(not rxenv.calls, "click held: a small move below the drag threshold does not move the cursor")
-feed(T_MOUSE, 0, 20, 0, 0)
+feed(T_MOUSE, 0, 0, 20, 0)                       # 10 + 5 + 20 = 35: the threshold counts both axes
 check(rxenv.calls and rxenv.calls[-1][:2] == ("m", M.MOVE), f"past the threshold dragging moves the cursor: {rxenv.calls}")
 rxenv.calls.clear()
 feed(T_CLICK, 0, 0)
@@ -210,8 +242,11 @@ check(rxenv.calls == [("m", M.LUP, 0, 0, 0)], f"release: LUP and freeze: {rxenv.
 clock.advance(0.11); rxenv.calls.clear()
 feed(T_MOUSE, 0, 5, 5, 0)
 check(rxenv.calls == [("m", M.MOVE, 5, 5, 0)], "after the freeze a normal move")
+clock.advance(0.2); rxenv.calls.clear()          # the finger rested before the click: that move was deliberate
+feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0)
+check(rxenv.calls == [("m", M.LDOWN, 0, 0, 0), ("m", M.LUP, 0, 0, 0)], f"a move older than the rewind window is not undone: {rxenv.calls}")
 rx_settings.apply(Settings(MouseConfig(sens=1.0, click_freeze_ms=0, click_rewind_ms=0, drag_threshold=0), MasterConfig()))
-M.reset(0); feed(T_MOUSE, 0, 3, 0, 0); clock.advance(0.02); rxenv.calls.clear()
+M.reset(0); feed(T_MOUSE, 0, 3, 0, 0); rxenv.calls.clear()      # the click in the same clock tick (Windows: up to ~16 ms)
 feed(T_CLICK, 0, 1); feed(T_MOUSE, 0, 2, 0, 0); feed(T_CLICK, 0, 0)
 check(rxenv.calls == [("m", M.LDOWN, 0, 0, 0), ("m", M.MOVE, 2, 0, 0), ("m", M.LUP, 0, 0, 0)],
       f"0 = fixes off (the old behaviour): {rxenv.calls}")

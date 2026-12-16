@@ -10,6 +10,7 @@ from chk import ok
 assert SH.shape_stick(200, 50, {}) == (200, 50)
 t = SH.normalize_tuning({"left": {"dz": 0.1}})["left"]
 assert SH.shape_stick(128 + 10, 128, t) == (128, 128)                 # w strefie martwej
+assert SH.shape_stick(128 + 12, 128 + 12, t) != (128, 128), "the dead zone is a circle: each axis is inside it, the deflection is not"
 assert SH.shape_stick(255, 128, t) == (255, 128) and SH.shape_stick(0, 128, t) == (0, 128)
 x, _ = SH.shape_stick(128 + 64, 128, t)                               # 50% -> (0.5-0.1)/0.9 = 44%
 assert abs(SH.unit(x) - 0.444) < 0.01, x
@@ -17,6 +18,7 @@ tc = SH.normalize_tuning({"right": {"curve": 2.0}})["right"]
 assert abs(SH.unit(SH.shape_stick(128 + 64, 128, tc)[0]) - 0.25) < 0.01
 ta = SH.normalize_tuning({"right": {"anti": 0.2}})["right"]
 assert abs(SH.unit(SH.shape_stick(129, 128, ta)[0]) - 0.2) < 0.02     # minimal deflection -> 20%
+assert abs(SH.unit(SH.shape_stick(128 + 64, 128, ta)[0]) - 0.6) < 0.01   # 50% -> 20% + 50% of the remaining 80%
 to = SH.normalize_tuning({"left": {"outer": 0.8}})["left"]
 assert SH.shape_stick(128 + 104, 128, to)[0] == 255                    # 82% -> full
 assert SH.normalize_tuning({"left": {"dz": 0.5, "outer": 0.5}})["left"]["outer"] == 0.55
@@ -44,6 +46,7 @@ assert base + "@game.exe" in data["profiles"] and data["version"] == 3
 store2 = rx_buttons.RemapStore(C.REMAP_PATH)
 assert store2.keys_for(base) == [base, base + "@game.exe"]
 store.delete(base + "@game.exe"); assert store.keys_for(base) == [base]
+assert list(json.load(open(C.REMAP_PATH))["profiles"]) == [base], "a deleted profile leaves the file too"
 ok("profiles: old format, tuning+gyro, game profiles (write, read, removal)")
 
 # ---------- profile choice by game and by hand ----------
@@ -95,13 +98,20 @@ state(0, mask=PS); state(0, mask=PS, hat=(0, -1)); clock.advance(0.05)
 assert M.sens[0] > s0 and S.states[0].hy == 0, "the d-pad in a shortcut does not reach the game"
 state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(0, 1)); clock.advance(0.05)
 assert abs(M.sens[0] - s0) < 1e-3
-store.save(base + "@g2.exe", {}); state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(1, 0)); clock.advance(0.05)
-assert S.active[0] == base + "@g2.exe"
-state(0, mask=0); state(0, hat=(1, 0)); assert S.states[0].hx == 1, "the d-pad works normally after release"
+store.save(base + "@g2.exe", {}); store.save(base + "@g3.exe", {})      # three profiles: with two, next and previous are the same one
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(1, 0)); clock.advance(0.05)
+assert S.active[0] == base + "@g2.exe", "right: the next profile"
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(-1, 0)); clock.advance(0.05)
+assert S.active[0] == base, "left: the previous one"
+state(0, mask=PS, hat=(0, 0)); state(0, mask=0)
+assert not S.states[0].mask & PS, "PS used with the d-pad gives no pulse on release"
+state(0, hat=(1, 0)); assert S.states[0].hx == 1, "the d-pad works normally after release"
 state(0)
 # long PS = Game Bar
-calls.clear(); state(0, mask=PS); clock.advance(C.PS_HOLD_S + 0.15); state(0, mask=0); clock.advance(0.12)
-assert ("k", 0x5B, 0x47) in calls and not any(S.states[0].mask & PS for _ in [0])
+calls.clear(); state(0, mask=PS); clock.advance(C.PS_HOLD_S - 0.01)
+assert not calls, "just before ps_hold_s nothing happens yet"
+clock.advance(0.02); state(0, mask=0)
+assert ("k", 0x5B, 0x47) in calls and not S.states[0].mask & PS, "Game Bar, and no PS pulse on release"
 # PS + touchpad click: mode change, no PS pulse
 mm = S.mouse_mode[0]
 state(0, mask=PS); feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0); state(0, mask=0); clock.advance(0.02)
@@ -118,14 +128,23 @@ state(0, mask=BIT[311], gyro=(0, -1024 * 75, 0))                       # with R1
 assert 185 < S.states[0].rx < 196 and S.states[0].gyro_on, S.states[0].rx
 state(0, mask=BIT[311], gyro=(0, -1024 * 75, 0), sticks=(128, 128, 255, 128))
 assert S.states[0].rx == 255, "the sum with the stick limited to the circle"
-store.save(base, {"gyro": {"mode": "mouse", "sens": 1.0}}); S.reload_profile(0)
+state(0, mask=BIT[311], gyro=(0, -1024 * 75, 0), sticks=(128, 128, 218, 218))   # (0.71, 0.71) + (0.5, 0) = (1.21, 0.71), shortened to 1
+assert abs(SH.unit(S.states[0].rx) - 0.863) < 0.02 and abs(SH.unit(S.states[0].ry) - 0.506) < 0.02, (S.states[0].rx, S.states[0].ry)
+state(0, mask=BIT[311], gyro=(-1024 * 75, 0, 0))
+assert S.states[0].rx == 128 and 185 < S.states[0].ry < 196, ("pitch drives the vertical axis", S.states[0].ry)
+for inv, gyro_ in (("inv_x", (0, -1024 * 75, 0)), ("inv_y", (-1024 * 75, 0, 0))):
+    store.save(base, {"gyro": {"mode": "stick", "sens": 1.0, inv: True}}); S.reload_profile(0); state(0); state(0, gyro=gyro_)
+    assert 60 < min(S.states[0].rx, S.states[0].ry) < 71 and max(S.states[0].rx, S.states[0].ry) == 128, (inv, S.states[0].rx, S.states[0].ry)
+store.save(base, {"gyro": {"mode": "mouse", "hold": "r1", "sens": 1.0}}); S.reload_profile(0)
 import rx_gyro
-calls.clear()
-th = threading.Thread(target=rx_gyro.mouse_thread, daemon=True); th.start()
-state(0, gyro=(0, -1024 * 100, 0))                                     # 100°/s -> 1000 px/s
-time.sleep(0.3); state(0); time.sleep(0.05)
-moved = sum(c[2] for c in calls if c[0] == "m" and c[1] == 1)
-assert 230 < moved < 330, moved                                       # ~0.3 s * 1000 px/s
+state(0); S.gyro_wake.clear(); calls.clear()                           # no R1, no velocity: the thread sleeps until the packet below wakes it
+th = threading.Thread(target=rx_gyro.mouse_thread, daemon=True); th.start(); time.sleep(0.05)
+t0 = time.monotonic()
+state(0, mask=BIT[311], gyro=(-1024 * 50, -1024 * 100, 0))                            # 100°/s yaw, 50°/s pitch -> 1000 px/s right, 500 px/s down
+time.sleep(0.3); state(0); took = time.monotonic() - t0; time.sleep(0.05)
+moved, moved_y = (sum(c[k] for c in calls if c[0] == "m" and c[1] == 1) for k in (2, 3))
+assert 600 * took < moved < 1100 * took, (moved, took)                  # the time really slept: a loaded machine oversleeps
+assert abs(moved_y - moved / 2) < 5, (moved, moved_y)
 n = len(calls); time.sleep(0.1); assert len(calls) == n, "no rotation, the cursor stands still"
 ok(f"gyro: stick with R1 activation, limited to the circle, mouse ({moved} px in 0.3 s)")
 store.save(base, {}); S.reload_profile(0)
