@@ -17,6 +17,8 @@ check(bind_issue() == "", "the sender not known yet: nothing to suggest")
 S.peer = ("127.0.0.1", 40000)
 check(rx_security.sender_facing_ip() == "127.0.0.1" and 'in_bind = "127.0.0.1"' in bind_issue(),
       f"every adapter + a known sender: the address it comes in through is suggested ({bind_issue()!r})")
+S.peer = ("127.0.0.2", 40000)
+check(rx_security.sender_facing_ip() == "127.0.0.1", "it is the PC's own address, not the sender's")
 C.IN_BIND = "127.0.0.1"
 check(bind_issue() == "", "in_bind set: no finding")
 C.IN_BIND, S.peer = "0.0.0.0", ("fe80::1", 40000, 0, 0)

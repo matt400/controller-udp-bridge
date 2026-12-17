@@ -20,10 +20,12 @@ real_replace, real_stdout, real_stderr = os.replace, sys.stdout, sys.stderr
 os.replace = busy
 try:
     handle = rx_config.init(["--config", log_cfg]).log_handle
+    redirected = sys.stdout is handle and sys.stderr is handle
 finally:
     os.replace = real_replace
     sys.stdout, sys.stderr = real_stdout, real_stderr
 check(handle is not None and handle.name == log, "a failed log rotation does not turn file logging off")
+check(redirected, "everything the receiver prints, tracebacks included, goes to the log")
 if handle is not None:
     os.replace = busy
     try:
@@ -31,7 +33,20 @@ if handle is not None:
     finally:
         os.replace = real_replace
     handle.close()
-check(open(log).read().endswith("still logging\n"), "the rotation failed (file in use): the line goes to the same file")
+check(open(log).read().endswith("still logging\n") and not os.path.exists(log + ".1"),
+      "the rotation failed (file in use): the line goes to the same file")
+
+# a log already over the limit (1 MB) moves to .1 on the first line after the start
+handle = rx_config.RotatingLog(log)
+handle.write("after the start\n")
+handle.close()
+check(open(log).read() == "after the start\n" and os.path.getsize(log + ".1") > 1_000_000, "a log over 1 MB from earlier runs is rotated")
+
+# a log file that cannot be opened: the receiver starts without one
+nodir = os.path.join(TMP, "nodir.json")
+with open(nodir, "w") as f:
+    json.dump({"log_file": os.path.join(TMP, "no-such-folder", "rx.log")}, f)
+check(rx_config.init(["--config", nodir]).log_handle is None and sys.stdout is real_stdout, "an unusable log_file: no log, the start goes on")
 
 # rotation while running: past the limit the file moves to .1 and a fresh one starts
 small = os.path.join(TMP, "small.log")
@@ -39,8 +54,10 @@ r = rx_config.RotatingLog(small, limit=100)
 for k in range(30):
     r.write(f"line {k}\n")
 r.close()
-check(os.path.getsize(small) <= 100 + 8 and os.path.exists(small + ".1") and "line 29" in open(small).read(),
+kept = (open(small + ".1").read() + open(small).read()).splitlines()
+check(os.path.getsize(small) <= 100 + 8 and 100 <= os.path.getsize(small + ".1") <= 100 + 8,
       "the log rotates by size while the receiver runs (not only at startup)")
+check(len(kept) > 100 // 8 and kept == [f"line {k}" for k in range(30 - len(kept), 30)], f"the last lines are all there, none lost between the files: {kept}")
 
 # no console (pythonw: the autostart) and no log_file: receiver.log anyway, so a crash loop leaves a trace
 nolog = os.path.join(TMP, "nolog.json")

@@ -183,8 +183,13 @@ def split_command(cmd: str) -> tuple[str, str]:
 
 
 def create_task(exe: str, args: str, elevated: bool = False, name: str = NAME, logon: bool = True) -> tuple[bool, str]:
-    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description)."""
-    script = split_command(args)[0] if args else exe
+    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description).
+
+    The script comes after the interpreter flags. Taking "-E" for it gave the task the current folder of whoever created it,
+    and Task Scheduler does not start a task whose working folder is gone.
+    """
+    bare = strip_py_flags(args)
+    script = split_command(bare)[0] if bare else exe
     return _create_xml(task_xml(exe, args, os.path.dirname(os.path.abspath(script)), user_id(), elevated, logon), name)
 
 

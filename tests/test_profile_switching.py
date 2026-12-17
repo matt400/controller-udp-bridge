@@ -34,6 +34,19 @@ check(P.use(0, base + "@g.exe") and S.active[0] == base + "@g.exe", "choosing a 
 check(not P.use(0, base + "@nope.exe"), "a non-existent profile is rejected")
 foreground("g.exe"); foreground("explorer.exe")
 check(S.active[0] == base, "back to the game / a window change clears the choice from the window")
+P.use(0, base + "@g.exe"); foreground("explorer.exe")
+check(S.active[0] == base + "@g.exe", "the same program still in front: the choice stays")
+foreground(None)
+def unreadable():
+    raise OSError("access denied")
+W.foreground_exe = unreadable; rx_games.poll_once()
+check(S.active[0] == base + "@g.exe" and S.game == "explorer.exe", "the window cannot be read (UAC, the lock screen): nothing changes")
+foreground("msedge.exe")
+C.GAME_PROFILES = False
+foreground("g.exe")
+check(S.active[0] == base, "game_profiles off: the game's profile does not turn on by itself")
+C.GAME_PROFILES = True
+foreground("msedge.exe")
 
 store.save(base + "@h.exe", {"buttons": {"cross": "square"}})
 def flip():
@@ -47,7 +60,38 @@ for t in ts:
     t.start()
 for t in ts:
     t.join()
-check(S.active[0] == S.active_key(0) and S.remap_maps[0] == store.get(S.active[0]), "a consistent profile after parallel changes")
+consistent = lambda: S.active[0] == S.active_key(0) and S.remap_maps[0] == S.effective_profile(0, S.active[0])
+check(consistent(), "a consistent profile after parallel changes")
+
+# The same race step by step: one thread has chosen the profile of h.exe and not applied it yet when another reports that x.exe
+# is in front. Without the lock the second one finishes in between, and the late first one leaves the pad on h.exe's buttons.
+inside, started, real_effective = threading.Event(), threading.Event(), S.effective_profile
+
+
+def paused(i, key, drift=True):
+    prof = real_effective(i, key, drift)
+    if threading.current_thread().name == "first":
+        inside.set()
+        started.wait(5)
+        second.join(0.3)                     # with the lock the second thread waits for this one, so the time runs out
+    return prof
+
+
+for what, before, target, args in (("another program", "x.exe", S.set_game, ("h.exe",)), ("a change in the editor", "h.exe", S.reload_profile, (0,))):
+    S.set_game(before)
+    inside.clear(); started.clear()
+    first = threading.Thread(target=target, args=args, name="first")
+    second = threading.Thread(target=S.set_game, args=("x.exe",), name="second")
+    S.effective_profile = paused
+    try:
+        first.start()
+        check(inside.wait(5), f"{what}: the first thread is in the middle of the change")
+        second.start()
+        started.set()
+        first.join(5); second.join(5)
+    finally:
+        S.effective_profile = real_effective
+    check(S.game == "x.exe" and S.active[0] == base and consistent(), f"{what}: the next change waits for it to finish")
 S.set_game(None)
 
 sys.exit(1 if fails else 0)

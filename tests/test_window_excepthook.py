@@ -16,6 +16,9 @@ def raise_in_slot():
     raise KeyError("l3")
 
 
+LINE = raise_in_slot.__code__.co_firstlineno + 1        # the raise itself, not the line that called the slot
+
+
 try:
     raise_in_slot()
 except KeyError:
@@ -23,6 +26,8 @@ except KeyError:
 errors = [e for e in ev.since(0) if e.level == "error"]
 check(printed == [KeyError], "the previous hook still runs (the traceback on a console)")
 check(len(errors) == 1 and "KeyError('l3')" in errors[0].text, "the error is in the event log")
-check("test_window_excepthook.py:" in errors[0].text, "with the file and line it came from")
+check(f"test_window_excepthook.py:{LINE})" in errors[0].text, f"with the file and line it came from: {errors[0].text}")
 sys.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
 check(len([e for e in ev.since(0) if e.level == "error"]) == 1, "Ctrl+C is not an error")
+sys.excepthook(ValueError, ValueError("no trace"), None)
+check("no trace" in ev.since(0)[-1].text, "an exception without a traceback is logged too")

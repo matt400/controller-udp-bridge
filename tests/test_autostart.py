@@ -1,6 +1,6 @@
 """Autostart (rx_autostart): a Task Scheduler task at logon instead of a Run entry (delayed by Windows),
 migration of the old entry, a Run entry as the fallback when schtasks fails, disabling."""
-import os, sys, types
+import os, subprocess, sys, types
 import xml.etree.ElementTree as ET
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
@@ -17,6 +17,7 @@ assert root.find("t:Triggers/t:LogonTrigger/t:Delay", NS) is None, "no delay"
 assert get("t:Settings/t:ExecutionTimeLimit") == "PT0S", "no 72 h limit"
 assert get("t:Settings/t:DisallowStartIfOnBatteries") == "false" and get("t:Settings/t:StopIfGoingOnBatteries") == "false"
 assert get("t:Settings/t:MultipleInstancesPolicy") == "IgnoreNew"
+assert get("t:Settings/t:Priority") == "4", "normal priority (the default of a task is below normal)"
 assert get("t:Actions/t:Exec/t:Command") == r"C:\Py\pythonw.exe"
 assert get("t:Actions/t:Exec/t:Arguments") == r'"C:\a & b\receiver_controller.py" --config x.toml', "znaki XML uciekane"
 assert get("t:Actions/t:Exec/t:WorkingDirectory") == r"C:\a & b"
@@ -28,10 +29,12 @@ assert A.split_command(r"C:\Py\pythonw.exe C:\r\rc.py") == (r"C:\Py\pythonw.exe"
 ok("command from the Run entry -> program + arguments (with and without quotes)")
 
 # ---------- enable / migrate / disable (schtasks i rejestr podmienione) ----------
-reg, runs, rc = {}, [], [0]
+reg, runs, rc, files, created = {}, [], [0], [], []
 def fake_schtasks(*args):
     runs.append(args)
     if args[0] == "/create":
+        files.append(args[args.index("/xml") + 1])
+        created.append(open(files[-1], encoding="utf-16").read())
         assert open(args[args.index("/xml") + 1], encoding="utf-16").read().startswith("<?xml"), "plik XML w UTF-16"
     return types.SimpleNamespace(returncode=rc[0], stdout="", stderr="Access denied" if rc[0] else "")
 A._schtasks = fake_schtasks
@@ -40,6 +43,9 @@ A._set_run = lambda cmd: reg.pop(A.NAME, None) if cmd is None else reg.__setitem
 
 reg[A.NAME] = r'"C:\Py\pythonw.exe" "C:\r\receiver_controller.py"'
 assert A.migrate() and A.NAME not in reg and runs[-1][:3] == ("/create", "/tn", A.NAME)
+assert runs[-1][-1] == "/f", "an existing task is replaced without a question nobody would answer"
+assert r'<Arguments>-E -s "C:\r\receiver_controller.py"</Arguments>' in created[-1], "the old entry had no interpreter flags"
+assert files and not any(os.path.exists(p) for p in files), "the temporary XML file is removed"
 runs.clear()
 assert not A.migrate() and not runs, "without an old entry nothing happens"
 ok("migration: old Run entry -> task, entry removed; nothing the second time")
@@ -47,13 +53,29 @@ ok("migration: old Run entry -> task, entry removed; nothing the second time")
 rc[0] = 1
 reg[A.NAME] = r'"C:\Py\pythonw.exe" "C:\r\receiver_controller.py"'
 assert not A.migrate() and A.NAME in reg, "schtasks fails -> the Run entry stays (autostart still works)"
+def hung(*args):
+    raise subprocess.TimeoutExpired("schtasks", A.SCHTASKS_TIMEOUT_S)
+A._schtasks = hung
+assert not A.migrate() and A.NAME in reg, "schtasks hangs: the same"
 reg.clear()
-msg = A.enable(r"C:\Py\pythonw.exe", r'"C:\r\receiver_controller.py"')
-assert "Run key" in msg and reg[A.NAME].startswith(r"C:\Py\pythonw.exe"), "enable: zapas we wpisie Run"
+assert "Run key" in A.enable("py.exe", "rc.py") and reg[A.NAME] == "py.exe rc.py", "enable while schtasks hangs: the Run entry"
+def no_registry():
+    raise OSError("registry")
+run_value, A._run_value = A._run_value, no_registry
+assert A.migrate() is False, "an unreadable registry does not stop the receiver's housekeeping"
+A._run_value = run_value
+A._schtasks = fake_schtasks
+reg.clear()
+msg = A.enable(r"C:\Py 3\pythonw.exe", r'"C:\r\receiver_controller.py"')
+assert "Run key" in msg and reg[A.NAME] == r'"C:\Py 3\pythonw.exe" "C:\r\receiver_controller.py"', "enable: the Run entry as the fallback"
 rc[0] = 0
 msg = A.enable(r"C:\Py\pythonw.exe", r'"C:\r\receiver_controller.py"')
 assert "Task Scheduler" in msg and A.NAME not in reg
-assert A.disable() == "Autostart disabled." and runs[-1][:3] == ("/delete", "/tn", A.NAME)
+assert A.disable() == "Autostart disabled." and runs[-1] == ("/delete", "/tn", A.NAME, "/f")
+rc[0], reg[A.NAME] = 1, "old.exe"
+assert A.disable() == "Autostart disabled." and A.NAME not in reg, "no task, only the old Run entry: removed too"
+assert A.disable() == "Autostart was not enabled.", "neither of them"
+rc[0] = 0
 ok("schtasks error: Run entry as the fallback; enable removes the old entry; disable removes the task")
 
 # ---------- HIDMaestro: task with the highest privileges ----------
@@ -71,11 +93,17 @@ A._schtasks = query_schtasks
 qrc, qout = [0], ["<Task>" + A.LEAST + "</Task>"]
 assert A.elevate(r"C:\Py\pythonw.exe", r'"C:\r\receiver_controller.py"') and A.HIGHEST in written[-1] \
     and "receiver_controller.py" in written[-1], "task without privileges -> the same task with the highest ones"
+script = os.path.join(os.path.dirname(A.__file__), "receiver_controller.py")
+own = f'"{script}" --config own.toml'
+qout[0] = A.task_xml(r"C:\Own\pythonw.exe", own, "C:\\", "PC\\Ala")
+assert A.elevate(r"C:\Py\pythonw.exe", r'"C:\r\receiver_controller.py" --pads 1')
+assert A.task_action(written[-1]) == (r"C:\Own\pythonw.exe", "-E -s " + own), "the task keeps its own command, with the interpreter flags"
+assert f"<WorkingDirectory>{os.path.dirname(script)}</WorkingDirectory>" in written[-1], "it runs in the script's folder"
 qout[0] = "<Task>" + A.HIGHEST + "</Task>"
 n = len(written)
 assert not A.elevate("a.exe", "") and len(written) == n, "already elevated: no change"
-qrc[0] = 1
-assert not A.elevate("a.exe", "") and len(written) == n, "no task (autostart off): creates nothing"
+qrc[0], qout[0] = 1, "<Task>" + A.LEAST + "</Task>"
+assert not A.elevate("a.exe", "") and len(written) == n, "no task (autostart off): creates nothing, whatever schtasks prints"
 ok("HIDMaestro: autostart task with the highest privileges only when autostart is on")
 
 # ---------- start task as administrator (no UAC) ----------
@@ -86,12 +114,11 @@ qrc[0], qout[0] = 0, "<Task>" + A.HIGHEST + "</Task>"
 assert A.run_admin_task() and runs[-1] == ("/run", "/tn", A.ADMIN_NAME)
 qout[0] = "<Task>" + A.LEAST + "</Task>"
 assert not A.run_admin_task() and runs[-1][0] == "/query", "task without the highest privileges: does not start (it would loop)"
-qrc[0] = 1
-assert not A.run_admin_task(), "brak zadania"
+qrc[0], qout[0] = 1, "<Task>" + A.HIGHEST + "</Task>"
+assert not A.run_admin_task() and runs[-1][0] == "/query", "no task"
 ok("DualSenseBridgeAdmin task: created without a trigger, run only with the highest privileges")
 
 # ---------- code a regular user can change: no task with the highest privileges ----------
-script = os.path.join(os.path.dirname(A.__file__), "receiver_controller.py")
 tasks = {}
 def task_schtasks(*args):
     runs.append(args)
@@ -101,14 +128,17 @@ def task_schtasks(*args):
     if args[0] == "/create":
         tasks[name] = open(args[args.index("/xml") + 1], encoding="utf-16").read()
     if args[0] == "/delete":
+        assert args[-1] == "/f", "without /f schtasks waits for an answer"
         tasks.pop(name, None)
     return types.SimpleNamespace(returncode=0, stdout="", stderr="")
 A._schtasks = task_schtasks
 A.create_task(r"C:\Py\pythonw.exe", f'"{script}" --config r.toml', elevated=True)
 A.create_task(r"C:\Py\pythonw.exe", f'"{script}"', elevated=True, name=A.ADMIN_NAME, logon=False)
 assert A.demote() and A.LEAST in tasks[A.NAME] and A.ADMIN_NAME not in tasks
-assert "--config r.toml" in tasks[A.NAME] and "<LogonTrigger>" in tasks[A.NAME], "the autostart keeps its command and trigger"
+assert f'<Arguments>-E -s "{script}" --config r.toml</Arguments>' in tasks[A.NAME] and "<LogonTrigger>" in tasks[A.NAME], "the autostart keeps its command and trigger"
 assert not A.demote(), "nothing elevated left: no change"
+A.create_task(r"C:\Py\pythonw.exe", f'"{script}"', elevated=True)
+assert A.demote() and not A.demote(), "only the autostart task was elevated: that is a change too"
 ok("demote: the autostart task back to normal privileges (own command kept), the admin task removed")
 
 import rx_security, rx_config
@@ -124,5 +154,7 @@ calls.clear()
 rx_security.elevation_exposed = lambda: False
 A.sync_privileges()
 assert calls == ["elevate", "admin"], calls
+import rx_events
+assert [e.level for e in rx_events.since(0)][-2:] == ["warn", "info"], "both changes are in the window's event log"
 ok("sync_privileges: exposed code -> demote only (no task without a UAC prompt); secured -> elevate + the admin task")
 print("AUTOSTART OK")

@@ -11,11 +11,14 @@ from chk import check, fails
 
 # ---------- window: an exception in the update thread ----------
 try:
-    import rx_qt
-except Exception as e:                              # no PySide6 - skip only this part   # noqa: BLE001  (a skip: no PySide6 / no display)
-    print(f"SKIP update from the window ({e!r})")
+    import PySide6.QtWidgets
+except ImportError as e:                            # no PySide6 - skip only the window parts; any other error is a failure
+    print(f"SKIP the window parts ({e!r})")
+    QT = False
 else:
-    import rx_update
+    QT = True
+if QT:
+    import rx_qt, rx_update
     out = []
     win = types.SimpleNamespace(update_done=types.SimpleNamespace(emit=out.append), update_progress=types.SimpleNamespace(emit=lambda _p: None))
     real_update = rx_update.update
@@ -28,19 +31,15 @@ else:
           "an update error returns to the window (the button does not stay on 'Aktualizuję…' forever)")
 
 # ---------- settings window: the mouse sliders do not clamp values from settings.json ----------
-try:
-    from PySide6.QtWidgets import QApplication
-    app = QApplication.instance() or QApplication([])
+if QT:
     import rx_qt_console
-except Exception as e:   # noqa: BLE001  (a skip: no PySide6 / no display)
-    print(f"SKIP mouse sliders ({e!r})")
-else:
+    app = PySide6.QtWidgets.QApplication.instance() or PySide6.QtWidgets.QApplication([])
     d = rx_qt_console.ConsoleSettings()
-    hi = {k: v[1] for k, v in rx_settings.MOUSE_LIMITS.items()}
-    m = MouseConfig(**hi)
-    d._load_mouse(m)
-    got = d.collect_settings().mouse
-    check(got == m, f"maximum mouse values pass through the window unchanged: {got}")
+    for end, what in ((1, "maximum"), (0, "minimum")):
+        m = MouseConfig(**{k: v[end] for k, v in rx_settings.MOUSE_LIMITS.items()})
+        d._load_mouse(m)
+        got = d.collect_settings().mouse
+        check(got == m, f"{what} mouse values pass through the window unchanged: {got}")
 
 # ---------- the sender update error reason (updmsg packet) reaches the window ----------
 from proto import T_PING, T_UPDMSG

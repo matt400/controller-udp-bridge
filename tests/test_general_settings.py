@@ -85,7 +85,27 @@ rx_settings.apply(Settings(general=G(ps_hold_s=0.5, in_port=6000, tray=False, st
 check(rx_general.restart_needed(rx_settings.cur.general) == [], "back to the running values: no restart")
 rx_settings.apply(Settings(mouse=rx_settings.MouseConfig(sens=2.0), general=rx_settings.cur.general))
 check(C.UPDATE_CHANNEL == "stable", "a change in another section leaves the options as they are")
-rx_settings._listeners.clear()
+
+# every live option, each with a value other than its default: the code that reads C.* gets all of them
+LIVE = {"update_channel": ("main", "UPDATE_CHANNEL"), "ps_modifier": (False, "PS_MODIFIER"), "ps_hold_s": (2.0, "PS_HOLD_S"),
+        "ps_hold_action": ("none", "PS_HOLD_ACTION"), "ps_share_action": ("capture", "PS_SHARE_ACTION"), "confirm": (False, "CONFIRM"),
+        "game_profiles": (False, "GAME_PROFILES"), "low_batt_notify": (False, "LOW_BATT_NOTIFY"), "scroll_sens": (1.5, "SCROLL_SENS"),
+        "scroll_natural": (True, "SCROLL_NATURAL"), "stale_s": (2.0, "STALE_S"), "unplug_s": (30.0, "UNPLUG_S"),
+        "dsu_max_clients": (7, "DSU_MAX_CLIENTS"), "dsu_allow": (("10.0.0.9",), "DSU_ALLOW")}
+RESTART = {"in_port": 6001, "in_bind": "10.0.0.1", "dsu_port": 6002, "dsu_bind": "10.0.0.1", "gui_topmost": True, "tray": False,
+           "gui_start_visible": True, "gui_wait_pad": True}
+check(LIVE.keys() | RESTART.keys() == set(names) and RESTART.keys() == rx_general.RESTART_KEYS,
+      "every option is either live or needs a restart")
 rx_settings.apply(Settings())
+rx_general._running = None
+rx_settings.apply(Settings())                                  # a fresh start with nothing but the defaults
+rx_settings.apply(Settings(general=G(**{k: v for k, (v, _c) in LIVE.items()}, **RESTART)))
+wrong = [k for k, (v, c) in LIVE.items() if getattr(C, c) != (frozenset(v) if k == "dsu_allow" else v)]
+check(not wrong, f"every live option reaches C.* (not there: {wrong})")
+early = [k for k in RESTART if C.cfg[k] != DEFAULTS[k]]
+check(not early and DEFAULTS["in_port"] == C.IN_PORT, f"after a start with the defaults the restart options wait too (changed: {early})")
+check(rx_general.restart_needed(rx_settings.cur.general) == sorted(RESTART), "and every one of them asks for a restart")
+rx_settings.apply(Settings())
+rx_settings._listeners.clear()
 
 print("GENERAL SETTINGS OK")

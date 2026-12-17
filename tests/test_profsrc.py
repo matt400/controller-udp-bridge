@@ -7,13 +7,15 @@ from chk import ok
 
 pad = "aa:bb"
 a = P.resolve(pad, None, True, True, "explorer.exe")
-assert (a.kind, a.exe, a.state) == (P.PAD, "", P.APPLIED) and P.name(a) == "domyślny" and P.how(a) == ""
+assert (a.kind, a.exe, a.state, a.game) == (P.PAD, "", P.APPLIED, "explorer.exe") and P.name(a) == "domyślny" and P.how(a) == ""
 g = P.resolve(f"{pad}@eldenring.exe", None, True, True, "eldenring.exe")
 assert (g.kind, g.exe) == (P.GAME, "eldenring.exe") and P.name(g) == "eldenring.exe" and P.how(g) == "auto"
 m = P.resolve(f"{pad}@eldenring.exe", f"{pad}@eldenring.exe", True, True, "eldenring.exe")
 assert m.kind == P.PINNED and P.how(m) == "ręcznie", "a manual choice wins over the automatic label"
 m2 = P.resolve(pad, pad, True, True, "eldenring.exe")
 assert m2.kind == P.PINNED and m2.exe == "", "a pad profile chosen by hand inside a game"
+gone = P.resolve(pad, f"{pad}@deleted.exe", True, True, "explorer.exe")
+assert gone.kind == P.PAD, "a manual choice that is not in use (its profile was deleted) is not shown as one"
 ok("source: pad / game / manual choice")
 
 assert P.resolve(pad, None, False, False, None).state == P.OFFLINE
@@ -36,6 +38,8 @@ s = P.source(0)
 assert s.kind == P.GAME and s.exe == "eldenring.exe" and s.state == P.APPLIED and s.game == "eldenring.exe"
 S.override[0] = key
 assert P.source(0).kind == P.PINNED
+S.sender_info[0] = None
+assert P.source(0).state == P.WAITING, "the sender has not described the pad yet"
 S.alive[0] = False
 assert P.source(0).state == P.OFFLINE
 ok("source(): reads the live state")
