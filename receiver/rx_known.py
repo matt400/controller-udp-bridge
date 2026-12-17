@@ -17,6 +17,7 @@ The file is written by ``flush`` (the window's periodic pass), never from the ne
 """
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -56,7 +57,8 @@ def _entry(raw: Any) -> dict[str, Any] | None:
         return None
     def num(key: str, kind: type) -> Any:
         v = raw.get(key, 0)
-        return kind(v) if isinstance(v, int | float) and not isinstance(v, bool) else kind(0)
+        usable = isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)      # NaN / 1e999 pass json.load
+        return kind(v) if usable else kind(0)
     active = raw.get("active")
     return {"family": num("family", int), "vendor": num("vendor", int), "seen": num("seen", float),
             "active": active if isinstance(active, str) else ""}

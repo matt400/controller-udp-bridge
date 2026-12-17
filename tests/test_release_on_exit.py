@@ -35,6 +35,8 @@ check(U.sender_state((old, 1, UPD_NONE), old) == UPD_NONE and "nie odpowiedział
 check(U.sender_state((old, 1, UPD_NO_CHANGE), old) == UPD_NO_CHANGE and U.sender_state(("x", 1, UPD_FAILED), old) == UPD_FAILED,
       "the result reported by the sender wins")
 check(U.sender_state(("e4f5a6b", 2, UPD_NONE)) == UPD_NONE, "no commit from before the update - as before")
+check(U.sender_state(("e4f5a6b", 2, UPD_RUNNING), old) == UPD_DONE, "another commit that still says RUNNING = updated")
+check(U.sender_state(("", 0, UPD_NONE), old) == UPD_NONE, "a sender that does not know its commit: not taken for an updated one")
 
 # ---------- DSU: state changes do not wake the thread without clients ----------
 S.push = None
@@ -50,7 +52,8 @@ import rx_dsu
 rx_dsu.dsu_clients.clear(); S.dsu_wake.clear()
 rx_dsu._subscribe(("127.0.0.1", 50000))
 check(S.dsu_active and S.dsu_wake.is_set(), "a DSU subscription turns waking on (and wakes the thread for the first state)")
-rx_dsu.dsu_clients.clear(); S.dsu_active = False
+rx_dsu.dsu_clients[("127.0.0.1", 50000)] = time.monotonic() - rx_dsu.CLIENT_TTL_S - 1
+check(rx_dsu._live_clients()[0] == [] and not S.dsu_active, "the last client stopped asking: waking is off again")
 
 # ---------- another HMAC key: a warning in the log ----------
 N.codec = Codec()
@@ -65,6 +68,13 @@ N._times.key_warned = float("-inf")
 N.codec = Codec()
 N.check_key(time.monotonic())
 check(len(ev.since(0)) == n0 + 1, "no rejected packets - no warning")
+N.codec.parse(keyed.pack(T_PING, 255, 1))
+S.last_pkt = time.monotonic()
+N.check_key(time.monotonic())
+check(len(ev.since(0)) == n0 + 1, "a forged packet next to a working sender - no warning")
+S.last_pkt = 0.0
+N.check_key(time.monotonic())
+check(len(ev.since(0)) == n0 + 2, "the same packet with no sender online - a warning")
 
 if fails:
     print("FAIL", fails)

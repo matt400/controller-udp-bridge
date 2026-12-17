@@ -42,4 +42,12 @@ rx_settings.on_change(lambda o, n: seen.append(n))
 rx_settings.update(None, mouse=replace(rx_settings.cur.mouse))
 check(len(seen) == 1, "settings: a listener is still called once per update")
 
+# ---------- a save that fails: nothing is applied, so the window and the file never differ silently ----------
+before = rx_settings.cur
+ok, _msg = rx_settings.update(os.path.join(TMP, "no-such-folder", "settings.json"), mouse=rx_settings.MouseConfig(sens=2.0))
+check(not ok and rx_settings.cur is before and len(seen) == 1, "settings: a failed save changes nothing and calls no listener")
+path = os.path.join(TMP, "settings.json")
+ok, _msg = rx_settings.update(path, mouse=rx_settings.MouseConfig(sens=2.0))
+check(ok and rx_settings.cur.mouse.sens == 2.0 and rx_settings.load(path).mouse.sens == 2.0, "settings: the same change with a working path is saved and applied")
+
 sys.exit(1 if fails else 0)

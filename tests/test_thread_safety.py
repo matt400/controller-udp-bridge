@@ -25,7 +25,7 @@ for t in threads: t.start()
 for t in threads: t.join()
 check(not errors, f"parallel writes of the same file without errors: {errors[:1]}")
 check(isinstance(json.load(open(path, encoding="utf-8")), dict), "after the race the file is complete JSON")
-check(not [n for n in os.listdir(TMP) if n.startswith("shared.json")and n != "shared.json"], "no abandoned .tmp files")
+check(not [n for n in os.listdir(TMP) if n.startswith("shared.json") and n != "shared.json"], "no abandoned .tmp files")
 
 temps = []
 real_replace = os.replace
@@ -34,7 +34,7 @@ try:
     fileio.write_file(path, "a"); fileio.write_file(path, "b")
 finally:
     os.replace = real_replace
-check(len(temps) == 2 and all(t.endswith(".tmp") and t != path + ".tmp" for t in temps), "the temp file name contains the pid and the thread")
+check(temps == [f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"] * 2, f"the temp file name contains the pid and the thread: {temps}")
 
 # ---------- SeqFilter.forget: a new key from another thread during iteration does not break the dict ----------
 flt = SeqFilter()
