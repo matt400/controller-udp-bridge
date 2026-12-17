@@ -18,9 +18,9 @@ cod = Codec()
 ARR = 5_000_000_000
 
 
-def st2(mask=0, lt=0, rt=0, lx=128, gyro=0, phone=900):
+def st2(mask=0, lt=0, rt=0, lx=128, gyro=0, phone=900, hat=0):
     """A state2 packet with a measurement (network 400 µs, Bluetooth 100 µs)."""
-    st = (lx, 128, lt, 128, 128, rt, 0, 0, mask, 80, 0, 0, 0, 8192, gyro, 0, 0)
+    st = (lx, 128, lt, 128, 128, rt, hat, 0, mask, 80, 0, 0, 0, 8192, gyro, 0, 0)
     return cod.pack(T_STATE2, 0, *st, (ARR // 1000 - 400) & 0xFFFFFFFF, phone, 100)
 
 
@@ -46,6 +46,9 @@ feed2(lx=200, gyro=5000, mask=BIT[304], rt=TRIG_ON, phone=700)
 assert S.states[0].blat == (ARR, 700, 100, 400)
 feed2(lx=200, gyro=5000, mask=0, rt=TRIG_ON, phone=500)
 assert S.states[0].blat == (ARR, 700, 100, 400), "the oldest button change waits"
+S.states[0].blat = None
+feed2(lx=200, gyro=5000, mask=0, rt=TRIG_ON, hat=1, phone=600)
+assert S.states[0].blat == (ARR, 600, 100, 400), "a D-pad press counts like a button"
 ok("handle: button -> game measurement only for buttons / triggers past the threshold, the oldest pending change")
 
 
@@ -106,6 +109,8 @@ assert ev.on_sender_event(1, data) is None and len(ev.since(0)) == 1, "UDP repea
 ev.on_sender_event(255, cod.pack(T_EVENT, 255, 78, EV_WARN, 250, 0, b"?"))
 assert ev.since(0)[-1].level == "warn" and "250" in ev.since(0)[-1].text, "unknown code - a generic description"
 assert "📱" in ev.fmt(e)
+ev.clear()
+assert ev.on_sender_event(1, data) is not None, "clearing the log forgets the event numbers: a restarted sender counts from the start"
 ok("sender event: text in the window language, time from the age, repeat rejected")
 
 
@@ -133,8 +138,10 @@ assert len(sc) == 3 and sc[0][1] == 255, "change at once, 3 copies (UDP)"
 assert BODY[T_SCFG].unpack_from(sc[0][3], 4) == (SCFG_WOL | SCFG_EVENTS, bytes.fromhex("aabbccddeeff"),
                                                  socket.inet_aton("192.168.1.255"), PAD_KEYS.index(307), 2000)
 sent.clear()
-R.update(None, mouse=R.MouseConfig(sens=1.0))
+R.update(None, mouse=R.MouseConfig(sens=1.0)); rx_net.flush_repeats()
 assert not [x for x in sent if x[0] == T_SCFG], "other settings - no scfg"
+R.update(None, log=R.LogConfig(sender=False)); rx_net.flush_repeats()
+assert [BODY[T_SCFG].unpack_from(x[3], 4)[0] for x in sent if x[0] == T_SCFG] == [SCFG_WOL] * 3, "the event switch alone is sent too"
 R.apply(R.defaults())
 ok("scfg: Wake-on-LAN and events to the sender on change (3 copies), values in the packet")
 
@@ -148,9 +155,9 @@ n = len(sent); w.tick(101.0)
 assert len(sent) == n, "scfg every SCFG_S, not every check"
 S.last_pkt = 100.0 + rx_net.SCFG_S
 w.tick(100.5 + rx_net.SCFG_S); assert len(sent) == n + 1
-S.sender_wol = ("x", "y")
+S.sender_wol = ("x", "y"); S.sender_batt = (50, False)
 w.tick(S.last_pkt + S.SENDER_TIMEOUT + 1)
-assert not w.online and ev.since(0)[-1].level == "warn" and S.sender_wol is None
+assert not w.online and ev.since(0)[-1].level == "warn" and S.sender_wol is None and S.sender_batt is None
 ok("sender online / offline in the log, scfg on first contact and every 5 s")
 
 rx_net.on_build(cod.pack(T_BUILD3, 255, b"abc1234", 5, 0, bytes.fromhex("112233445566"), socket.inet_aton("10.0.0.255"), 255),
@@ -238,6 +245,10 @@ assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9, 0), "the game wins over the batt
 S.batt_info[0] = (10, 0)
 assert F._target(0, 10.1)[0] == (1, 2, 255, 0, 0, 0) and F._target(0, 10.1)[2], "low battery blinks over the game colour"
 assert F._target(0, 10.6)[0] == (1, 2, 9, 9, 9, 0), "second blink phase: game colour"
+S.batt_info[0] = (15, 0)
+assert F._target(0, 10.1)[2], "exactly at the threshold is low"
+S.batt_info[0] = (16, 0)
+assert not F._target(0, 10.1)[2], "just above it is not"
 S.batt_info[0] = (10, 1)
 assert F._target(0, 10.1)[0] == (1, 2, 9, 9, 9, 0) and not F._target(0, 10.1)[2], "charging - no blinking"
 S.batt_info[0] = (10, 0)

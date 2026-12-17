@@ -91,7 +91,8 @@ feed(T_MOUSE, 1, 30, 0, 0)
 check(any(c[0] == "m" for c in calls), "motion on the master's touchpad moves the cursor")
 rx_master.set_master(0, save=False)
 check(S.mouse_mode[:2] == [True, False], "master back on pad 1 -> the mouse comes back")
-rx_master.set_master(None, save=False)
+rx_master.set_master(1, save=False)
+rx_master.set_master(None, save=False)                    # from pad 2, so that the mouse really has to move
 check(S.mouse_mode[:2] == [True, False], "no master -> mouse_pads")
 rx_master.set_master(1, save=False)
 feed(T_BYE, 1)                                            # the master disconnected

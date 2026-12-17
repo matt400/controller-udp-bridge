@@ -55,12 +55,15 @@ ok("effect: range (diagonal too), dead zone, curve; the other stick untouched")
 rt = A.runtime({"on": True, "right": {"dz": 0.0, "outer": 1.0, "curve": 1.0, "steady": 0.05}})
 last = (128, 128, 128, 128)
 assert A.apply(rt, (128, 128, 131, 128), last)[2] == 128, "twitch below the threshold ignored"
+assert A.apply(rt, (128, 128, 128, 128), (128, 128, 132, 128))[2:] == (128, 128), "the centre passes also from a spot within the threshold"
 last = (128, 128, 140, 128)
 assert A.apply(rt, (128, 128, 142, 128), last)[2] == 140, "small move from the last output ignored"
+assert A.apply(rt, (128, 128, 141, 130), last)[2:] == (140, 128), "on both axes"
 assert A.apply(rt, (128, 128, 150, 128), last)[2] == 150, "move above the threshold passes at once, no delay"
 assert A.apply(rt, (128, 128, 128, 128), last)[2:] == (128, 128), "return to centre always at once"
 assert A.apply(rt, (128, 128, 255, 128), (128, 128, 250, 128))[2] == 255, "full deflection is not damped"
-assert A.apply(rt, (131, 128, 131, 128), (128, 128, 128, 128))[:2] == (131, 128), "damping only on the stick that has it set"
+rt = A.runtime({"on": True, "left": dict(A.DEF), "right": rt["right"]})
+assert A.apply(rt, (131, 128, 131, 128), (128, 128, 128, 128)) == (131, 128, 128, 128), "damping only on the stick that has it set"
 ok("tremor damping: a threshold instead of a filter - no delay, full deflection and centre always pass")
 
 # ---------- range analysis (wizard) ----------
@@ -75,8 +78,11 @@ assert A.analyze_reach(circle(0.2), "right").status == "small"
 mixed = [(128, 128, byte(0.9 * math.cos(a)) if math.cos(a) > 0 else byte(0.6 * math.cos(a)), byte((0.9 if math.cos(a) > 0 else 0.6) * math.sin(a)))
          for a in (2 * math.pi * k / 240 for k in range(240))]
 assert 0.54 <= A.analyze_reach(mixed, "right").outer <= 0.60, "range = the weakest direction, so every direction reaches full"
-jerk = [*circle(0.72), (128, 128, 255, 128)]
-assert A.analyze_reach(jerk, "right").outer <= 0.70, "a single jerk does not spoil the result"
+sector = 2 * math.pi / A.SECTORS                     # one weak direction, and the jerk goes exactly there: the weakest direction decides
+weak = [*circle(0.9, 225, sector, 2 * math.pi - sector), *circle(0.6, 15, 0.0, sector)]
+assert 0.56 <= A.analyze_reach(weak, "right").outer <= 0.60, A.analyze_reach(weak, "right")
+jerk = [*weak, (128, 128, byte(0.95 * math.cos(sector / 2)), byte(0.95 * math.sin(sector / 2)))]
+assert A.analyze_reach(jerk, "right").outer == A.analyze_reach(weak, "right").outer, "a single jerk does not spoil the result"
 assert A.analyze_reach([], "right").status == "small"
 ok("range analysis: weakest direction with a margin, full circle required, a jerk and an empty list have no effect")
 
@@ -94,6 +100,9 @@ assert store.get(PAD)["tuning"] == {} and "access" not in store.get(PAD), "profi
 P.set_access(0, {"on": False, "right": {"outer": 0.5}})
 assert S.states[0].rx == 192, "mode off = the game gets the stick unchanged, settings stay stored"
 assert P.access(0)["right"]["outer"] == 0.5 and "on" not in P.access(0)
+P.set_access(0, {"on": True, "right": {"steady": 0.05}})
+state(0); state(0, sticks=(128, 128, 140, 128)); state(0, sticks=(128, 128, 142, 128))
+assert S.states[0].rx == 140, "damping in the state path compares with the last output"
 P.set_access(0, {"on": True, "right": {"outer": 0.5}})
 
 store.save(PAD, {"sticks": {"left": {"src": "right"}, "right": {"src": "left"}}})
@@ -141,9 +150,16 @@ assert S.probe[0] is None, "after the measurement samples are no longer collecte
 run = R.ReachRun(0, 10.0)
 run.cancel(); run.cancel()
 assert S.probe[0] is None and run.tick(99.0) is None, "abort cleans up and is idempotent"
-t0 = 10000 / 7
+t0 = 16 / 7
+assert (t0 + R.REACH_S) - t0 < R.REACH_S, "a start time where the rounding goes the wrong way"
 run = R.ReachRun(0, t0)
 assert run.tick(t0 + R.REACH_S) is not None, "time limit robust against float rounding"
+full, PI.MAX_PROBE = PI.MAX_PROBE, 5
+run = R.ReachRun(0, 0.0)
+for s in circle(0.7, 12):
+    state(0, sticks=s)
+assert len(run.tick(R.REACH_S)) == 5, "a measurement nobody ends does not grow without a limit"
+PI.MAX_PROBE = full
 state(0)
 ok("range measurement: samples from every packet for REACH_S, abort cleans up, time limit robust against float")
 
@@ -185,7 +201,14 @@ assert S.probe[0] is None and w.done
 w = R.Wizard(0, ("right",), 0.0, None)
 state(0, sticks=(128, 128, 200, 128)); w.tick(D.SETTLE_S); state(0, sticks=(128, 128, 210, 128)); w.tick(D.SETTLE_S + D.MEASURE_S)
 assert w.done and w.failure == R.Failure("moved") and w.proposal == {}, "stick moved at rest = repeat, no proposal"
-state(0)
+w = R.Wizard(0, ("right",), 0.0, None)
+w.tick(D.SETTLE_S); S.probe[0] = None; w.tick(D.SETTLE_S + D.MEASURE_S)
+assert w.done and w.failure == R.Failure("nodata"), w.failure
+w = R.Wizard(0, ("right",), 0.0, None)
+state(0); w.tick(D.SETTLE_S); w.tick(D.SETTLE_S + D.MEASURE_S); w.tick(D.SETTLE_S + D.MEASURE_S + R.GET_READY_S)
+assert w.step == "reach" and S.probe[0] is not None
+w.cancel()
+assert S.probe[0] is None and w.done, "abort during the range step stops collecting"
 for reason, arc in (("few", circle(0.7, span=math.pi)), ("small", circle(0.15))):
     w = R.Wizard(0, ("right",), 0.0, None)
     state(0); w.tick(D.SETTLE_S); w.tick(D.SETTLE_S + D.MEASURE_S); w.tick(D.SETTLE_S + D.MEASURE_S + R.GET_READY_S)

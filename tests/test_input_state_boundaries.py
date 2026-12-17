@@ -13,7 +13,7 @@ import rx_winapi as Wapi
 from rx_buttons import BUTTON_CODES
 from rx_console import Console, ConsoleConfig
 
-from chk import check, fails
+from chk import check, fails, wait_for
 
 PS, SHARE, CROSS, OPTIONS = (BIT[BUTTON_CODES[n]] for n in ("ps", "share", "cross", "options"))
 
@@ -82,6 +82,29 @@ time.sleep(0.1)
 check((Wapi.VK_ESCAPE,) in keys(), "PS + Options after the test -> master pause")
 check(not game_mask() & OPTIONS, "Options from the combo does not reach the game")
 state(0, mask=PS); state(0); time.sleep(Hk.TAP_S + 0.05)
+
+# ---------- the same after the output lock: PS held while it was on + Options = pause ----------
+neutral()
+state(0, mask=PS); P.block(0, True); P.block(0, False)
+state(0, mask=PS | OPTIONS)
+check(wait_for(lambda: (Wapi.VK_ESCAPE,) in keys()), "PS held across the lock + Options -> master pause")
+state(0); time.sleep(Hk.TAP_S + 0.05)
+
+# ---------- Options pressed in the test and still held, then PS: not a new Options press ----------
+neutral()
+TM.set_active(True); state(0, mask=OPTIONS); TM.set_active(False)
+state(0, mask=OPTIONS | PS); time.sleep(0.1)
+check(not keys(), "Options held across the test boundary is not a PS + Options press")
+state(0); time.sleep(Hk.TAP_S + 0.05)
+
+# ---------- PS + Share / D-pad held across the boundary: consumed until released ----------
+neutral()
+TM.set_active(True); state(0, mask=PS | SHARE, hat=(0, 1)); TM.set_active(False)
+state(0, mask=PS | SHARE, hat=(0, 1), lt=200)
+check(not game_mask() & SHARE and S.output(0).hy == 0, "a shortcut held across the test boundary does not reach the game")
+state(0); time.sleep(Hk.TAP_S + 0.05)
+state(0, mask=SHARE, hat=(0, 1))
+check(game_mask() & SHARE and S.output(0).hy == 1, "after the release Share and the D-pad work again")
 
 # ---------- console mode: R2 released in the test does not lose the first click after the test ----------
 log = []

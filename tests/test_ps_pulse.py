@@ -30,6 +30,14 @@ check(S.states[0].mask & PS, "the second quick PS pulse lasts its full TAP_S")
 clock.advance(H.TAP_S)
 check(not S.states[0].mask & PS, "... and then ends")
 
+# PS + Share: what ps_share_action says
+action = C.PS_SHARE_ACTION
+for C.PS_SHARE_ACTION, want in (("screenshot", [("k", W.VK_LWIN, W.VK_SNAPSHOT)]), ("capture", [("k", W.VK_LWIN, W.VK_MENU, W.VK_SNAPSHOT)]),
+                                ("none", [])):
+    calls.clear(); state(0, mask=PS); state(0, mask=PS | BIT[314]); state(0)
+    check(calls == want, f"ps_share_action = {C.PS_SHARE_ACTION}: {calls}")
+C.PS_SHARE_ACTION = action
+
 seen = []
 orig = S.notify
 S.notify = lambda i: (seen.append(S.states[i].mask), orig(i))

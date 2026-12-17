@@ -40,14 +40,18 @@ ok("backups: only existing files, version metadata, KEEP newest, unique names")
 
 
 oldest = lst[-1]
+held = open(C.SETTINGS_PATH, encoding="utf-8")            # the current file, kept open over the restore
 write(C.SETTINGS_PATH, {"v": 2}); write(C.CONSOLE_PATH, {"c": 1})
 okr, msg = BK.restore(oldest.name, "3333333")
 assert okr and read(C.SETTINGS_PATH) == {"v": 1} and read(C.CONSOLE_PATH) == {"c": 1}, "a file outside the backup untouched"
+with held:
+    assert json.load(held) == {"v": 2}, "the file is replaced, never rewritten in place (an interruption cannot leave half of it)"
 after = BK.list_backups()
 assert after[0].reason == "restore" and "console.json" in after[0].files and len(after) == BK.KEEP, \
     "before restoring a backup of the current ones; the oldest (restored) one may have gone - the data was already in memory"
 assert not any(f.endswith(".tmp") for f in os.listdir(TMP))
-assert BK.restore("../" + os.path.basename(TMP), "")[0] is False and BK.restore("nie-ma", "")[0] is False
+assert BK._read(TMP) is not None and BK.restore("..", "")[0] is False, "a folder outside backups/ is refused, although it holds settings files"
+assert BK.restore("nie-ma", "")[0] is False
 okr2, _m = BK.restore(after[0].name)
 assert okr2 and read(C.SETTINGS_PATH) == {"v": 2}, "a restore can be undone"
 os.makedirs(os.path.join(BK.backup_dir(), "pusty"))
@@ -56,12 +60,12 @@ ok("restore: a backup of the current ones first, atomic write, undo, protection 
 
 # the per-pad files next to remap.json (drift / accessibility, tilt -> stick) are user settings too
 import rx_gstick_io, rx_padcal
-assert set(BK.files()) >= {"padcal.json", "gyrostick.json"} and BK.files()["gyrostick.json"] == rx_gstick_io.path() \
-    and BK.files()["padcal.json"] == rx_padcal.path()
+import rx_known
+assert [BK.files()[n] for n in ("padcal.json", "gyrostick.json", "pads.json")] == [rx_padcal.path(), rx_gstick_io.path(), rx_known.path()]
 write(rx_gstick_io.path(), {"version": 1, "pads": {}})
 assert "gyrostick.json" in BK.create("manual").files
 os.remove(rx_gstick_io.path())
-ok("backups: padcal.json and gyrostick.json next to remap.json are included")
+ok("backups: padcal.json, gyrostick.json and pads.json next to remap.json are included")
 
 # an update makes a backup after fetching the code, and a backup error does not spoil the result
 import rx_update
@@ -91,7 +95,7 @@ ok("protocol: state2 / pong2 / trig by length, signature, one proto.py in common
 # ---------- measurement: the network segment from the PC clock ----------
 arr = 5_000_000_000                                   # ns
 assert PI._latency((arr // 1000 - 700, 1500, 300), arr) == (arr, 1500, 300, 700)
-assert PI._latency((0, 1500, 300), arr) is None and PI._latency((1, LAT_NONE, 300), arr) is None
+assert PI._latency((0, 1500, 300), arr) is None and PI._latency((arr // 1000 - 700, LAT_NONE, 300), arr) is None
 wrap = PI._latency(((arr // 1000 - 700) & 0xFFFFFFFF, 1500, 300), arr)
 assert wrap[3] == 700, "32-bit send time - overflow does not matter"
 assert PI._latency((arr // 1000 + 50, 1500, 300), arr)[3] == 0, "clocks offset by a fraction of the RTT -> 0, not negative"
@@ -167,7 +171,7 @@ assert len(trig) == 1, "no effects - no refresh"
 trig.clear()
 F.trig_sent[0] = None
 S.remap_maps[0] = p
-F.triggers_tick(0, 100.0, send); F.triggers_tick(0, 100.5, send)
+F.triggers_tick(0, 100.0, send); F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S - 0.01, send)
 T3_RES = (*RES, bytes(11), bytes(11), 0)
 assert trig == [(0, T3_RES, F.TRIG_REPEAT)], "change at once, a few copies (UDP)"
 F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S, send)
@@ -190,6 +194,7 @@ S.sender_info[0] = None
 assert ST.triggers_status(0) == ("", ""), "the sender has not described the pad yet: no warning"
 S.sender_info[0] = (proto.SENDER_VERSION, 3, 0); assert ST.triggers_status(0)[1] == "warn"
 S.sender_info[0] = (proto.SENDER_VERSION, 7, 0); assert ST.triggers_status(0) == ("", "")
+S.sender_info[0] = (proto.SENDER_VERSION + 1, 7, 0); assert ST.triggers_status(0)[1] == "warn", "another sender version"
 S.alive[0] = False; S.sender_info[0] = None; assert ST.triggers_status(0) == ("", "")
 ok("resistance status: unknown / no HID / works / pad not connected")
 

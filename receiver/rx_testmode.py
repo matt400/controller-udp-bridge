@@ -104,8 +104,10 @@ def sync(i: int) -> None:
         _seen[i] = _gen
         hotkeys.reset(i, keep=True)
         master.reset(i, keep=True)
-        import rx_console                 # rx_console imports rx_master - import here
+        import rx_console                 # rx_console imports rx_master, rx_minimize imports rx_console - import here
+        import rx_minimize
         rx_console.resync(i)
+        rx_minimize.reset(i)
 
 
 def forget(i: int, mask: int) -> None:

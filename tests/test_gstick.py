@@ -2,12 +2,12 @@
 the overlay on the slot state (sink) and the hard reset."""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from rxenv import RX, C, S, TMP, feed                                         # noqa  (Windows stubs, slot state)
+from rxenv import BIT, C, RX, S, TMP, feed                                         # noqa  (Windows stubs, slot state)
 from dataclasses import replace
 import rx_gstick as G
 import rx_gstick_io as IO
 
-from chk import check, fails
+from chk import check, fails, wait_for
 
 def acc(pitch=0.0, roll=0.0):
     """Gravity vector [g] for a tilted pad (front down = pitch +, right side down = roll +)."""
@@ -40,14 +40,16 @@ o = t.run(acc(pitch=80), 3); check(math.hypot(o[0], o[1]) > 0.999, f"the edge of
 def rot(a_, frame):
     """Gravity vector a_ (Y up) expressed in another sensor frame: z_up (Z = up, Y = back), y_down, z_down."""
     x, y, z = a_
-    return {"z_up": (x, -z, y), "y_down": (-x, -y, z), "z_down": (x, z, -y)}[frame]
+    return {"z_up": (x, -z, y), "y_down": (x, -y, -z), "z_down": (x, z, -y)}[frame]      # turned about the pad's X axis
 for frame in ("z_up", "y_down", "z_down"):
     t = T(base); t.run(rot(acc(), frame), 5)
     o = t.run(rot(acc(pitch=20), frame), 3)
     o2 = t.run(rot(acc(roll=20), frame), 3)
-    check(o is not None and abs(o[1]) > 0.5 and abs(o2[0]) > 0.5, f"frame {frame}: tilt drives the stick ({o}, {o2})")
-t = T(base); t.run((0.7, 0.7, 0.0), 5)
+    check(o is not None and o[1] > 0.5 and o2[0] > 0.5, f"frame {frame}: tilt drives the stick ({o}, {o2})")
+t = T(base); t.run((0.86, 0.1, 0.5), 5)                 # picked up on its edge: the largest of Y / Z is the wrong one
 check(t.e.out is None and t.e.state == G.ST_SAFE, "no axis clearly vertical: waits instead of guessing")
+t.run(acc(), 5); o = t.run(acc(pitch=20), 3)
+check(o is not None and o[1] > 0.5 and abs(o[0]) < 0.01, f"... and takes the right frame once the pad lies flat ({o})")
 
 # --- inwersje i ratio ---
 t = T(replace(base, invert_pitch=True, invert_roll=True)); t.run(acc(), 5)
@@ -64,6 +66,12 @@ check(t.e.out[1] > 0.3, "the EMA filter reached the deflection")
 o = t.run(acc(pitch=1), 1)
 check(o == (0.0, 0.0, False), f"snap-back: zero in the same sample ({o})")
 check(t.sent[-1] == (0.0, 0.0, False), "the zero was sent to the sink")
+o = t.run(acc(pitch=-25), 10)
+check(o[1] < 0, f"the filter follows the pad through the dead zone: no trail of the old deflection ({o})")
+t = T(base); t.run(acc(), 5)
+check(t.run(acc(pitch=3.2), 3) == (0.0, 0.0, False), "leaving the dead zone: not within HYST_DEG of its edge")
+t.run(acc(pitch=10), 3); o = t.run(acc(pitch=3.2), 3)
+check(o[1] > 0, f"... but a deflection holds down to the edge itself ({o})")
 
 # --- smoothing: without the filter a jump, with it a ramp ---
 t = T(replace(base, smoothing=60.0)); t.run(acc(), 5)
@@ -75,9 +83,13 @@ t = T(replace(base, delta=5.0)); t.run(acc(), 5); t.run(acc(pitch=15), 3)
 n = len(t.sent); t.run(acc(pitch=15.1), 3)
 check(len(t.sent) == n, "a change below the delta threshold does not go to the sink")
 t.run(acc(pitch=20), 3); check(len(t.sent) > n, "a bigger change goes")
+t.run(acc(pitch=4), 3); t.run(acc(pitch=1), 1)
+check(t.sent[-1] == (0.0, 0.0, False), "the return to zero goes, however small the step")
+t.run(acc(pitch=29.5), 3); t.run(acc(pitch=40), 1)
+check(math.hypot(*t.sent[-1][:2]) > 0.999, "so does reaching the full deflection")
 
 # --- krzywe ---
-check(G.curve(0.5, "cubic") < 0.5 < G.curve(0.5, "aggressive") and G.curve(0.5, "linear") == 0.5, "curves: cubic < linear < aggressive")
+check([G.curve(0.25, c) for c in ("cubic", "linear", "aggressive")] == [0.015625, 0.25, 0.5], "curves: x^3, x, square root")
 
 # --- clutch: released = the gyro does not steer ---
 t = T(base); t.run(acc(), 5)
@@ -89,10 +101,13 @@ check(o is not None and o[1] > 0.5, "clutch pressed: steers at once (the pad pos
 # --- auto-sleep ---
 t = T(replace(base, idle_s=1.5)); t.run(acc(), 5)
 t.run(acc(pitch=20), 10, gdps=30.0); check(t.e.out[1] > 0.5, "motion: steers")
-t.run(acc(pitch=20), int(1.6 / 0.004), gdps=0.0)
+t.run(acc(pitch=20), int(1.4 / 0.004), gdps=0.0); check(t.e.out is not None, "still for less than idle_s: steers")
+t.run(acc(pitch=20), int(0.2 / 0.004), gdps=0.0)
 check(t.e.state == G.ST_IDLE and t.e.out is None, "pad still > 1.5 s: asleep, input handed back")
 t.run(acc(pitch=20), 3, gdps=60.0)
-check(t.e.state != G.ST_IDLE, "a clear move wakes it")
+check(t.e.state == G.ST_SAFE and t.e.out is None, "a clear move wakes it, but a tilted pad does not jump the stick")
+t.run(acc(), 3); o = t.run(acc(pitch=20), 3)
+check(o is not None and o[1] > 0.5, "back through the centre it steers again")
 
 # --- pad loss and turning off ---
 t = T(base); t.run(acc(), 5); t.run(acc(pitch=20), 3)
@@ -104,8 +119,17 @@ check(t.e.out is None, "after release a tilted pad waits for a return to the cen
 t = T(base); t.run(acc(), 5); t.e.cfg = replace(base, enabled=False)
 check(t.run(acc(pitch=20), 2) is None, "feature off: no output")
 
+# --- free fall / impact: the accelerometer says nothing about the tilt ---
+t = T(base); t.run(acc(), 5); o = t.run(acc(pitch=20), 3); n = len(t.sent)
+for a_ in ((0.0, 0.1, 0.0), (0.0, 4.0, 0.0)):
+    check(t.run(a_, 3) == o and len(t.sent) == n, f"acceleration {a_} g: the output stays")
+
 # --- sprint at the edge ---
-t = T(replace(base, sprint="l3", sprint_at=90.0)); t.run(acc(), 5)
+t = T(replace(base, sprint="l3", sprint_at=90.0, delta=5.0)); t.run(acc(), 5)
+t.run(acc(pitch=27), 3); check(t.e.out[2] is False, "no sprint just below sprint_at (89 %)")
+t.run(acc(pitch=27.6), 1); check(t.sent[-1][2] is True, "sprint from sprint_at (91 %), sent although the stick moved less than delta")
+t.run(acc(pitch=26.5), 3); check(t.e.out[2] is True, "it holds a little below (87 %)")
+t.run(acc(pitch=25), 3); check(t.e.out[2] is False, "and ends further down (81 %)")
 o = t.run(acc(pitch=60), 3); check(o[2] is True, "sprint at the edge of the range")
 o = t.run(acc(pitch=10), 3); check(o[2] is False, "sprint puszczony")
 
@@ -126,6 +150,8 @@ check(o == (0.0, 0.0, False) and math.isfinite(t.e.raw[1]) and abs(t.e.raw[1]) <
 t.run(acc(pitch=35), 3); check(t.e.out[1] > 0.4, "tilt relative to the new centre")
 t = T(base); t.e.start_center(t.t, 0.4); t.run(acc(), 120, gdps=200.0)
 check(t.e.cal_result == (False, None), "calibration while moving is rejected")
+t = T(base); t.e.start_center(t.t, 0.4); t.t += 0.4; t.run(acc(), G.CAL_MIN_SAMPLES - 1)
+check(t.e.cal_result == (False, None), "calibration from a few samples (a gap in the data) is rejected")
 
 # --- 16-bit and 8-bit scale ---
 check(G.to_u8(0) == 128 and G.to_u8(1) == 255 and G.to_u8(-1) == 0, "DS4 stick byte (full scale, as a physical stick)")
@@ -134,9 +160,11 @@ check(G.to_u8(0) == 128 and G.to_u8(1) == 255 and G.to_u8(-1) == 0, "DS4 stick b
 bad = G.normalize({"deadzone": "x", "outer": 5, "curve": "zig", "enabled": 1, "nope": 1, "center": [9, 9, 9]})
 check(bad.deadzone == 3.0 and bad.curve == "linear" and bad.enabled is False and bad.center is None and bad.outer >= bad.deadzone + G.MIN_SPAN,
       "normalize: bad values = defaults, range > dead zone")
+check(G.normalize({"deadzone": 15, "outer": 10}).outer == 15 + G.MIN_SPAN, "a range inside the dead zone is moved out of it")
 st = IO.Store(os.path.join(TMP, "gyrostick.json"))
 c = replace(base, target="right", center=(0.0, 0.8, 0.6), clutch="l1")
 st.set("AA:BB:CC:DD:EE:FF", c)
+check(st.get("aa:bb:cc:dd:ee:ff") == c, "the pad id is matched without regard to case")
 st2 = IO.Store(os.path.join(TMP, "gyrostick.json"))
 check(st2.get("aa:bb:cc:dd:ee:ff") == G.normalize(G.to_raw(c)) and st2.get("11:22:33:44:55:66") == G.Config(),
       "settings stored per pad (MAC), another pad has the defaults")
@@ -160,8 +188,14 @@ r.set_config(0, replace(base, target="dpad"))
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc())
 r._step_slot(0, 10.9); r._step_slot(0, 10.904)
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc(pitch=25))
+S.wake[0].clear()
 for k in range(3): r._step_slot(0, 11.0 + k * 0.004)
 check(s.hy == -1, f"D-pad mode: front down = up (hy={s.hy})")
+check(S.wake[0].is_set(), "the virtual pad is told about the new output")
+for n, (a_, want) in enumerate(((acc(pitch=-25), (0, 1)), (acc(roll=25), (1, 0)), (acc(roll=-25), (-1, 0)), (acc(pitch=10), (0, 0)))):
+    S.states[0].acc = tuple(round(v * C.ACC_RES) for v in a_)
+    for k in range(3): r._step_slot(0, 11.1 + n * 0.1 + k * 0.004)
+    check((s.hx, s.hy) == want, f"D-pad mode: {want} ({s.hx}, {s.hy})")
 r.force_release_all()
 r.set_config(0, replace(base, target="right", sprint="l3", sprint_at=60.0))
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc())
@@ -171,6 +205,21 @@ for k in range(3): r._step_slot(0, 12.01 + k * 0.004)
 check(s.mask & G.sprint_mask("l3") and s.ry < 20, "sprint presses the virtual L3, right stick up")
 r.force_release_all()
 check(not s.mask & G.sprint_mask("l3"), "force release lets go of sprint")
+# clutch on a real button of the pad
+r.set_config(0, replace(base, target="left", clutch="l1"))
+for n, (a_, mask) in enumerate(((acc(), 0), (acc(), BIT[310]), (acc(pitch=25), BIT[310]))):
+    s.acc, s.raw = tuple(round(v * C.ACC_RES) for v in a_), (mask, 0, 0, 0, 0)
+    for k in range(3): r._step_slot(0, 13.0 + n * 0.1 + k * 0.004)
+check(s.gs is not None and s.ly < 128 - 50, "clutch held: the tilt steers")
+s.raw = (0, 0, 0, 0, 0); r._step_slot(0, 13.5)
+check(s.gs is None and s.ly == 10, "clutch released: the physical stick works")
+# another pad in the slot: its own settings, the old pad's output ends
+r.store.set("bb:bb:bb:bb:bb:02", replace(base, target="right"))
+s.raw = (BIT[310], 0, 0, 0, 0); r._step_slot(0, 13.6)
+check(s.gs is not None, "driving again")
+S.pad_id[0] = "bb:bb:bb:bb:bb:02"; r._step_slot(0, 13.7)
+check(s.gs is None and r.engines[0].cfg.target == "right", "a new pad in the slot: the output ends, its own settings are loaded")
+S.pad_id[0] = None; s.raw = (0, 0, 0, 0, 0)
 S.alive[0] = False
 
 # --- feedback (haptics / LED) when crossing zone thresholds ---
@@ -190,6 +239,8 @@ check(fb_run("off", seq) == [], "feedback off: no pulses")
 check(fb_run("haptic", seq) == ["tilt_edge_h", "tilt_center_h"], f"haptic: edge then center ({pulses})")
 check(fb_run("led", seq) == ["tilt_edge_l", "tilt_center_l"], "led: colour pulses")
 check(fb_run("both", seq) == ["tilt_edge_b", "tilt_center_b"] and all(p[2] for p in pulses), "both: rumble + colour, forced")
+check(fb_run("haptic", [(acc(), 5), (acc(pitch=60), 5), (acc(pitch=0.5), 5), (acc(pitch=60), 5)]) == ["tilt_edge_h"],
+      "crossings within FEEDBACK_GAP_S: one pulse, no chatter")
 check(fb_run("haptic", [(acc(), 5), (acc(pitch=10), 5), (acc(pitch=12), 5)]) == [], "leaving the deadzone / moving inside is silent")
 import rx_feedback as RF
 check(all(k in RF.PULSES for k in ("tilt_edge_h", "tilt_edge_l", "tilt_edge_b", "tilt_center_h", "tilt_center_l", "tilt_center_b")),
@@ -197,7 +248,7 @@ check(all(k in RF.PULSES for k in ("tilt_edge_h", "tilt_edge_l", "tilt_edge_b", 
 S.alive[0] = False
 
 # --- the whole path: state packet -> rx_net -> 250 Hz thread -> slot state (what the game gets) ---
-import threading, time
+import threading
 from proto import T_STATE
 import rx_gstick_io as IO2
 IO2.runner = rr = IO.Runner(IO.Store(os.path.join(TMP, "g4.json")))
@@ -209,24 +260,37 @@ S.stop.clear()
 th = threading.Thread(target=rr.loop, daemon=True); th.start()
 pkt(acc())
 rr.set_config(0, replace(base, target="left", idle_s=0.0))
-time.sleep(0.15); pkt(acc(pitch=25)); time.sleep(0.25)
-check(S.states[0].ly < 60 and abs(S.states[0].lx - 128) <= 2, f"end to end: front down moves the left stick up (ly={S.states[0].ly})")
-pkt(acc()); time.sleep(0.25)
-check(S.states[0].ly == 128, "end to end: back in the deadzone the stick is centered")
-pkt(acc(pitch=25)); time.sleep(0.1)
-rr.set_config(0, replace(base, enabled=False)); time.sleep(0.3)
-check(S.states[0].gs is None and S.states[0].ly == 128, "end to end: switching it off gives the stick back")
+def armed(): return rr.engines[0].state == G.ST_RUN and rr.engines[0].out == (0.0, 0.0, False)
+def tilted(): return S.states[0].gs is not None and S.states[0].ly < 60 and abs(S.states[0].lx - 128) <= 2
+check(wait_for(armed), "end to end: the pad lies flat, the engine is ready")
+pkt(acc(pitch=25))
+check(wait_for(tilted), f"end to end: front down moves the left stick up (ly={S.states[0].ly})")
+pkt(acc())
+check(wait_for(lambda: S.states[0].ly == 128 and S.states[0].gs is not None), "end to end: back in the deadzone the stick is centered")
+pkt(acc(pitch=25)); wait_for(tilted)
+S.game = "other.exe"
+check(wait_for(lambda: S.states[0].gs is None) and rr.engines[0].state == G.ST_SAFE, "another program in front: the stick is given back")
+S.game = None; pkt(acc()); wait_for(armed)
+pkt(acc(pitch=25)); wait_for(tilted)
+rr.set_config(0, replace(base, enabled=False))
+check(wait_for(lambda: S.states[0].gs is None and S.states[0].ly == 128), "end to end: switching it off gives the stick back")
+rr.set_config(0, base); pkt(acc(pitch=15)); rr.calibrate(0)
+check(wait_for(lambda: rr.cal_result(0)) and abs((rr.config(0).center or (0.0, 0.0, 0.0))[2] - acc(pitch=15)[2]) < 0.01, "end to end: the measured centre is saved")
+check(wait_for(armed), "... and the pad rests at the new centre")
+pkt(acc(pitch=40)); wait_for(tilted)
 S.stop.set(); th.join(2); S.stop.clear()
+check(S.states[0].gs is None, "the receiver stops: the tilt lets go of the stick")
 S.states[0].gs = None; S.reset_state(0)
-rr._driving[0] = True; rr.engines[0].sent = (0.0, 0.5, False)          # the state was reset behind our back
 rr.set_config(0, replace(base, target="left")); S.alive[0] = True
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc())
 for k in range(3): rr._step_slot(0, 39.0 + k * 0.004)
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc(pitch=25))
-rr._driving[0] = True; rr.engines[0].sent = (0.0, 0.5, False); S.reset_state(0)
+for k in range(3): rr._step_slot(0, 39.5 + k * 0.004)
+held = S.states[0].gs; S.reset_state(0)                                # the pad keeps its tilt, the state was reset behind our back
+check(held is not None and S.states[0].gs is None, "the reset drops the tilt output")
 S.states[0].acc = tuple(round(v * C.ACC_RES) for v in acc(pitch=25))
 for k in range(4): rr._step_slot(0, 40.0 + k * 0.004)
-check(S.states[0].gs is not None, "a state reset behind our back: the output is put back")
+check(S.states[0].gs == held, "a state reset behind our back: the same output is put back")
 check(not th.is_alive(), "the thread stops with the receiver")
 
 # --- window ---

@@ -4,12 +4,12 @@ without a velocity the thread sleeps until woken (no wake-up every 0.25 s).
 set_remap / set_blocked read gyro_vel after releasing S.lock; the network thread could recompute the state in between, so the
 wake-up followed that newer state instead of the change that was just made.
     python3 tests/test_gyro_wake_race.py receiver"""
-import os, sys
+import os, sys, types
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_state as S
 
-from chk import check, fails
+from chk import check, fails, wait_for
 
 real_recompute, real_notify = S.recompute, S.notify
 
@@ -34,12 +34,16 @@ try:
     S.set_blocked(0, True)
     check(S.gyro_wake.is_set(), "set_blocked: the same")
     S.gyro_wake.clear()
+    S.set_osk(0, True)
+    check(S.gyro_wake.is_set(), "set_osk: the same")
+    S.gyro_wake.clear()
 
     def recompute_still(s, prof):
         s.gyro_vel = None
 
     S.recompute = recompute_still
     S.set_blocked(0, False)
+    S.set_osk(0, False)
     check(not S.gyro_wake.is_set(), "no gyro velocity: no wake-up")
 finally:
     S.recompute, S.notify = real_recompute, real_notify
@@ -71,11 +75,27 @@ S.states[0].gyro_vel = (1000.0, 0.0)
 S.gyro_wake.set()
 time.sleep(0.1)
 check(sum(dx for dx, _ in moves) > 20, f"woken with a velocity: the cursor moves ({sum(dx for dx, _ in moves)} px)")
+moves.clear(); S.states[0].gyro_vel = (50.0, 0.0)          # ~0.1 px per step: only the carried remainder moves the cursor
+check(wait_for(lambda: sum(dx for dx, _ in moves) >= 3), "a slow rotation is not lost to rounding")
 S.states[0].gyro_vel = None
 time.sleep(0.05)
 S.stop.set(); S.gyro_wake.set()
 th.join(1.0)
 check(not th.is_alive(), "the shutdown wake ends the thread")
+
+# one step that took a whole second (a stalled thread): the cursor moves by MAX_DT of rotation, not by a second of it
+now = [0.0]
+
+
+def stall(_s):
+    now[0] += 1.0
+    S.stop.set()
+
+
+moves.clear(); S.stop.clear(); S.states[0].gyro_vel = (1000.0, 0.0)
+rx_gyro.time = types.SimpleNamespace(perf_counter=lambda: now[0], sleep=stall)
+rx_gyro.mouse_thread()
+check(moves == [(round(1000 * rx_gyro.MAX_DT), 0)], f"a stall does not become a cursor jump: {moves}")
 
 print("GYRO WAKE RACE", "OK" if not fails else f"FAILURES: {len(fails)}")
 sys.exit(1 if fails else 0)

@@ -8,6 +8,8 @@ from rx_console import Console, ConsoleConfig
 from rx_settings import MasterConfig, MouseConfig, Settings
 from proto import PF_RUMBLE, PF_TOUCHPAD, PK_DUALSENSE, PK_XBOX, T_CLICK, T_IDENT
 from chk import check, fails, ok, wait_for
+from fakeclock import FakeClock
+import rx_testmode as TM
 
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 A, B = "aa:aa:aa:aa:aa:01", "bb:bb:bb:bb:bb:02"
@@ -15,7 +17,7 @@ pulses = []
 F.pulse = lambda i, kind: pulses.append((i, kind))
 
 # ---------- console.json: the new fields ----------
-cfg, fixed = ConsoleConfig.from_dict({"version": rx_console.CONFIG_VERSION, "minimize_target": "nope", "minimize": "x"})
+cfg, fixed = ConsoleConfig.from_dict({"version": rx_console.CONFIG_VERSION, "minimize_target": "nope", "minimize": 0})
 check(cfg.minimize is True and cfg.minimize_target == "receiver" and fixed, "bad minimize values -> defaults (receiver window)")
 cfg, _f = ConsoleConfig.from_dict({"version": rx_console.CONFIG_VERSION, "minimize": False, "minimize_target": "steam"})
 check(cfg.minimize is False and cfg.minimize_target == "steam", "minimize settings loaded")
@@ -125,17 +127,30 @@ rx_settings.apply(Settings(MouseConfig(), MasterConfig(pad=A, only_master=("cons
 dbl_click(1)
 check(wait_for(lambda: fired == [(1, "receiver")]), "minimize opened to all pads -> the other pad may")
 fired.clear()
-feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0)
-MZ._last[0] -= 1.0                                        # the second click comes after the double-click window
-feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0); time.sleep(0.05)
-check(not fired, "two slow clicks are not a double click")
+MZ.time = clock = FakeClock()                             # the gap between the clicks, without sleeping
+window = rx_console.ctl.cfg.double_click_ms / 1000
+def click(i):
+    feed(T_CLICK, i, 1); feed(T_CLICK, i, 0)
+MZ.reset(0); click(0); clock.advance(window + 0.01); click(0); time.sleep(0.05)
+check(not fired, "two clicks just outside the double-click window are not a double click")
+clock.advance(1.0); click(0); clock.advance(window - 0.01); click(0)
+check(wait_for(lambda: fired == [(0, "receiver")]), f"just inside the window they are: {fired}")
+fired.clear(); S.game = "game.exe"; MZ.reset(0)
+state(0, mask=BIT[316]); click(0); click(0); state(0); time.sleep(0.05)
+check(not fired and not S.mouse_mode[0], "PS + click switches the mouse mode (twice here), it is not a press of the series")
+S.mouse_mode[0] = True; MZ.reset(0); click(0)
+S.game = "explorer.exe"; click(0)
+S.game = "game.exe"; click(0); time.sleep(0.05)
+check(not fired, "a click on the desktop breaks the series started in the game")
+S.game = None; MZ.time = time
 S.mouse_mode[0] = True
 MZ.reset(0); dbl_click(0); time.sleep(0.05)
 check(not fired, "the touchpad in the mouse mode, no game in front: a double click is a mouse double click, not the shortcut")
 S.game = "game.exe"                                       # a game in the foreground (the poller's last reading)
-MZ.reset(0); dbl_click(0)
+MZ.reset(0); calls.clear(); dbl_click(0)
 check(wait_for(lambda: fired == [(0, "receiver")]), f"the touchpad in the mouse mode, a game in front -> toggle: {fired}")
-check(S.swallow[0] is False and S.tp_down[0] == 0, "the click that fired it, and its release, are consumed")
+buttons = [c[1] for c in calls if c[0] == "m" and c[1] != M.MOVE]
+check(buttons == [M.LDOWN, M.LUP], f"the first click reaches Windows, the one that fired it and its release do not: {buttons}")
 fired.clear(); MZ._busy.acquire(blocking=False) and MZ._busy.release()
 S.game = "explorer.exe"
 MZ.reset(0); dbl_click(0); time.sleep(0.05)
@@ -157,8 +172,19 @@ SHARE = BIT[rx_buttons.BUTTON_CODES["share"]]
 PSB = BIT[rx_buttons.BUTTON_CODES["ps"]]
 state(0, mask=PSB | SHARE); state(0, mask=PSB); state(0, mask=PSB | SHARE); state(0); time.sleep(0.05)
 check(not fired, "PS + Share (screenshot) twice is not the shortcut")
+MZ.reset(0)
+state(0, mask=SHARE); state(0); state(0, mask=PSB | SHARE); state(0); state(0, mask=SHARE); state(0); time.sleep(0.05)
+check(not fired, "PS + Share between two Share presses breaks the series")
+MZ.reset(0)
 state(0, mask=SHARE); state(0); state(0, mask=SHARE); state(0)
 check(wait_for(lambda: fired == [(0, "desktop")]), f"an Xbox pad: double Share (View) -> toggle: {fired}")
+fired.clear()
+MZ.time = clock
+state(0, mask=SHARE); TM.set_active(True); state(0); TM.set_active(False)     # released in the Test view, which the shortcut does not see
+clock.advance(1.0)
+state(0, mask=SHARE); state(0); state(0, mask=SHARE); state(0)
+check(wait_for(lambda: fired == [(0, "desktop")]), f"Share released in the Test view: the first press after it counts: {fired}")
+MZ.time = time
 S.pad_kind[0] = (PK_DUALSENSE, PF_TOUCHPAD | PF_RUMBLE); fired.clear()
 state(0, mask=SHARE); state(0); state(0, mask=SHARE); state(0); time.sleep(0.05)
 check(not fired, "a pad with a touchpad: double Share is not the shortcut")

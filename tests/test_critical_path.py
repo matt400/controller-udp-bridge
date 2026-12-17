@@ -33,6 +33,9 @@ state(0); state(0, mask=OPT)
 check(S.states[0].mask & OPT, "a new Options press after the release reaches the game")
 rx_master.slots[0].sup = frozenset({"l2", "dpad_up"})  # the filter copes with triggers in the set of consumed inputs
 check(rx_master.filter_inputs(0, TRI, 0, -1) == (TRI, 0, 0), "filter_inputs: a trigger in sup does not raise")
+rx_master.slots[0].sup = frozenset({"dpad_right"})
+check(rx_master.filter_inputs(0, TRI, 1, 1) == (TRI, 0, 1) and rx_master.filter_inputs(0, TRI, -1, 0) == (TRI, -1, 0),
+      "a consumed D-pad direction is released for the game, the others go through")
 rx_master.reset(0)
 state(0)
 
