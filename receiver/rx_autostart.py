@@ -13,7 +13,7 @@ for a long time. A "at logon" task starts without that delay, without a run time
   run_admin_task(args)  start the receiver as administrator without a UAC prompt (schtasks /run DualSenseBridgeAdmin) - only
                      when the task has the same arguments as this start
   harden()           an autostart task from an older receiver gets PY_FLAGS (no user site-packages / PYTHON*
-                     variables in a Python that runs as administrator)
+                     variables in a Python that runs as administrator) and the receiver's folder as its working folder
   elevate()          a task with the highest privileges (HIDMaestro creates pads only as administrator) - only an administrator
                      process can change it, so a receiver running as administrator does it; the task command
                      stays its own
@@ -117,6 +117,7 @@ def _set_run(cmd: str | None) -> None:
 
 
 _ACTION: Final = re.compile(r"<Command>(.*?)</Command>\s*(?:<Arguments>(.*?)</Arguments>)?", re.S)
+_WORKDIR: Final = re.compile(r"<WorkingDirectory>(.*?)</WorkingDirectory>", re.S)
 _XML_QUOTES: Final = {"&quot;": '"', "&apos;": "'"}
 
 
@@ -149,22 +150,40 @@ def with_py_flags(args: str) -> str:
     return " ".join((*PY_FLAGS, strip_py_flags(args)))
 
 
-def harden() -> bool:
-    """Add PY_FLAGS to an existing autostart task made without them; True when it was rewritten.
+def _script_folder(exe: str, args: str) -> str:
+    """The folder of the script that ``exe args`` runs: a task's working folder.
 
-    The task runs the receiver as administrator at every logon; without the flags that Python would load the user's
-    site-packages and PYTHON* variables. Its own command is kept otherwise, and its privilege level too.
+    The script comes after the interpreter flags. Taking "-E" for it gave the task the current folder of whoever created it,
+    and Task Scheduler does not start a task whose working folder is gone.
+    """
+    bare = strip_py_flags(args)
+    return os.path.dirname(os.path.abspath(split_command(bare)[0] if bare else exe))
+
+
+def _in_script_folder(xml: str, exe: str, args: str) -> bool:
+    """Whether the task definition already has the script's folder as its working folder (Windows paths: any letter case)."""
+    m = _WORKDIR.search(xml)
+    return m is not None and os.path.normcase(os.path.normpath(unescape(m[1], _XML_QUOTES).strip())) \
+        == os.path.normcase(_script_folder(exe, args))
+
+
+def harden() -> bool:
+    """Repair an existing autostart task made by an older receiver; True when it was rewritten.
+
+    The task runs the receiver as administrator at every logon. Without PY_FLAGS that Python would load the user's
+    site-packages and PYTHON* variables; with a wrong working folder it stops starting once that folder is removed. Its own
+    command is kept otherwise, and its privilege level too.
     """
     try:
         r = _schtasks("/query", "/tn", NAME, "/xml")
         if r.returncode != 0 or (action := task_action(r.stdout)) is None:
             return False
         exe, args = action
-        if args == with_py_flags(args):
+        if args == with_py_flags(args) and _in_script_folder(r.stdout, exe, args):
             return False
         ok, err = create_task(exe, with_py_flags(args), elevated=HIGHEST in r.stdout)
         if not ok:
-            print(f"Autostart: cannot add the safe interpreter flags ({err})")
+            print(f"Autostart: cannot repair the task ({err})")
         return ok
     except _TASK_ERRORS as e:
         print(f"Autostart: hardening failed: {e!r}")
@@ -183,14 +202,8 @@ def split_command(cmd: str) -> tuple[str, str]:
 
 
 def create_task(exe: str, args: str, elevated: bool = False, name: str = NAME, logon: bool = True) -> tuple[bool, str]:
-    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description).
-
-    The script comes after the interpreter flags. Taking "-E" for it gave the task the current folder of whoever created it,
-    and Task Scheduler does not start a task whose working folder is gone.
-    """
-    bare = strip_py_flags(args)
-    script = split_command(bare)[0] if bare else exe
-    return _create_xml(task_xml(exe, args, os.path.dirname(os.path.abspath(script)), user_id(), elevated, logon), name)
+    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description)."""
+    return _create_xml(task_xml(exe, args, _script_folder(exe, args), user_id(), elevated, logon), name)
 
 
 def _create_xml(xml: str, name: str = NAME) -> tuple[bool, str]:

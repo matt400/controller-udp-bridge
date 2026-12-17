@@ -141,6 +141,26 @@ A.create_task(r"C:\Py\pythonw.exe", f'"{script}"', elevated=True)
 assert A.demote() and not A.demote(), "only the autostart task was elevated: that is a change too"
 ok("demote: the autostart task back to normal privileges (own command kept), the admin task removed")
 
+# ---------- an existing autostart task with a wrong working folder (made by an older receiver) repairs itself ----------
+folder = os.path.dirname(script)
+args = f'-E -s "{script}" --config r.toml'
+for elevated, level in ((True, A.HIGHEST), (False, A.LEAST)):
+    tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", args, r"C:\gone", r"PC\Ala", elevated=elevated)
+    assert A.harden(), "a wrong working folder: rewritten"
+    assert f"<WorkingDirectory>{folder}</WorkingDirectory>" in tasks[A.NAME] and level in tasks[A.NAME], "the same privileges"
+    assert A.task_action(tasks[A.NAME]) == (r"C:\Py\pythonw.exe", args) and "<LogonTrigger>" in tasks[A.NAME], "the same command and trigger"
+    runs.clear()
+    assert not A.harden() and [r[0] for r in runs] == ["/query"], "the next start finds nothing to do"
+tasks[A.NAME] = tasks[A.NAME].replace(f"<WorkingDirectory>{folder}</WorkingDirectory>", "")
+assert A.harden() and f"<WorkingDirectory>{folder}</WorkingDirectory>" in tasks[A.NAME], "no working folder at all: added"
+tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", f'"{script}"', folder, r"PC\Ala")
+assert A.harden() and A.task_action(tasks[A.NAME])[1] == f'-E -s "{script}"', "the right folder but no interpreter flags: repaired too"
+tasks[A.NAME] = garbled = A.task_xml(r"C:\Py\pythonw.exe", '-E -s "C:\\?\\receiver_controller.py"', r"C:\gone", r"PC\Ala")
+assert not A.harden() and tasks[A.NAME] == garbled, "a script path that cannot be read back: the task is left alone"
+tasks.clear()
+assert not A.harden() and not tasks, "autostart off: no task appears"
+ok("harden: an existing task gets the receiver's folder, once, with its command and privileges kept")
+
 import rx_security, rx_config
 calls = []
 A.elevate = lambda *a: calls.append("elevate") or True
