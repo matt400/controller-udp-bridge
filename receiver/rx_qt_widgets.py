@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, cast
 
+from PySide6.QtCore import QDeadlineTimer
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap,
                            QResizeEvent, QWheelEvent)
@@ -75,7 +76,13 @@ def icon_button(name: str, tip_text: str, size: int = 20) -> QPushButton:
     b.setIcon(icon(name))
     b.setIconSize(QSize(px(size), px(size)))
     b.setToolTip(tip_text)
+    b.setAccessibleName(accessible_name(tip_text))
     return b
+
+
+def accessible_name(tip_text: str) -> str:
+    """The short name of an icon-only control for a screen reader: its tooltip up to the explanation."""
+    return tip_text.split(" - ", 1)[0].split("\n", 1)[0]
 
 
 if TYPE_CHECKING:
@@ -185,6 +192,17 @@ def titled(title: str, frame: QWidget | None = None) -> tuple[QWidget, QVBoxLayo
     box = frame if frame is not None else QWidget()
     lay = QVBoxLayout(box)
     lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(px(8))
+    lay.addWidget(label(title, "h2"))
+    return box, lay
+
+
+def card(title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
+    """A framed block of the Test view: a small caps heading, then the content added to the returned layout."""
+    box = frame if frame is not None else QFrame()
+    box.setObjectName("group")
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(px(12), px(10), px(12), px(12))
     lay.setSpacing(px(8))
     lay.addWidget(label(title, "h2"))
     return box, lay
@@ -619,12 +637,15 @@ class ConfirmButton(QPushButton):
     confirmed = Signal()
 
     def __init__(self, text: str, armed: str = "Sure?", timeout_ms: int = 3000, small: bool = False,
-                 iconic: str | None = None, tip: str = "", compact: bool = False) -> None:
+                 iconic: str | None = None, tip: str = "", compact: bool = False, guard_ms: int = 0) -> None:
         """`iconic` = an icon name: an icon-only button whose text becomes the tooltip (`tip` overrides it).
 
         `compact` is for a narrow strip (the side menu): the button never grows a label. Armed, it turns red and the question
         shows as a tooltip next to it; set_label() puts a status text in the tooltip instead of on the button.
+        `guard_ms`: a second click sooner than this after arming is ignored, so a double click does not confirm.
         """
+        self._guard = QDeadlineTimer()
+        self._guard_ms = guard_ms
         super().__init__("" if iconic else text)
         self._text, self._armed = ("" if iconic else text), armed
         self.compact = compact
@@ -640,6 +661,7 @@ class ConfirmButton(QPushButton):
             self.setIcon(icon(iconic))
             self.setIconSize(QSize(px(20), px(20)))
             self.setToolTip(tip or text)
+            self.setAccessibleName(accessible_name(tip or text))
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(timeout_ms)
@@ -659,9 +681,12 @@ class ConfirmButton(QPushButton):
     def _click(self) -> None:
         """First click arms the button and starts the timer; a click while armed confirms."""
         if self._timer.isActive():
+            if not self._guard.hasExpired():
+                return
             self.disarm()
             self.confirmed.emit()
         else:
+            self._guard.setRemainingTime(self._guard_ms)
             if self.compact:
                 QToolTip.showText(self.mapToGlobal(QPoint(self.width(), 0)), self._armed, self, QRect(), self._timer.interval())
             else:

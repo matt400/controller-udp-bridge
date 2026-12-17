@@ -129,7 +129,7 @@ ok("drift: sticks without the sender zone during the measurement, result and pro
 sent.clear()
 feed(T_CALRES, 0, 3, 0, 0, 0, 0, 512, 0, -256, 0)
 panel.refresh()
-assert "Brak zapisanej" in panel.cal_text.text() and "+0.50" in panel.cal_text.text(), panel.cal_text.text()
+assert "wymaga kalibracji" in panel.cal_text.text() and "Brak zapisanej" in panel.cal_text.toolTip() and "+0.50" in panel.cal_text.toolTip(), panel.cal_text.text()
 QTest.mouseClick(panel.cal_btn, Qt.MouseButton.LeftButton); pump()
 assert cmds(CMD_GYRO_CAL).count((CMD_GYRO_CAL, 3)) == 3 and not panel.cal_btn.isEnabled() and "nie ruszaj" in panel.cal_text.text()
 feed(T_CALRES, 0, CAL_RUNNING, 0, 0, 0, 0, 512, 0, -256, 0)
@@ -138,7 +138,7 @@ assert panel.cal_t0 is not None, "'in progress' is not a result yet"
 feed(T_CALRES, 0, CAL_OK, CALF_STORED, 400, 10, -20, 400, 10, -20, int(time.time()))
 panel._cal_tick(time.monotonic()); panel.refresh(); pump()
 assert panel.cal_t0 is None and panel.cal_btn.isEnabled()
-assert "Skalibrowano" in panel.cal_text.text() and "Zapisana kalibracja" in panel.cal_text.text(), panel.cal_text.text()
+assert "Skalibrowano" in panel.cal_text.text() and "Zapisana kalibracja" in panel.cal_text.toolTip(), panel.cal_text.text()
 panel.start_cal()
 panel.cal_t0 -= 10                                               # 10 s without a reply
 panel._cal_tick(time.monotonic()); panel.refresh()
@@ -189,7 +189,7 @@ ok("TV mode: the tested pad does not drive the window, holding ○ goes back to 
 import rx_testmode as TM
 win.seg.buttons["test"].click(); activate(win)
 assert win.view == "test" and TM.active and S.states[0].blocked, "an open Test turns the pad shortcuts off"
-assert "Options + Create" in win.test_hint.text()
+assert "Options + Create" in win.test_exit.text()
 state(0, mask=TM.ESCAPE_MASK); pump()
 assert win.view == "in" and not TM.active and not S.states[0].blocked, "leaving from the pad: view and lock"
 assert "Options + Create" in win.status.text()

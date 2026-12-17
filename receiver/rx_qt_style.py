@@ -49,6 +49,8 @@ QToolTip {{ background: {CARD_HI}; color: {FG}; border: 1px solid {LINE}; border
 #header {{ background: {CARD}; border-bottom: 1px solid {BORDER}; }}
 #sidebar {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QLabel#modebadge {{ background: {ACCENT}; color: {T.WHITE}; border-radius: {p(T.PC.r_ctl)}; font-weight: 700; font-size: {p(14)}; }}
+QLabel#modebadge:focus {{ border: 2px solid {T.WHITE}; }}
+QFrame#sysgroup {{ background: {TRACK}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_row)}; }}
 QLabel#railcap {{ color: {DIM}; font-size: {p(9)}; }}
 #banner {{ background: {T.WARN_BG}; border-bottom: 1px solid #5c4a12; }}
 #title {{ font-size: {p(16)}; font-weight: 700; letter-spacing: 0.3px; }}
@@ -116,12 +118,15 @@ QPushButton[primary="true"]:disabled {{ background: {TRACK}; color: {MUTED}; bor
 QPushButton[armed="true"], QPushButton[primary="true"][armed="true"] {{
     background: {ARMED}; color: #ffffff; border-color: {ARMED}; font-weight: 600; }}
 QPushButton[armed="true"]:hover {{ background: {BAD}; border-color: {BAD}; }}
+QPushButton[outline="true"] {{ background: transparent; }}
+QPushButton[outline="true"]:hover:!disabled {{ background: {TRACK}; }}
+QPushButton[footer="true"] {{ min-height: {p(22)}; }}
 QPushButton[small="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; }}
 QPushButton[small="true"]:checked {{ border-color: {ACCENT}; color: {ACCENT_HI}; }}
 QPushButton[stepper="true"] {{ padding: 0; font-size: {p(13)}; font-weight: 600; border-radius: {p(5)}; }}
 QPushButton[iconic="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(5)}; }}
 QPushButton[iconic="true"]:hover:!disabled {{ background: {TRACK}; border-color: {LINE}; }}
-QPushButton[iconic="true"]:focus {{ border-color: {ACCENT_HI}; }}
+QPushButton[iconic="true"]:focus {{ border-color: {T.WHITE}; }}
 QPushButton[iconic="true"][armed="true"] {{ background: {ARMED}; color: #ffffff; border-color: {ARMED}; padding: {p(5)} {p(10)}; }}
 QPushButton[iconic="true"][armed="true"][compact="true"] {{ padding: {p(5)}; }}
 QPushButton[iconic="true"][mini="true"] {{ padding: {p(2)}; border-radius: {p(6)}; }}
@@ -130,13 +135,17 @@ QFrame#logpanel {{ background: {CARD}; border-top: 1px solid {BORDER}; }}
 QListView#log {{ background: {BG}; border: 1px solid {BORDER}; border-radius: {p(10)}; padding: {p(4)} 0; font-size: {p(13)}; }}
 QLabel#logcount {{ color: {MUTED}; font-size: {p(11)}; padding: {p(1)} {p(8)}; background: {TRACK}; border-radius: {p(9)}; }}
 QFrame#segment[compact="true"] {{ border-radius: {p(8)}; }}
-QFrame#segment[compact="true"] QPushButton[seg="true"] {{ padding: {p(3)} {p(10)}; font-size: {p(12)}; border-radius: {p(6)}; }}
+QFrame#segment[compact="true"] QPushButton[seg="true"] {{ padding: {p(1)} {p(8)}; font-size: {p(12)}; border-radius: {p(6)}; }}
 QPushButton#fold {{ background: transparent; border: none; color: {DIM}; font-size: {p(11)}; font-weight: 700;
                     letter-spacing: 0.8px; padding: {p(4)} 0; text-align: left; }}
 QPushButton#fold:hover {{ color: {FG}; }}
 QPushButton#fold:focus {{ color: {ACCENT_HI}; }}
 QFrame#segment {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(10)}; }}
-QPushButton[seg="true"] {{ background: transparent; border: none; border-radius: {p(7)}; padding: {p(5)} {p(12)}; color: {DIM}; }}
+QPushButton[seg="true"] {{ background: transparent; border: 2px solid transparent; border-radius: {p(7)}; padding: {p(3)} {p(10)};
+                          color: {DIM}; }}
+QPushButton[seg="true"]:focus {{ border-color: {T.WHITE}; }}
+QFrame#segment[subtle="true"] {{ background: transparent; border-color: {BORDER}; }}
+QFrame#segment[subtle="true"] QPushButton[seg="true"]:checked {{ background: {T.SELECTED}; color: {FG}; }}
 QPushButton[seg="true"]:hover:!checked {{ color: {FG}; background: {T.FOCUS}; }}
 QPushButton[seg="true"]:checked {{ background: {ACCENT}; color: #ffffff; font-weight: 600; }}
 QPushButton[nav="true"] {{ background: transparent; border: 1px solid transparent; border-radius: {p(T.PC.r_row)}; padding: {p(9)} {p(12)};

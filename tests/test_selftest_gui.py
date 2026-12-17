@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QScrollArea
+from PySide6.QtWidgets import QApplication
 
 C.cfg["tray"] = False
 import rx_qt
@@ -88,17 +88,18 @@ win.select_pad(1); pump()
 check(not box.busy and box.text == "", "choosing another pad stops the run and drops the old report")
 win.select_pad(0); pump()
 
-# a long report path (a Windows path has no spaces) must wrap in the status line, not widen the panel into a sideways scroll
+# the saved report: a short message in the status line, the full path in its tooltip, the folder one click away
 win.seg.buttons["test"].click(); pump()
-base = panel.findChild(QScrollArea).horizontalScrollBar().maximum()      # other widgets may overflow a little with a wide font
-box.path = "C:\\Users\\someone\\dualsense-bridge\\receiver\\reports\\selftest-2026-11-14-235305.md"
+box.path = os.path.join(reports, "selftest-2026-11-14-235305.md")
 box.text = "x"
-box._show(QS._("Raport skopiowany do schowka (plik: {path}).").format(path=QS.wrappable(box.path)), "ok")
-pump(100)
-sa = panel.findChild(QScrollArea)
-check(sa.horizontalScrollBar().maximum() <= base and box.status.minimumSizeHint().width() < sa.viewport().width() // 2,
-      f"a long report path wraps: no sideways scroll ({sa.horizontalScrollBar().maximum()}, {box.status.minimumSizeHint().width()})")
-check(QS.wrappable("a/b_c-d\\e").replace(QS.ZWSP, "") == "a/b_c-d\\e", "the wrap points are invisible characters only")
+box._show(QS._("✓ Raport zapisany"), "ok"); box.refresh(); pump()
+check(box.path not in box.status.text() and box.status.toolTip() == os.path.abspath(box.path), "the path is in the tooltip, not the status line")
+opened = []
+QS.rx_winapi.open_folder = opened.append
+box.folder_btn.click()
+check(opened == [os.path.abspath(reports)], f"Open folder shows the reports folder ({opened})")
+box.reset_view()
+check(box.folder_btn.isHidden() and box.copy_btn.isHidden(), "no report: no report buttons")
 
 T.Plan = real_plan
 sys.exit(1 if fails else 0)

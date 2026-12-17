@@ -60,6 +60,7 @@ class SideMenu(QFrame):
         self.buttons: list[QAbstractButton] = []
         self.captions: list[QLabel] = []
         self.cells: list[QWidget] = []
+        self.system: QFrame | None = None
         self.lay = QVBoxLayout(self)
         self.lay.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.badge = ModeBadge("PC")
@@ -87,7 +88,9 @@ class SideMenu(QFrame):
             cap.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             cl.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
             cl.addWidget(cap)
-            self.lay.addWidget(cell, 0, Qt.AlignmentFlag.AlignHCenter)
+            host = self.system.layout() if self.system is not None else self.lay
+            assert isinstance(host, QVBoxLayout)
+            host.addWidget(cell, 0, Qt.AlignmentFlag.AlignHCenter)
             self.buttons.append(b)
             self.captions.append(cap)
             self.cells.append(cell)
@@ -96,7 +99,13 @@ class SideMenu(QFrame):
     def bottom(self, *buttons: QAbstractButton, captions: tuple[str, ...] = ()) -> None:
         """The last group, pinned to the bottom edge: what is rarely used and changes the state of the whole program."""
         self.lay.addStretch(1)
+        self.system = QFrame()
+        self.system.setObjectName("sysgroup")
+        inner = QVBoxLayout(self.system)
+        inner.setContentsMargins(0, px(4), 0, px(2))
+        inner.setSpacing(px(4))
         self.group(*buttons, captions=captions)
+        self.lay.addWidget(self.system)
 
     def _size(self, buttons: tuple[QAbstractButton, ...], k: float = 1.0, captions: bool = True) -> None:
         """Buttons of the current scale, shrunk by `k` (<= 1) when the column is short; the captions only when there is room."""

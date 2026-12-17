@@ -11,7 +11,7 @@
 | Wibracja trwa w menu / po wyjściu z gry, spóźniony start lub stop, wysokie opóźnienie, trzeszcząca haptyka albo głośnik | widok Test → „Uruchom self-test” → „Kopiuj raport” i wklej do rozmowy (liczby pokazują, która część jest wolna: PC, sieć, kolejka nadajnika, zapis do pada albo procesor nadajnika). Wymaga nadajnika v19 (przycisk „Aktualizuj”) |
 | Gyro kręci w złą stronę | edytor → Gyro aim → „Invert horizontal / vertical” |
 | Celownik / kamera powoli „płynie” sama | widok Test → wykres gyro przy leżącym padzie; jeśli nie jest płaski - „Kalibruj żyroskop” |
-| Postać idzie sama / kamera się kręci (gałka) | widok Test → „Zmierz dryf” → „Zastosuj” (korekcja dryfu tego pada) |
+| Postać idzie sama / kamera się kręci (gałka) | widok Test → „Zmierz dryf” → „Zastosuj kalibrację” (korekcja dryfu tego pada) |
 | Nie da się dociągnąć gałki do końca (nakładka, słaba ręka) | zakładka Dostępność (edytor profilu) → „Dostosuj do ręki” albo suwak zasięgu ręcznie |
 | Ruch odwrócony w emulatorze (DSU) | `acc_sign` / `gyro_sign` w konfiguracji receivera |
 | Emulator na innym urządzeniu nie widzi serwera DSU | domyślnie słucha tylko na tym komputerze: `dsu_bind = "0.0.0.0"` w `receiver.toml` |

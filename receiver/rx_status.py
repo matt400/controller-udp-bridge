@@ -177,7 +177,7 @@ def triggers_status(i: int) -> tuple[str, str]:
     if sender_mismatch(i):
         return version_text(), "warn"
     if not info[1] & CAP_TRIGGERS:
-        return _("Opór wymaga raportu HID w nadajniku (jak wibracja przez HID) - nadajnik go nie ma."), "warn"
+        return _("Ten efekt nie zadziała: nadajnik nie ma dostępu do pada przez HID, a efekty spustów tego wymagają."), "warn"
     import rx_master        # lazily: rx_master pulls in threads and WinAPI, and the status is also read without them
     if not rx_master.allowed(i, "triggers"):
         return _("Efekty spustów są tylko dla pada master (Ustawienia -> Master)."), "warn"

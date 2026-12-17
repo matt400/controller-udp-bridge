@@ -25,7 +25,7 @@ from rx_qt_style import ACCENT_HI, BORDER, DIM, FG, LEVEL, MUTED, TRACK, px, set
 from rx_qt_pad import drawing_kind
 from rx_qt_widgets import label
 
-CHART_H = 76            # chart height [px at scale 1]
+CHART_H = 90            # chart height [px at scale 1]
 PILL_H = 20             # a statistics pill [px at scale 1]
 INFO_W = 320            # the pills in a pad card's header keep to the right [px at scale 1]
 LINE_W = 1.8
@@ -136,7 +136,8 @@ def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QC
     f.setPixelSize(px(font_px))
     p.setFont(f)
     label_h = px(font_px + 4)
-    area = rect.adjusted(px(8), px(10), -px(8), -px(8) - label_h)
+    # a band of its own above and below the plot: the scale's top value and the time axis never sit on the line or the border
+    area = rect.adjusted(px(8), px(8) + label_h, -px(8), -px(8) - label_h)
     lo, hi = chart_range(real, floor_span, zero_based, fixed)
     p.setPen(QPen(QColor(MUTED), 1, Qt.PenStyle.DotLine))
     for frac in (1 / 3, 2 / 3):
@@ -159,8 +160,8 @@ def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QC
     p.setPen(QColor(DIM))
     digits = 0 if hi >= DECIMALS_BELOW else 1
     left = Qt.AlignmentFlag.AlignLeft
-    p.drawText(QRectF(area.left(), rect.top() + px(1), area.width(), px(font_px + 2)), left, number(hi, unit, digits=digits))
-    base = QRectF(area.left(), area.bottom() + px(2), area.width(), label_h)
+    p.drawText(QRectF(area.left(), rect.top() + px(4), area.width(), label_h), left, number(hi, unit, digits=digits))
+    base = QRectF(area.left(), area.bottom() + px(4), area.width(), label_h)
     window = rx_diag.HISTORY * rx_diag.SAMPLE_S
     p.drawText(base, left, f"−{window:.0f} s")
     p.drawText(base, Qt.AlignmentFlag.AlignHCenter, f"−{window / 2:.0f} s")
@@ -214,6 +215,7 @@ class Pills(QWidget):
         super().__init__()
         self.right = right
         self.pairs: list[tuple[str, str]] = []
+        self.note = ""                  # an extra tooltip line, e.g. the time window of the counters
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(px(PILL_H))
 
@@ -221,7 +223,7 @@ class Pills(QWidget):
         """New content."""
         if pairs != self.pairs:
             self.pairs = pairs
-            self.setToolTip("  ·  ".join(f"{k} {v}" for k, v in pairs))
+            self.setToolTip("  ·  ".join(f"{k} {v}" for k, v in pairs) + (f"\n{self.note}" if self.note else ""))
             self.update()
 
     def rescale(self) -> None:
@@ -331,7 +333,8 @@ class Tile(QFrame):
 
     def show_value(self, value: float | None, extra: list[tuple[str, str]] | None = None) -> None:
         """The current value, its level and verdict (from the norm), and the statistics pills (`extra` replaces them)."""
-        text = number(value, self.unit, self.digits)
+        text = _("b/d") if value is None else number(value, self.unit, self.digits)
+        self.value.setToolTip(_("Brak bieżącego odczytu.") if value is None else "")
         grade = self.norm.grade(value) if self.norm is not None else ""
         level = GRADE_LEVEL.get(grade, "")
         pairs = tuple(extra if extra is not None else stats_pairs(self.series, self.digits))
@@ -481,9 +484,11 @@ class DiagPage(QScrollArea):
                            _("Jak bardzo odstępy między pingami nadajnika różnią się po drodze (RFC 3550). "
                              "Skoki jittera to opóźnienia, które czujesz jako szarpnięcia."), norm=rx_diag.JITTER)
         self.loss = Tile(_("Utrata pakietów"), n.loss, "%", 1.0,
-                         _("Odsetek pakietów nadajnika, których zabrakło w ostatniej sekundzie (luki w numeracji). "
-                           "Spóźnione i zdublowane pakiety są liczone osobno i nie wliczają się do strat."), digits=1,
+                         _("Odsetek pakietów nadajnika, których zabrakło w ostatniej sekundzie (luki w numeracji); wykres "
+                           "pokazuje ostatnie 60 s. Liczniki utracone / spóźnione / zdublowane to sumy od uruchomienia receivera. "
+                           "Spóźnione i zdublowane pakiety nie wliczają się do strat."), digits=1,
                          norm=rx_diag.LOSS)
+        self.loss.sub.note = _("Liczniki od uruchomienia receivera.")
         self.pps = Tile(_("Pakiety stanu na sekundę"), n.pps, "/s", 100.0,
                         _("Ile pakietów stanu padów dociera na sekundę (wszystkie pady razem)."), digits=0)
         net_lay.addLayout(_row([self.rtt, self.jitter, self.loss, self.pps]))

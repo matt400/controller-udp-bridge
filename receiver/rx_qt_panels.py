@@ -12,7 +12,7 @@ from typing import Any, Final
 from PySide6.QtCore import QSize, QStringListModel, Qt, Signal
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea, QStackedWidget,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget)
 
 import rx_buttons as B
 import rx_fbcfg
@@ -73,7 +73,9 @@ def scrolled(widget: QWidget) -> QScrollArea:
     sa.setFrameShape(QFrame.Shape.NoFrame)
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     if (lay := widget.layout()) is not None:
-        lay.setContentsMargins(0, 2, 6, 0)       # room for the scroll bar; no gap on top: the section rail starts at the same height
+        # room for the scroll bar; no gap on top: the section rail starts at the same height; the bottom gap lets the last
+        # field (and a warning under the sliders) scroll fully clear of the viewport's edge
+        lay.setContentsMargins(0, 2, 6, px(24))
     sa.setWidget(widget)
     return sa
 
@@ -315,8 +317,8 @@ class PartPage(QWidget):
     def _trigger_block(self) -> QWidget:
         """L2 / R2 only: the trigger effect and the (collapsed) response tuning (game rumble has its own tab: RumblePage)."""
         self.trig = QWidget()
-        tl = _vbox(self.trig)
-        tl.addSpacing(8)               # + the row spacing = the gap between sections
+        tl = _vbox(self.trig, px(10))
+        tl.addSpacing(px(8))           # + the row spacing = the gap between sections
         head = label(_("EFEKT SPUSTU"), "h2")
         head.setToolTip(_("Gra przez DS4 nie ustawi efektów DualSense, więc robi to nadajnik. W profilu gry "
                           "„Jak w profilu pada” bierze ustawienie z profilu domyślnego."))
@@ -794,10 +796,10 @@ class ChangesPage(QWidget):
         hl = QHBoxLayout(row)
         hl.setContentsMargins(10, 5, 6, 5)
         hl.addWidget(label(text, wrap=True), 1)
-        x = QToolButton()
-        x.setText("×")
+        x = button(_("Reset"), small=True)
+        x.setProperty("outline", True)
         x.setToolTip(_("Usuń tę zmianę"))
-        x.setCursor(Qt.CursorShape.PointingHandCursor)
+        x.setAccessibleName(_("Usuń tę zmianę") + ": " + text)
         x.clicked.connect(lambda: self._undo(undo))
         hl.addWidget(x)
         return row

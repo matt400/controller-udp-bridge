@@ -184,7 +184,7 @@
     obsłużyć innym padem przez tryb TV. Zielony pierścień na podglądzie gałek w widoku Test pokazuje zasięg. Gdy
     kreator działa, gra dostaje neutralny pad;
   - **widok Test** (trzeci przełącznik pod padem: Wynik / Fizycznie / Test) dla wybranego pada:
-    - na rysunku na żywo przyciski, wartości spustów (0-255), gałki, palce i klik touchpada (także w trybie myszy);
+    - na rysunku na żywo przyciski, wychylenie spustów w % (surowe 0-255 w podpowiedzi), gałki, palce i klik touchpada (także w trybie myszy);
     - po prawej wykresy gyro [°/s] i akcelerometru [g] (3 osie, ostatnie 5 s, skala sama się dopasowuje) i
       położenie obu gałek w skali pierwiastkowej (dryf rzędu 1-2 % jest dobrze widoczny);
     - **dryf gałek:** „Zmierz dryf” - puszczone gałki przez 3 s (nadajnik na ten czas wyłącza swoją strefę martwą,

@@ -431,6 +431,50 @@ EN: Final[dict[str, str]] = {
     "●  brak sygnału": "●  no signal",
     "○  niepodłączony": "○  not connected",
     "b/d": "n/a",
+    "Wyjście: przytrzymaj {keys}": "Exit: hold {keys}",
+    "Tryb testu": "Test Mode",
+    "Aktywny": "Active",
+    "Wyjście: Options + Create": "Exit: Options + Create",
+    "Naciśnij Options + Create na padzie master, aby zakończyć test.": "Press Options + Create on the master pad to end the test.",
+    "Skróty padów są wyłączone.": "Pad shortcuts are off.",
+    ("Ten efekt nie zadziała: nadajnik nie ma dostępu do pada przez HID, a efekty spustów tego wymagają."):
+        ("This effect won't work: trigger effects need HID access to the pad, and the sender doesn't have it."),
+    "Brak bieżącego odczytu.": "No current reading.",
+    "Pad nie przysłał jeszcze swojego adresu.": "The pad hasn't reported its address yet.",
+    "Nadajnik nie raportuje teraz tej wartości.": "The sender isn't reporting this value right now.",
+    "Pad nie zgłosił poziomu baterii.": "The pad hasn't reported its battery level.",
+    "Wirtualny pad nie jest teraz utworzony.": "No virtual pad is created right now.",
+    ("Odsetek pakietów nadajnika, których zabrakło w ostatniej sekundzie (luki w numeracji); wykres pokazuje ostatnie "
+     "60 s. Liczniki utracone / spóźnione / zdublowane to sumy od uruchomienia receivera. Spóźnione i zdublowane "
+     "pakiety nie wliczają się do strat."):
+        ("Share of the sender's packets that went missing in the last second (gaps in the numbering); the chart shows the "
+         "last 60 s. The lost / late / duplicated counters are totals since the receiver started. Late and duplicated "
+         "packets don't count as loss."),
+    "Liczniki od uruchomienia receivera.": "Counters since the receiver started.",
+    ("Sieć, opóźnienie, wibracje, dźwięk i procesor nadajnika. Gra nie dostaje wejścia na czas testu."):
+        ("Network, latency, vibration, audio and the sender's CPU. The game gets no input during the test."),
+    "Otwórz folder": "Open Folder",
+    "✓ Raport zapisany": "✓ Report saved successfully",
+    "Test przerwany - zapisano raport z tego, co zdążono zmierzyć.": "Test stopped - a report of what was measured has been saved.",
+    "✓ Raport skopiowany do schowka": "✓ Report copied to the clipboard",
+    "Nie udało się otworzyć folderu ({err}).": "Couldn't open the folder ({err}).",
+    "GAŁKI I DRYF": "STICKS & DRIFT",
+    "KALIBRACJA ŻYROSKOPU": "GYROSCOPE CALIBRATION",
+    "Lewa gałka (L)": "Left Stick (L)",
+    "Prawa gałka (R)": "Right Stick (R)",
+    "Dryf {v}": "Drift {v}",
+    "Strefa martwa {v}": "Deadzone {v}",
+    "Zmierz dryf ({s} s)": "Measure Drift ({s} s)",
+    "Zastosuj kalibrację": "Apply Calibration",
+    "Odłóż pad i nie dotykaj gałek.": "Put the pad down and don't touch the sticks.",
+    "Połóż pad płasko i nie dotykaj go przez {s} s.": "Lay the pad flat and don't touch it for {s} s.",
+    "Status: sprawdzam…": "Status: checking…",
+    "Status: ✓ Skalibrowany": "Status: ✓ Calibrated",
+    "Status: wymaga kalibracji": "Status: calibration needed",
+    "Reset": "Reset",
+    "Pokaż wszystkie zmiany": "Show all changes",
+    ("Podczas edycji pad pokazuje tylko zmiany wybranego elementu. Włącz, aby zobaczyć cały profil."):
+        ("While editing, the pad shows only the selected control's changes. Turn on to see the whole profile."),
     "Wirtualny pad: {pad}  ·  touchpad: {tp}": "Virtual pad: {pad}  ·  touchpad: {tp}",
     "dotyk w grze": "game touch",
     "wył.": "off",
@@ -1003,8 +1047,6 @@ EN: Final[dict[str, str]] = {
     "drgania {n}": "vibr {n}",
     "bez efektu": "no effect",
     "wibr. gry": "game rumble",
-    "Opór wymaga raportu HID w nadajniku (jak wibracja przez HID) - nadajnik go nie ma.":
-        "Resistance needs the HID report in the sender (like rumble via HID) - the sender doesn't have it.",
     "Opór {b}: od {start}%, siła {force}/8": "Resistance {b}: from {start}%, strength {force}/8",
     "opór {n}": "resist {n}",
     "ZAAWANSOWANE: REAKCJA SPUSTU": "ADVANCED: TRIGGER RESPONSE",
@@ -1258,7 +1300,6 @@ EN: Final[dict[str, str]] = {
     "RUCH": "MOTION",
     "Ruch pada": "Pad motion",
     "Akcelerometr": "Accelerometer",
-    "GAŁKI - DRYF": "STICKS - DRIFT",
     "Dryf gałek": "Stick drift",
     "Skala pierwiastkowa: małe odchyłki są powiększone. Kropkowane okręgi: 5% i 25% wychylenia; niebieski: strefa "
     "martwa z korekcji dryfu; żółty: szczyt ostatniego pomiaru; zielony: zasięg z trybu dostępności.":
@@ -1298,22 +1339,13 @@ EN: Final[dict[str, str]] = {
     "{s}: gałka prawie się nie ruszała - spróbuj jeszcze raz.": "{s}: the stick hardly moved - try again.",
     "Gotowe - tryb dostępności włączony.": "Done - accessibility mode is on.",
     "{s}: zasięg {o}, strefa martwa {d}": "{s}: range {o}, deadzone {d}",
-    "Puść gałki i odłóż pad - pomiar trwa {s} s.": "Let go of the sticks and put the pad down - the measurement takes {s} s.",
-    "Zmierz dryf": "Measure drift",
     "SELF-TEST PADA": "PAD SELF-TEST",
-    ("Jeden przebieg mierzy sieć, opóźnienie, wibracje, haptykę i głośnik oraz procesor nadajnika, "
-     "a potem daje raport do skopiowania (dla Claude'a). Wyjście do gry jest zablokowane na czas testu."):
-        ("One run measures the network, latency, vibration, haptics, speaker and the sender's processor, then gives a "
-         "report to copy (for Claude). The output to the game is blocked during the test."),
     "Okno pomiaru opóźnienia:": "Latency measurement window:",
     "Uruchom self-test": "Run self-test",
     "Przerwij self-test": "Stop self-test",
     "Kopiuj raport": "Copy report",
     "{n} próbek": "{n} samples",
-    "Raport zapisany: {path}": "Report saved: {path}",
-    "Test przerwany - raport z tego, co zdążono zmierzyć: {path}": "Test stopped - report of what was measured so far: {path}",
     "Nie udało się zapisać raportu ({err}) - można go skopiować.": "Could not save the report ({err}) - you can still copy it.",
-    "Raport skopiowany do schowka (plik: {path}).": "Report copied to the clipboard (file: {path}).",
     "Metadane: wersje, pad, wirtualny pad": "Metadata: versions, pad, virtual pad",
     "Sieć i Bluetooth w spoczynku - nie dotykaj pada": "Network and Bluetooth at rest - do not touch the pad",
     "Opóźnienie - naciskaj przyciski i ruszaj gałkami": "Latency - press buttons and move the sticks",
@@ -1324,7 +1356,6 @@ EN: Final[dict[str, str]] = {
     "Wyjście do gry nie jest zablokowane - self-test działa w aktywnym oknie, w widoku Test.":
         "The output to the game is not blocked - the self-test runs in the active window, in the Test view.",
     "Mierzę…": "Measuring…",
-    "Zastosuj": "Apply",
     "Zapisuje proponowaną strefę martwą jako korekcję dryfu tego pada - działa od razu we wszystkich jego profilach "
     "(także profilach gier).":
         "Saves the proposed deadzone as this pad's drift correction - it works right away in all of its profiles "
@@ -1339,10 +1370,7 @@ EN: Final[dict[str, str]] = {
     "Lewa": "Left",
     "Prawa": "Right",
     "{s}: dryf {peak} → strefa martwa {dz}": "{s}: drift {peak} → deadzone {dz}",
-    "ŻYROSKOP - KALIBRACJA": "GYRO - CALIBRATION",
     "Kalibracja żyroskopu": "Gyro calibration",
-    "Połóż pad na płaskiej, stabilnej powierzchni i nie dotykaj go przez {s} s.":
-        "Put the pad on a flat, steady surface and don't touch it for {s} s.",
     "Kalibruj żyroskop": "Calibrate gyro",
     "Nadajnik liczy offset żyroskopu i zapisuje go u siebie dla tego pada - po restarcie nie trzeba już kalibrować "
     "przy starcie.":
@@ -1356,7 +1384,6 @@ EN: Final[dict[str, str]] = {
     "Brak danych z czujnika ruchu pada.": "No data from the pad's motion sensor.",
     "Brak odpowiedzi nadajnika.": "No reply from the sender.",
     "Pad niepodłączony.": "Pad not connected.",
-    "Sprawdzam stan kalibracji…": "Checking calibration…",
     "Zapisana kalibracja z {date}.": "Saved calibration from {date}.",
     "Brak zapisanej kalibracji - nadajnik kalibruje pad przy starcie (pad musi wtedy leżeć).":
         "No saved calibration - the sender calibrates the pad at startup (it must lie still then).",
@@ -1366,8 +1393,6 @@ EN: Final[dict[str, str]] = {
     # ---------- Test view: leaving the pad ----------
     "{pad}: wyjście z widoku Test (Options + Create)": "{pad}: left the Test view (Options + Create)",
     "Wyjście z widoku Test z pada (Options + Create)": "Left the Test view from the pad (Options + Create)",
-    "Skróty padów nie działają; Options + Create (pad master) kończy test.":
-        "Pad shortcuts are off; Options + Create (master pad) ends the test.",
     # ---------- the sender's Bluetooth (rx_bt, the panel in the window) ----------
     "Bluetooth nadajnika: brak danych (nadajnik offline albo starsza wersja - Aktualizuj)":
         "Sender Bluetooth: no data (sender offline or an older version - Update)",
@@ -1611,10 +1636,6 @@ EN: Final[dict[str, str]] = {
     "jako szarpnięcia.":
         "How much the spacing of the sender's pings changes on the way (RFC 3550). Jitter spikes are delays you feel as stutter.",
     "Utrata pakietów": "Packet loss",
-    "Odsetek pakietów nadajnika, których zabrakło w ostatniej sekundzie (luki w numeracji). Spóźnione i zdublowane pakiety są "
-    "liczone osobno i nie wliczają się do strat.":
-        "The share of the sender's packets missing in the last second (gaps in the numbering). Late and duplicated packets are "
-        "counted separately and are not part of the loss.",
     "Pakiety stanu na sekundę": "State packets per second",
     "Ile pakietów stanu padów dociera na sekundę (wszystkie pady razem).":
         "How many pad state packets arrive per second (all pads together).",
