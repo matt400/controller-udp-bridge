@@ -287,6 +287,18 @@ def open_as_user(url: str) -> None:
     subprocess.Popen([ntpath.join(windows_dir(), "explorer.exe"), url], close_fds=True)
 
 
+def open_folder(path: str) -> None:
+    """Show a folder in Explorer. Only an existing directory is passed on: Explorer would run a file given to it.
+
+    Raises:
+        OSError: the path is not a directory or Explorer could not be started.
+    """
+    full = os.path.abspath(path)
+    if not os.path.isdir(full):
+        raise NotADirectoryError(full)
+    open_as_user(full)
+
+
 def relaunch_admin(cmd: Sequence[str]) -> bool:
     """Run cmd as administrator (ShellExecute "runas" = a UAC prompt).
 

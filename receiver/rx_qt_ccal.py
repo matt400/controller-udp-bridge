@@ -38,6 +38,7 @@ class CalFlow:
         self.slot = 0
         self.t0 = 0.0
         self.run: D.DriftRun | None = None
+        self.measured: dict[int, dict[str, float]] = {}     # slot -> the drift of the last valid measurement, for the Test screen
 
     def active(self) -> bool:
         """Whether a calibration is running (the card is shown)."""
@@ -92,6 +93,7 @@ class CalFlow:
             return _("Brak próbek - pad niepodłączony?"), "bad"
         if res.moved:
             return _("Gałka się ruszała - puść obie gałki i zmierz jeszcze raz."), "bad"
+        self.measured[self.slot] = {n: res.stick(n).peak for n in ("left", "right")}
         vals = {n: res.stick(n).dz for n in ("left", "right")}
         ok, msg = P.set_drift(self.slot, vals)
         if not ok:

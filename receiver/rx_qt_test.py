@@ -35,8 +35,8 @@ from rx_qt_icons import icon
 from rx_qt_panels import _vbox, scrolled
 from rx_qt_selftest import SelfTestBox
 from rx_qt_style import ACCENT, BORDER, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
-from rx_qt_tokens import ui_font
-from rx_qt_widgets import Columns, ConfirmButton, SegmentBar, ToggleRow, button, label, titled
+from rx_qt_tokens import signed, ui_font
+from rx_qt_widgets import Columns, ConfirmButton, SegmentBar, ToggleRow, button, card as card_box, label
 from rx_shape import unit
 
 CHART_S = 5.0
@@ -44,6 +44,8 @@ AXES = (("X", "#ff6b6b"), ("Y", OK), ("Z", "#5b9bff"))
 CAL_S = 3                       # gyro calibration from the window [s]
 CAL_WAIT_S = 3.0                # on top of the calibration time: how long we wait for the sender's answer
 QUERY_S = 2.0                   # no calibration state (a lost packet) - ask the sender again every this many seconds
+SCOPE_H = 208                   # the stick scope: title, plate and three lines of readouts [px at scale 1]
+DZ_SAME = 1e-4                  # dead zones closer than this are the same correction: nothing to apply
 TRAIL = 24                      # this many last stick positions are shown as a trail
 MIN_POINTS = 2                  # a polyline needs at least two samples
 
@@ -113,7 +115,7 @@ class MotionChart(QWidget):
         p.setPen(QPen(QColor(BORDER), 1))
         p.setBrush(QColor(TRACK))
         p.drawRoundedRect(r, px(8), px(8))
-        top = px(20)
+        top = px(24)                    # the title / values row keeps clear of a trace at full scale
         plot = r.adjusted(px(6), top, -px(6), -px(6))
         rng = _nice(max([self.min_range, *(abs(v) for row in self.data for v in row)]) * 1.1)
         mid = plot.center().y()
@@ -137,7 +139,7 @@ class MotionChart(QWidget):
         fm = QFontMetricsF(p.font())
         last = self.data[-1] if self.data else (0, 0, 0)
         for (name, color), v in zip(AXES, last, strict=True):
-            text = f"{name} {v:+.{self.digits}f}"
+            text = f"{name} {signed(v, self.digits)}"
             p.setPen(QColor(color))
             p.drawText(QPointF(x, r.top() + px(14)), text)
             x += fm.horizontalAdvance(text) + px(8)
@@ -158,24 +160,27 @@ class StickScope(QWidget):
 
     RINGS = (0.05, 0.25)
 
-    def __init__(self) -> None:
-        """Start with both sticks centred, no trail, no dead zone circles and no peaks."""
+    def __init__(self, text_size: int = 11) -> None:
+        """Start with both sticks centred, no trail, no dead zone circles and no peaks; `text_size` in px at scale 1."""
         super().__init__()
+        self.text_size = text_size
+        self.height_px = SCOPE_H + 4 * (text_size - 11)
         self.stick_pos = {"left": (0.0, 0.0), "right": (0.0, 0.0)}      # not `pos`: that would shadow QWidget.pos()
         self.trail: dict[str, deque[tuple[float, float]]] = {"left": deque(maxlen=TRAIL), "right": deque(maxlen=TRAIL)}
         self.dz: dict[str, float] = {}         # drift correction {stick: dz}
         self.peak: dict[str, float] = {}       # the last measurement {stick: peak}
         self.reach: dict[str, float] = {}      # the accessibility range {stick: outer} - the ring where the output is full
-        self.setMinimumHeight(px(132))
+        self.drift: dict[str, float] = {}      # the last valid measurement {stick: peak}; unlike `peak` it survives "Apply"
+        self.setMinimumHeight(px(self.height_px))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self) -> QSize:
         """The default size of the scope."""
-        return QSize(px(300), px(132))
+        return QSize(px(300), px(self.height_px))
 
     def rescale(self) -> None:
         """Re-apply the DPI-scaled size after a scale change."""
-        self.setMinimumHeight(px(132))
+        self.setMinimumHeight(px(self.height_px))
         self.updateGeometry()
 
     def set_pos(self, ls: Sequence[int], rs: Sequence[int]) -> None:
@@ -193,6 +198,12 @@ class StickScope(QWidget):
             self.dz, self.peak = dict(dz), dict(peak)
             self.update()
 
+    def set_drift(self, drift: Mapping[str, float]) -> None:
+        """Set the measured drift shown under each stick; repaint on change."""
+        if dict(drift) != self.drift:
+            self.drift = dict(drift)
+            self.update()
+
     def set_reach(self, reach: Mapping[str, float]) -> None:
         """Set the accessibility range rings ({stick: outer}); repaint on change."""
         if dict(reach) != self.reach:
@@ -204,6 +215,7 @@ class StickScope(QWidget):
         for t in self.trail.values():
             t.clear()
         self.peak = {}
+        self.drift = {}
         self.update()
 
     @staticmethod
@@ -219,9 +231,11 @@ class StickScope(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         w, h = self.width(), self.height()
-        rad = min(h / 2 - px(14), w / 4 - px(8))
+        k_text = self.text_size / 11
+        head, foot = px(20 * k_text), px(56 * k_text)
+        rad = min((h - head - foot) / 2, w / 4 - px(8))
         for k, name in enumerate(("left", "right")):
-            c = QPointF(w * (0.25 + 0.5 * k), h / 2 - px(6))
+            c = QPointF(w * (0.25 + 0.5 * k), head + rad)
             p.setPen(QPen(QColor(BORDER), 1))
             p.setBrush(QColor(TRACK))
             p.drawEllipse(c, rad, rad)
@@ -252,15 +266,26 @@ class StickScope(QWidget):
             p.setPen(QPen(QColor("#ffffff"), 1.5))
             p.setBrush(QColor(ACCENT))
             p.drawEllipse(self._pt(c, rad, x, y), px(5), px(5))
-            p.setFont(_font(11, True))
-            p.setPen(QColor(DIM))
-            text = "L" if name == "left" else "R"
-            p.drawText(QPointF(c.x() - rad, c.y() - rad + px(10)), text)
-            p.setFont(_font(11))
-            p.setPen(QColor(FG))
-            val = f"{x:+.3f}  {y:+.3f}"
-            fm = QFontMetricsF(p.font())
-            p.drawText(QPointF(c.x() - fm.horizontalAdvance(val) / 2, c.y() + rad + px(14)), val)
+            self._texts(p, c, rad, name)
+
+    def _texts(self, p: QPainter, c: QPointF, rad: float, name: str) -> None:
+        """The stick's name above its plate; the axes, the measured drift and the dead zone below it."""
+        width = self.width() / 2
+        x, y = self.stick_pos[name]
+
+        def line(baseline: float, text: str, color: str, bold: bool = False) -> None:
+            p.setFont(_font(self.text_size, bold))
+            p.setPen(QColor(color))
+            p.drawText(QPointF(c.x() - min(width, QFontMetricsF(p.font()).horizontalAdvance(text)) / 2, baseline), text)
+
+        k = self.text_size / 11
+        line(c.y() - rad - px(7 * k), _("Lewa gałka (L)") if name == "left" else _("Prawa gałka (R)"), DIM, bold=True)
+        bottom = c.y() + rad
+        line(bottom + px(16 * k), f"X {signed(x, 3)}  Y {signed(y, 3)}", FG)
+        drift = self.drift.get(name)
+        text = _("Dryf {v}").format(v=_("b/d") if drift is None else pct(drift, 1))
+        line(bottom + px(33 * k), text, MUTED if drift is None else WARN)
+        line(bottom + px(50 * k), _("Strefa martwa {v}").format(v=pct(self.dz.get(name, 0.0))), ACCENT if self.dz.get(name) else MUTED)
 
     def _pt(self, c: QPointF, rad: float, x: float, y: float) -> QPointF:
         """A unit-range position -> a point on the scaled plate (the direction kept, the radius square-rooted)."""
@@ -304,7 +329,7 @@ class TestPanel(QWidget):
 
     def _build_lock(self, lay: QVBoxLayout, block_on: bool) -> None:
         """The switch that blocks the output to the game while testing."""
-        card, box = titled(_("BLOKADA"))
+        card, box = card_box(_("BLOKADA"))
         self.block = ToggleRow(_("Blokuj wyjście do gry"), _(
             "Na czas testu gra dostaje puszczone przyciski i gałki w środku tego pada; skróty pada, "
             "gyro-mysz i tryb konsoli też nie reagują. Touchpad jako mysz dalej steruje oknem "
@@ -317,7 +342,7 @@ class TestPanel(QWidget):
 
     def _build_touchpad(self, lay: QVBoxLayout) -> None:
         """The touchpad capture: a hint and the button; the whole block is visible only for a pad whose touchpad is the mouse."""
-        self.tp_box, box = titled(_("TOUCHPAD"), QWidget())
+        self.tp_box, box = card_box(_("TOUCHPAD"))
         self.tp_hint = label("", "dim", wrap=True)
         box.addWidget(self.tp_hint)
         self.tp_btn = button(_("Testuj touchpad"))
@@ -339,13 +364,13 @@ class TestPanel(QWidget):
 
     def _build_drift(self, lay: QVBoxLayout) -> None:
         """The stick scope, the drift measurement with its result and the stored correction."""
-        card, box = titled(_("GAŁKI - DRYF"))
+        card, box = card_box(_("GAŁKI I DRYF"))
         self.scope = StickScope()
         self.scope.setToolTip(_("Skala pierwiastkowa: małe odchyłki są powiększone. Kropkowane okręgi: 5% i 25% "
                                 "wychylenia; niebieski: strefa martwa z korekcji dryfu; żółty: szczyt ostatniego pomiaru; zielony: "
                                 "zasięg z trybu dostępności."))
         box.addWidget(self.scope)
-        self.drift_hint = label(_("Puść gałki i odłóż pad - pomiar trwa {s} s.").format(s=f"{D.MEASURE_S:g}"), "dim", wrap=True)
+        self.drift_hint = label(_("Odłóż pad i nie dotykaj gałek."), "dim", wrap=True)
         box.addWidget(self.drift_hint)
         self.drift_bar = SegmentBar(px(5))
         box.addWidget(self.drift_bar)
@@ -353,16 +378,16 @@ class TestPanel(QWidget):
         box.addWidget(self.drift_res)
         row = QHBoxLayout()
         row.setSpacing(px(8))
-        self.measure = button(_("Zmierz dryf"))
+        self.measure = button(_("Zmierz dryf ({s} s)").format(s=f"{D.MEASURE_S:g}"))
+        set_prop(self.measure, "outline", True)
         self.measure.setIcon(icon("target"))
         self.measure.clicked.connect(self.start_drift)
-        self.apply = button(_("Zastosuj"), primary=True)
+        self.apply = button(_("Zastosuj kalibrację"), primary=True)
         self.apply.setToolTip(_("Zapisuje proponowaną strefę martwą jako korekcję dryfu tego pada - działa od razu "
                                 "we wszystkich jego profilach (także profilach gier)."))
         self.apply.clicked.connect(self.apply_drift)
-        row.addWidget(self.measure, 1)
-        row.addWidget(self.apply, 1)
-        box.addLayout(row)
+        box.addWidget(self.measure)             # one under the other: both labels are too long to share a row
+        box.addWidget(self.apply)
         row = QHBoxLayout()
         row.setSpacing(px(6))
         self.corr = label("", "dim", wrap=True)
@@ -376,9 +401,8 @@ class TestPanel(QWidget):
 
     def _build_gyro(self, lay: QVBoxLayout) -> None:
         """The gyro calibration: a hint, a progress bar, the state text and the button."""
-        card, box = titled(_("ŻYROSKOP - KALIBRACJA"))
-        box.addWidget(label(_("Połóż pad na płaskiej, stabilnej powierzchni i nie dotykaj go przez {s} s.")
-                            .format(s=CAL_S), "dim", wrap=True))
+        card, box = card_box(_("KALIBRACJA ŻYROSKOPU"))
+        box.addWidget(label(_("Połóż pad płasko i nie dotykaj go przez {s} s.").format(s=CAL_S), "dim", wrap=True))
         self.cal_bar = SegmentBar(px(5))
         box.addWidget(self.cal_bar)
         self.cal_text = label("", wrap=True)
@@ -515,6 +539,8 @@ class TestPanel(QWidget):
         self.run = None
         self._bar(self.drift_bar, None)
         self.result = res
+        if res is not None and not res.moved:
+            self.scope.set_drift({n: res.stick(n).peak for n in ("left", "right")})
         self._show_result(res)
         self.refresh()
 
@@ -566,29 +592,34 @@ class TestPanel(QWidget):
             return
         self._bar(self.cal_bar, min(1.0, (now - self.cal_t0) / CAL_S))
 
-    def _cal_status(self) -> tuple[str, str]:
-        """(text, level) of the pad's calibration state."""
+    def calibration_status(self) -> tuple[str, str, str]:
+        """(text, level, tooltip) of the calibration state - the Console layout's Test screen shows the same line."""
+        return self._cal_status()
+
+    def _cal_status(self) -> tuple[str, str, str]:
+        """(one-line text, level, tooltip with the date and offsets) of the pad's calibration state."""
         i = self.slot
         if not S.alive[i]:
-            return _("Pad niepodłączony."), ""
+            return _("Pad niepodłączony."), "", ""
         if not P.sender_calib(i):
-            return _("Nadajnik jeszcze nie opisał tego pada - chwilę…"), "warn"
+            return _("Nadajnik jeszcze nie opisał tego pada - chwilę…"), "warn", ""
         if self.cal_t0 is not None:
-            return _("Kalibruję - nie ruszaj pada…"), ""
+            return _("Kalibruję - nie ruszaj pada…"), "", ""
         r = S.gyro_cal[i]
         head = self.cal_note
         if r is None:
-            return (head[0], head[1]) if head else (_("Sprawdzam stan kalibracji…"), "")
+            return (head[0], head[1], "") if head else (_("Status: sprawdzam…"), "", "")
         _status, flags, _stored, cur, t, _rx = r
-        if flags & CALF_STORED and t:
+        stored = bool(flags & CALF_STORED and t)
+        if stored:
             base = _("Zapisana kalibracja z {date}.").format(date=time.strftime("%Y-%m-%d %H:%M", time.localtime(t)))
         else:
             base = _("Brak zapisanej kalibracji - nadajnik kalibruje pad przy starcie (pad musi wtedy leżeć).")
         offs = "  ".join(f"{n} {v / C.GYRO_RES:+.2f}" for (n, _c), v in zip(AXES, cur, strict=True))
-        text = base + "\n" + _("Offset teraz [°/s]: {v}").format(v=offs)
+        tip = base + "\n" + _("Offset teraz [°/s]: {v}").format(v=offs)
         if head:
-            return head[0] + "\n" + text, head[1]
-        return text, ""
+            return head[0], head[1], tip
+        return (_("Status: ✓ Skalibrowany"), "ok", tip) if stored else (_("Status: wymaga kalibracji"), "warn", tip)
 
     # ---------- refreshing ----------
     def _state(self) -> tuple[Any, ...]:
@@ -605,9 +636,11 @@ class TestPanel(QWidget):
         alive = bool(S.alive[i])
         busy = self.run is not None
         self.measure.setEnabled(alive and not busy)
-        self.measure.setText(_("Mierzę…") if busy else _("Zmierz dryf"))
-        self.apply.setEnabled(self.result is not None and not self.result.moved and not busy)
+        self.measure.setText(_("Mierzę…") if busy else _("Zmierz dryf ({s} s)").format(s=f"{D.MEASURE_S:g}"))
         d = P.drift(i)
+        res = self.result                  # something to apply = a valid measurement that differs from the stored correction
+        self.apply.setEnabled(res is not None and not res.moved and not busy
+                              and any(abs(res.stick(n).dz - d.get(n, 0.0)) > DZ_SAME for n in ("left", "right")))
         self.corr.setText(_("Korekcja dryfu: L {l} · R {r}").format(l=pct(d["left"]) if d.get("left") else "—",
                                                                    r=pct(d["right"]) if d.get("right") else "—")
                           if d else _("Bez korekcji dryfu - strefa martwa tylko z profilu."))
@@ -615,9 +648,10 @@ class TestPanel(QWidget):
         peak = {} if self.result is None or self.result.moved else {n: self.result.stick(n).peak for n in ("left", "right")}
         self.scope.set_marks(d, peak)
         self.cal_btn.setEnabled(alive and P.sender_calib(i) and self.cal_t0 is None)
-        text, level = self._cal_status()
+        text, level, tip = self._cal_status()
         if text != self.cal_text.text():
             self.cal_text.setText(text)
+        self.cal_text.setToolTip(tip)
         set_prop(self.cal_text, "level", level)
         self._refresh_touchpad(alive)
 

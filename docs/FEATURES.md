@@ -188,10 +188,10 @@
     driven from another pad through TV mode. The green ring in the Test view's stick scope shows the range. While the
     wizard runs, the game gets a neutral pad;
   - **Test view** (the third switch under the pad: Result / Physical / Test) for the selected pad:
-    - on the drawing, live buttons, trigger values (0-255), sticks, fingers and the touchpad click (also in mouse mode);
+    - on the drawing, live buttons, trigger travel in % (raw 0-255 in the tooltip), sticks, fingers and the touchpad click (also in mouse mode);
     - on the right, gyro [°/s] and accelerometer [g] charts (3 axes, last 5 s, auto-scaling) and the position of both
       sticks on a square-root scale (drift around 1-2 % is clearly visible);
-    - **stick drift:** "Measure drift" - sticks released for 3 s (the sender disables its deadzone for that time,
+    - **stick drift:** "Measure Drift" - sticks released for 3 s (the sender disables its deadzone for that time,
       otherwise it would clip deviations to ~2 %), result: the largest deflection at rest and a suggested deadzone
       (×1.25, rounded up to 1 %, min. 3 %); "Apply" saves it immediately as the **pad drift correction**
       (`receiver/padcal.json`, per MAC). It works in all profiles of this pad, game profiles too, as the minimum

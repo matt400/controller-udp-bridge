@@ -109,6 +109,8 @@ def _receiver_tip() -> str:
     text = _("Receiver: wersja {v}").format(v=rx_update.describe(commit, ts))
     return text + ("\n" + _("Ostatnia zmiana: {s}").format(s=subject) if subject else "")
 
+QUIT_GUARD_MS = 600     # the second click on Quit counts only after this: a double click must not stop the receiver
+
 
 class WorkScroll(QScrollArea):
     """The scroll area above the log: as wide as its content needs (the window keeps its minimum width), short when needed.
@@ -352,7 +354,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
                                          tip="Restart - " + _("Uruchamia receiver od nowa (pady na chwilę znikną, niezapisane "
                                                               "zmiany profilu przepadną)"))
         self.restart_btn.confirmed.connect(self.restart)
-        self.quit_btn = ConfirmButton(_("Zakończ"), _("Zakończyć?"), iconic="power", compact=True,
+        self.quit_btn = ConfirmButton(_("Zakończ"), _("Zakończyć?"), iconic="power", compact=True, guard_ms=QUIT_GUARD_MS,
                                       tip=_("Zakończ") + " - " + _("Zatrzymuje receiver - wirtualne pady znikają"))
         self.quit_btn.confirmed.connect(self.quit)
         menu = SideMenu()
@@ -550,6 +552,26 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.changes_page.undone.connect(self.on_undone)
         self.changes_page.reset.confirmed.connect(self.reset)       # "Delete all" - on the list of changes, not in the footer
 
+    def _test_header(self, test_lay: QVBoxLayout) -> None:
+        """The head of the Test panel: the mode's name with an "Active" badge and the way out as a badge of its own."""
+        test_lay.setSpacing(px(8))
+        head_row = QHBoxLayout()
+        head_row.setSpacing(px(8))
+        head_row.addWidget(label(_("Tryb testu"), "h3"))
+        self.test_badge = label(_("Aktywny"))
+        self.test_badge.setObjectName("chip")
+        set_prop(self.test_badge, "level", "ok")
+        head_row.addWidget(self.test_badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        head_row.addStretch(1)
+        test_lay.addLayout(head_row)
+        self.test_exit = label(_("Wyjście: Options + Create"))
+        self.test_exit.setObjectName("chip")
+        set_prop(self.test_exit, "level", "warn")
+        self.test_exit.setToolTip(_("Naciśnij Options + Create na padzie master, aby zakończyć test."))
+        exit_row = QHBoxLayout()
+        exit_row.addWidget(self.test_exit)
+        exit_row.addStretch(1)
+        test_lay.addLayout(exit_row)
     def _right(self) -> SidePanel:
         """The side panel: the profile editor (tabs, status, Save / Revert), the Test panel and the pad details; closed by default."""
         panel = SidePanel(self._can_slide)
@@ -567,7 +589,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         test_box = QWidget()
         test_lay = QVBoxLayout(test_box)
         test_lay.setContentsMargins(px(14), px(8), px(14), px(14))
-        self.test_hint = label("", "dim", wrap=True)      # what the Test view does and how to leave it (it used to sit under the pad)
+        self._test_header(test_lay)
+        self.test_hint = label("", "dim", wrap=True)      # what the Test view does (it used to sit under the pad)
         test_lay.addWidget(self.test_hint)
         test_lay.addWidget(self.test_panel, 1)
         self.right_stack.addWidget(test_box)
@@ -594,8 +617,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.revert_btn = button(_("Cofnij"))
         self.revert_btn.setToolTip(_("Wróć do zapisanej wersji tego profilu"))
         self.revert_btn.clicked.connect(self.revert)
-        row.addWidget(self.save_btn, 1)
-        row.addWidget(self.revert_btn)
+        for b in (self.save_btn, self.revert_btn):
+            b.setProperty("footer", True)
+        self.revert_btn.setProperty("outline", True)
+        row.addWidget(self.save_btn, 2)
+        row.addWidget(self.revert_btn, 1)
         lay.addLayout(row)
         return panel
 
@@ -627,7 +653,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         wide = px(width)         # the Test panel needs room next to a usable pad stage; in a small window it is editor-wide
         if page == "test" and wide > self.width() - px(PANEL_ROOM):
             wide = px(T.PC.editor)
-        self.right_col.show_page(index, wide, title, closable=page != "test", titled=page != "edit")
+        self.right_col.show_page(index, wide, title, closable=page != "test", titled=False)    # both pages have a heading of their own
 
     def close_panel(self) -> None:
         """Close the side panel (not in the Test view, where the panel is the view) and drop the selected pad part."""
@@ -1051,7 +1077,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             hint = _("Naciskaj przyciski, ruszaj gałkami, dotykaj touchpada - wszystko widać na żywo.")
             if self.fullscreen():
                 hint += " " + _("Przytrzymaj ○, aby wyjść z testu.")
-            hint += " " + _("Skróty padów nie działają; Options + Create (pad master) kończy test.")
+            hint += " " + _("Skróty padów są wyłączone.")
         else:
             hint = _("Kliknij część pada, aby ją zremapować.")
             self.pad.set_selected(self.part)
@@ -1073,6 +1099,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """
         test = (self.view == "test" and not rx_testmode.escaped and self.isVisible() and not self.isMinimized()
                 and self.isActiveWindow())
+        self.test_badge.setVisible(test)
         rx_testmode.set_active(test)           # all pads' shortcuts stand still, the master's Options + Create leaves
         on = test and (self.test_panel.block.isChecked() or self.test_panel.selftest.busy)     # the self-test always locks
         if self.listening and self.isVisible() and not self.isMinimized() and self.isActiveWindow():
@@ -1281,6 +1308,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def live_tick(self) -> None:
         """The live pad drawing (30 Hz, only a visible window); in TV mode also controlling the window with the pad."""
+        self.pad.set_editing_aids(self.ui_mode != "console")
         now = time.monotonic()
         self.nav.tick(now)
         if self.ui_mode == "console":

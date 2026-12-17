@@ -146,7 +146,7 @@ tick()
 save(win, "test_view")
 box = panel.selftest                                              # the self-test block, scrolled into view, with a finished report
 box.text, box.path = "# Pad self-test report (version 1)", "receiver/reports/selftest-2026-11-14-103015.md"
-box._show(rx_i18n._("Raport zapisany: {path}").format(path=box.path), "ok")
+box._show(rx_i18n._("✓ Raport zapisany"), "ok")
 box.refresh()
 bar = panel.findChild(QScrollArea).verticalScrollBar()
 pump()

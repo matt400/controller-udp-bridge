@@ -12,8 +12,10 @@ from collections.abc import Iterable, Sequence
 from typing import Any, TypeAlias
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtGui import (QColor, QFocusEvent, QFont, QFontMetricsF, QImage, QKeyEvent, QMouseEvent, QPainter, QPainterPath,
                            QPaintEvent, QPen, QRadialGradient, QTransform)
+from PySide6.QtWidgets import QPushButton
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from proto import TOUCH_MAX_X, TOUCH_MAX_Y
@@ -84,6 +86,11 @@ def _build_parts(kind: str) -> list[Part]:
     return out
 
 
+def trigger_percent(raw: int) -> str:
+    """A raw trigger value (0-255) as the travel in percent."""
+    return f"{round(raw * 100 / 255)}%"
+
+
 class PadView(QWidget):
     """The pad drawing. Signal part_clicked(name) - an input name (cross, l2, dpad_up...) or left_stick / right_stick."""
     part_clicked = Signal(str)
@@ -106,6 +113,16 @@ class PadView(QWidget):
         self._flow: dict[tuple[str, str | None], float] = {}    # the running phase of each arrow's dots
         self._flow_t = 0.0
         self.assign: tuple[str, str] | None = None        # Console remap, step 2: (source input, candidate input; "" = disabled)
+        self.editing_aids = False                         # PC layout: quiet arrow labels, only the edited part's changes on the pad
+        self.show_all = QPushButton(_("Pokaż wszystkie zmiany"), self)
+        self.show_all.setCheckable(True)
+        self.show_all.setProperty("small", True)
+        self.show_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.show_all.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.show_all.setToolTip(_("Podczas edycji pad pokazuje tylko zmiany wybranego elementu. Włącz, aby zobaczyć cały profil."))
+        self.show_all.toggled.connect(lambda _on: self.update())
+        self.show_all.hide()
+        self.badge_owners: list[str] = []
         self.test = False                                 # the Test view: no badges and no clicking, touch on the drawing
         self.touch_live: tuple[tuple[tuple[int, int], ...], int] = ((), 0)   # (fingers (x, y) in the DS4 scale, touchpad click 0/1/2)
         self.t = 0.0                                      # the animation clock of the last tick
@@ -150,7 +167,46 @@ class PadView(QWidget):
         """Mark the part being edited (drawn with the accent outline)."""
         if name != self.selected:
             self.selected = name
+            self._place_show_all()
             self.update()
+
+    def set_editing_aids(self, on: bool) -> None:
+        """PC layout: arrow labels only for the control in focus, and while a part is edited only that part's changes."""
+        if on != self.editing_aids:
+            self.editing_aids = on
+            self._place_show_all()
+            self.update()
+
+    def _only(self) -> str | None:
+        """The input whose changes are the only ones drawn now, None = all of them."""
+        if not self.editing_aids or self.test or self.selected is None or self.show_all.isChecked():
+            return None
+        return L3_OF.get(self.selected, self.selected)
+
+    def shown_links(self) -> tuple[arrows.Link, ...]:
+        """The links drawn on the pad (the edited part's, or all)."""
+        only = self._only()
+        if only is None:
+            return self.links
+        return tuple(x for x in self.links if only in arrows.involved(x))
+
+    def shown_badges(self) -> list[Badge]:
+        """The badges drawn on the pad (the edited part's, or all)."""
+        if self._only() is None:
+            return self.badges
+        return [b for b, owner in zip(self.badges, self.badge_owners, strict=True) if owner == self.selected]
+
+    def _place_show_all(self) -> None:
+        """The "show all changes" switch: bottom right of the stage, only while a part is edited and there is something to show."""
+        b = self.show_all
+        b.setVisible(self.editing_aids and not self.test and self.selected is not None and bool(self.links or self.badges))
+        b.adjustSize()
+        b.move(self.width() - b.width() - 12, self.height() - b.height() - 10)
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """Keep the switch in its corner."""
+        super().resizeEvent(e)
+        self._place_show_all()
 
     def set_assign(self, assign: tuple[str, str] | None) -> None:
         """Show the second step of the Console remap (None = off): the source, the candidate and a preview arrow between them."""
@@ -163,6 +219,8 @@ class PadView(QWidget):
         if on != self.test:
             self.test = on
             self.selected = self.hover = None
+            self.setToolTip("")
+            self._place_show_all()
             self.setCursor(Qt.CursorShape.ArrowCursor)
             self.update()
 
@@ -187,6 +245,7 @@ class PadView(QWidget):
         for x in links:
             self.dying.pop(x, None)
         self.links, self.badges, self._fresh = links, badges, False
+        self._place_show_all()
         self.update()
 
     def set_live(self, pressed: Iterable[str], ls: Sequence[int], rs: Sequence[int], l2: int, r2: int) -> None:
@@ -202,7 +261,11 @@ class PadView(QWidget):
 
         Button remaps are not badges: the arrows show them.
         """
-        return [*self._stick_badges(prof), *self._trigger_badges(prof), *self._gyro_badges(prof)]
+        sticks, gyro = self._stick_badges(prof), self._gyro_badges(prof)
+        trig = self._trigger_badges(prof)
+        self.badge_owners = [*(("left_stick" if b[0] < VIEW_CX else "right_stick") for b in sticks),
+                             *(("l2" if b[0] < VIEW_CX else "r2") for b in trig), *("right_stick" for _b in gyro)]
+        return [*sticks, *trig, *gyro]
 
     def _stick_badges(self, prof: Profile) -> list[Badge]:
         """Stick source / inversion above each stick, and a "∿" beside a stick that has tuning."""
@@ -254,6 +317,8 @@ class PadView(QWidget):
     def mouseMoveEvent(self, e: QMouseEvent) -> None:
         """Track the hovered part: update the cursor, tooltip and highlight."""
         name = self._hit(e.position())
+        if self.test:
+            self.setToolTip(f"{name.upper()}: {self.live[name]} / 255" if name in B.TRIGGERS else "")
         if name != self.hover:
             self.hover = name
             pointer = name and not self.test
@@ -329,7 +394,7 @@ class PadView(QWidget):
         self._arrows(p)
         self._focus_ring(p)
         self._assign_overlay(p)
-        for cx, cy, text, bad in self.badges:
+        for cx, cy, text, bad in self.shown_badges():
             self._badge(p, cx, cy, text, bad)
         self._bubble(p)
 
@@ -360,6 +425,8 @@ class PadView(QWidget):
         """The chip on an arrow: "L3 → R3", "✕ ⇄ ○"; a stick's movement is just "L → R"."""
         if link.dst is None:
             return ""
+        if self.editing_aids and not self.show_all.isChecked() and self._focus() not in arrows.involved(link):
+            return ""                                     # the chips under the stage name it; on the pad it would cover the drawing
         short = link.kind == "move"
         src, dst = (n[0].upper() if short else self.name_of(n) for n in (link.src, link.dst))
         return f"{src} {'⇄' if link.swap else '→'} {dst}"
@@ -375,12 +442,12 @@ class PadView(QWidget):
     def _build_arrows(self, focus: str | None) -> list[tuple[arrows.Arrow, float]]:
         """The arrows of the current links, each with its growth and drawing strength; removed ones fade out behind them."""
         out = []
-        for link in self.links:
+        for link in self.shown_links():
             if link.dst is not None:
                 born = self.born.get((link.src, link.dst))
                 grow = 1.0 if born is None else _smooth((self.t - born) / GROW_S)
                 out.append(self._arrow_for(link, grow, self._strength(link, focus)))
-        for link, gone in self.dying.items():
+        for link, gone in self.dying.items() if self._only() is None else ():
             out.append(self._arrow_for(link, 1.0, self._strength(link, focus) * max(0.0, 1 - (self.t - gone) / arrows.FADE_S)))
         return out
 
@@ -396,7 +463,8 @@ class PadView(QWidget):
     def _still_layer(self, focus: str | None) -> tuple[QImage, list[tuple[arrows.Arrow, float]]]:
         """The cached image of the arrows' still part, rebuilt when the links, the focus or the geometry change."""
         dpr = self.devicePixelRatioF()
-        key = (self.kind, self.links, focus, self.assign is not None, self._tf, self.width(), self.height(), dpr)
+        key = (self.kind, self.shown_links(), focus, self.show_all.isChecked(), self.editing_aids, self.assign is not None,
+               self._tf, self.width(), self.height(), dpr)
         if self._arrow_cache is None or self._arrow_cache[0] != key:
             built = self._build_arrows(focus)
             img = QImage(round(self.width() * dpr), round(self.height() * dpr), QImage.Format.Format_ARGB32_Premultiplied)
@@ -414,7 +482,7 @@ class PadView(QWidget):
     def _arrows(self, p: QPainter) -> None:
         """Disabled bars, then the arrows: the still part from the cache, the moving part on top."""
         p.setPen(QPen(BAD, 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for link in self.links:
+        for link in self.shown_links():
             if link.dst is None:
                 c = self._control(link.src)
                 p.drawLine(c + QPointF(-18, -18), c + QPointF(18, 18))
@@ -530,10 +598,10 @@ class PadView(QWidget):
         p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 
     def _test_overlay(self, p: QPainter) -> None:
-        """The Test view: trigger values (0-255) above them, fingers and the click on the touchpad (if the pad has one)."""
+        """The Test view: trigger travel in percent above them, fingers and the click on the touchpad (if the pad has one)."""
         for name in B.TRIGGERS:
             r = self.by_name[name].path.boundingRect()
-            self._badge(p, r.center().x(), r.top() - 12, str(self.live[name]), False)
+            self._badge(p, r.center().x(), r.top() - 12, trigger_percent(self.live[name]), False)
         area = A.TOUCH_AREA.get(self.kind)
         if area is None:
             return

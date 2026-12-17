@@ -8,7 +8,8 @@ import rx_i18n; rx_i18n.set_lang("en")              # assertions on the English 
 from proto import T_CMD
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QToolButton
+from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QApplication, QFrame, QLabel
 
 C.cfg["tray"] = False
 import rx_editor, rx_games, rx_qt, rx_qt_style
@@ -183,7 +184,7 @@ assert win.tabs.tabText(4) == "Changes (7)", win.tabs.tabText(4)
 texts = [lb.text() for lb in win.changes_page.box.findChildren(QLabel)]
 assert any("Gyro: right stick, hold L2" in t for t in texts) and any("Left stick response" in t for t in texts), texts
 first = win.changes_page.box.findChildren(QFrame, "row")[0]
-first.findChild(QToolButton).click(); applied()          # × at the first item (Cross → Circle)
+first.findChild(QPushButton).click(); applied()          # Reset at the first item (Cross → Circle)
 assert "cross" not in store.get(base)["buttons"] and win.tabs.tabText(4) == "Changes (6)"
 win.save_btn.click(); pump(100)
 saved = json.load(open(C.REMAP_PATH))["profiles"][base]

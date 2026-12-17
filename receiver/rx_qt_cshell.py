@@ -25,6 +25,7 @@ import rx_cnav
 import rx_editor
 import rx_known as known
 import rx_pairing
+from rx_qt_ctest import TestSide
 import rx_qt_battery as batt
 import rx_qt_cdlg as cdlg
 import rx_qt_ccal
@@ -918,12 +919,12 @@ class ConsoleShell(QWidget):
         root.addWidget(self.stack, 1)
         self.footer = Footer()
         root.addWidget(self.footer)
+        self.cal = rx_qt_ccal.CalFlow()                  # a calibration started from the pad rows (shares the card)
         self.stack.addWidget(self._build_home())
         self.stack.addWidget(self._build_tabs())
         self.pair_card = rx_qt_cpair.PairCard(self)      # over everything while a pairing session runs
         self.pair_card.cancel.connect(self._cancel_card)
         self._pair_phase = rx_pairing.IDLE
-        self.cal = rx_qt_ccal.CalFlow()                  # a calibration started from the pad rows (shares the card)
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Fill the whole screen with the window background; the children paint only their own parts."""
@@ -988,6 +989,9 @@ class ConsoleShell(QWidget):
         body.addLayout(self.pad_lay, 1)
         self.changes = ChangesPanel(self)
         body.addWidget(self.changes)
+        self.test_side = TestSide(self.win, self.cal.measured)
+        self.test_side.hide()
+        body.addWidget(self.test_side)
         lay.addLayout(body, 1)
         self.bar = HomeBar(self)
         lay.addWidget(self.bar)
@@ -1116,6 +1120,7 @@ class ConsoleShell(QWidget):
         self.end_assign()
         self.home_mode, self.pane = mode, "home"
         self.changes.setVisible(mode == "remap")
+        self.test_side.setVisible(mode == "test")
         self._settings_scope(False)
         if mode == "test" and self.win.view != "test":
             self.win.set_view("test")
@@ -1280,6 +1285,9 @@ class ConsoleShell(QWidget):
             self.header.set_step(self.step if self.home_mode == "remap" and self.listen is None else 0)
             if self.home_mode == "remap":
                 self.changes.refresh()
+            else:
+                g = glyphs(self.kind())
+                self.test_side.refresh(f"{g['l1']} + {g['r1']}")
             self._footer()
 
     def _head(self, now: float) -> None:

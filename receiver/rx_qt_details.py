@@ -36,12 +36,16 @@ from rx_qt_style import SEGMENT, px, set_prop
 from rx_qt_widgets import ConfirmButton, SegmentBar, icon_button, label
 
 LATENCY = rx_diag.Norm(ST.LAT_WARN_MS, ST.LAT_BAD_MS)       # the pad -> game latency graded like the card's number
-EMPTY = "—"
 PICTURE = (46, 32)                                          # the pad's picture in the header [px at scale 1]
 KEEPALIVE_S = BT.KEEPALIVE_S
 FACT_SLOTS = 14
 SEGMENTS = (("bt", "Bluetooth (ponad minimum)"), ("phone", "Nadajnik (jądro → wysłanie)"), ("net", "Sieć"),
             ("pc", "PC (odbiór → wirtualny pad)"))      # the segments of rx_status.latency_parts: key, caption (translated where shown)
+
+
+def _na() -> str:
+    """A value that does not apply or is not reported; the fact's tooltip says why."""
+    return _("b/d")
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,7 +243,7 @@ class DetailsPage(QWidget):
         d = rx_diag.pads[i]
         facts = [
             Fact(_("Typ pada"), art.MODELS[kind].title),
-            Fact(_("Adres Bluetooth"), pid.upper() if pid else EMPTY),
+            Fact(_("Adres Bluetooth"), pid.upper() if pid else _na(), tip="" if pid else _("Pad nie przysłał jeszcze swojego adresu.")),
             Fact(_("Firmware"), *self._firmware(i, pid)),
             Fact(_("Bateria"), *self._battery(i)),
             Fact(_("Rola"), _("pad master") if rx_master.is_master(i) else _("zwykły pad"),
@@ -251,9 +255,11 @@ class DetailsPage(QWidget):
             Fact(_("Spusty adaptacyjne"), *self._triggers(i)),
             Fact(_("Nadajnik"), *self._sender(i)),
             Fact(_("Raport pada"), self._number(d.hz.last(), "Hz"),
-                 tip=_("Ile raportów na sekundę nadajnik dostaje od pada przez Bluetooth.")),
-            Fact(_("Sygnał Bluetooth"), self._number(d.rssi.last(), "dBm"), rx_diag.RSSI.level(d.rssi.last())),
-            Fact(_("Jakość łącza"), self._number(d.quality.last(), "%"), rx_diag.QUALITY.level(d.quality.last())),
+                 tip=_("Ile raportów na sekundę nadajnik dostaje od pada przez Bluetooth.") + self._why(d.hz.last(), alive)),
+            Fact(_("Sygnał Bluetooth"), self._number(d.rssi.last(), "dBm"), rx_diag.RSSI.level(d.rssi.last()),
+                 self._why(d.rssi.last(), alive).strip()),
+            Fact(_("Jakość łącza"), self._number(d.quality.last(), "%"), rx_diag.QUALITY.level(d.quality.last()),
+                 self._why(d.quality.last(), alive).strip()),
         ]
         if alive and BT.supported(now) and now - self._keep >= KEEPALIVE_S:
             self._keep = now                                   # the radio readings come only while someone asks for them
@@ -262,8 +268,15 @@ class DetailsPage(QWidget):
 
     @staticmethod
     def _number(v: float | None, unit: str) -> str:
-        """A reading with its unit, a dash for none."""
-        return EMPTY if v is None else f"{v:.0f} {unit}"
+        """A reading with its unit, "n/a" for none."""
+        return _na() if v is None else f"{v:.0f} {unit}"
+
+    @staticmethod
+    def _why(v: float | None, alive: bool) -> str:
+        """The tooltip line explaining a missing reading, "" when there is one."""
+        if v is not None:
+            return ""
+        return "\n" + (_("Nadajnik nie raportuje teraz tej wartości.") if alive else _("Pad nie jest połączony."))
 
     @staticmethod
     def _firmware(i: int, pid: str | None) -> tuple[str, str, str]:
@@ -273,14 +286,14 @@ class DetailsPage(QWidget):
         fw = rx_selftest.known_firmware.get(pid or "")
         if fw:
             return fw, "", _("Odczytane podczas ostatniego samotestu pada.")
-        return EMPTY, "", _("Nadajnik nie odczytał wersji firmware tego pada (to nie DualSense albo brak dostępu do hidraw).")
+        return _na(), "", _("Nadajnik nie odczytał wersji firmware tego pada (to nie DualSense albo brak dostępu do hidraw).")
 
     @staticmethod
     def _battery(i: int) -> tuple[str, str, str]:
         """The battery level and whether it charges -> (value, level, tooltip)."""
         pct, flags = S.batt_info[i]
         if pct > ST.PCT_MAX:
-            return EMPTY, "", ""
+            return _na(), "", _("Pad nie zgłosił poziomu baterii.")
         charging = bool(flags & STATE_CHARGING)
         text = f"{pct} %" + (" · " + _("ładuje się") if charging else "")
         return text, ST.battery_level(pct, charging, ST.low_pct()), ST.battery_tip(i, pct, flags)
@@ -292,7 +305,7 @@ class DetailsPage(QWidget):
         if alive and S.plugged[i] and kind:
             return rx_vpad.LABELS[kind], "", _("Za jaki pad gra uważa tego pada (ustawia się to na pasku nad padem).")
         err = rx_vpad.errors[i] if alive and i < len(rx_vpad.errors) else ""
-        return (_("brak - gra go nie widzi"), "bad", err) if err else (EMPTY, "", "")
+        return (_("brak - gra go nie widzi"), "bad", err) if err else (_na(), "", _("Wirtualny pad nie jest teraz utworzony."))
 
     @staticmethod
     def _profile(i: int) -> tuple[str, str, str]:
@@ -312,7 +325,7 @@ class DetailsPage(QWidget):
         """Whether the pad's adaptive trigger effects work -> (value, level, tooltip: the reason when they do not)."""
         text, level = ST.triggers_status(i)
         if S.sender_info[i] is None:
-            return EMPTY, "", ""
+            return _na(), "", _("Nadajnik nie przysłał jeszcze opisu tego pada.")
         return (_("niedostępne"), level, text) if text else (_("działają"), "", "")
 
     @staticmethod
@@ -320,7 +333,7 @@ class DetailsPage(QWidget):
         """The sender's version for this pad; a mismatch is flagged -> (value, level, tooltip)."""
         info = S.sender_info[i]
         if info is None:
-            return EMPTY, "", _("Nadajnik nie przysłał jeszcze opisu tego pada.")
+            return _na(), "", _("Nadajnik nie przysłał jeszcze opisu tego pada.")
         build = S.sender_build
         commit = f" · {build[0][:7]}" if build and build[0] else ""
         text = _("wersja {v}").format(v=info[0]) + commit

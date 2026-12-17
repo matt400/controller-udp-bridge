@@ -11,7 +11,7 @@
 | Vibration keeps going in menus / after leaving a game, a late start or stop, high latency, crackling haptics or speaker | Test view → "Run self-test" → "Copy report" and paste it into a chat (the numbers say which part is slow: PC, network, sender queue, the write to the pad, or the sender's processor). Needs sender v19 (the "Update" button) |
 | Gyro turns the wrong way | editor → Gyro aim → "Invert horizontal / vertical" |
 | Crosshair / camera slowly drifts by itself | Test view → gyro chart with the pad lying still; if it isn't flat - "Calibrate gyro" |
-| Character walks by itself / camera spins (stick) | Test view → "Measure drift" → "Apply" (drift correction for this pad) |
+| Character walks by itself / camera spins (stick) | Test view → "Measure Drift" → "Apply Calibration" (drift correction for this pad) |
 | Can't push a stick all the way (overlay, weak hand) | Accessibility tab (editor column) → "Adjust to the hand", or set the range slider by hand |
 | Motion inverted in an emulator (DSU) | `acc_sign` / `gyro_sign` in the receiver config |
 | Emulator on another device doesn't see the DSU server | by default it listens only on this PC: `dsu_bind = "0.0.0.0"` in `receiver.toml` |

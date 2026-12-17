@@ -11,20 +11,21 @@ Refresh: tick() from the Test panel (30 Hz, only while the view is visible).
 """
 from __future__ import annotations
 
-import re
+import os
 from typing import Final
 
 from PySide6.QtCore import QSize, Signal
-from PySide6.QtWidgets import QApplication, QFrame
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout
 
 import rx_selftest as T
 import rx_selftest_report as R
 import rx_state as S
 import rx_testmode as testmode
+import rx_winapi
 from rx_i18n import _
 from rx_qt_icons import icon
 from rx_qt_style import ACCENT, LINE, px, set_prop
-from rx_qt_widgets import Segmented, SegmentBar, button, label, titled
+from rx_qt_widgets import Segmented, SegmentBar, button, card, label
 
 JOIN_S: Final = 2.0             # how long stopping the run waits for its thread (it reacts within a tick and then cleans up)
 
@@ -37,21 +38,11 @@ STEP_TEXT: Final = {
     "cpu": "Procesor i zapisy nadajnika",
     "mic": "Mikrofon (nieobsługiwany)",
 }
-ZWSP: Final = "\u200b"          # a zero-width space: where a long path in a label may wrap
 REFUSAL_TEXT: Final = {
     "pad": "Pad nie jest podłączony.",
     "block": "Wyjście do gry nie jest zablokowane - self-test działa w aktywnym oknie, w widoku Test.",
     "key": "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).",
 }
-
-
-def wrappable(path: str) -> str:
-    """The path with a wrap point after every separator.
-
-    A QLabel cannot break a word without spaces, and a path as one word is wider than the side panel (the panel then scrolls
-    sideways). The added characters are invisible; the text is for the window only.
-    """
-    return re.sub(r"([\\/_-])", rf"\1{ZWSP}", path)
 
 
 class SelfTestBox(QFrame):
@@ -67,13 +58,13 @@ class SelfTestBox(QFrame):
         self.run: T.SelfTest | None = None
         self.text = ""                  # the last report (for "Copy report")
         self.path = ""                  # where it was saved
-        box = titled(_("SELF-TEST PADA"), self)[1]
-        box.addWidget(label(_("Jeden przebieg mierzy sieć, opóźnienie, wibracje, haptykę i głośnik oraz procesor nadajnika, "
-                              "a potem daje raport do skopiowania (dla Claude'a). Wyjście do gry jest zablokowane na czas testu."),
+        box = card(_("SELF-TEST PADA"), self)[1]
+        box.addWidget(label(_("Sieć, opóźnienie, wibracje, dźwięk i procesor nadajnika. Gra nie dostaje wejścia na czas testu."),
                             "dim", wrap=True))
         box.addWidget(label(_("Okno pomiaru opóźnienia:"), wrap=True))      # above the switch: side by side they do not fit
         self.window_seg = Segmented(self.WINDOWS)
         self.window_seg.set("15")
+        set_prop(self.window_seg, "subtle", True)
         box.addWidget(self.window_seg)
         self.start_btn = button(_("Uruchom self-test"), primary=True)
         self.start_btn.setIcon(icon("stopwatch"))
@@ -86,7 +77,13 @@ class SelfTestBox(QFrame):
         self.copy_btn = button(_("Kopiuj raport"))
         self.copy_btn.setIcon(icon("copy"))
         self.copy_btn.clicked.connect(self.copy_report)
-        box.addWidget(self.copy_btn)
+        self.folder_btn = button(_("Otwórz folder"))
+        self.folder_btn.clicked.connect(self.open_folder)
+        row = QHBoxLayout()
+        row.setSpacing(px(8))
+        row.addWidget(self.copy_btn, 1)
+        row.addWidget(self.folder_btn, 1)
+        box.addLayout(row)
         self.reset_view()
 
     # ---------- state ----------
@@ -118,6 +115,7 @@ class SelfTestBox(QFrame):
     def _show(self, text: str, level: str) -> None:
         """The status line (hidden when empty) with its level style."""
         self.status.setText(text)
+        self.status.setToolTip(os.path.abspath(self.path) if text and self.path else "")
         self.status.setVisible(bool(text))
         set_prop(self.status, "level", level)
 
@@ -128,6 +126,7 @@ class SelfTestBox(QFrame):
         self.start_btn.setText(_("Przerwij self-test") if self.busy else _("Uruchom self-test"))
         self.window_seg.setEnabled(not self.busy)
         self.copy_btn.setVisible(bool(self.text))
+        self.folder_btn.setVisible(bool(self.path))
 
     def rescale(self) -> None:
         """Apply the new DPI scale to the icon and the bar."""
@@ -201,8 +200,7 @@ class SelfTestBox(QFrame):
             self.text = R.render(data)
             self.path = R.save(self.text, run.started_at)
             aborted = data["result"] != "complete"
-            self._show(_("Raport zapisany: {path}").format(path=wrappable(self.path)) if not aborted
-                       else _("Test przerwany - raport z tego, co zdążono zmierzyć: {path}").format(path=wrappable(self.path)),
+            self._show(_("✓ Raport zapisany") if not aborted else _("Test przerwany - zapisano raport z tego, co zdążono zmierzyć."),
                        "warn" if aborted else "ok")
         except OSError as e:
             self._show(_("Nie udało się zapisać raportu ({err}) - można go skopiować.").format(err=e), "bad")
@@ -212,4 +210,13 @@ class SelfTestBox(QFrame):
         """Put the report on the clipboard."""
         if self.text:
             QApplication.clipboard().setText(self.text)
-            self._show(_("Raport skopiowany do schowka (plik: {path}).").format(path=wrappable(self.path) if self.path else "-"), "ok")
+            self._show(_("✓ Raport skopiowany do schowka"), "ok")
+
+    def open_folder(self) -> None:
+        """Show the folder with the saved report in Explorer."""
+        if not self.path:
+            return
+        try:
+            rx_winapi.open_folder(os.path.dirname(os.path.abspath(self.path)))
+        except OSError as e:
+            self._show(_("Nie udało się otworzyć folderu ({err}).").format(err=e), "bad")

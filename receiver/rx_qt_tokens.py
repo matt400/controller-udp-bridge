@@ -61,7 +61,14 @@ def ui_font(pixels: float, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
     font.setFamilies(list(FONTS))
     font.setPixelSize(round(pixels))
     font.setWeight(weight)
+    if hasattr(font, "setFeature"):               # Qt 6.7+: tabular figures, also when a fallback family has proportional ones
+        font.setFeature(QFont.Tag("tnum"), 1)
     return font
+
+
+def signed(value: float, digits: int) -> str:
+    """A live signed reading: always with a sign, the minus as wide as the plus, so the text does not jump around zero."""
+    return f"{value:+.{digits}f}".replace("-", "\u2212")
 
 
 @dataclass(frozen=True, slots=True)
