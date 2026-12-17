@@ -116,6 +116,7 @@ def tick() -> None:
 tick()
 win.on_part("cross")
 tick()
+pump(500)                                                         # let the side panel finish sliding in
 save(win, "main")
 
 # ---------- remap: trigger R2 with an adaptive effect ----------
