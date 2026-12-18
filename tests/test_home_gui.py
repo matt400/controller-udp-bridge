@@ -60,7 +60,7 @@ tiles = [t for t in win.strip.tiles if t.isVisible()]
 check(len(tiles) == 4 and not win.strip.empty.isVisible(), "four pads: four tiles")
 check(win.strip.height() == px(T.PC.pad_strip), "the strip height is the token")
 check(not any(t.compact for t in tiles), "four pads get full tiles")
-check(win.side.width() == px(T.PC.side), "the rail is as wide as the token (60 px)")
+check(win.side.width() == px(T.PC.side), "the rail is as wide as the token")
 check(all(t.data.online for t in tiles), "a connected pad's tile is online")
 
 # ---------- eight pads: compact tiles that fit the width ----------

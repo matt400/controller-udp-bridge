@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QVBoxLayout, QWid
 import rx_qt_tokens as T
 from rx_qt_style import px
 
-BUTTON_W, BUTTON, ICON, CAPTION = 52, 34, 22, 16     # button width and height, icon size, caption height [px at scale 1]
+BUTTON_W, BUTTON, ICON, CAPTION = 52, 34, 22, 18     # button width and height, icon size, caption height [px at scale 1]
 WIDTH = T.PC.side                          # column width [px at scale 1]
 MIN_BUTTON = 28                            # the smallest button when the window is short [px at scale 1]
 
@@ -116,8 +116,8 @@ class SideMenu(QFrame):
         for cap, cell in zip(self.captions, self.cells, strict=True):
             cap.setVisible(captions)
             cap.setFixedHeight(px(CAPTION))
-            cap.setFixedWidth(px(WIDTH - 4))
-            cell.setFixedWidth(px(BUTTON_W + 4))
+            cap.setFixedWidth(px(WIDTH - 8))      # the whole column minus its margins: a long caption is not cut
+            cell.setFixedWidth(px(WIDTH - 8))
         self.badge.setFixedSize(px(BUTTON_W - 4), px(30))
 
     def _cell(self) -> int:
