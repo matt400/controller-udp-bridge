@@ -150,17 +150,21 @@ def _dpad_combo(i: int, h: Slot, hat: tuple[int, int], prev: tuple[int, int]) ->
 
     Up / down = mouse sensitivity while the touchpad is the mouse (the only time it means anything), else the quick virtual pad
     switch: up = Xbox 360, down = the pad's own kind. Left / right = previous / next profile.
+
+    Only a press from the centre counts: while a direction is held, rolling the thumb onto a diagonal (up -> up + right) or on
+    to the next direction runs nothing more. The next shortcut needs the D-pad back in the centre first.
     """
+    if prev != (0, 0):
+        return
     hx, hy = hat
-    phx, phy = prev
     mouse = S.mouse_mode[i]
-    if hy == HAT_UP and phy != HAT_UP:
+    if hy == HAT_UP:
         _combo(h, *((_sens, i, SENS_STEP) if mouse else (_vpad, i, VPAD_X360)))
-    elif hy == HAT_DOWN and phy != HAT_DOWN:
+    elif hy == HAT_DOWN:
         _combo(h, *((_sens, i, 1 / SENS_STEP) if mouse else (_vpad, i, VPAD_AUTO)))
-    elif hx == HAT_LEFT and phx != HAT_LEFT:
+    elif hx == HAT_LEFT:
         _combo(h, _profile, i, -1)
-    elif hx == HAT_RIGHT and phx != HAT_RIGHT:
+    elif hx == HAT_RIGHT:
         _combo(h, _profile, i, 1)
 
 
