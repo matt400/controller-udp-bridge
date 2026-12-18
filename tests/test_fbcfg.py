@@ -31,6 +31,7 @@ assert FB.power_byte(None, 8) == 0 and FB.power_byte(0x35, 8) == 0x35, "at the m
 assert FB.power_byte(0x35, 6) == 0x32 and FB.power_byte(None, 0) == 0x07, "a lowered trigger level replaces only its nibble"
 assert FB.scale_motor(200, 8) == 200 and FB.scale_motor(200, 4) == 100 and FB.scale_motor(200, 0) == 0
 assert FB.scale_motor(1, 1) == 1 and FB.scale_motor(0, 8) == 0, "a running motor does not round down to off"
+assert FB.scale_motor(255, 1) == 32 and FB.scale_motor(3, 4) == 2, "rounded to the nearest step, not down"
 assert level_text(8) == "100 %" and level_text(1) == "12,5 %" and level_text(0) == "wył."
 ok("intensity levels -> the pad's reduce-motor-power byte; level texts")
 
@@ -69,7 +70,7 @@ ok("overrides: main -> pad profile -> game profile, per value; leaving the game 
 main(trig=0, rv_on=True)
 store.save(A, normalize_profile({"triggers": {"r2": {"mode": "res", "start": 2, "force": 5}}}))
 S.reload_profile(0)
-F.fb[0].trig = (bytes([0x21, 0xFF, 0x03] + [0] * 8), None)
+F.game(0, trig=(bytes([0x21, 0xFF, 0x03] + [0] * 8), None))     # the game sets an effect
 v = F.trigger_target(0)
 assert v == (*TRIG2_OFF[:11], 0x07, Z, Z, 0), ("trigger intensity off: no profile / game effects, lowest power", v)
 F.reset(0)

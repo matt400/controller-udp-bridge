@@ -2,7 +2,7 @@
 the profile wins (the sender decides), the game drives the triggers = no game rumble on the triggers, the master feature "triggers",
 they stay on a program change, released when the program that set them closes, and when the pad detaches.
     python3 tests/test_gametrig.py receiver"""
-import os, sys
+import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_events as ev
@@ -41,6 +41,9 @@ v = F.trigger_target(0)
 assert v[12:] == (G_L2, G_R2, TRG3_L2 | TRG3_R2) and v[4:8] == prof[4:8], "the profile's R2 goes along - the sender gives it priority"
 F.game(0, trig=(OFF, OFF))
 assert F.trigger_target(0)[8:12] == prof[8:12], "the game released the triggers (Off) - game rumble on the triggers comes back"
+F.game(0, trig=(G_L2, G_R2))
+F.game(0, trig=(Z, Z))
+assert F.trigger_target(0)[8:12] == prof[8:12], "mode 0 (no effect) does not drive the triggers either"
 ok("trig3: profile + raw game effects, flags; a game driving the triggers turns off game rumble on the triggers")
 
 c = Codec()
@@ -62,6 +65,8 @@ ok("the master feature covers game effects")
 calls = []
 F.triggers_tick(0, 100.0, lambda i, v, n: calls.append((v, n)))
 assert calls and len(calls[-1][0]) == 15 and calls[-1][1] == F.TRIG_REPEAT
+F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S - 0.01, lambda i, v, n: calls.append((v, n)))
+assert len(calls) == 1, "unchanged effects: nothing before TRIG_REFRESH_S"
 F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S, lambda i, v, n: calls.append((v, n)))
 assert len(calls) == 2 and calls[-1][1] == 1, "game effects refreshed like the profile (sender watchdog)"
 got = []
@@ -70,10 +75,15 @@ assert got == [F.TRIG3_OFF], "closing the receiver: trig3 without effects releas
 ok("refresh and release on close")
 
 seq = ev.since(0)[-1].seq if ev.since(0) else 0
-F.fb[0].trig_note = True
-F.fb[0].trig_owner = "forza.exe"
-F._note_game_triggers(0)
-assert any("forza.exe" in e.text and "efekty spustów" in e.text for e in ev.since(seq))
+F.reset(0)                                   # a new virtual pad: the next game effects are the first ones
+F.game(0, trig=(G_L2, G_R2))
+F._tick_pad(0, time.monotonic(), lambda i, v: None, None)      # the feedback thread's pass over the pad writes the entry
+new = [e.text for e in ev.since(seq) if "efekty spustów" in e.text]
+assert len(new) == 1 and "forza.exe" in new[0], new
+F.game(0, trig=(G_R2, G_L2))
+F._tick_pad(0, time.monotonic(), lambda i, v: None, None)
+assert len([e for e in ev.since(seq) if "efekty spustów" in e.text]) == 1, "only the first effects are logged"
+F.game(0, trig=(G_L2, G_R2))
 ok("the first game effects in the log")
 
 # ---------- they stay on a program change, go away when the program closes ----------

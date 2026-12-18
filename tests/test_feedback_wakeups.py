@@ -1,9 +1,10 @@
 """Receiver: a repeated game report does not wake the feedback thread, a change does.
     python3 tests/test_feedback_wakeups.py receiver"""
-import os, sys
+import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 
+from proto import FB_LEGACY
 from chk import check, fails
 
 
@@ -17,14 +18,44 @@ F.game(0, large=100, small=0)
 check(not F.fb_event.is_set(), "feedback: an unchanged report does not wake the thread")
 F.game(0, large=50, small=0)
 check(F.fb_event.is_set(), "feedback: a changed motor value wakes the thread")
+F.game(0, rgb=(1, 2, 3))                     # the colour is known: the next report repeats it
 F.fb_event.clear()
 F.game(0, rgb=(1, 2, 3))
-check(F.fb_event.is_set(), "feedback: a report without motors during rumble wakes the thread (gap timer)")
+check(F.fb_event.is_set(), "feedback: a repeated report without motors during rumble wakes the thread (gap timer)")
 F.fb_event.clear()
 F.fb[0].large = 0; F.fb[0].small = 0
 F.game(0, rgb=(1, 2, 3))
 check(not F.fb_event.is_set(), "feedback: the same colour with no rumble does not wake the thread")
 F.game(0, rgb=(9, 2, 3))
 check(F.fb_event.is_set(), "feedback: a new colour wakes the thread")
+F.fb_event.clear()
+F.game(0, power=0x35)
+check(F.fb_event.is_set(), "feedback: a new motor power byte wakes the thread (it goes out in trig3)")
+F.fb_event.clear()
+F.game(0, power=0x35)
+check(not F.fb_event.is_set(), "feedback: the same power byte does not")
+F.game(0, large=50, small=0)
+F.fb_event.clear()
+F.game(0, large=50, small=0, legacy=True)   # the same motors, now through the legacy emulation
+check(F.fb_event.is_set(), "feedback: switching to the legacy rumble emulation wakes the thread")
+out: list[tuple[int, ...]] = []
+F.fb_sent[0] = None
+F._tick_pad(0, time.monotonic(), lambda i, v: out.append(tuple(v)), None)     # what the feedback thread sends for this pad
+check(out and out[-1][:2] == (0, 50) and out[-1][5] == FB_LEGACY, f"feedback: the legacy flag goes to the sender: {out}")
+
+# refresh: while rumbling the same value goes again every RUMBLE_REFRESH_S (the sender's rumble timeout), at rest every IDLE_REFRESH_S
+F.reset(0)
+F.game(0, large=50, small=0)                # one report: the game's interval is not known, the rumble lasts the full STALE
+out.clear()
+t0 = time.monotonic()
+for dt_s in (0.0, F.RUMBLE_REFRESH_S - 0.01, F.RUMBLE_REFRESH_S):
+    F._tick_pad(0, t0 + dt_s, lambda i, v: out.append(tuple(v)), None)
+check(len(out) == 2 and out[0] == out[1] and out[1][:2] == (0, 50), f"rumbling: refreshed after RUMBLE_REFRESH_S, not before: {out}")
+F.game(0, large=0, small=0)
+out.clear()
+t0 = time.monotonic()
+for dt_s in (0.0, F.RUMBLE_REFRESH_S, F.IDLE_REFRESH_S - 0.01, F.IDLE_REFRESH_S):
+    F._tick_pad(0, t0 + dt_s, lambda i, v: out.append(tuple(v)), None)
+check(len(out) == 2 and out[1][:2] == (0, 0), f"at rest: refreshed only after IDLE_REFRESH_S: {out}")
 
 sys.exit(1 if fails else 0)

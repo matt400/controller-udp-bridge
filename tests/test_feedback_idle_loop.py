@@ -4,10 +4,11 @@
   - the same spin while F.hold() (the pad self-test) keeps the feedback thread off a pad whose confirmation pulse ends meanwhile:
     the ended pulse was only cleared after the hold check, so the wait stayed 0 for the whole hold
     python3 tests/test_feedback_idle_loop.py receiver"""
-import os, sys, threading, time
+import os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 
+import rx_events as ev
 from chk import check, fails
 
 S.alive[0] = False
@@ -19,8 +20,7 @@ def counting_wait(timeout=None):
     return real_wait(timeout)
 F.fb_event.wait = counting_wait
 S.stop.clear()
-th = threading.Thread(target=F.feedback_thread, args=(lambda i, v: None,), daemon=True)
-th.start()
+th = S.start_thread("feedback", F.feedback_thread, lambda i, v: None)      # as receiver_controller starts it
 time.sleep(0.4)
 S.stop.set(); F.fb_event.set(); th.join(2)
 check(len(waits) < 20, f"a pad without a signal does not spin the feedback loop ({len(waits)} turns in 0.4 s)")
@@ -31,10 +31,11 @@ F.hold(0, 1.0)                                                       # the self-
 F.pulses[0] = (time.monotonic() + 0.05, 0, 150, (0, 90, 255))       # a confirmation that ends during the hold
 waits.clear()
 S.stop.clear()
-th = threading.Thread(target=F.feedback_thread, args=(lambda i, v: None,), daemon=True)
-th.start()
+th = S.start_thread("feedback", F.feedback_thread, lambda i, v: None)      # as receiver_controller starts it
 time.sleep(0.4)
 S.stop.set(); F.fb_event.set(); th.join(2)
 F.release(0)
 check(len(waits) < 20 and F.pulses[0] is None, f"a pulse ending during a hold does not spin the loop ({len(waits)} turns in 0.4 s)")
+crashed = [e.text for e in ev.since(0) if "uległ awarii" in e.text]      # run_forever restarts a crash: only the log tells
+check(not crashed, f"the feedback thread never crashed: {crashed}")
 sys.exit(1 if fails else 0)

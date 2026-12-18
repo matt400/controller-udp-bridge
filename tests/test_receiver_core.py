@@ -103,6 +103,15 @@ state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(1, 0)); clock.advance(0.05
 assert S.active[0] == base + "@g2.exe", "right: the next profile"
 state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(-1, 0)); clock.advance(0.05)
 assert S.active[0] == base, "left: the previous one"
+s1 = M.sens[0]
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(0, -1)); state(0, mask=PS, hat=(1, -1)); clock.advance(0.05)
+assert S.active[0] == base and M.sens[0] > s1, "up rolled onto up + right: only the first direction (no profile change)"
+state(0, mask=PS, hat=(1, 0)); clock.advance(0.05)
+assert S.active[0] == base, "... nor when the thumb slides on to right"
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(0, 1)); clock.advance(0.05)
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(1, 0)); clock.advance(0.05)
+assert S.active[0] == base + "@g2.exe" and abs(M.sens[0] - s1) < 1e-3, "back through the centre: right works again"
+state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(-1, 0)); clock.advance(0.05)
 state(0, mask=PS, hat=(0, 0)); state(0, mask=0)
 assert not S.states[0].mask & PS, "PS used with the d-pad gives no pulse on release"
 state(0, hat=(1, 0)); assert S.states[0].hx == 1, "the d-pad works normally after release"
