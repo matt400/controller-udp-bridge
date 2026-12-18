@@ -60,6 +60,7 @@ class ModeSwitch:
     cshell: ConsoleShell
     pad: PadView
     pad_lay: QVBoxLayout
+    profile_bar: QWidget
     part: str | None
     ui_mode: str
     before_console: str | None          # the layout to return to when the console mode switches off (None = we did not change it)
@@ -92,7 +93,7 @@ class ModeSwitch:
             self.cshell.enter()
         else:
             self.cshell.leave()
-            self.pad_lay.insertWidget(0, self.pad)
+            self.pad_lay.insertWidget(self.pad_lay.indexOf(self.profile_bar) + 1, self.pad, 1)   # its own place: under the bar, stretching
             self.pad.show()
             self.mode_stack.setCurrentIndex(0)
             self.pad.set_selected(self.part)

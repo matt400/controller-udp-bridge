@@ -53,6 +53,14 @@ win.set_ui_mode("console", animate=False)
 check(win.ui_mode == "console" and win.mode_stack.currentWidget() is sh, "console layout shown")
 win.set_ui_mode("pc", animate=False)
 check(win.ui_mode == "pc" and win.part == "triangle", "back to PC: the selected pad part is kept")
+lay = win.pad_lay
+at = lay.indexOf(win.pad)
+check(at == lay.indexOf(win.profile_bar) + 1 and lay.stretch(at) == 1,
+      "back to PC: the pad drawing is under the profile bar and stretches (not on top, at its size hint)")
+win.set_ui_mode("console", animate=False)
+win.set_ui_mode("pc", animate=False)
+check(lay.indexOf(win.pad) == at and lay.count() == len({lay.itemAt(k).widget() for k in range(lay.count())}),
+      "a second round trip: the same place, the drawing is in the layout once")
 
 # ---------- console mode (TV) drives the layout through ui.console_view ----------
 ui(console_view="console")

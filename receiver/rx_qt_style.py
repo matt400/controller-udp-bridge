@@ -51,7 +51,7 @@ QToolTip {{ background: {CARD_HI}; color: {FG}; border: 1px solid {LINE}; border
 QLabel#modebadge {{ background: {ACCENT}; color: {T.WHITE}; border-radius: {p(T.PC.r_ctl)}; font-weight: 700; font-size: {p(14)}; }}
 QLabel#modebadge:focus {{ border: 2px solid {T.WHITE}; }}
 QFrame#sysgroup {{ background: {TRACK}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_row)}; }}
-QLabel#railcap {{ color: {DIM}; font-size: {p(9)}; }}
+QLabel#railcap {{ color: {FG}; font-size: {p(11)}; font-weight: 500; }}
 #banner {{ background: {T.WARN_BG}; border-bottom: 1px solid #5c4a12; }}
 #title {{ font-size: {p(16)}; font-weight: 700; letter-spacing: 0.3px; }}
 #hint, .dim {{ color: {DIM}; }}
