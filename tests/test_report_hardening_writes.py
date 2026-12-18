@@ -53,10 +53,27 @@ rx_buttons.write_json = real_write
 check(held == [False], f"write_json called without holding _lock: {held}")
 check(waited < 0.15, f"get() from the network thread does not wait for the write: {waited * 1000:.0f} ms")
 
-ts = [threading.Thread(target=rs.save, args=(f"aa:bb:cc:dd:ee:{k:02d}", prof)) for k in range(2, 8)]
-[t.start() for t in ts]; [t.join() for t in ts]
+class DoorLock:
+    """rs._write_lock whose first taker stops at the door until let in: a writer that took its snapshot before the lock
+    (instead of inside it) now holds a stale one while a later save writes the file."""
+    def __init__(self):
+        self.real, self.first = threading.Lock(), True
+        self.waiting, self.go = threading.Event(), threading.Event()
+    def __enter__(self):
+        if self.first:
+            self.first = False
+            self.waiting.set(); self.go.wait(2)
+        self.real.acquire()
+    def __exit__(self, *exc):
+        self.real.release()
+
+rs._write_lock = door = DoorLock()
+slow = threading.Thread(target=rs.save, args=("aa:bb:cc:dd:ee:02", prof))
+slow.start(); door.waiting.wait(2)
+rs.save("aa:bb:cc:dd:ee:03", prof)          # a second save while the first writer waits for the file
+door.go.set(); slow.join(2)
 on_disk = sorted(json.load(open(path, encoding="utf-8"))["profiles"])
-check(on_disk == sorted(rs.saved) and len(on_disk) == 7, f"parallel writes: the file holds the last state ({len(on_disk)} profiles)")
+check(on_disk == sorted(rs.saved) and len(on_disk) == 3, f"two writers: the file holds the last state ({on_disk})")
 ok, _msg = rs.delete("aa:bb:cc:dd:ee:02")
 check(ok and "aa:bb:cc:dd:ee:02" not in json.load(open(path, encoding="utf-8"))["profiles"], "removal writes the file too")
 

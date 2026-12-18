@@ -1,7 +1,7 @@
 """Receiver: the mute button and the LEDs - the game's mute LED / player LEDs from the output report (flags, bytes), what the feedback
 thread sends to the sender (gating by version, repeats, refresh), and the mute button from the state packet to the DualSense report.
     python3 tests/test_leds.py receiver"""
-import os, sys, time
+import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import proto
@@ -10,7 +10,8 @@ import rx_report
 from rx_buttons import BUTTON_CODES
 from proto import LEDS_MUTE, LEDS_PLAYER, MUTE_BIT, MUTE_ON, MUTE_PULSE, T_FB, T_LEDS, Codec
 
-from chk import check, fails
+import rx_events as ev
+from chk import check, fails, wait_for
 
 # ---------- parse_leds: the bytes of hid-playstation's struct dualsense_output_report_common ----------
 data = bytearray(47)
@@ -60,6 +61,8 @@ F.leds_tick(0, 100.0, send)
 check(sent == [(0, (LEDS_MUTE | LEDS_PLAYER, MUTE_ON, 0x0A), 3)], f"a change goes at once, TRIG_REPEAT times: {sent}")
 F.leds_tick(0, 101.0, send)
 check(len(sent) == 1, "no change: nothing before the refresh")
+F.leds_tick(0, 100.0 + F.IDLE_REFRESH_S - 0.01, send)
+check(len(sent) == 1, "no refresh just before IDLE_REFRESH_S")
 F.leds_tick(0, 100.0 + F.IDLE_REFRESH_S + 0.1, send)
 check(len(sent) == 2 and sent[-1][2] == 1, "refresh every IDLE_REFRESH_S, once (lost packet, new pad connection)")
 F.game(0, leds=(MUTE_PULSE, None))
@@ -74,31 +77,32 @@ F.leds_tick(0, 120.0, send)
 check(len(sent) == n and F.fb[0].leds == F.NO_LEDS, "reset (new virtual pad): the game set nothing, nothing goes out")
 
 # ---------- the thread: LEDs go out through the send_leds callback, a dead pad forgets what was sent ----------
-import threading
 F.reset(0)
 S.alive[0] = True
-got = []
-th = threading.Thread(target=F.feedback_thread, args=(lambda i, v: None, None, lambda i, v, r: got.append((i, tuple(v), r))), daemon=True)
-th.start()
+got, fbs, trigs = [], [], []
+th = S.start_thread("feedback", F.feedback_thread, lambda i, v: fbs.append(i), lambda i, v, r: trigs.append(i),
+                    lambda i, v, r: got.append((i, tuple(v), r)))       # as receiver_controller starts it
 F.game(0, leds=(MUTE_ON, 0x04))
-deadline = time.monotonic() + 3
-while not got and time.monotonic() < deadline:
-    time.sleep(0.02)
+wait_for(lambda: got and fbs and trigs, 3)
 check(got and got[0] == (0, (LEDS_MUTE | LEDS_PLAYER, MUTE_ON, 0x04), 3), f"the feedback thread sends the LEDs: {got[:1]}")
 S.alive[0] = False
 F.fb_event.set()
-time.sleep(0.2)
-check(F.leds_sent[0] is None, "pad without a signal: sent values forgotten (when it comes back the pad gets the LEDs at once)")
+check(wait_for(lambda: F.leds_sent[0] is None and F.fb_sent[0] is None and F.trig_sent[0] is None),
+      f"pad without a signal: everything sent is forgotten ({F.leds_sent[0]}, {F.fb_sent[0]}, {F.trig_sent[0]})")
+n_got, n_fb, n_trig = len(got), len(fbs), len(trigs)
 S.alive[0] = True
-S.sender_info[0] = (proto.SENDER_VERSION, 3, 0)
+F.fb_event.set()
+check(wait_for(lambda: len(got) > n_got and len(fbs) > n_fb and len(trigs) > n_trig),
+      "the pad is back: LEDs, feedback and trigger effects go out again at once")
 S.stop.set(); F.fb_event.set(); th.join(2); S.stop.clear()
+check(not [e for e in ev.since(0) if "uległ awarii" in e.text], "the feedback thread never crashed")
 
 # ---------- the packet from rx_net.send_leds ----------
 pkts = []
 N.send_repeat = lambda pkt, n: pkts.append((bytes(pkt), n))
-N.send_leds(1, (LEDS_MUTE, MUTE_ON, 0), 3)
+N.send_leds(2, (LEDS_MUTE, MUTE_ON, 0), 3)
 check(pkts and pkts[0][1] == 3 and pkts[0][0][0] & 0x0F == T_FB and len(pkts[0][0]) == 4 + 3 + (8 if N.codec.key else 0)
-      and pkts[0][0][1] == 1 and pkts[0][0][4:7] == bytes([LEDS_MUTE, MUTE_ON, 0]), f"leds packet: fb type, length 3, idx 1: {pkts[:1]}")
+      and pkts[0][0][1] == 2 and pkts[0][0][4:7] == bytes([LEDS_MUTE, MUTE_ON, 0]), f"leds packet: fb type, length 3, idx 2: {pkts[:1]}")
 check(Codec().parse(pkts[0][0])[0] == T_LEDS if not N.codec.key else True, "recognized as T_LEDS")
 
 # ---------- the mute button: state packet -> s.mute -> bit 2 of buttons[2] in the DualSense report ----------

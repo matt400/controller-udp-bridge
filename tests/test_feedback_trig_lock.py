@@ -37,6 +37,16 @@ S.game = "other.exe"
 check(F.forget_ended_games(lambda exe: False) == [0] and f.trig == F.NO_GAME_TRIG and f.trig_owner is None,
       "a closed game's effects are released")
 check(F.forget_ended_games(lambda exe: True) == [], "nothing left to release")
+S.game = "front.exe"
+F.game(0, trig=(EFFECT_A, None))
+check(F.forget_ended_games(lambda exe: False) == [] and f.trig[0] == EFFECT_A,
+      "the foreground game's effects stay even when the process snapshot misses it")
+S.game = None
+F.game(0, trig=(EFFECT_B, None))              # set while no program was known
+S.game = "other.exe"
+check(F.forget_ended_games(lambda exe: False) == [] and f.trig[0] == EFFECT_B and f.trig_owner is None,
+      "effects of an unknown program stay until the game changes them or the pad disconnects")
+F.reset(0)
 
 # release_trig refuses a stale snapshot
 S.game = "a.exe"
@@ -46,30 +56,26 @@ F.game(0, trig=(EFFECT_B, None))
 check(not f.release_trig("a.exe", seen) and f.trig[0] == EFFECT_B, "a stale snapshot does not release newer effects")
 check(f.release_trig("a.exe", f.trig) and f.trig == F.NO_GAME_TRIG, "the current snapshot does")
 
-# stress: the game toggles effects while the watcher releases them; a release only ever removes what it saw
-stop = threading.Event()
+# a release and a game report never interleave: each waits while the other holds the state (a loop cannot show it -
+# the window between the check and the write is too short; holding the lock stops the other side exactly there)
 S.game = "game.exe"
-
-
-def watcher():
-    while not stop.is_set():
-        owner, trig = f.trig_owner, f.trig
-        if owner and trig != F.NO_GAME_TRIG:
-            f.release_trig(owner, trig)
-
-
-old_switch = sys.getswitchinterval()
-sys.setswitchinterval(1e-6)
-w = threading.Thread(target=watcher, daemon=True)
-w.start()
-try:
-    for k in range(3000):
-        F.game(0, trig=(EFFECT_A if k % 2 else EFFECT_B, None))
-finally:
-    stop.set()
-    w.join(1.0)
-    sys.setswitchinterval(old_switch)
-check(isinstance(f.trig, tuple) and len(f.trig) == 2, "the effects stay a consistent (L2, R2) pair")
+F.game(0, trig=(EFFECT_A, None))
+owner, trig = f.trig_owner, f.trig
+done: list[bool] = []
+with f._lock:                                # the backend thread is writing a game report
+    t = threading.Thread(target=lambda: done.append(f.release_trig(owner, trig)))
+    t.start()
+    t.join(0.05)
+    check(t.is_alive(), "a release waits for a game report in progress")
+t.join(1.0)
+check(done == [True] and f.trig == F.NO_GAME_TRIG, f"... then releases what it saw: {done} {f.trig!r}")
+with f._lock:                                # the watcher is releasing
+    t = threading.Thread(target=lambda: F.game(0, trig=(EFFECT_B, None)))
+    t.start()
+    t.join(0.05)
+    check(t.is_alive(), "a game report waits for a release in progress")
+t.join(1.0)
+check(f.trig == (EFFECT_B, None) and f.trig_owner == "game.exe", f"... then its effect is kept: {f.trig!r}")
 
 S.stop.set()
 print("FEEDBACK TRIG LOCK", "OK" if not fails else f"FAILURES: {len(fails)}")

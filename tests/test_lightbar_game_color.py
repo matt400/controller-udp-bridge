@@ -9,7 +9,7 @@ import rx_events as ev
 import rx_settings as R
 from proto import T_IDENT
 
-from chk import check, fails
+from chk import check, fails, wait_for
 
 
 A = "aa:aa:aa:aa:aa:01"
@@ -20,6 +20,8 @@ now = time.monotonic
 R.apply(R.Settings(lightbar=R.LightbarConfig(15, {A: R.PadLight("solid", "#ff00ff", True)})))
 check(F._target(0, now())[0][2:5] == (255, 0, 255), "no game colour - the colour from the settings")
 S.game = "game.exe"
+F.game(0, 100, 50)                          # a game that drives only the motors (no lightbar flag in its reports)
+check(F._target(0, now())[0][2:5] == (255, 0, 255), "motors only - the colour from the settings, not an unset (black) one")
 F.game(0, rgb=(0, 0, 255))
 check(F._target(0, now())[0][2:5] == (0, 0, 255), "the game set a colour - it wins by default")
 S.game = "steam.exe"
@@ -81,18 +83,23 @@ check(F._target(0, now())[0][:2] == (0, 0), "back to Steam - stopped")
 
 # ---------- a game in its menu no longer sends reports - rumble expires after GAME_RUMBLE_STALE_S ----------
 sent_fb = []
-import threading
-F.reset(0); F.game(0, 180, 90)
+F.reset(0)
 FS.GAME_RUMBLE_STALE_S = 0.3                 # read by FeedbackState.stale_limit
-th = threading.Thread(target=F.feedback_thread, args=(lambda i, v: sent_fb.append((time.monotonic(), v)),), daemon=True); th.start()
-t0 = time.monotonic()
+F.RUMBLE_REFRESH_S = 5.0                     # the loop's periodic wake-up must not be what finds the expiry: only its deadline
+th = S.start_thread("feedback", F.feedback_thread, lambda i, v: sent_fb.append((time.monotonic(), v)))    # as the receiver does
+F.game(0, 180, 90)
 time.sleep(0.15); F.game(0, 180, 90)        # the game still sends - no expiry
-time.sleep(0.15)                            # half of STALE after the last report: a margin for a slow runner (STALE was the whole wait)
-check(F.fb[0].large == 180, "reports flow - rumble continues")
-time.sleep(0.75)
-check(F.fb[0].large == 0 and sent_fb and sent_fb[-1][1][:2] == (0, 0), f"no reports > STALE - stopped: {sent_fb[-1:]}")
+t_last = time.monotonic()
+time.sleep(0.15)                            # half of STALE after the last report
+late = time.monotonic() - t_last >= 0.3     # a stalled runner: the check below cannot tell anything
+check(F.fb[0].large == 180 or late, "reports flow - rumble continues")
+wait_for(lambda: sent_fb and sent_fb[-1][1][:2] == (0, 0), 3.0)
 S.stop.set(); F.fb_event.set(); th.join(2); S.stop.clear()
-check(sent_fb[-1][0] - t0 < 0.3 + 0.15 + 0.15, f"expiry right after STALE, not after another 0.5 s: {sent_fb[-1][0] - t0:.2f}")
+F.RUMBLE_REFRESH_S = FS.RUMBLE_REFRESH_S
+check(F.fb[0].large == 0 and sent_fb and sent_fb[-1][1][:2] == (0, 0), f"no reports > STALE - stopped: {sent_fb[-1:]}")
+lateness = sent_fb[-1][0] - (t_last + 0.3) if sent_fb else 99.0
+check(lateness < 1.0, f"the stop goes out at the expiry deadline, not at the next periodic wake-up: {lateness:.2f} s late")
+check(not [e for e in ev.since(0) if "uległ awarii" in e.text], "the feedback thread never crashed")
 
 # ---------- a game in its menu sends reports without motors (colour / triggers) - rumble stops at once, no STALE ----------
 FS.GAME_RUMBLE_STALE_S = 10.0                 # read by FeedbackState.stale_limit
@@ -108,35 +115,40 @@ F.reset(0); F.fb[0].t -= 5; F.game(0, rgb=(1, 2, 3))
 check(F.fb[0].rumble_expired(time.monotonic()) is None, "no rumble - nothing to expire")
 
 # ---------- adaptive timeout: a game sending every frame stops in its menu after a few frames, not after STALE ----------
+from fakeclock import FakeClock
+clock = FakeClock()
+clock.install(F, threads=False)             # F.game stamps the motor reports with this clock: frame times without sleeping
 FS.GAME_RUMBLE_STALE_S = 1.0                 # read by FeedbackState.stale_limit
 F.reset(0)
 check(F.fb[0].stale_limit() == 1.0, "unknown interval - the full STALE")
 for _ in range(10):
-    F.game(0, 180, 90); time.sleep(0.016)
+    F.game(0, 180, 90); clock.advance(0.016)
 F.game(0, 180, 90)
 lim = F.fb[0].stale_limit()
 check(abs(lim - F.GAME_RUMBLE_STALE_MIN_S) < 1e-9, f"every-frame game - the lower bound: {lim:.3f}")
-check(F.fb[0].rumble_expired(time.monotonic() + 0.1) is None, "a few missed frames - rumble continues")
-check(F.fb[0].rumble_expired(time.monotonic() + 0.2) is not None, "menu without reports - stopped after ~0.15 s, not 1 s")
-F.fb[0].t = time.monotonic(); F.fb[0].t_other = F.fb[0].t + 0.2
-check(F.fb[0].rumble_expired(time.monotonic()) is not None, "menu with colour reports - GAP shortened too")
+check(F.fb[0].rumble_expired(clock.t + 0.14) is None, "a few missed frames - rumble continues")
+check(F.fb[0].rumble_expired(clock.t + 0.16) is not None, "menu without reports - stopped after ~0.15 s, not 1 s")
+F.fb[0].t = clock.t; F.fb[0].t_other = F.fb[0].t + 0.2
+check(F.fb[0].rumble_expired(clock.t) is not None, "menu with colour reports - GAP shortened too")
+clock.advance(0.1); F.game(0, 180, 90)     # one late frame
+check(F.fb[0].dt < 0.05, f"one hitch barely moves the learned interval: {F.fb[0].dt:.3f}")
 
 # a sender that reports only on a change (long intervals) keeps the full STALE
 F.reset(0)
-for k in range(3):
-    F.fb[0].t = time.monotonic() - 0.5 if k else 0.0
-    F.game(0, 180, 90)
+for _ in range(3):
+    F.game(0, 180, 90); clock.advance(0.5)
 check(F.fb[0].stale_limit() == 1.0, f"0.5 s intervals - the upper bound: {F.fb[0].stale_limit():.3f}")
 
 # a long pause (a menu, loading) is not a sample - the learned interval stays
 F.reset(0)
 for _ in range(6):
-    F.game(0, 180, 90); time.sleep(0.016)
+    F.game(0, 180, 90); clock.advance(0.016)
 dt = F.fb[0].dt
-F.fb[0].t -= 5.0; F.game(0, 180, 90)
+clock.advance(5.0); F.game(0, 180, 90)
 check(F.fb[0].dt == dt, "a 5 s pause does not change the interval")
 F.reset(0)
 check(F.fb[0].dt == 0.0 and F.fb[0].stale_limit() == 1.0, "reset forgets the interval")
+F.time = time
 
 print("HUNT12", "OK" if not fails else f"FAILURES: {len(fails)}")
 if fails:

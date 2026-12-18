@@ -35,6 +35,8 @@ ok("the warning re-arms after charging or a recovery above threshold + margin")
 assert not read(1, LOW, alive=False), "a disconnected pad does not warn"
 assert not read(1, 255), "an unknown level does not warn"
 assert not w.warned[1]
+assert read(0, LOW) and not read(0, 255) and w.warned[0], "an unknown reading in between does not re-arm the warning"
+assert not read(0, LOW), "... so the same discharge does not warn twice"
 ok("a disconnected pad or an unknown level never warns")
 
 # ---------- the tooltip line ----------

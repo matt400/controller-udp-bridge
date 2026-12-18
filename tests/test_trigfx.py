@@ -91,8 +91,8 @@ ok("status: a sender in another version is reported")
 # ---------- rx_net: trig3 ----------
 sent.clear()
 vals = T3((TFX_CLICK, 5, 7, 0, TFX_VIB, 0, 3, 30, RFX_ON, 120, 40, 0))
-rx_net.send_triggers(1, vals, 2)
-assert [(x[0], x[1]) for x in sent] == [(T_TRIG3, 1), (T_TRIG3, 1)], sent
+rx_net.send_triggers(2, vals, 2)
+assert [(x[0], x[1]) for x in sent] == [(T_TRIG3, 2), (T_TRIG3, 2)], sent
 assert BODY[T_TRIG3].unpack_from(sent[0][3], 4) == vals
 ok("rx_net.send_triggers: trig3")
 
