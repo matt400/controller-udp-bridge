@@ -50,7 +50,8 @@ Najczęściej zmieniane:
 | `game_profiles` | receiver | true | automatyczny profil wg aktywnego okna |
 | `osk_debug` | receiver | false | klawiatura ekranowa: loguje, czy kontrolka z fokusem liczy się jako pole tekstowe (typ, klasa i nazwa; nazwy mogą być tytułami stron), także przy wyłączonym trybie konsoli - do testowania wykrywania |
 
-Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu. Pady, które receiver
+Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu. Plik ustawień, którego
+nie da się odczytać (np. literówka po ręcznej edycji), zostaje jako `<nazwa>.bad`, zanim program zapisze swoją wersję. Pady, które receiver
 już widział (rodzaj, ostatnie połączenie, profil wybrany ręcznie), są w `receiver/pads.json` - dzięki temu profile pada
 można edytować, gdy jest wyłączony; plik uzupełnia się sam przy łączeniu padów i nie wymaga ręcznej edycji.
 
