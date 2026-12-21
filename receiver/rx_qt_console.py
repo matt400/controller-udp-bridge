@@ -64,7 +64,7 @@ from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, field,
                            label, left, note, pair, show_notes)
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
-                         MasterConfig, MouseConfig, SpeakerConfig)
+                         MasterConfig, MouseConfig, SpeakerConfig, UiConfig)
 from rx_qt_console_general import GeneralTab
 from rx_qt_console_haptics import HapticsTab
 from rx_qt_console_light import LightWolTabs
@@ -524,12 +524,16 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.apps.setPlainText("\n".join(cfg.allowed_apps))
         owner = self.owner()
         self._load_window(owner)
-        self.lang.set_data(rx_settings.cur.ui.lang)
-        self._load_pads_view(rx_settings.cur.ui)
-        self.console_view.set_data(rx_settings.cur.ui.console_view)
+        self.load_ui(rx_settings.cur.ui)
         self.pick.setEnabled(rx_console.ctl is not None)
         self.refresh_async(cfg.audio_tv, cfg.audio_pc)
         self._status("")
+
+    def load_ui(self, ui: UiConfig) -> None:
+        """Fill the window preferences that the Console layout also changes on its own page (saved there at once)."""
+        self.lang.set_data(ui.lang)
+        self._load_pads_view(ui)
+        self.console_view.set_data(ui.console_view)
 
     def refresh(self, tv: str | None = None, pc: str | None = None) -> None:
         """Read the active audio outputs.

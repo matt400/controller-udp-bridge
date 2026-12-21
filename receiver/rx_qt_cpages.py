@@ -245,33 +245,36 @@ def _cycle(options: tuple[str, ...], cur: str, step: int) -> str:
     return options[(options.index(cur) + step) % len(options)] if cur in options else options[0]
 
 
-def _set_ui(**kw: Any) -> None:
+def _set_ui(win: MainWindow, **kw: Any) -> None:
     """Change window preferences and persist them (same path as the settings window)."""
     ok, msg = rx_settings.update(C.SETTINGS_PATH, ui=replace(rx_settings.cur.ui, **kw))
     if not ok:
         print(f"Console settings: {msg}")
+        return
+    import rx_qt_cdlg
+    rx_qt_cdlg.sync_ui(win)
 
 
-def _ui_row(label: str, key: str, options: tuple[str, ...], names: dict[str, str], desc: str = "") -> Row:
+def _ui_row(win: MainWindow, label: str, key: str, options: tuple[str, ...], names: dict[str, str], desc: str = "") -> Row:
     """A ``‹ value ›`` row over one choice of the window preferences."""
     cur = str(getattr(rx_settings.cur.ui, key))
     return Row("value", label, value=names.get(cur, cur), desc=desc,
-               adj=lambda step: _set_ui(**{key: _cycle(options, cur, step)}))
+               adj=lambda step: _set_ui(win, **{key: _cycle(options, cur, step)}))
 
 
-def _window_rows() -> list[Row]:
+def _window_rows(win: MainWindow) -> list[Row]:
     """The window preferences as big rows: the layout the console mode picks, the pad strip, the language."""
     ui = rx_settings.cur.ui
-    rows = [_ui_row(_("Przy włączeniu trybu konsoli"), "console_view", rx_settings.CONSOLE_VIEWS,
-                    {"console": _("Console (duże elementy, sterowanie padem)"), "pc": _("PC (mysz)"), "keep": _("Bez zmiany układu")}),
-            _ui_row(_("Pasek padów"), "pads_mode", rx_settings.PADS_MODES,
+    views = {"console": _("Console (duże elementy, sterowanie padem)"), "pc": _("PC (mysz)"), "keep": _("Bez zmiany układu")}
+    rows = [_ui_row(win, _("Przy włączeniu trybu konsoli"), "console_view", rx_settings.CONSOLE_VIEWS, views),
+            _ui_row(win, _("Pasek padów"), "pads_mode", rx_settings.PADS_MODES,
                     {"dynamic": _("tylko połączone"), "fixed": _("stała liczba")}),
-            _ui_row(_("Język"), "lang", ("pl", "en"), {"pl": "Polski", "en": "English"},
+            _ui_row(win, _("Język"), "lang", ("pl", "en"), {"pl": "Polski", "en": "English"},
                     desc=_("Zmiana działa po ponownym uruchomieniu receivera."))]
     if ui.pads_mode == "fixed":
         lo, hi = rx_settings.PADS_COUNT
         rows.insert(2, Row("value", _("Liczba padów"), value=str(ui.pads_count),
-                           adj=lambda step: _set_ui(pads_count=min(hi, max(lo, ui.pads_count + step)))))
+                           adj=lambda step: _set_ui(win, pads_count=min(hi, max(lo, ui.pads_count + step)))))
     return rows
 
 
@@ -380,7 +383,7 @@ def categories(win: MainWindow, tab: str) -> list[Cat]:
         cats.append(Cat(_("Test wejść"), act=lambda: win.cshell.open_home("test")))
         return cats
     if tab == "settings":
-        return [Cat(_("Widok i okno"), rows=_window_rows)] + [
+        return [Cat(_("Widok i okno"), rows=partial(_window_rows, win))] + [
             Cat(_(name), rows=partial(_dialog_rows, win, i)) for i, name in enumerate(SETTINGS_PAGES)]
     if tab == "diag":
         return [Cat(_("Sieć"), rows=_diag_net, browse=True)] + [

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import (QAbstractButton, QLabel, QLayout, QLayoutItem, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea,
                                QWidget)
 
+import rx_settings
 from rx_i18n import _
 from rx_qt_cpages import Row
 from rx_qt_console_util import Columns
@@ -276,6 +277,16 @@ def begin(win: MainWindow) -> None:
     dlg = model(win)
     dlg.reload()
     dlg.setProperty("cdirty", False)
+
+
+def sync_ui(win: MainWindow) -> None:
+    """A window preference was changed and saved outside the pages (rx_qt_cpages): show it there too.
+
+    The pages keep what they loaded when the tab was opened, so the next Save would put the old value back.
+    """
+    dlg = win.settings_model_or_none()
+    if dlg is not None and dlg.built():
+        dlg.load_ui(rx_settings.cur.ui)
 
 
 def stop(win: MainWindow) -> None:
