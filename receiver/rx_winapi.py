@@ -256,6 +256,22 @@ def system_exe(name: str) -> str:
     return ntpath.join(system_dir(), name)
 
 
+# schtasks and icacls answer in the console (OEM) code page, not the ANSI one text=True would assume. In Polish Windows that is
+# cp852 against cp1250, where the byte of "ł" does not even decode: the error came out of subprocess as a missing output.
+CONSOLE_ENCODING: Final = "oem" if sys.platform == "win32" else "utf-8"
+
+
+def run_console(cmd: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
+    """Run a Windows console program without a window and return its text output (a character that does not decode is replaced).
+
+    Raises:
+        OSError: The program cannot be started.
+        subprocess.TimeoutExpired: It took longer than `timeout` seconds.
+    """
+    return subprocess.run(cmd, capture_output=True, text=True, encoding=CONSOLE_ENCODING, errors="replace", timeout=timeout,
+                          creationflags=NO_WINDOW, check=False)
+
+
 def windows_dir() -> str:
     r"""The Windows folder as Windows reports it (GetSystemWindowsDirectoryW), for the same reason as system_dir()."""
     if os.name == "nt":
@@ -892,6 +908,9 @@ def code_exposed(path: str) -> bool | None:
     return None if owned is None or writable is None else False
 
 
+ICACLS_TIMEOUT_S: Final = 300
+
+
 def harden_dir(path: str) -> tuple[bool, str]:
     """Make a folder writable only by administrators; returns (ok, error description).
 
@@ -906,8 +925,7 @@ def harden_dir(path: str) -> tuple[bool, str]:
               f"*{USERS}:(OI)(CI)RX", "/Q"])
     for args in steps:
         try:
-            r = subprocess.run([icacls, *args], capture_output=True, text=True, timeout=300,
-                               creationflags=NO_WINDOW)
+            r = run_console([icacls, *args], ICACLS_TIMEOUT_S)
         except (OSError, subprocess.SubprocessError) as e:
             return False, repr(e)
         if r.returncode:
