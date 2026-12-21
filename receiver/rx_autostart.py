@@ -91,8 +91,7 @@ def task_xml(exe: str, args: str, workdir: str, user: str, elevated: bool = Fals
 
 def _schtasks(*args: str) -> subprocess.CompletedProcess[str]:
     """Run schtasks.exe with the arguments, without a console window; returns the CompletedProcess."""
-    return subprocess.run([rx_winapi.system_exe("schtasks.exe"), *args], capture_output=True, text=True,
-                          timeout=SCHTASKS_TIMEOUT_S, creationflags=rx_winapi.NO_WINDOW, check=False)
+    return rx_winapi.run_console([rx_winapi.system_exe("schtasks.exe"), *args], SCHTASKS_TIMEOUT_S)
 
 
 def _run_value() -> str | None:
