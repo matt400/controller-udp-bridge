@@ -5,6 +5,7 @@ The computed values end up in the object C; call init() once at startup.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import os
 import sys
@@ -258,6 +259,10 @@ class RotatingLog(io.TextIOBase):
     stdout and stderr of the receiver point here; print comes from many threads, so writes and the rotation take a lock.
     A failed rotation (Windows: a log viewer holds the file) keeps writing to the same file and tries again after another
     ``limit`` characters.
+
+    Writing never raises: ``print`` is called from ``except`` blocks that keep the threads alive (rx_state.run_forever, the
+    network loop), so an error here (a full disk, the file locked by another program) would end them for good. The text is
+    lost and the next write tries again, with the file opened anew when it had to be closed.
     """
 
     def __init__(self, path: str, limit: int = LOG_ROTATE_BYTES) -> None:
@@ -286,32 +291,32 @@ class RotatingLog(io.TextIOBase):
 
     def write(self, s: str) -> int:
         """Append ``s``; rotate first when the file has grown past the limit."""
-        with self._lock:
+        with self._lock, contextlib.suppress(OSError, ValueError):     # ValueError: the file is closed
             if self._size >= self.limit:
                 self._rotate()
-            n = self._f.write(s)
-            self._size += n
-            return n
+            elif self._f.closed:
+                self._f = self._open()             # an earlier rotation could not open the new file
+            self._size += self._f.write(s)
+        return len(s)
 
     def _rotate(self) -> None:
         """Move the file to <path>.1 and start a new one; on failure carry on in the same file."""
         self._size = 0
-        self._f.close()
-        try:
+        with contextlib.suppress(OSError):
+            self._f.close()     # closing flushes what is left: the disk may be full (the file is closed even then)
+        with contextlib.suppress(OSError):      # another process holds the file: keep this one, try again after another `limit`
             os.replace(self.path, self.path + ".1")
-        except OSError:
-            pass                # another process holds the file: keep this one, try again after another `limit`
         self._f = self._open()
 
     def flush(self) -> None:
         """Flush the file."""
-        with self._lock:
+        with self._lock, contextlib.suppress(OSError):
             if not self._f.closed:
                 self._f.flush()
 
     def close(self) -> None:
         """Close the file."""
-        with self._lock:
+        with self._lock, contextlib.suppress(OSError):
             self._f.close()
         super().close()
 
