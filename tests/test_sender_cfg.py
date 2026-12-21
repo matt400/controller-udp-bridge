@@ -187,6 +187,19 @@ watch.tick(2000.1)
 r = requests()
 check(not watch.pending and [x[:2] for x in r[::3]] == [(CFG_SET, cfgspec.BY_KEY["max_pads"])], "the reconcile goes out at once")
 
+# ---------- paired while the sender is online: the settings chosen before go out then ----------
+key, N.codec.key = N.codec.key, b""
+watch = SC.Watch(); watch.online(); wire.clear()
+for k in range(20):
+    watch.tick(3000.0 + 5 * k)
+check(not wire and watch.pending, "no key: nothing is sent, but the read stays due")
+N.codec.key = key
+watch.tick(3200.0)
+check(bool(wire) and requests()[0][:2] == (CFG_GET, CFG_ALL), "paired: the read goes out without waiting for a reconnect")
+answer_read(OLD, last_flag=True)
+watch.tick(3200.1)
+check([x[:2] for x in requests()[::3]] == [(CFG_SET, cfgspec.BY_KEY["max_pads"])] and not watch.pending, "and the chosen setting after it")
+
 rx_settings.cur = rx_settings.Settings()
 
 sys.exit(1 if fails else 0)
