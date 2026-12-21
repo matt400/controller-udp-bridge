@@ -10,7 +10,7 @@ from chk import check, fails
 import rx_autostart as A
 import rx_winapi
 
-check(rx_winapi.CONSOLE_ENCODING == ("oem" if sys.platform == "win32" else "utf-8"), "the console code page on Windows")
+check(("oem" if sys.platform == "win32" else "utf-8") == rx_winapi.CONSOLE_ENCODING, "the console code page on Windows")
 SAYS = "Zadanie zostało utworzone".encode("cp852")          # 0x88: undefined in cp1250 and not valid UTF-8 either
 fake_tool = os.path.join(TMP, "schtasks")
 with open(fake_tool, "w") as f:
