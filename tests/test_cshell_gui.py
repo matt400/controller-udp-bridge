@@ -140,15 +140,15 @@ check(rx_settings.load(path).ui.console_view == "console", "a bad console_view f
 # ---------- the "View and window" page: value rows change the preferences ----------
 import rx_qt_cpages as pg
 C.SETTINGS_PATH = os.path.join(TMP, "cv_ui_settings.json")
-rows = pg._window_rows()
+rows = pg._window_rows(win)
 check(rows[0].kind == "value" and rows[0].adj is not None, "the window page has ‹ value › rows")
 rows[0].adj(1)
 check(rx_settings.cur.ui.console_view == "pc", "› changes console_view to the next choice")
-pg._window_rows()[0].adj(-1)
+pg._window_rows(win)[0].adj(-1)
 check(rx_settings.cur.ui.console_view == "console", "‹ goes back")
-pg._window_rows()[1].adj(1)
-check(rx_settings.cur.ui.pads_mode == "fixed" and any(r.text for r in pg._window_rows() if r.value.isdigit()), "fixed pad strip shows the count row")
-pg._window_rows()[1].adj(1)
+pg._window_rows(win)[1].adj(1)
+check(rx_settings.cur.ui.pads_mode == "fixed" and any(r.text for r in pg._window_rows(win) if r.value.isdigit()), "fixed pad strip shows the count row")
+pg._window_rows(win)[1].adj(1)
 check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
 
 # ---------- no pad: the home bar says so ----------

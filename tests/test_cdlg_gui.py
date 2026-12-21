@@ -109,6 +109,17 @@ sh.focus = "rows"
 sh.pad_input("options"); pump(100)
 check(not rx_qt_cdlg.dirty(win), "saving clears the flag")
 
+# ---------- "View and window" is saved at once: Options on another page must not put the old values back ----------
+ui0 = rx_settings.cur.ui
+view_rows = lambda: pages.categories(win, "settings")[0].rows()
+for k in (0, 1, -1):                 # the console view, the pad strip, the language (each press rebuilds the rows)
+    view_rows()[k].adj(1)
+picked = rx_settings.cur.ui
+check((picked.console_view, picked.pads_mode, picked.lang) == ("pc", "fixed", "en"), "the rows change the preferences")
+rx_qt_cdlg.save(win); pump(100)
+check(rx_settings.cur.ui == picked, f"saving the settings keeps them: {rx_settings.cur.ui}")
+rx_settings.apply(rx_settings.Settings(ui=ui0)); rx_qt_cdlg.begin(win)
+
 # ---------- the rows list: whole rows, a path line, a hint for the selected row ----------
 sh.cat_list.sel = 1 + console_page
 sh.focus = "rows"
