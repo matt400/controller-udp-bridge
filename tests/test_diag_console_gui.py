@@ -17,7 +17,11 @@ check(s.p95() is None, "p95 of an empty series is None")
 for v in range(100):
     s.add(float(v))
 s.add(None)
-check(s.p95() == 95.0, "p95 skips gaps and takes the 95th percentile")
+check(s.p95() == 94.0, "p95 skips gaps and takes the 95th percentile (nearest rank: the 95th of 100 values)")
+s.clear()
+for v in [1.0] * 19 + [500.0]:
+    s.add(v)
+check(s.p95() == 1.0, "one spike in 20 samples does not move the p95")
 
 rx_console.ctl = rx_console.Console(rx_console.ConsoleConfig())
 feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:0a"); state(0)

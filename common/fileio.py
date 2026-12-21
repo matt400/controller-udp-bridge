@@ -59,6 +59,26 @@ def _fits_default(key: str, value: Any, default: Any) -> bool:
     return True
 
 
+class ConfigError(ValueError):
+    """The configuration file cannot be read; the message names the file and says why."""
+
+
+def _parse_config(path: str) -> dict[str, Any]:
+    """Read and parse the .toml / .json file for load_config.
+
+    Raises:
+        ConfigError: The file cannot be opened, is not UTF-8 or has a syntax error, or its top level is not a table.
+    """
+    try:
+        with open(path, "rb") as f:
+            cfg = json.load(f) if path.lower().endswith(".json") else tomllib.load(f)
+    except (OSError, ValueError, RecursionError) as e:       # a syntax error and bad UTF-8 are both a ValueError
+        raise ConfigError(f"cannot read the configuration file {path}: {e or type(e).__name__}") from e
+    if not isinstance(cfg, dict):
+        raise ConfigError(f"cannot read the configuration file {path}: expected key / value pairs at the top level")
+    return cfg
+
+
 def load_config(path: str | None, defaults: Collection[str] | None = None) -> dict[str, Any]:
     """Load a ``.toml`` or ``.json`` configuration file and warn about unknown keys (typos) and values of the wrong type.
 
@@ -73,11 +93,13 @@ def load_config(path: str | None, defaults: Collection[str] | None = None) -> di
 
     Returns:
         The parsed top-level mapping.
+
+    Raises:
+        ConfigError: The file cannot be read at all (see _parse_config).
     """
     if not path:
         return {}
-    with open(path, "rb") as f:
-        cfg = json.load(f) if path.lower().endswith(".json") else tomllib.load(f)
+    cfg = _parse_config(path)
     if defaults:
         for key in list(cfg):
             if key not in defaults:

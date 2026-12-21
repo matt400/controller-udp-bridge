@@ -129,8 +129,12 @@ def move_pin(tag: str, pin_path: Path, *, verify_zip: bool, no_notes: bool) -> i
     if U.version_key(tag) is None:
         print(f"{tag!r} is not a version tag (like v2.1.1)")
         return 2
-    with tempfile.TemporaryDirectory() as tmp:
-        actual = download(tag, tmp)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            actual = download(tag, tmp)
+    except (OSError, zipfile.BadZipFile) as e:       # a mistyped tag is a 404
+        print(f"the release {tag} cannot be downloaded: {e}")
+        return 1
     missing = [n for n in PINNED_NAMES if n not in actual]
     if missing:
         print(f"the release has no {', '.join(missing)}")

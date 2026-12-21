@@ -149,6 +149,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     console_changed = Signal(bool)        # the console mode (the TV) switched on / off (rx_console worker thread) - the layout follows
     _settings_model: ConsoleSettings | None = None    # the settings window kept hidden for the Console layout's rows
     settings_dlg: ConsoleSettings | None = None       # the settings page / window in use (made in the background or on opening)
+    note_text: tuple[str, str] | None     # a message (text, level) shown until note_until
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
 
     def __init__(self, settings: QSettings) -> None:
@@ -759,6 +760,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         """On showing: apply the Test lock and start the live pad drawing."""
         super().showEvent(e)
         self.sync_block()
+        self.nav.arm()                         # the pads were not followed while hidden: a button held now is not a press
         self.live_tick()
         self.live_timer.start()
 
@@ -820,7 +822,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             if self.diag_btn.isChecked():
                 self.diag_btn.setChecked(False)
             self.main_stack.setCurrentWidget(dlg)
-            self.settings_btn.setChecked(True)
+        self.settings_btn.setChecked(embedded)     # a click checked it; with the settings in their own window no page is open here
 
     def _new_settings(self, embedded: bool, lazy: bool = False) -> ConsoleSettings:
         """A settings window wired to this window (saving restarts the receiver when something needs it)."""
@@ -1107,7 +1109,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         if self.access_page.wiz is not None and self.isVisible() and not self.isMinimized() and self.isActiveWindow():
             on = True                          # the accessibility wizard: circling the sticks must not move the game
         for i in range(C.NUM_PADS):
-            P.block(i, on and i == self.ed.slot)
+            if not rx_pairing.holds(i):        # the pairing sequence is pressed on it: only the session gives it back to the game
+                P.block(i, on and i == self.ed.slot)
 
     def _wire_pad_signals(self) -> None:
         """Connect the signals that pad threads emit: the Test view escape (rx_testmode) and the minimised game (rx_minimize)."""

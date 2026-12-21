@@ -117,11 +117,13 @@ def reconcile() -> int:
 
 
 def _value(spec: cfgspec.Spec, number: float) -> cfgspec.Value:
-    """The value of a packet as the setting's type; a number the sender should not send falls back to the lower limit."""
+    """The value of a packet as the setting's type; one the sender should not send becomes the nearest limit (the first choice)."""
     try:
         return cfgspec.from_wire(spec, number)
     except ValueError:
-        return spec.choices[0] if spec.kind == cfgspec.KIND_CHOICE else spec.lo
+        if spec.kind == cfgspec.KIND_CHOICE:
+            return spec.choices[0]
+        return spec.hi if number > spec.hi else spec.lo
 
 
 def on_packet(data: bytes, now: float) -> None:

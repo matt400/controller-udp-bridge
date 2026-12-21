@@ -48,6 +48,7 @@ ARP_MIN_FIELDS: Final = 4     # "IP  HW type  Flags  HW address ..." - up to the
 ARP_IP, ARP_FLAGS, ARP_MAC = 0, 2, 3
 ATF_COM: Final = 0x2          # ARP flag: the entry is complete (the MAC is known)
 IP_COMMAND_TIMEOUT_S: Final = 3
+BCAST_RETRY_S: Final = 30.0
 LIMITED_BROADCAST: Final = "255.255.255.255"
 _INET = re.compile(r"inet (\d+\.\d+\.\d+\.\d+)/(\d+)(?:\s+brd\s+(\d+\.\d+\.\d+\.\d+))?")
 
@@ -66,6 +67,7 @@ class WolCfg:
 cfg = WolCfg()
 learned = ""                  # the PC's MAC from the ARP table (remembered in wol.json)
 _bcast_cache: tuple[str | None, str | None] = (None, None)   # (local IP, broadcast of its network)
+_bcast_retry_at = 0.0         # when a lookup that found nothing may run again
 _bcast_pending: str | None = None   # the local IP whose broadcast is being read in a thread
 _last_sent = float("-inf")
 
@@ -208,7 +210,8 @@ def auto_bcast() -> str | None:
     ip = local_ip()
     if not ip:
         return None
-    if ip != _bcast_cache[0] and _bcast_pending != ip:
+    missing = ip != _bcast_cache[0] or (_bcast_cache[1] is None and time.monotonic() >= _bcast_retry_at)
+    if missing and _bcast_pending != ip:
         _refresh_bcast(ip)
     return _bcast_cache[1] if ip == _bcast_cache[0] else None
 
@@ -217,9 +220,11 @@ def _refresh_bcast(ip: str) -> None:
     """Start reading the broadcast address for `ip` in a worker thread; the result lands in _bcast_cache.
 
     _bcast_pending marks a lookup in progress so that auto_bcast does not start duplicates. Without a running event
-    loop (tools, tests) the lookup is simply done synchronously.
+    loop (tools, tests) the lookup is simply done synchronously. A lookup that finds nothing (`ip` timed out, the interface is
+    just coming up) is repeated after BCAST_RETRY_S.
     """
-    global _bcast_cache, _bcast_pending
+    global _bcast_cache, _bcast_pending, _bcast_retry_at
+    _bcast_retry_at = time.monotonic() + BCAST_RETRY_S
 
     def done(fut: asyncio.Future[str | None]) -> None:
         global _bcast_cache, _bcast_pending

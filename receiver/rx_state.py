@@ -278,7 +278,8 @@ def recompute(s: PadState, prof: Profile) -> None:
         if g["mode"] == "stick":
             rx, ry = gyro_stick(rx, ry, rates, g)
         elif not keyless():                 # no mouse without a key (rx_master.KEY_FEATURES), the gyro one included
-            s.gyro_vel = gyro_mouse_velocity(rates, g)
+            vel = gyro_mouse_velocity(rates, g)
+            s.gyro_vel = vel if vel[0] or vel[1] else None       # a pad at rest: the mouse thread sleeps (rx_gyro)
     s.lx, s.ly, s.rx, s.ry = lx, ly, rx, ry
     if s.gs is not None:          # pad tilt takes over the chosen input (after the remap and shaping)
         drive_state(s, s.gs)

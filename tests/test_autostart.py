@@ -76,6 +76,17 @@ rc[0], reg[A.NAME] = 1, "old.exe"
 assert A.disable() == "Autostart disabled." and A.NAME not in reg, "no task, only the old Run entry: removed too"
 assert A.disable() == "Autostart was not enabled.", "neither of them"
 rc[0] = 0
+def task_kept(*args):
+    return types.SimpleNamespace(returncode=int(args[0] == "/delete"), stdout="", stderr="Access denied")
+def no_answer(*args):
+    raise subprocess.TimeoutExpired("schtasks", 20)
+for broken, said in ((task_kept, "still on"), (no_answer, "may still be on")):
+    A._schtasks = broken
+    reg[A.NAME] = "x"
+    msg = A.disable()
+    assert said in msg, f"a task that could not be deleted is reported, not 'was not enabled': {msg}"
+    assert A.NAME not in reg, "the Run entry is removed also when Task Scheduler fails"
+A._schtasks = fake_schtasks
 ok("schtasks error: Run entry as the fallback; enable removes the old entry; disable removes the task")
 
 # ---------- HIDMaestro: task with the highest privileges ----------

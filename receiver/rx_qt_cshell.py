@@ -11,6 +11,7 @@ survives a switch to the PC layout and back. The PadView of the window is moved 
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import TYPE_CHECKING, Final
 
@@ -62,6 +63,7 @@ TONES: Final = {"ok": T.OK, "warn": T.WARN, "bad": T.BAD}
 DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right": (1, 0), "dpad_right": (1, 0),
                      "stick_up": (0, -1), "dpad_up": (0, -1), "stick_down": (0, 1), "dpad_down": (0, 1)}
 STEP_NAMES: Final = ("Wybierz przycisk", "Wskaż cel", "Zatwierdź")
+ABBREVIATIONS: Final = frozenset({"DSU", "LAN", "PS", "TV", "PC", "HD", "HID", "UAC", "HMAC", "USB"})     # capitals kept by _sentence
 PICK, TARGET = 1, 2                         # the remap steps: choose the button, point at what it acts as
 
 
@@ -69,6 +71,12 @@ def glyphs(kind: str) -> dict[str, str]:
     """The names of the buttons the hints use, as printed on the pad of this drawing kind (X / O on Xbox, ✕ / ○ on PlayStation)."""
     names = art.MODELS[kind].names
     return {k: names.get(k, k.upper()) for k in ("cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "options")}
+
+
+def _sentence(heading: str) -> str:
+    """A section heading written in capitals as ordinary text ("SIEĆ I SERWER DSU" -> "Sieć i serwer DSU"), abbreviations kept."""
+    text = re.sub(r"\w+", lambda m: m[0] if m[0] in ABBREVIATIONS else m[0].lower(), heading)
+    return text[:1].upper() + text[1:]
 
 
 def font(size: float, bold: bool = False) -> QFont:
@@ -1234,7 +1242,7 @@ class ConsoleShell(QWidget):
             return
         sel = self.row_list.sel
         section = next((r.text for r in reversed(rows[:sel + 1]) if r.kind == "title"), "")
-        path = f"{cat.name}  ›  {section.capitalize()}" if section else cat.name
+        path = f"{cat.name}  ›  {_sentence(section)}" if section else cat.name
         if self.row_list.browse:
             total, at = len(rows), sel + 1
         else:
@@ -1328,6 +1336,18 @@ class ConsoleShell(QWidget):
         """An input as the active pad type calls it."""
         return self.win.pad.name_of(name)
 
+    def _note(self) -> str:
+        """The message to show in place of the hints for a few seconds: the shell's own, else the window's (Save, an update)."""
+        now = time.monotonic()
+        if self.flash is not None:
+            if now < self.flash[2]:
+                return self.flash[0]
+            self.flash = None
+        if self.win.note_text and now < self.win.note_until:
+            text: str = self.win.note_text[0]
+            return text
+        return ""
+
     def _footer(self) -> None:
         """The hints for the screen and the active pad type."""
         self.footer.set_sender(self._sender_state())
@@ -1341,12 +1361,12 @@ class ConsoleShell(QWidget):
                 self.footer.set_state([], _("Każdy przycisk zostanie przypisany  ·  bez naciśnięcia anuluje się po 5 s"))
             elif self.step == TARGET:
                 self.footer.set_state([(g["cross"], _("Zatwierdź")), (g["circle"], _("Anuluj")), (g["square"], _("Bez zmian")),
-                                       (g["triangle"], _("Wyłącz przycisk")), (g["l1"], _("Przypisz naciśnięciem"))])
+                                       (g["triangle"], _("Wyłącz przycisk")), (g["l1"], _("Przypisz naciśnięciem"))], self._note())
             else:
                 self.footer.set_state([(g["cross"], _("Wybierz przycisk")), (g["circle"], _("Ustawienia")),
                                        (g["square"], _("Cofnij zmianę")), (g["triangle"], _("Przywróć wszystkie")), pads,
                                        (g["r1"], _("Typ pada: {kind}").format(kind=_(QUICK_VPAD_NAMES[self.win.ed.quick_vpad()]))),
-                                       (g["options"], _("Zapisz"))])
+                                       (g["options"], _("Zapisz"))], self._note())
             return
         hints = self._tab_hints(g)
         if pages.TABS[self.tab] == "system":
@@ -1354,14 +1374,8 @@ class ConsoleShell(QWidget):
         settings = pages.TABS[self.tab] == "settings"
         if settings:
             hints.append((g["options"], _("Zapisz")))
-        note = ""
-        if self.flash is not None:
-            if time.monotonic() < self.flash[2]:
-                note = self.flash[0]
-            else:
-                self.flash = None
         badge = _("●  Niezapisane zmiany") if settings and cdlg.dirty(self.win) else ""
-        self.footer.set_state(hints, note, badge=badge)
+        self.footer.set_state(hints, self._note(), badge=badge)
 
     def _sender_state(self) -> tuple[str, str, int | None, bool]:
         """What the footer's pill says: online (with the sender device's battery, when it has one), a different build, or offline."""

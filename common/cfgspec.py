@@ -108,7 +108,7 @@ def check(spec: Spec, value: Any) -> Value:
         if not isinstance(value, str) or value not in spec.choices:
             raise ValueError(f"expected one of {spec.choices}")
         return value
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
         raise ValueError("expected a number")
     if not spec.lo <= value <= spec.hi:
         raise ValueError(f"expected a number {spec.lo:g}..{spec.hi:g}")

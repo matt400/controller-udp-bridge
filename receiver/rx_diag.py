@@ -20,9 +20,9 @@ from typing import Final
 
 import rx_latency
 import rx_state as S
-from proto import BODY, BTL_LQ, BTL_RSSI, NS_PER_MS, T_BTLINK, mac_text
+from proto import BODY, BTL_LQ, BTL_RSSI, NS_PER_MS, T_BTLINK, mac_text, nearest_rank
 
-P95: Final = 0.95
+P95: Final = 95
 SAMPLE_S: Final = 0.4                  # seconds between samples
 HISTORY: Final = 150                   # samples kept (150 x 0.4 s = 60 s)
 LINK_STALE_S: Final = 4.0              # a btlink reading older than this is not shown (the sender sends one a second)
@@ -60,7 +60,7 @@ class Series:
     def p95(self) -> float | None:
         """The 95th percentile of the real samples (the "almost worst" value: one spike does not move it), None when there are none."""
         real = sorted(v for v in self.values if v is not None)
-        return real[min(len(real) - 1, int(len(real) * P95))] if real else None
+        return nearest_rank(real, P95) if real else None
 
     def clear(self) -> None:
         """Forget the history."""

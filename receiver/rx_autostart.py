@@ -239,10 +239,21 @@ def enable(exe: str, args: str, elevated: bool = False) -> str:
 
 
 def disable() -> str:
-    """Disable autostart: delete the task and the Run entry. Returns a log message."""
-    removed = _schtasks("/delete", "/tn", NAME, "/f").returncode == 0
+    """Disable autostart: delete the task and the Run entry. Returns a log message.
+
+    The Run entry goes away also when Task Scheduler fails, and a task that is still there afterwards is reported: "was not
+    enabled" for a task only an administrator may delete would leave the receiver starting with Windows.
+    """
     had_run = _run_value() is not None
     _set_run(None)
+    try:
+        r = _schtasks("/delete", "/tn", NAME, "/f")
+        removed = r.returncode == 0
+        if not removed and _schtasks("/query", "/tn", NAME).returncode == 0:
+            why = (r.stderr or r.stdout or "").strip()
+            return f"Autostart is still on: Task Scheduler cannot delete the task ({why}) - run as administrator."
+    except _TASK_ERRORS as e:
+        return f"Autostart may still be on: Task Scheduler does not answer ({e!r})."
     return "Autostart disabled." if removed or had_run else "Autostart was not enabled."
 
 

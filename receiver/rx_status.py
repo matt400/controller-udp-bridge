@@ -204,10 +204,13 @@ class BatteryWatch:
     def __init__(self, n: int) -> None:
         """Start with no pad warned."""
         self.warned = [False] * n
+        self.pad: list[str | None] = [None] * n          # whose discharge `warned` is about
 
     def check(self, i: int, pct: int, flags: int) -> bool:
         """Update pad i with its battery reading; return True when the low-battery warning must be raised now."""
         low = low_pct()
+        if (pad := S.pad_id[i]) is not None and pad != self.pad[i]:
+            self.pad[i], self.warned[i] = pad, False     # another pad took the slot: its own warning (the same pad coming back: no new one)
         if is_low(i, low) and not self.warned[i]:
             self.warned[i] = True
             return True

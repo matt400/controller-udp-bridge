@@ -104,6 +104,13 @@ check(P.move_pin("v5.0.0", pin_file, verify_zip=True, no_notes=False) == 0, "--v
 notes_for(f"(SDK SHA-256 `{real[U.DLL]}`)", f"SHA-256 of `HIDMaestro-v5.0.0.zip`: `{'1' * 64}`")
 check(P.move_pin("v5.0.0", pin_file, verify_zip=True, no_notes=False) == 1, "--verify-zip: a zip that differs from the notes is refused")
 check(P.move_pin("latest", pin_file, verify_zip=False, no_notes=True) == 2, "not a version tag: refused before any download")
+download, before = P.download, pin_file.read_text(encoding="utf-8")
+def no_such_release(*_a):
+    raise OSError("HTTP Error 404: Not Found")
+P.download = no_such_release
+check(P.move_pin("v9.9.9", pin_file, verify_zip=False, no_notes=True) == 1 and pin_file.read_text(encoding="utf-8") == before,
+      "a release that does not exist: a message and exit code 1, the pin stays")
+P.download = download
 
 # ---------- --check ----------
 P.move_pin("v5.0.0", pin_file, verify_zip=False, no_notes=True)

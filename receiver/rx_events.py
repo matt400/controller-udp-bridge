@@ -15,7 +15,7 @@ from typing import Final
 
 from proto import (BODY, NO_PAD, E_ERROR,
                     E_NET_DOWN, E_NO_RECEIVER, E_NO_SLOT, E_PAD_OFF, E_PAD_ON, E_POWER_OFF, E_START, E_WOL, E_WOL_FAIL,
-                   EV_ERROR, EV_INFO, EV_WARN, T_EVENT, cstr)
+                   EV_ERROR, EV_INFO, EV_WARN, T_EVENT, cstr, printable)
 from rx_i18n import _
 
 KEEP: Final = 5000                       # entries kept in memory (the panel's line limit is a separate setting)
@@ -121,7 +121,7 @@ def on_sender_event(i: int, data: bytes, now: float | None = None) -> Event | No
     if num in _seen:
         return None
     _seen.append(num)
-    tpl = SENDER_TEXT.get(code)
-    text = _(tpl).format(n=i + 1 if i != NO_PAD else "?", arg=cstr(arg)) if tpl else _("Zdarzenie nadajnika {code}: {arg}").format(
-        code=code, arg=cstr(arg))
+    tpl, shown = SENDER_TEXT.get(code), printable(cstr(arg))       # from the network: no line breaks or terminal escapes in the log
+    text = _(tpl).format(n=i + 1 if i != NO_PAD else "?", arg=shown) if tpl else _("Zdarzenie nadajnika {code}: {arg}").format(
+        code=code, arg=shown)
     return add(WIRE_LEVEL.get(level, "info"), text, sender=True, t=(time.time() if now is None else now) - age)

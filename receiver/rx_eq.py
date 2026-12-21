@@ -53,7 +53,9 @@ def clamp(gains: Sequence[int]) -> tuple[int, ...]:
     for g in gains:
         if isinstance(g, bool) or not isinstance(g, (int, float)):
             raise ValueError(f"bad gain {g!r}")
-        out.append(max(GAIN_DB[0], min(GAIN_DB[1], round(g))))
+        if math.isnan(g):
+            raise ValueError("bad gain nan")
+        out.append(round(max(GAIN_DB[0], min(GAIN_DB[1], g))))      # clamped first: an infinite gain (1e999 in the file) cannot be rounded
     return tuple(out)
 
 

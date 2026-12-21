@@ -149,6 +149,7 @@ def prune(keep: int = KEEP) -> None:
 
 def restore(name: str, commit: str = "") -> tuple[bool, str]:
     """Restore backup `name` over the current files (a backup of the current ones is made first); returns (ok, message)."""
+    import rx_known                              # only here: update.bat runs this module without the receiver's state
     root = os.path.realpath(backup_dir())
     path = os.path.realpath(os.path.join(root, name))
     if os.path.dirname(path) != root or not os.path.isdir(path):         # only a folder directly in backups/, no ../ tricks
@@ -164,6 +165,7 @@ def restore(name: str, commit: str = "") -> tuple[bool, str]:
         create("restore", commit)
         for n, raw in data.items():
             write_file(files()[n], raw)
+        rx_known.reset()                         # its table is written by itself (a pad seen, the shutdown) and would undo the restore
     except OSError as e:
         return False, _("Nie udało się przywrócić kopii: {err}").format(err=e)
     return True, _("Przywrócono kopię z {when} - receiver uruchomi się od nowa").format(when=describe_time(b.time))

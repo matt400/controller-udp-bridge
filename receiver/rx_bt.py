@@ -21,7 +21,7 @@ from proto import (BODY, BTC_ACTIVE, BTC_BLOCKED, BTC_FIXED, BTC_PICKED, BTC_USB
                    BTR_TIMEOUT, BTS_BLOCKED, BTS_DENIED, BTS_ERROR, BTS_NO_ADAPTER, BTS_NO_SERVICE, BTS_NO_TOOL,
                    BTS_OFF, BTS_OK, BT_ADAPTER, BT_ADAPTER_USE, BT_CONNECT, BT_DISCONNECT, BT_LIST, BT_PAIR,
                    BT_POWER, BT_REMOVE, BT_RSSI_NONE, BT_SCAN_MAX_S, BT_SCAN_START, BT_SCAN_STOP, T_BTCMD, T_BTCTRL,
-                   T_BTDEV, T_BTSTATE, cstr, mac_bytes, mac_text)
+                   T_BTDEV, T_BTSTATE, cstr, mac_bytes, mac_text, printable)
 from rx_i18n import _
 
 # operations on a device / the adapter
@@ -192,7 +192,7 @@ def _on_state(v: tuple[Any, ...], now: float) -> None:
             devices, _round = (), None
         elif n <= BT_DEV_MAX:           # the sender sends at most BT_DEV_MAX; a bigger round is not collected
             _round = _Round(gen, n)
-    _log_result(status)
+    _log_result(status, first=prev is None)
 
 
 def _on_dev(v: tuple[Any, ...]) -> None:
@@ -202,7 +202,7 @@ def _on_dev(v: tuple[Any, ...]) -> None:
     r = _round
     if r is None or r.gen != gen or r.total != total or k >= total:
         return
-    r.got[k] = Device(mac_text(mac), cstr(name) or mac_text(mac), None if rssi == BT_RSSI_NONE else rssi, flags)
+    r.got[k] = Device(mac_text(mac), printable(cstr(name)) or mac_text(mac), None if rssi == BT_RSSI_NONE else rssi, flags)
     if len(r.got) == total:
         devices, _round = tuple(r.got[i] for i in range(total)), None
 
@@ -218,13 +218,17 @@ def _on_ctrl(v: tuple[Any, ...]) -> None:
         r = _cround = _Round(gen, total)
     if k >= total:
         return
-    r.got[k] = Controller(index, cstr(name) or f"hci{index}", flags)
+    r.got[k] = Controller(index, printable(cstr(name)) or f"hci{index}", flags)
     if len(r.got) == total:
         controllers, _cround = tuple(r.got[i] for i in range(total)), None
 
 
-def _log_result(s: Status) -> None:
-    """Log an operation result once (the state arrives every second with the same last operation)."""
+def _log_result(s: Status, first: bool = False) -> None:
+    """Log an operation result once (the state arrives every second with the same last operation).
+
+    ``first``: the first state of a session. Its finished operation is from before (the receiver was restarted), so it is only
+    remembered - unless this window has just asked for it.
+    """
     global _logged, pending
     key = (s.op, s.result, s.mac)
     if s.result in (BTR_NONE, BTR_RUNNING) or s.op == BT_LIST or key == _logged:
@@ -234,6 +238,8 @@ def _log_result(s: Status) -> None:
     _logged = key
     if pending is not None and pending[:2] == (s.op, s.mac):
         pending = None
+    elif first:
+        return
     if s.op == BT_SCAN_START and s.result == BTR_OK:
         return
     text = f"Bluetooth: {result_text(s.op, s.result, s.mac)}"

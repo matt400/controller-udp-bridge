@@ -62,7 +62,7 @@ def clamp_num(v: Any, lo: float, hi: float, default: float) -> float:
     """Convert to float and clamp to lo..hi; the default for anything that is not a number (or NaN)."""
     try:
         v = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):       # OverflowError: a whole number too long for a float
         return default
     return default if math.isnan(v) else min(hi, max(lo, v))
 

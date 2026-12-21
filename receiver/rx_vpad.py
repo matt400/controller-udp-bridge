@@ -101,6 +101,7 @@ retry_gen = 0             # retry_failed(): failed slots try again now instead o
 hm_note: str | None = None   # the last reason HIDMaestro could not load (window: the Pads tab, the pad cards)
 _hm_warned: str | None = None   # this reason has already reached the console (no repeats on every connection)
 
+STEADY_S: Final = 10.0       # a pad that worked this long before failing: the failure is reported again
 LABELS: Final = VPAD_NAMES   # the kinds by name (console, self-test report)
 XINPUT_SLOTS: Final = 4   # XInput numbers at most four pads; HIDMaestro creates more Xbox 360 pads, XInput games may not see them
 KIND_WAIT_S = 0.1      # how long a connecting pad's slot waits for the padkind packet (it follows the ident packet within milliseconds)
@@ -559,11 +560,13 @@ def slot_thread(idx: int) -> None:
             _wait_next_connection(idx, my_gen, my_retry, conn)
             continue
         pad, kind, family = made
+        plugged = time.monotonic()
         try:
             o = _publish(idx, pad, kind)
-            last_err = None
             _pump(idx, o, my_gen, family)
         except Exception as e:  # noqa: BLE001 - the plugged pad failed: unplug, create it again in a second, never kill the thread
+            if time.monotonic() - plugged >= STEADY_S:
+                last_err = None                # it had worked: a new failure, not the same one repeating every second
             last_err = _pad_failed(idx, e, last_err)
             # want stays: another attempt in a moment in the same loop. Clearing it pretended the pad disconnected -
             # the next packet "connected" it again (rx_console.pad_connected: console mode auto-ON every second)
