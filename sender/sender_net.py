@@ -267,12 +267,15 @@ class Net:
         The socket is non-blocking and readable events are handled by ``on_readable``.
 
         Returns:
-            True on success.
+            True on success; False also while the receiver's host name is not resolved yet (connecting to "" would mean this
+            device itself).
         """
         if self.sock is not None:
             loop.remove_reader(self.sock)
             self.sock.close()
             self.sock = None
+        if not C.PC_ADDR:
+            return False
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         with contextlib.suppress(OSError):                     # a hint only: some networks / sandboxes refuse it
             s.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, TOS_DSCP_EF)
@@ -585,9 +588,10 @@ class Net:
 
         The address is resolved at startup only, so after a new DHCP lease of the PC a name would keep pointing at the old
         one until a restart. The lookup runs in a worker thread (DNS can take seconds and must not stop pad reading).
-        A literal IP and a failed lookup change nothing; while the receiver answers nothing is done at all.
+        A literal IP and a failed lookup change nothing; while the receiver answers nothing is done at all. A name that did
+        not resolve at startup (no address yet) is looked up without waiting for the silence.
         """
-        if time.monotonic() - max(self.last_pong, started) < RESOLVE_AFTER_S or sender_config.is_ip(C.HOST):
+        if C.PC_ADDR and (time.monotonic() - max(self.last_pong, started) < RESOLVE_AFTER_S or sender_config.is_ip(C.HOST)):
             return False
         try:
             addr = await asyncio.to_thread(sender_config.resolve, C.HOST)
@@ -595,7 +599,7 @@ class Net:
             return False
         if addr == C.PC_ADDR:
             return False
-        print(f"Receiver {C.HOST} moved: {C.PC_ADDR} -> {addr}")
+        print(f"Receiver {C.HOST} moved: {C.PC_ADDR} -> {addr}" if C.PC_ADDR else f"Receiver {C.HOST} is at {addr}")
         C.PC_ADDR = addr
         return True
 
@@ -604,13 +608,13 @@ class Net:
 
         Logs only on transitions (network up -> down and back) so a long outage does not flood the log, and raises an
         event to the receiver window when the network goes down. A receiver that stays silent for RESOLVE_AFTER_S gets its
-        host name resolved again every RESOLVE_AFTER_S (see _reresolve).
+        host name resolved again every RESOLVE_AFTER_S (see _reresolve); a name without any address yet - on every round.
         """
         loop = asyncio.get_running_loop()
         started = t_check = time.monotonic()
         up = True
         while True:
-            if time.monotonic() - t_check >= RESOLVE_AFTER_S:
+            if not C.PC_ADDR or time.monotonic() - t_check >= RESOLVE_AFTER_S:
                 t_check = time.monotonic()
                 if await self._reresolve(started):
                     self.sock_bad = True
