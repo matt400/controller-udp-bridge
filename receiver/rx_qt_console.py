@@ -91,7 +91,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     applied = Signal()          # mouse / master saved and in effect (no restart) - the window refreshes the pad cards
     dismissed = Signal()        # Cancel in the embedded form: the window goes back to the pad view
     captured = Signal(str)      # the button name from the network thread (Qt queues it to the window thread)
-    outputs_listed = Signal(object)     # (generation, tv, pc, names, error) from the audio listing thread
+    outputs_listed = Signal(object)     # (generation, names, error) from the audio listing thread
 
     def __init__(self, parent: QWidget | None = None, embedded: bool = False, lazy: bool = False) -> None:
         """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs.
@@ -550,10 +550,14 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def refresh_async(self, tv: str | None = None, pc: str | None = None) -> None:
         """refresh() without blocking the window: the COM enumeration (can take a while, e.g. a TV that is waking up) runs in a thread.
 
-        The lists keep their current items until the result arrives.
+        `tv` / `pc` (the saved devices when the window opens) are put on the lists at once: a save before the result arrives
+        reads the lists, and an empty one would clear the setting. The result then fills in the rest around whatever is
+        chosen by that time.
         """
-        tv = self.tv.currentData() if tv is None else tv
-        pc = self.pc.currentData() if pc is None else pc
+        for combo, saved in ((self.tv, tv), (self.pc, pc)):
+            if saved is not None:
+                combo.set_items([("", _(NO_AUDIO)), *([(saved, saved)] if saved else [])])
+                combo.set_data(saved)
         self._audio_gen += 1
         gen = self._audio_gen
 
@@ -562,15 +566,15 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                 names, err = [name for _, name in rx_audio.list_outputs()], None
             except Exception as e:      # noqa: BLE001 - reported in the window like in refresh()
                 names, err = [], e
-            self.outputs_listed.emit((gen, tv, pc, names, err))      # queued to the window thread
+            self.outputs_listed.emit((gen, names, err))      # queued to the window thread
 
         threading.Thread(target=run, name="audio outputs", daemon=True).start()
 
     def _outputs_ready(self, result: Any) -> None:
         """The audio listing thread finished: show it, unless a newer listing was started meanwhile."""
-        gen, tv, pc, names, err = result
+        gen, names, err = result
         if gen == self._audio_gen:
-            self._show_outputs(tv, pc, names, err)
+            self._show_outputs(self.tv.currentData(), self.pc.currentData(), names, err)
 
     def _show_outputs(self, tv: str | None, pc: str | None, names: list[str], err: Exception | None) -> None:
         """Fill both audio combos (or show the error); a device chosen earlier but absent stays as "unavailable"."""

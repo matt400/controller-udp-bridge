@@ -66,7 +66,7 @@ if dlg is not None:
     dlg.refresh_async(); pump(200)
     names = [dlg.tv.itemText(i) for i in range(dlg.tv.count())]
     assert "Soundbar" in names and "Speakers" not in names, names
-    dlg.outputs_listed.emit((dlg._audio_gen - 1, "", "", ["Old"], None)); pump()
+    dlg.outputs_listed.emit((dlg._audio_gen - 1, ["Old"], None)); pump()
     assert "Old" not in [dlg.tv.itemText(i) for i in range(dlg.tv.count())], "a stale listing must be dropped"
     ok("settings: async audio listing + stale drop")
 
