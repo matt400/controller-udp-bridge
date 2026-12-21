@@ -11,12 +11,14 @@ import zlib
 from rx_padstate import PadState
 from typing import Final
 
+import rx_events as ev
 import rx_state as S
 from proto import TOUCH_MAX_Y, UINT32_MASK, clamp
 from rx_buttons import PS_BIT, bits_from
 from rx_report import DS4_TOUCH_MAX_Y
 from rx_config import C
-from rx_winapi import bind_udp, boost_thread
+from rx_i18n import _
+from rx_winapi import address_missing, bind_udp, boost_thread
 
 # ---- protocol (Cemuhook DSU) ----
 PROTOCOL_VERSION: Final = 1001
@@ -37,6 +39,7 @@ CONNECTION_BLUETOOTH: Final = 2
 STICK_MAX: Final = 255
 IDLE_WAIT_ACTIVE_S: Final = 0.1    # how long the send thread sleeps without a wake-up: with subscribers ...
 IDLE_WAIT_S: Final = 0.5           # ... and without
+BIND_RETRY_S: Final = 2.0          # the port or the address is not available: try again this often
 
 DSU_B1: Final = {314: 0x01, 317: 0x02, 318: 0x04, 315: 0x08}                      # share L3 R3 options
 # the bits as the protocol lists them, from the most significant: Y (square) 0x80, B (cross) 0x40, A (circle) 0x20, X (triangle) 0x10, R1,
@@ -324,20 +327,51 @@ def tx_thread(sock: socket.socket) -> None:
 
 def close() -> None:
     """After S.stop: wait for the server threads and close the socket - the port is free for a new process after a restart."""
-    for t in _threads:
+    for t in _threads:             # "dsu bind" comes first and may still add the server's threads: the loop sees them
         t.join(1.0)
     if dsu is not None:
         dsu.close()
 
 
 def start() -> None:
-    """Bind the DSU UDP socket and start the receive and send threads."""
+    """Bind the DSU UDP socket and start the receive and send threads.
+
+    The server is an extra for emulators, so a port taken by another DSU server or a dsu_bind address this PC does not have
+    (yet) never stops the receiver: the pads work without it and a thread keeps trying.
+    """
+    try:
+        sock = bind_udp(C.DSU_PORT, host=C.DSU_BIND)
+    except OSError as e:
+        why = "this PC does not have that address (yet)" if address_missing(e) else "another DSU server is running"
+        print(f"Cannot bind UDP {C.DSU_BIND}:{C.DSU_PORT} (DSU server): {e} ({why}) - trying again in the background")
+        ev.warn(_("Serwer DSU nie działa: port {port} zajęty albo brak adresu {ip} - pady działają, receiver próbuje dalej").format(
+            port=C.DSU_PORT, ip=C.DSU_BIND))
+        _threads[:] = [S.start_thread("dsu bind", _bind_late)]
+        return
+    _threads.clear()
+    _serve(sock)
+
+
+def _bind_late() -> None:
+    """Try to bind until it works, then start the server (close() joins this thread first, so none starts after it)."""
+    while not S.stop.wait(BIND_RETRY_S):
+        try:
+            sock = bind_udp(C.DSU_PORT, host=C.DSU_BIND)
+        except OSError:
+            continue
+        ev.info(_("Serwer DSU działa (port {port})").format(port=C.DSU_PORT))
+        _serve(sock)
+        return
+
+
+def _serve(sock: socket.socket) -> None:
+    """Start the receive and send threads on the bound socket."""
     global dsu
-    dsu = sock = bind_udp(C.DSU_PORT, "DSU server", host=C.DSU_BIND)
+    dsu = sock
     if sock.getsockname()[0] != "127.0.0.1":
         allowed = ", ".join(sorted(C.DSU_ALLOW)) or "any address"
         print(f"DSU server on {C.DSU_BIND}:{C.DSU_PORT} - reachable from the network (dsu_bind), clients: {allowed}")
     # the receive thread checks S.stop; closing the socket from another thread does not interrupt recvfrom on Linux
     sock.settimeout(0.25)
     print(f"DSU server on UDP {C.DSU_PORT} (slots 0..{served() - 1}).")
-    _threads[:] = [S.start_thread("dsu rx", rx_thread, sock), S.start_thread("dsu tx", tx_thread, sock)]
+    _threads.extend((S.start_thread("dsu rx", rx_thread, sock), S.start_thread("dsu tx", tx_thread, sock)))

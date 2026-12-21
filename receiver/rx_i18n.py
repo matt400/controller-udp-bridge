@@ -1171,6 +1171,12 @@ EN: Final[dict[str, str]] = {
         "The receiver runs without administrator rights - HIDMaestro cannot create pads.",
     "Nadajnik online ({ip})": "Sender online ({ip})",
     "Nadajnik offline - brak pakietów od {s} s": "Sender offline - no packets for {s} s",
+    "Komputer nie ma jeszcze adresu {ip} (in_bind) - pady ruszą, gdy się pojawi":
+        "This PC does not have the address {ip} (in_bind) yet - the pads start once it appears",
+    "Adres {ip} (in_bind) jest dostępny - receiver odbiera pady": "The address {ip} (in_bind) is there - the receiver takes pads",
+    "Serwer DSU nie działa: port {port} zajęty albo brak adresu {ip} - pady działają, receiver próbuje dalej":
+        "The DSU server is not running: port {port} is taken or the address {ip} is missing - the pads work, the receiver keeps trying",
+    "Serwer DSU działa (port {port})": "The DSU server is running (port {port})",
     "Błąd obsługi pakietu: {err}": "Packet handling error: {err}",
     "Master: {pad}": "Master: {pad}",
     "{pad}: {feature} - tylko pad master (Ustawienia → Master)": "{pad}: {feature} - master pad only (Settings → Master)",
