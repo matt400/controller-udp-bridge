@@ -49,7 +49,12 @@ from typing import Final
 
 import pairing
 import rx_keyfile
+import rx_console
+import rx_hotkeys
 import rx_known as known
+import rx_master
+import rx_minimize
+import rx_mouse
 import rx_state as S
 from pairing import (HELLO_EVERY_S, OP_CANCEL, OP_HELLO, OP_OPEN, OP_REPLY, OP_REVEAL, OP_STATUS, PAIR_ARMED, PAIR_DONE,
                      PAIR_FINAL, PAIR_NEED_ARM, PAIR_TIMEOUT, PAIR_TIMEOUT_S, PAIR_WAITING, SAS_BITS, SAS_BITS_ALL)
@@ -231,16 +236,37 @@ def status() -> Status:
     return s.state if s is not None else _last
 
 
+def holds(i: int) -> bool:
+    """Whether the running session keeps slot i's output neutral (nobody else may give it back to the game meanwhile)."""
+    s = _cur
+    return s is not None and i in s.blocked
+
+
+def _boundary(i: int) -> None:
+    """Start the slot's shortcuts from the inputs held right now.
+
+    During a session its buttons never reach the shortcuts (rx_padin), so a PS or a mode button held when it starts would count as
+    held until the next press after it, and its hold timer would fire in the middle of the sequence.
+    """
+    rx_hotkeys.reset(i, keep=True)
+    rx_master.reset(i, keep=True)
+    rx_console.resync(i)
+    rx_minimize.reset(i)
+
+
 def _block(s: _Session) -> None:
     """Make every live slot's game output neutral (S.set_blocked), remembering which ones this session blocked."""
     for i in range(len(S.states)):
         if S.set_blocked(i, True):
             s.blocked.append(i)
+            _boundary(i)
+            rx_mouse.reset(i)           # a held touchpad click would stay pressed
 
 
 def _unblock(s: _Session) -> None:
     """Give the slots this session blocked back to the game."""
     for i in s.blocked:
+        _boundary(i)
         S.set_blocked(i, False)
     s.blocked.clear()
 

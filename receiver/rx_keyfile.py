@@ -24,7 +24,6 @@ still saves the key (DPAPI, the folder's permissions) and Settings -> Security r
 from __future__ import annotations
 
 import base64
-import binascii
 import json
 import os
 import re
@@ -57,7 +56,7 @@ def _decrypt(value: object) -> str | None:
         return None
     try:
         return rx_winapi.dpapi_unprotect(base64.b64decode(value, validate=True), ENTROPY).decode("ascii")
-    except (binascii.Error, OSError, UnicodeDecodeError):
+    except (OSError, ValueError):       # ValueError: not base64, letters outside ASCII in the field, or the key is not text
         return None
 
 

@@ -110,6 +110,7 @@ class PadNav:
         """Navigate `win` (the main window); the Settings window is reached through win.settings_dlg."""
         self.win = win
         self.prev: frozenset[str] = frozenset()
+        self.seen: list[frozenset[str]] = [frozenset()] * C.NUM_PADS    # what each pad held at the last step, navigating or not
         self.held: dict[str, float] = {}                 # direction -> time of the next repeat
         self.back = rx_cnav.Hold(rx_cnav.PC_BACK, rx_cnav.PC_BACK_S)    # PS + Options held: the Console layout returns to PC
 
@@ -132,6 +133,22 @@ class PadNav:
                     out |= stick_dirs(*S.states[i].rawst[:2])
         return frozenset(out)
 
+    def arm(self) -> list[frozenset[str]]:
+        """Remember what every pad holds now; return what they held before.
+
+        Read from all pads at every step, also from those that do not control the window at the moment (binding a button, pairing, the
+        Test view, another window in front): a button pressed for that and still held afterwards must not act on the window.
+        """
+        before = self.seen
+        self.seen = [frozenset(B.pressed_inputs(*S.states[i].raw) | stick_dirs(*S.states[i].rawst[:2])) if S.alive[i] else frozenset()
+                     for i in range(C.NUM_PADS)]
+        return before
+
+    def _stale(self, name: str, before: list[frozenset[str]]) -> bool:
+        """Whether `name` is only held on, not pressed: every pad that holds it now already held it at the previous step."""
+        holding = [i for i, inputs in enumerate(self.seen) if name in inputs]
+        return bool(holding) and all(name in before[i] for i in holding)
+
     def target(self) -> QWidget | None:
         """The active window being controlled (the main one or Settings), or None."""
         win = self.win
@@ -147,7 +164,8 @@ class PadNav:
         new press and repeat the held directions when their time comes.
         """
         root = self.target()
-        if root is None:               # nothing to control: forget the pressed state, so the next window sees fresh edges
+        before = self.arm()
+        if root is None:               # nothing to control; `seen` still follows the pads, so a held button is no press later
             self.prev = frozenset()
             self.held.clear()
             return
@@ -165,7 +183,7 @@ class PadNav:
             return
         # prev also contains buttons held together with PS: releasing PS before the D-pad / cross is not a new press
         # (otherwise PS + right would change the profile and at once move the focus in the window)
-        new = pressed - prev
+        new = [name for name in pressed - prev if not self._stale(name, before)]
         for d in list(self.held):
             if d not in pressed:
                 del self.held[d]

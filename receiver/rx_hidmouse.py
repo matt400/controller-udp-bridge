@@ -33,6 +33,7 @@ INDEX: Final = 40                      # HIDMaestro controller index: above the 
 VID, PID = 0x1209, 0x0002              # pid.codes test ids (the touchpad has 0x0001)
 KEY: Final = "dualsense-bridge:mouse"
 IDLE_S: Final = 0.25                   # how often the thread looks for a pad / a queued report while nothing happens
+FAILURES_MAX: Final = 5                # refused reports in a row (a single one is only lost) before SendInput takes over
 MERGE_AT: Final = 16                   # a longer queue (the driver is slow to acknowledge) merges consecutive moves
 WHEEL_DELTA: Final = 120               # SendInput wheel units per notch; a HID wheel counts notches
 
@@ -51,13 +52,18 @@ class Device:
     def __init__(self, ctrl: Any, submit: Callable[[Any, int, int, int, int, int], None]) -> None:
         """Wrap a created controller; `submit(ctrl, dx, dy, wheel, pan, buttons)` sends one report (blocking)."""
         self.ctrl, self._submit = ctrl, submit
+        self.failures = 0                  # reports refused in a row
 
     def submit(self, r: Report) -> None:
-        """Send one report; a driver error drops this report only."""
+        """Send one report; a driver error drops this report only (`failures` counts them, the first of a series is logged)."""
         try:
             self._submit(self.ctrl, *r)
         except Exception as e:  # noqa: BLE001 - a .NET error must not stop the thread
-            print(f"HID mouse: report failed: {e!r}")
+            self.failures += 1
+            if self.failures == 1:
+                print(f"HID mouse: report failed: {e!r}")
+            return
+        self.failures = 0
 
     def close(self) -> None:
         """Release the buttons and remove the device."""
@@ -139,9 +145,25 @@ def _next() -> Report:
 
 
 def drain(d: Device) -> None:
-    """Submit every queued report in order."""
+    """Submit every queued report in order; a device that refuses FAILURES_MAX in a row is given up."""
     while queue:
         d.submit(_next())
+        if d.failures >= FAILURES_MAX:
+            _give_up()
+            return
+
+
+def _give_up() -> None:
+    """The device stopped taking reports: back to SendInput, or the cursor would stay dead; tried again like a failed create."""
+    global device, error, _failed_at, _buttons
+    error, _failed_at = _("sterownik przestał przyjmować raporty"), rx_vpad.attempt()
+    d = device
+    with _lock:                            # send() picks its path under this lock
+        device, _buttons = None, 0
+        queue.clear()
+    if d is not None:
+        d.close()
+    ev.warn(_("Mysz ze sterownika niedostępna - kursor przez SendInput (nie działa m.in. na oknie UAC): {why}").format(why=error))
 
 
 def create(backend: Any) -> Device:

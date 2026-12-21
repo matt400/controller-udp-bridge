@@ -15,7 +15,9 @@ from proto import CAL_MAX_S, CMD_GYRO_CAL, CMD_POWER_OFF, CMD_RAW_STICKS
 from rx_config import keyless
 from rx_i18n import _
 
-EXE_RE: Final =  re.compile(r"[a-z0-9_.()+\-][a-z0-9_.()+\- ]{0,78}\.exe")
+# a plain file name: everything Windows allows in one ("baldur's gate.exe", "ori & x.exe", Polish letters), but not "@",
+# which separates the pad from the program in a profile key
+EXE_RE: Final = re.compile(r"""[^\x00-\x20\x7f\\/:*?"<>|@][^\x00-\x1f\x7f\\/:*?"<>|@]{0,78}\.exe""")
 
 
 def game_key(slot: int, text: str | None) -> str | None:

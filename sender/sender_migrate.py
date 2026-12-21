@@ -122,7 +122,7 @@ def migrate(path: str, log: Callable[[str], None] = print) -> list[Change]:
             text = f.read()
     except FileNotFoundError:
         return []
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:       # not UTF-8: load_config says so and ends the start
         log(f"Config migration: cannot read {path}: {e}")
         return []
     handled = _migrated_keys(path)

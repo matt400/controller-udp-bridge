@@ -46,7 +46,7 @@ def _clean(e: Any) -> dict[str, float]:
     for name in STICKS:
         try:
             v = round(min(DZ_MAX, max(0.0, float(e.get(name, 0)))), DZ_DECIMALS)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):       # OverflowError: a whole number too long for a float
             continue
         if v:
             out[name] = v

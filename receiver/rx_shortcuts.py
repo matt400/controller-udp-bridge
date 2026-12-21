@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Final
 
 import rx_console
+import rx_i18n
 import rx_master
 import rx_settings
 import rx_testmode
@@ -42,8 +43,8 @@ class Group:
 
 
 def _s(x: float) -> str:
-    """Format seconds without a needless ",0": 1.0 -> "1 s", 1.2 -> "1,2 s"."""
-    return f"{x:g} s".replace(".", ",")
+    """Format seconds without a needless ",0": 1.0 -> "1 s", 1.2 -> "1,2 s" (Polish) / "1.2 s" (English)."""
+    return f"{x:g} s".replace(".", "," if rx_i18n.lang == "pl" else ".")
 
 
 def master_only(feature: str | None) -> bool:

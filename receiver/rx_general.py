@@ -15,7 +15,8 @@ from dataclasses import fields
 from typing import Any, Final
 
 import rx_settings
-from rx_config import DEFAULTS, refresh
+import rx_state as S
+from rx_config import DEFAULTS, C, refresh
 
 # the sockets (pad events, DSU) are bound and the window is built at the start: a new value counts after a restart
 RESTART_KEYS: Final = frozenset({"in_port", "in_bind", "dsu_port", "dsu_bind", "gui_topmost", "tray", "gui_start_visible",
@@ -66,7 +67,11 @@ def apply(g: rx_settings.GeneralConfig) -> None:
 def on_change(old: rx_settings.Settings, new: rx_settings.Settings) -> None:
     """Settings listener: pass the section on to C.* (the first time always, then only when the section changed)."""
     if _running is None or new.general != old.general:
+        before = C.GAME_PROFILES
         apply(new.general)
+        if before != C.GAME_PROFILES:          # otherwise the game's profile would stay (or wait) until another program comes to the front
+            for i in range(len(S.states)):
+                S.reload_profile(i)
 
 
 def restart_needed(g: rx_settings.GeneralConfig) -> list[str]:

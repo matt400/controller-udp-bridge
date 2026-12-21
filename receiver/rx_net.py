@@ -29,7 +29,7 @@ from proto import (BATT_CHARGING, BATT_UNKNOWN, BODY, HEADER_LEN, NO_PAD, PAD_KE
                    T_BTCTRL, T_BTDEV, T_BTLINK, T_BTSTATE, T_BUILD3, T_BYE, T_CALRES, T_CFGVAL, T_CLICK,
                    T_CMD, T_EVENT, T_FB, T_HAPT, T_IDENT, T_INFO, T_LEDS, NS_PER_MS, SEQ_MASK,
                    T_MOUSE, T_PADKIND, T_PING, T_PONG2, T_SCFG, T_SPK, T_STATE, T_STATE2, T_STCMD, T_STRES, T_TOUCH, T_TRIG3,
-                   T_UPDMSG, T_VERSION, cstr, mac_bytes, mac_text)
+                   T_UPDMSG, T_VERSION, cstr, mac_bytes, mac_text, printable)
 from pairing import PAIR_VER
 from proto import VER_SHIFT
 from rx_buttons import BUTTON_CODES
@@ -433,7 +433,7 @@ def on_build(data: bytes, now: float) -> None:
     Wake-on-LAN will use to S.sender_wol, the battery of the sender's own device to S.sender_batt (None: it has none).
     """
     v = BODY[T_BUILD3].unpack_from(data, HEADER_LEN)
-    b = (cstr(v[0]), v[1], v[2])
+    b = (printable(cstr(v[0])), v[1], v[2])
     if S.sender_build is None or S.sender_build[:3] != b:
         print(f"Sender build {b[0] or '?'} (update state {v[2]})")
     S.sender_build = (*b, now)
@@ -443,6 +443,7 @@ def on_build(data: bytes, now: float) -> None:
 
 def on_update_msg(msg: str) -> None:
     """Keep the sender's update failure reason; a rollback of its update goes to the event log once (not per copy)."""
+    msg = printable(msg)
     if msg != S.sender_update_msg and msg.startswith(gitupdate.ROLLBACK_PREFIX):
         print(f"Sender update {msg}")
         ev.warn(_("nadajnik: aktualizacja wycofana, powód: {reason}").format(reason=msg[len(gitupdate.ROLLBACK_PREFIX):]))

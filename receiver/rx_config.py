@@ -17,7 +17,7 @@ from typing import Any, Final, TextIO
 import pairing
 import proto
 import rx_keyfile
-from fileio import load_config
+from fileio import ConfigError, load_config
 
 DEFAULTS: dict[str, Any] = {
     "in_port": 5005,
@@ -310,13 +310,13 @@ class RotatingLog(io.TextIOBase):
 
     def flush(self) -> None:
         """Flush the file."""
-        with self._lock, contextlib.suppress(OSError):
+        with self._lock, contextlib.suppress(OSError, AttributeError):    # AttributeError: see close
             if not self._f.closed:
                 self._f.flush()
 
     def close(self) -> None:
         """Close the file."""
-        with self._lock, contextlib.suppress(OSError):
+        with self._lock, contextlib.suppress(OSError, AttributeError):    # AttributeError: the file never opened (__init__ raised)
             self._f.close()
         super().close()
 
@@ -328,15 +328,17 @@ def _open_log(log_file: str, script_dir: str) -> None:
     keeps failing would leave no trace anywhere.
     """
     C.log_handle = None
-    if not log_file and sys.stdout is None:
-        log_file = WINDOWLESS_LOG
-    if not log_file:
-        return
-    try:
-        C.log_handle = RotatingLog(os.path.join(script_dir, log_file))     # a file already over the limit rotates on the first line
-        sys.stdout = sys.stderr = C.log_handle
-    except OSError:
-        C.log_handle = None
+    windowless = [WINDOWLESS_LOG] if sys.stdout is None else []       # also the second try when log_file cannot be opened
+    failed: OSError | None = None
+    for name in [log_file, *windowless] if log_file else windowless:
+        try:
+            C.log_handle = RotatingLog(os.path.join(script_dir, name))     # a file already over the limit rotates on the first line
+            sys.stdout = sys.stderr = C.log_handle
+            break
+        except OSError as e:
+            failed = failed or e
+    if failed is not None:
+        print(f"WARNING: cannot open the log file {log_file or WINDOWLESS_LOG}: {failed}")
 
 
 def _apply_slots(cfg: dict[str, Any]) -> None:
@@ -382,13 +384,18 @@ def _signs(cfg: dict[str, Any], key: str) -> tuple[float, ...]:
     return signs
 
 
+def _divisor(cfg: dict[str, Any], key: str) -> float:
+    """A sensor resolution from the settings: raw values are divided by it, so 0 gives the default (with a warning)."""
+    value = float(cfg[key])
+    if value == 0:
+        print(f"WARNING: {key} = 0 is not usable - using the default {DEFAULTS[key]!r}")
+        return float(DEFAULTS[key])
+    return value
+
+
 def _apply_motion(cfg: dict[str, Any]) -> None:
     """Fill C with the motion-sensor scaling, mouse and timeout settings."""
-    C.ACC_RES = float(cfg["acc_res"])
-    C.GYRO_RES = float(cfg["gyro_res"])
-    if C.GYRO_RES == 0:                                # the divisor below
-        print(f"WARNING: gyro_res = 0 is not usable - using the default {DEFAULTS['gyro_res']!r}")
-        C.GYRO_RES = float(DEFAULTS["gyro_res"])
+    C.ACC_RES, C.GYRO_RES = _divisor(cfg, "acc_res"), _divisor(cfg, "gyro_res")
     C.GYRO_TO_DS4 = GYRO_DS4_RAW / C.GYRO_RES          # raw gyro -> DS4 report units
     C.ACC_SIGN, C.GYRO_SIGN = _signs(cfg, "acc_sign"), _signs(cfg, "gyro_sign")
     C.MOUSE_SENS = float(cfg["mouse_sens"])
@@ -467,8 +474,13 @@ def init(argv: Sequence[str] | None = None) -> SimpleNamespace:
     if args.autostart:
         set_autostart(args.autostart == "on")
         sys.exit(0)
-    cfg, config = _merge_settings(args)
     script_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+    try:
+        cfg, config = _merge_settings(args)
+    except ConfigError as e:
+        _open_log("", script_dir)              # pythonw (the autostart) has no console: the reason goes to its log
+        print(f"ERROR: {e}")
+        sys.exit(2)
     _open_log(cfg["log_file"], script_dir)
     print(f"Config: {config or 'defaults (no config file)'}")
     C.cfg = cfg

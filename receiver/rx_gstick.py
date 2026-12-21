@@ -108,7 +108,7 @@ def normalize(raw: object) -> Config:
                 if not isinstance(v, str) or v not in allowed:
                     raise ValueError(f"expected one of {tuple(allowed)}")
                 values[f.name] = v
-        except (ValueError, TypeError) as e:
+        except (ValueError, TypeError, OverflowError) as e:      # OverflowError: a whole number too long for a float
             print(f"Gyro stick: bad {f.name} = {v!r} ({e}) - using {default!r}")
     cfg = replace(base, **values)
     return replace(cfg, outer=max(cfg.outer, round(cfg.deadzone + MIN_SPAN, 3)))

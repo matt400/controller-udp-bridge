@@ -19,7 +19,7 @@ import pairing
 import sender_migrate
 import proto
 from proto import clamp
-from fileio import PERMISSION_BITS, load_config, read_json_object
+from fileio import PERMISSION_BITS, ConfigError, load_config, read_json_object
 from sender_opus import DEFAULT_MODE as DEFAULT_OPUS_MODE
 from sender_opus import MODES as OPUS_MODES
 from sender_opus import COMPLEXITY_AUTO as OPUS_COMPLEXITY_AUTO
@@ -157,7 +157,10 @@ def _merge_settings(args: argparse.Namespace) -> dict[str, Any]:
     if args.config:                    # old default values in the file -> new ones (the user's own settings stay)
         sender_migrate.migrate(args.config)
     cfg = dict(DEFAULTS)
-    from_file = load_config(args.config, DEFAULTS)
+    try:
+        from_file = load_config(args.config, DEFAULTS)
+    except ConfigError as e:
+        raise SystemExit(f"ERROR: {e}") from None          # one line in the journal instead of a traceback
     cfg.update(from_file)
     if from_file.get("key"):
         _warn_if_key_exposed(args.config)

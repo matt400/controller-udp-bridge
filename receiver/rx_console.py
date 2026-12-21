@@ -28,7 +28,6 @@ An error in any step is logged and does not stop the others.
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import queue
 import subprocess
@@ -47,7 +46,7 @@ import rx_settings
 import rx_state as S
 import rx_winapi as W
 from rx_buttons import BIT, BUTTON_CODES, DIRS, INPUTS, TRIG_ON, pressed_inputs
-from fileio import write_json
+from fileio import read_json_object, write_json
 from rx_config import C, keyless
 from rx_i18n import _
 from rx_settings import _bool, _choice, _num
@@ -170,8 +169,7 @@ def load(path: str) -> ConsoleConfig:
     """Read console.json; a missing file, a corrupt file or bad values give the defaults and the corrected file is saved."""
     raw = None
     try:
-        with open(path, encoding="utf-8") as f:
-            raw = json.load(f)
+        raw = read_json_object(path)
     except FileNotFoundError:
         pass
     except (OSError, ValueError) as e:
