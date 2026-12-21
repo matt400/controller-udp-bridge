@@ -1,7 +1,8 @@
 """Shared file helpers of the sender and the receiver: atomic settings writes, JSON state files, the config file.
 
   write_file / write_json   atomic (temporary file, fsync, replace), keeping the permission bits of the file they replace
-  read_json_object          a JSON file whose top level must be an object (settings and state files)
+  read_json_object          a JSON file whose top level must be an object (settings and state files); one that could not be
+                            read is kept as <name>.bad when the program later saves its own version
   load_config               a .toml / .json config file, unknown keys reported
 
 There is one copy, in common/ (like proto.py); the entry scripts and the tests put common/ on sys.path.
@@ -23,6 +24,13 @@ DEFAULT_FILE_MODE: Final = 0o666   # a new file without new_mode: what open() wo
 # the sender writes as root and the receiver as administrator, both into folders a user may be able to write to.
 TEMP_OPEN_FLAGS: Final = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
                           | getattr(os, "O_BINARY", 0))
+BAD_SUFFIX: Final = ".bad"
+
+# Files read_json_object could not read. Their users start with defaults, so the next save (often automatic) would replace
+# everything the user had with almost nothing: write_file keeps the old file first. It is moved only then, not when the
+# read fails: until something is saved the user can still fix a typo in place, and a file that was only locked for a moment
+# loads at the next start.
+_unreadable: set[str] = set()
 
 
 def _fits_default(key: str, value: Any, default: Any) -> bool:
@@ -84,12 +92,29 @@ def load_config(path: str | None, defaults: Collection[str] | None = None) -> di
 def read_json_object(path: str) -> dict[str, Any]:
     """Read a JSON file whose top level must be an object (the settings and state files of both sides).
 
+    A file that exists but cannot be read is remembered: the next write_file to it keeps it as ``<path>.bad``.
+
     Raises:
         FileNotFoundError: The file does not exist (callers usually treat that as "nothing saved yet").
         OSError: The file cannot be read.
         ValueError: The file is not valid JSON (nested too deeply included), or its top level is not an object
             (``json.JSONDecodeError`` is a ValueError).
     """
+    name = os.path.abspath(path)
+    try:
+        data = _parse_json_object(path)
+    except FileNotFoundError:
+        _unreadable.discard(name)
+        raise
+    except (OSError, ValueError):
+        _unreadable.add(name)
+        raise
+    _unreadable.discard(name)
+    return data
+
+
+def _parse_json_object(path: str) -> dict[str, Any]:
+    """Open and parse the file for read_json_object (the same exceptions)."""
     with open(path, encoding="utf-8") as f:
         try:
             data = json.load(f)
@@ -98,6 +123,17 @@ def read_json_object(path: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"expected a JSON object, got {type(data).__name__}")
     return data
+
+
+def _keep_unreadable(path: str) -> None:
+    """Move a file that read_json_object could not read to ``<path>.bad`` before its replacement takes its place."""
+    name = os.path.abspath(path)
+    if name not in _unreadable:
+        return
+    with contextlib.suppress(FileNotFoundError):       # gone meanwhile: nothing to keep
+        os.replace(path, path + BAD_SUFFIX)
+        print(f"{path} could not be read - the old file is kept as {path + BAD_SUFFIX}")
+    _unreadable.discard(name)
 
 
 def _create_temp(temp_path: str) -> int:
@@ -119,7 +155,8 @@ def write_file(path: str, content: str | bytes, *, new_mode: int | None = None, 
     carries the process and thread id, so two writers of the same file never share one temporary file. The temporary file is
     created new (``O_EXCL``, which never follows a symbolic link): a link planted under its name (the name is predictable)
     cannot send a write as root / administrator to another file. Whatever already sits there (a link, a file left by a
-    crash) is removed - the entry itself, not what it points to - and the file is created again.
+    crash) is removed - the entry itself, not what it points to - and the file is created again. A file that
+    read_json_object could not read is kept as ``<path>.bad``.
 
     Args:
         path: The destination file.
@@ -141,6 +178,7 @@ def write_file(path: str, content: str | bytes, *, new_mode: int | None = None, 
             f.write(content.encode("utf-8") if isinstance(content, str) else content)
             f.flush()
             os.fsync(f.fileno())
+        _keep_unreadable(path)
         os.replace(temp_path, path)
     except BaseException:       # also KeyboardInterrupt / SystemExit: no stray temp file whatever stops the write
         with contextlib.suppress(OSError):

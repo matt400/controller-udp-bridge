@@ -59,9 +59,10 @@ def _whole(lo: int, hi: int) -> Validator:
     check = _num(lo, hi)
 
     def whole(v: Any) -> int:
-        if isinstance(v, float) and v != int(v):
+        n = int(check(v))           # the range first: int() of an infinite number (1e999 in the file) is an OverflowError
+        if v != n:
             raise ValueError("expected a whole number")
-        return int(check(v))
+        return n
     return whole
 
 

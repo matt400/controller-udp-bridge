@@ -50,7 +50,8 @@ Most often changed:
 | `game_profiles` | receiver | true | automatic profile based on the active window |
 | `osk_debug` | receiver | false | on-screen keyboard: log whether each focused control counts as a text field (type, class and name; names can be page titles), also with console mode off - for testing the detection |
 
-Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot. The pads the receiver has seen
+Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot. A settings file that cannot be read
+(e.g. a typo after a manual edit) is kept as `<name>.bad` before the program saves its own version. The pads the receiver has seen
 (kind, last connection, the profile chosen by hand) are in `receiver/pads.json`, which is what lets a pad's profiles be
 edited while it is switched off; the file is rebuilt as pads connect and needs no editing.
 

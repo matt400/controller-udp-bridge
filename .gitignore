@@ -234,7 +234,8 @@ __pycache__/
 remap.json.tmp
 # the user's remap profiles (git pull from the Update button does not touch them)
 remap.json
-remap.json.bad
+# a settings or state file that could not be read, kept before it was replaced (common/fileio.py)
+*.json.bad
 # the receiver window layout (size, position, the selected pad)
 receiver_ui.ini
 # screenshots from the UI tests
@@ -242,7 +243,6 @@ tests/*.png
 # console mode settings (the user's audio device names)
 console.json
 console.json.tmp
-console.json.bad
 # settings from the window (mouse, master pad) and the fixed pad-to-slot assignment of the sender
 settings.json
 !.claude/settings.json
@@ -268,10 +268,9 @@ paired.json
 # stick drift correction per pad (receiver)
 padcal.json
 padcal.json.tmp
-padcal.json.bad
 pads.json
 pads.json.tmp
-pads.json.bad
+gyrostick.json
 # settings copies from updates (receiver/rx_backup.py)
 receiver/backups/
 
