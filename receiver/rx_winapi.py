@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.wintypes as wt
+import errno
 import functools
 import ntpath
 import operator
@@ -734,8 +735,17 @@ def recv_timeout(sk: socket.socket, seconds: float) -> None:
         sk.settimeout(seconds)
 
 
-def bind_udp(port: int, what: str, rcvbuf: int = 0, host: str = "0.0.0.0") -> socket.socket:
-    """Bind a UDP socket (optionally with a bigger receive buffer); on failure print which port (`what`) is taken and exit."""
+def address_missing(e: OSError) -> bool:
+    """Whether a bind failed because this PC does not have the address (yet): the network comes up after an autostart."""
+    return e.errno == errno.EADDRNOTAVAIL
+
+
+def bind_udp(port: int, rcvbuf: int = 0, host: str = "0.0.0.0") -> socket.socket:
+    """Bind a UDP socket (optionally with a bigger receive buffer).
+
+    Raises:
+        OSError: The port is taken, or this PC does not have the address (address_missing) - the caller decides what then.
+    """
     sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):     # Windows: without it another process (even a non-admin one) can bind the
         sk.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)    # same port with SO_REUSEADDR and steal packets
@@ -743,9 +753,9 @@ def bind_udp(port: int, what: str, rcvbuf: int = 0, host: str = "0.0.0.0") -> so
         sk.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
     try:
         sk.bind((host, port))
-    except OSError as e:
-        print(f"Cannot bind UDP {port} ({what}): {e}. Is another receiver / DSU server running?")
-        sys.exit(1)
+    except OSError:
+        sk.close()
+        raise
     no_connreset(sk)
     return sk
 

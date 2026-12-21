@@ -124,11 +124,11 @@ real_sock, real_excl = rx_winapi.socket.socket, getattr(socket, "SO_EXCLUSIVEADD
 rx_winapi.socket.socket = FakeSock
 try:
     socket.SO_EXCLUSIVEADDRUSE = -5
-    rx_winapi.bind_udp(12345, "test", 1 << 20)
+    rx_winapi.bind_udp(12345, 1 << 20)
     with_opt = list(opts)
     opts.clear()
     del socket.SO_EXCLUSIVEADDRUSE
-    rx_winapi.bind_udp(12345, "test")
+    rx_winapi.bind_udp(12345)
 finally:
     rx_winapi.socket.socket = real_sock
     if real_excl is not None:

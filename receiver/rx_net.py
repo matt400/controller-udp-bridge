@@ -8,6 +8,7 @@ import contextlib
 import heapq
 import itertools
 import socket
+import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -35,7 +36,7 @@ from rx_buttons import BUTTON_CODES
 from rx_config import C
 from rx_i18n import _
 from rx_padin import STATES
-from rx_winapi import bind_udp, boost_thread, recv_timeout
+from rx_winapi import address_missing, bind_udp, boost_thread, recv_timeout
 
 RX_TYPES: Final = {T_STATE, T_STATE2, T_TOUCH, T_CLICK, T_MOUSE, T_PING, T_BYE, T_IDENT, T_INFO, T_VERSION,   # the packet types the
             T_CALRES, T_PADKIND}                                                                       # receiver accepts
@@ -44,6 +45,9 @@ WSAETIMEDOUT: Final = 10060
 WSAEMSGSIZE: Final = 10040             # a foreign, too large datagram
 WSAECONNRESET: Final = 10054           # ICMP port unreachable
 RECV_SIZE: Final = 2048
+RCVBUF: Final = 1 << 20
+RECV_TIMEOUT_S: Final = 0.1           # lets the network loop detect silence from the sender
+BIND_RETRY_S: Final = 1.0              # in_bind names an address this PC does not have yet: try again this often
 CHECK_EVERY_S: Final = 0.1             # the periodic checks run this often
 SEQ_HALF: Final = 0x8000
 KEY_WARN_S: Final = 60.0               # a warning about a different HMAC key in the sender at most this often
@@ -168,15 +172,44 @@ def make_codec() -> Codec:
 def init() -> None:
     """Create the codec and bind the UDP receiving socket (with a read timeout so that silence can be detected).
 
-    Warns when no HMAC key is set.
+    Warns when no HMAC key is set. An in_bind address that this PC does not have yet (an autostart is faster than DHCP) is
+    not an error: the socket stays unbound and the network loop binds it once the address appears. Any other failure (the
+    port is taken) ends the receiver.
     """
     global codec, in_sock
     codec = make_codec()
     if not C.KEY:
         print("WARNING: no HMAC key - the mouse, system shortcuts, master actions, console mode and pad audio are off until "
               "the sender is paired from the window (docs/SECURITY.md)")
-    in_sock = bind_udp(C.IN_PORT, "pad events", 1 << 20, host=C.IN_BIND)
-    recv_timeout(in_sock, 0.1)   # lets us detect silence from the sender (the timeout is in the kernel - no select() per packet)
+    in_sock = None
+    try:
+        in_sock = _bind()
+    except OSError as e:
+        if not address_missing(e):
+            print(f"Cannot bind UDP {C.IN_PORT} (pad events): {e}. Is another receiver running?")
+            sys.exit(1)
+        print(f"in_bind = {C.IN_BIND}: this PC does not have that address (yet) - waiting for it")
+        ev.warn(_("Komputer nie ma jeszcze adresu {ip} (in_bind) - pady ruszą, gdy się pojawi").format(ip=C.IN_BIND))
+
+
+def _bind() -> socket.socket:
+    """Bind the receiving socket; its receive timeout is in the kernel, so there is no select() per packet."""
+    sock = bind_udp(C.IN_PORT, RCVBUF, host=C.IN_BIND)
+    recv_timeout(sock, RECV_TIMEOUT_S)
+    return sock
+
+
+def _bind_late() -> None:
+    """Without a socket (init: the in_bind address was missing) wait a moment and try again."""
+    global in_sock
+    if S.stop.wait(BIND_RETRY_S):
+        return
+    try:
+        in_sock = _bind()
+    except OSError:
+        return                  # still missing: init() has reported it
+    print(f"in_bind = {C.IN_BIND}: the address is there - listening on UDP {C.IN_PORT}")
+    ev.info(_("Adres {ip} (in_bind) jest dostępny - receiver odbiera pady").format(ip=C.IN_BIND))
 
 
 def close() -> None:
@@ -535,7 +568,8 @@ def _receive() -> tuple[bytes | None, tuple[str, int], int] | None:
     """Receive one datagram: (data, address, arrival ns); data None = the receive timeout; None = skip the iteration."""
     sock = in_sock
     if sock is None:
-        raise RuntimeError("rx_net.init() binds the socket before the network thread starts")
+        _bind_late()
+        return None, ("", 0), 0              # the same as a receive timeout: the periodic checks go on
     try:
         data, addr = sock.recvfrom(RECV_SIZE)
         return data, addr, time.perf_counter_ns()     # the arrival time (the PC clock as in pong2) - the start of the "pc" segment
