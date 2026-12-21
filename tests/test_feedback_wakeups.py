@@ -48,13 +48,14 @@ F.reset(0)
 F.game(0, large=50, small=0)                # one report: the game's interval is not known, the rumble lasts the full STALE
 out.clear()
 t0 = time.monotonic()
-for dt_s in (0.0, F.RUMBLE_REFRESH_S - 0.01, F.RUMBLE_REFRESH_S):
+# 0.01 on both sides of a limit: (t0 + limit) - t0 can round to just below the limit
+for dt_s in (0.0, F.RUMBLE_REFRESH_S - 0.01, F.RUMBLE_REFRESH_S + 0.01):
     F._tick_pad(0, t0 + dt_s, lambda i, v: out.append(tuple(v)), None)
 check(len(out) == 2 and out[0] == out[1] and out[1][:2] == (0, 50), f"rumbling: refreshed after RUMBLE_REFRESH_S, not before: {out}")
 F.game(0, large=0, small=0)
 out.clear()
 t0 = time.monotonic()
-for dt_s in (0.0, F.RUMBLE_REFRESH_S, F.IDLE_REFRESH_S - 0.01, F.IDLE_REFRESH_S):
+for dt_s in (0.0, F.RUMBLE_REFRESH_S, F.IDLE_REFRESH_S - 0.01, F.IDLE_REFRESH_S + 0.01):
     F._tick_pad(0, t0 + dt_s, lambda i, v: out.append(tuple(v)), None)
 check(len(out) == 2 and out[1][:2] == (0, 0), f"at rest: refreshed only after IDLE_REFRESH_S: {out}")
 
