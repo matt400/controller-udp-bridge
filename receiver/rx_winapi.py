@@ -341,7 +341,8 @@ def relaunch(env: dict[str, str] | None = None, admin: bool = False) -> None:
     """
     cmd = python_cmd(sys.argv[0], *sys.argv[1:])
     if admin:
-        if relaunch_admin(cmd):
+        from rx_config import restart_args
+        if relaunch_admin([*cmd, *restart_args(env or {})]):      # the environment does not pass through UAC
             print("Restarting as administrator:", subprocess.list2cmdline(cmd))
             return
         print("Administrator restart declined - restarting normally")

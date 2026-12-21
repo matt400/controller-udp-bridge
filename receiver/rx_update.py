@@ -20,6 +20,7 @@ probation (gitupdate.begin_probation): startup_check() at the next start counts 
 thread (and the window, unless it waits for a pad) must be up for gitupdate.HEALTHY_S within gitupdate.PROBATION_S, and a
 start that finds an earlier start of the new code never became healthy rolls back at once. A rollback resets the
 repository to the previous commit and starts the receiver again; that start reports "update rolled back" in the window.
+New code that fails before startup_check() (a module that does not import) is undone by rx_rescue.
 
 Running without a window: python receiver\rx_update.py
 """
@@ -307,7 +308,7 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
         text += " · " + install_requirements(root)
     report(PCT_INSTALLED)
     try:
-        gitupdate.begin_probation(root, old, new)      # the next start watches the new code (startup_check)
+        gitupdate.begin_probation(root, old, new, git)      # the next start watches the new code (startup_check)
     except OSError as e:
         print(f"Update: cannot note the probation ({e}) - no automatic rollback for this update")
     return Result(True, True, text, old, new)

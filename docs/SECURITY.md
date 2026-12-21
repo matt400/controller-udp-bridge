@@ -239,7 +239,9 @@ The receiver runs as administrator and the sender as root, so the **Update** but
 - **Rollback.** Before restarting into new code the updater notes the previous commit in `.git/dualsense-update.json`.
   The new code is on probation: the sender must run its ping loop for 10 s, the receiver its network thread and window,
   within 30 s. Otherwise - or if an earlier start of the new code died - the repository is reset to the previous commit
-  and the old version starts again; the window shows "update rolled back, reason: ...". On the sender a systemd
+  and the old version starts again; the window shows "update rolled back, reason: ...". Receiver code that cannot even be
+  imported is undone at that same start (`receiver/rx_rescue.py`, standard library only); the exceptions are that file and
+  `receiver_controller.py` themselves. On the sender a systemd
   `OnFailure=` unit (`dualsense-sender-rollback.service`, a root-owned copy of `sender/service/rollback.py` in
   `/usr/local/lib/dualsense-sender/` that updates cannot change) also rolls back new code that cannot even start, and
   `StartLimitIntervalSec` / `StartLimitBurst` stop an endless restart loop.

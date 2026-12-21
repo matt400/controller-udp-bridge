@@ -47,7 +47,7 @@ import rx_state as S
 import rx_winapi as W
 from rx_buttons import BIT, BUTTON_CODES, DIRS, INPUTS, TRIG_ON, pressed_inputs
 from fileio import read_json_object, write_json
-from rx_config import C, keyless
+from rx_config import CONSOLE_ENV, C, keyless
 from rx_i18n import _
 from rx_settings import _bool, _choice, _num
 
@@ -72,7 +72,7 @@ APP_NAME: Final = "DualSense bridge"
 # press (hysteresis - jitter does not give a "double click", but a quick double tap that only lets the trigger go part
 # of the way back still counts as two presses; with a fixed low release threshold such taps would merge into one)
 TRIG_HI: Final = 128
-RESTART_ENV: Final = "DSB_CONSOLE_ON" # a restart from the window: "1" / "0" = the console mode before the restart (stays the same)
+RESTART_ENV: Final = CONSOLE_ENV      # a restart from the window: "1" / "0" = the console mode before the restart (stays the same)
 DISPLAY_ARG: Final = {"extend": "/extend", "internal": "/internal", "tv": "/external"}
 VERIFY_AFTER_S: Final = (3.0, 10.0, 25.0)   # after switching on: check whether the picture is on the TV only (and retry). After startup
                                # Windows (logon, waking the TV over HDMI) restores the remembered "extend" layout -
