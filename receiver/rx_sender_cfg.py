@@ -165,8 +165,12 @@ class Watch:
         self.pending = False
 
     def tick(self, now: float) -> None:
-        """Ask (again) until every setting has arrived, then reconcile once."""
-        if not self.pending:
+        """Ask (again) until every setting has arrived, then reconcile once.
+
+        Without a key it waits: the first pairing usually happens while the sender is already online, and what was chosen
+        in the Sender tab before it has to go out then, not after the sender's next restart.
+        """
+        if not self.pending or not can_send():
             return
         if complete():
             self.pending = False
@@ -176,8 +180,5 @@ class Watch:
         elif now - self.t_ask >= RETRY_S and self.tries < MAX_TRIES:
             self.tries += 1
             self.t_ask = now
-            if can_send():
-                request_all()
-            else:
-                self.pending = False
+            request_all()
 
