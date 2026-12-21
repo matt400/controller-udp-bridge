@@ -188,7 +188,10 @@ def resolve(host: str) -> str:
     Raises:
         OSError: The name cannot be resolved.
     """
-    return socket.gethostbyname(host)
+    try:
+        return socket.gethostbyname(host)
+    except UnicodeError as e:              # not a valid name at all ("a..b", a label over 63 characters)
+        raise OSError(f"invalid host name: {e}") from None
 
 
 def _in_range(name: str, value: object, low: int, high: int | None = None) -> int:
@@ -209,12 +212,17 @@ def _in_range(name: str, value: object, low: int, high: int | None = None) -> in
 
 
 def _apply_network(cfg: dict[str, Any]) -> None:
-    """Receiver address, port, pad limit and the HMAC key; exits with a message for an unresolvable host or a bad port / max_pads."""
+    """Receiver address, port, pad limit and the HMAC key; exits with a message for a bad port / max_pads.
+
+    A host name that cannot be resolved (yet) leaves PC_ADDR empty and sender_net keeps looking it up. After a power cut the
+    sender is up before the router: exiting would use up the restarts systemd allows and leave the service stopped.
+    """
     C.HOST = str(cfg["host"]).strip()
     try:
         C.PC_ADDR = resolve(C.HOST)
     except OSError as e:
-        raise SystemExit(f"Cannot resolve host {C.HOST!r}: {e}") from None
+        C.PC_ADDR = ""
+        print(f"Cannot resolve host {C.HOST!r}: {e} - trying again in the background (check host if this does not go away)")
     C.PORT = _in_range("port", cfg["port"], 1, PORT_MAX)
     C.MAX_PADS = _in_range("max_pads", cfg["max_pads"], 1)
     C.KEY = str(cfg["key"]).encode() if cfg["key"] else b""

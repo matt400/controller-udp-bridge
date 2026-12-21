@@ -250,7 +250,7 @@ def targets() -> list[str]:
     A broadcast (typed in, or the network to the PC plus the general one) and the PC's own IP.
     """
     out = [cfg.bcast] if cfg.bcast else [b for b in (auto_bcast(), LIMITED_BROADCAST) if b]
-    return list(dict.fromkeys([*out, C.PC_ADDR]))
+    return list(dict.fromkeys([*out, *([C.PC_ADDR] if C.PC_ADDR else [])]))      # empty: the host name is not resolved yet
 
 
 def learn() -> None:
