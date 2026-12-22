@@ -55,6 +55,7 @@ if TYPE_CHECKING:
 # HELLO_EVERY_S, so it still gets every answer it needs.
 REPLY_GAP_S: Final = 0.25
 DONE_REPEATS: Final = (0.05, 0.15, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0)   # PAIR_DONE copies [s]: the receiver must not miss the switch
+END_REPEATS: Final = (0.1, 0.3)      # copies of any other final status [s]: a lost one leaves the window waiting until its timeout
 NO_KEY: Final = bytes(pairing.CONFIRM_LEN)
 NO_PUBLIC: Final = bytes(pairing.PUB_LEN)
 NO_NONCE: Final = bytes(pairing.NONCE_LEN)
@@ -139,6 +140,9 @@ def _end(s: _Session, status: int) -> None:
     _cancel_timers(s)
     s.status = status
     _send_status(s)
+    for delay in END_REPEATS:
+        if (t := state.call_later_if_running(delay, _send_status, s)) is not None:
+            s.timers.append(t)
     if status not in (PAIR_DONE, PAIR_CANCELLED):
         s.pad.local_pulse("fail")
     if current is s:
@@ -326,13 +330,18 @@ def _open_tick(t: _Ticket) -> None:
     t.timer = state.call_later_if_running(OPEN_EVERY_S, _open_tick, t)
 
 
+def _still_held(c: Ctrl) -> bool:
+    """Whether pad c is connected with Create + Options down: a pad that went away during the hold reports no release."""
+    return not c.closing and c.mask & ARM_BITS == ARM_BITS
+
+
 def _issue(c: Ctrl) -> None:
     """Create + Options were held long enough on pad c: a fresh ticket for the window's request, sent to the PC."""
     global _ticket, _hold
     _hold = None
     now = time.monotonic()
     r = _request
-    if r is None or not request_alive(now):
+    if r is None or not request_alive(now) or not _still_held(c):
         return
     _drop_ticket()
     t = _ticket = _Ticket(r.session, pairing.new_session(), c, now + OPEN_S)
@@ -405,6 +414,8 @@ def _bt_opened(c: Ctrl) -> None:
     """The hold lasted ARM_HOLD_S: open the Bluetooth pairing window (a pulse unless the receiver pairing just pulsed)."""
     global _bt_hold, _bt_open_until
     _bt_hold = None
+    if not _still_held(c):
+        return
     _bt_open_until = time.monotonic() + BT_PAIR_OPEN_S
     if _ticket is None and current is None:
         c.local_pulse("pair_armed")

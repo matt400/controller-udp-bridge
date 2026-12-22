@@ -27,7 +27,7 @@ from rx_i18n import _
 from rx_qt_icons import icon
 from rx_qt_number import NumberInput
 from rx_qt_style import ACCENT_HI, BAD, BORDER, DIM, FG, MUTED, WARN, px
-from rx_qt_widgets import ConfirmButton, Segmented, icon_button, icon_label, label
+from rx_qt_widgets import ConfirmButton, Segmented, icon_button, icon_label, label, plain_tip
 from rx_settings import LOG_LINES
 
 LEVEL_COLOR = {"info": ACCENT_HI, "warn": WARN, "error": BAD}
@@ -77,7 +77,7 @@ class LogModel(QAbstractListModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return ev.fmt(e)
         if role == Qt.ItemDataRole.ToolTipRole:
-            return e.text
+            return plain_tip(e.text)            # an entry can quote the network (a sender error): never as HTML
         if role == Qt.ItemDataRole.UserRole:
             return e
         return None

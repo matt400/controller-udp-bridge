@@ -57,7 +57,10 @@ def _entry(raw: Any) -> dict[str, Any] | None:
         return None
     def num(key: str, kind: type) -> Any:
         v = raw.get(key, 0)
-        usable = isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)      # NaN / 1e999 pass json.load
+        try:                                    # NaN, 1e999 and whole numbers too big for a float pass json.load
+            usable = isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+        except OverflowError:
+            usable = False
         return kind(v) if usable else kind(0)
     active = raw.get("active")
     return {"family": num("family", int), "vendor": num("vendor", int), "seen": num("seen", float),

@@ -34,7 +34,7 @@ import rx_eq
 from proto import INTENSITY_MAX, mac_bytes, mac_text
 from fileio import read_json_object, write_json
 from rx_buttons import BUTTON_CODES
-from rx_config import MAX_PADS
+from rx_config import MAX_PADS, PORT_MAX
 from rx_shape import RUMBLE_DEF, RUMBLE_LIMITS
 from rx_i18n import _
 
@@ -514,7 +514,7 @@ PS_HOLD_LIMITS: Final = (0.3, 5.0)          # [s] the lower limit is rx_config.M
 SCROLL_LIMITS: Final = (0.05, 5.0)
 STALE_LIMITS: Final = (0.1, 30.0)           # [s] silence that resets a pad's state
 UNPLUG_LIMITS: Final = (1.0, 600.0)         # [s] silence that removes the virtual pad
-PORT_LIMITS: Final = (1, 65535)
+PORT_LIMITS: Final = (1, PORT_MAX)
 DSU_CLIENT_LIMITS: Final = (1, 32)
 
 

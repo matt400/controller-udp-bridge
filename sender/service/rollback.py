@@ -90,7 +90,10 @@ def roll_back(repo: str) -> str:
     if head != new:
         os.remove(path)
         return f"HEAD is {head[:7]}, not the update {new[:7]} - left as it is"
-    r = _git(repo, "reset", "--hard", "--quiet", prev)
+    # --keep leaves the user's own changes in files the update did not touch; --hard only when one of its files was changed
+    r = _git(repo, "reset", "--keep", "--quiet", prev)
+    if r.returncode:
+        r = _git(repo, "reset", "--hard", "--quiet", prev)
     if r.returncode:
         raise RuntimeError(f"git reset failed: {(r.stderr or r.stdout).strip()}")
     _write(path, {"state": ROLLED_BACK, "previous": prev, "failed": new, "reason": REASON, "time": int(time.time())})

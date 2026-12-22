@@ -88,6 +88,11 @@ class PadDiag:
     connects: int = 0                                     # connections since the receiver started
 
 
+def _same_clock(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    """Whether two pings (sent, arrived; ns) come from one sender clock: the spacings agree to within PING_RESTART_S."""
+    return abs((b[1] - a[1]) - (b[0] - a[0])) < PING_RESTART_S * 1000 * NS_PER_MS
+
+
 class NetDiag:
     """The sender <-> receiver link: histories, the running jitter and the loss counters of the last second."""
 
@@ -98,6 +103,7 @@ class NetDiag:
         self.lost = self.late = self.dup = 0               # totals since the receiver started
         self.loss_pct: float | None = None                 # the last second (None = too few packets to say)
         self._prev: tuple[int, int] | None = None          # (the sender's ping time, the arrival time) of the previous ping [ns]
+        self._odd: tuple[int, int] | None = None           # a ping whose clock does not fit _prev: a replay or a restarted sender
         self._last_ping = 0.0                              # monotonic time of the last ping (silence = the estimate is stale)
         self._pps = 0.0                                    # state packets per second, all pads, last second
 
@@ -105,7 +111,8 @@ class NetDiag:
         """One ping of the sender: update the interarrival jitter (RFC 3550, in ns, published in ms).
 
         D = (arrival spacing) - (send spacing) of two consecutive pings; the estimate follows |D| with gain 1/16. A silence
-        longer than PING_RESTART_S or a clock that goes back (the sender restarted) starts the estimate over.
+        longer than PING_RESTART_S starts the estimate over. So do two pings in a row on another clock (a sender restarted within
+        that time: its clock has a new random offset); a single one is a replayed or badly delayed ping and only skipped.
         """
         now = time.monotonic() if now is None else now
         prev = self._prev
@@ -115,6 +122,12 @@ class NetDiag:
             self._prev = (sent_ns, arrived_ns)
             self.jitter_ms = None
             return
+        if not _same_clock(prev, (sent_ns, arrived_ns)):
+            odd, self._odd = self._odd, (sent_ns, arrived_ns)
+            if odd is not None and sent_ns > odd[0] and _same_clock(odd, (sent_ns, arrived_ns)):
+                self._prev, self._odd, self.jitter_ms = (sent_ns, arrived_ns), None, None
+            return
+        self._odd = None
         if sent_ns <= prev[0]:
             # a repeated, reordered or replayed ping: no spacing to measure, and it must not become the reference either - a
             # replayed old ping (sent long ago, arrived now) would make the next real spacing look like a jitter of seconds

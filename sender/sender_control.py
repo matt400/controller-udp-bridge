@@ -6,6 +6,7 @@ receiver window once a second.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import re
 import time
 from subprocess import DEVNULL, PIPE
@@ -63,7 +64,8 @@ async def power_off(c: Ctrl, reason: str) -> None:
     try:
         _, err = await asyncio.wait_for(proc.communicate(), DISCONNECT_TIMEOUT_S)
     except TimeoutError:
-        proc.kill()
+        with contextlib.suppress(ProcessLookupError):       # it may have ended just now
+            proc.kill()
         await proc.wait()              # without this a zombie process is left behind
         print(f"Controller {c.idx}: power off timed out")
         return

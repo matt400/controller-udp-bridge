@@ -33,7 +33,7 @@ from rx_i18n import _
 from rx_qt_diag import Pills, Tile, age_text
 from rx_qt_pad import drawing_kind
 from rx_qt_style import SEGMENT, px, set_prop
-from rx_qt_widgets import ConfirmButton, SegmentBar, icon_button, label
+from rx_qt_widgets import ConfirmButton, SegmentBar, icon_button, label, plain_tip
 
 LATENCY = rx_diag.Norm(ST.LAT_WARN_MS, ST.LAT_BAD_MS)       # the pad -> game latency graded like the card's number
 PICTURE = (46, 32)                                          # the pad's picture in the header [px at scale 1]
@@ -114,8 +114,8 @@ class FactGrid(QWidget):
                 continue
             cap.setText(fact.caption)
             val.setText(fact.value)
-            val.setToolTip(fact.tip)
-            cap.setToolTip(fact.tip)
+            for w in (cap, val):
+                w.setToolTip(plain_tip(fact.tip))
             set_prop(val, "level", fact.level)
 
 

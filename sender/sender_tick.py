@@ -180,6 +180,5 @@ class TickTimer:
         except (BlockingIOError, InterruptedError):
             return
         except OSError:
-            self._drop_fd()
-            return
+            self._drop_fd()             # the callback still runs: it arms the next tick, now with the call_at fallback
         self._callback()

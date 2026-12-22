@@ -158,8 +158,11 @@ class PadView(QWidget):
         self.update()
 
     def tick(self, now: float) -> None:
-        """One animation frame; nothing moves while the window is hidden or another program (a game) has the focus."""
-        if self.isVisible() and self.window().isActiveWindow():
+        """One animation frame; nothing moves while the window is hidden or another program (a game) has the focus.
+
+        Only the fade-in is finished anyway: a pad that connects while another window has the focus would stay invisible.
+        """
+        if self.isVisible() and (self.window().isActiveWindow() or self.t - self._appeared < APPEAR_S):
             self.t = now
             self.update()
 

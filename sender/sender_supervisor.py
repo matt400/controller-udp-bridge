@@ -13,7 +13,6 @@ from typing import Any, Final, Literal, TypeAlias
 import evdev
 from evdev import InputDevice
 
-import cfgspec
 import sender_calib as calib
 import sender_events as events
 import sender_hidraw
@@ -22,7 +21,7 @@ import sender_state as state
 import sender_streams as streams
 from proto import CAL_FEW, E_ERROR, E_NO_SLOT, E_PAD_OFF, E_PAD_ON, LAT_NONE, PF_MOTION, PF_TOUCHPAD, T_BYE, TRIG2_OFF, pad_ident, printable
 from fileio import read_json_object
-from sender_config import BURST_DELAYS, C, IDLE_TP, SETTLE_S
+from sender_config import BURST_DELAYS, C, IDLE_TP, MAX_PADS_LIMIT, SETTLE_S
 from sender_ctrl import Ctrl
 from sender_mute import stream_mute
 from sender_net import emit_repeat
@@ -42,7 +41,6 @@ SYS_ROOT = "/sys"                       # the sysfs mount point (tests point it 
 TOUCH_NAME_MARK: Final = "Touchpad"
 MOTION_NAME_MARK: Final = "Motion"
 UNKNOWN_KEY: Final = "unknown"
-SLOTS_MAX: Final = int(cfgspec.SPECS[cfgspec.BY_KEY["max_pads"]].hi)     # the most slots max_pads can ask for
 LATE_KINDS: Final[tuple[Kind, ...]] = ("motion", "touch")   # devices that may appear later than the pad itself
 KIND_ATTR: Final = {"motion": "motion_dev", "touch": "touch_dev"}
 NO_PAD_ORDER: Final = 1 << 30           # sort key of a group without a pad node: after every real one
@@ -180,7 +178,7 @@ def _load_slots() -> dict[str, int]:
             except (OSError, ValueError) as e:
                 print(f"Slots file {C.SLOTS_FILE} ignored: {e!r}")
                 raw = {}
-            state.saved_slots = {str(k): v for k, v in raw.items() if type(v) is int and 0 <= v < SLOTS_MAX}
+            state.saved_slots = {str(k): v for k, v in raw.items() if type(v) is int and 0 <= v < MAX_PADS_LIMIT}
     return state.saved_slots
 
 

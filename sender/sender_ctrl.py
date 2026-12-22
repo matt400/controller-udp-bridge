@@ -202,7 +202,11 @@ class Ctrl:
             return KEY_BIT.get(code, 0) if value else 0
         dp = plan.dpad_keys.get(code)
         if dp is not None:
-            self.hat[dp[0]] = dp[1] if value else 0
+            axis, direction = dp
+            if value:
+                self.hat[axis] = direction
+            elif self.hat[axis] == direction:       # the opposite button may be down already: its direction stays
+                self.hat[axis] = 0
             return 0
         trig = plan.trig_keys.get(code)
         if trig is not None:
@@ -418,6 +422,7 @@ class Ctrl:
         self.pad = list(NEUTRAL_PAD)
         self.hat = [0, 0]
         self.mask = 0
+        self.mute_down = False               # MUTE_BIT is added while sending, so it needs its own reset
         self.motion = [0] * 6
         self.touch = IDLE_TP
         self.tp = 0

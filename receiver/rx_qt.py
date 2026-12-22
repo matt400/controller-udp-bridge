@@ -770,6 +770,7 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.live_timer.stop()                 # a hidden window does not repaint the pad
         self.tilt_preview.idle()               # ... and the tilt preview does not keep the engine busy
         self.test_panel.cancel()               # a drift measurement does not run in the background
+        self.cshell.cal.cancel()               # ... neither the one started from the Console layout
         self.leave_access()                    # ... nor the accessibility wizard; a pending slider edit is saved
         self.sync_block()                      # a hidden window (the tray) - the game gets the pad again
 

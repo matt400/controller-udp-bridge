@@ -86,16 +86,17 @@ class LinkStats:
         """Account for one packet by its sequence number.
 
         A gap within the plausible limit counts as lost packets, a duplicate or late one is ignored, a bigger jump is taken
-        as a sender restart.
+        as a sender restart. So are numbers behind the last one when nothing newer came for a whole window: half of the random
+        starting numbers of a restarted sender lie there, and the statistics would stand still until it caught up.
         """
         now = time.monotonic() if now is None else now
         if self.last is not None:
             d = (sq - self.last) & SEQ_MASK
-            if d == 0 or d >= SEQ_HALF:
-                if d == 0:                   # a duplicate or a late one - does not move the counter
-                    self.dup += 1
-                else:
-                    self.late += 1
+            if d == 0:                       # a duplicate or a late one does not move the counter
+                self.dup += 1
+                return
+            if d >= SEQ_HALF and now - self.t_last < self.WINDOW:
+                self.late += 1
                 return
             limit = max(self.MIN_JUMP, (now - self.t_last) * max(self.rate, self.RATE_MIN) * self.RATE_MARGIN)
             if d <= limit:

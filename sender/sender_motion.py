@@ -163,6 +163,9 @@ class _MotionStream:
         self.meter = c.meters.setdefault("motion", RateMeter()) if C.STATS else None
         self.bt = BtDelay()
         self.dropping = False
+        # evdev reports changes only (and the driver filters small ones out): an axis that rests since before the loop started
+        # would stay at 0 and falsify the calibration and the accelerometer until the pad moves
+        self._reread_axes()
 
     def handle(self, sec: int, usec: int, etype: int, code: int, value: int) -> None:
         """Process one evdev event of the motion sensor (the raw fields, see ``pump``).

@@ -166,6 +166,8 @@ class TiltSection(QWidget):
     def set_slot(self, slot: int) -> None:
         """Edit the settings of another pad."""
         self.flush()                                         # an edit of the old pad must not be lost or land on the new one
+        if slot != self.slot:
+            self._msg_until = 0.0                            # the new pad's result is a new one: tick() must load its center
         self.slot = slot
         self.cal_note.setText("")                            # the calibration note belongs to the pad it was made on
         self.refresh()
@@ -218,11 +220,13 @@ class TiltSection(QWidget):
     def tick(self) -> None:
         """Calibration outcome (30 Hz from the window timer while the Gyro tab is visible): shown under the button for a moment."""
         msg, now = runner.cal_result(self.slot), time.monotonic()
-        if msg is not None and not self._msg_until:
+        if msg is None:                                      # nothing to show, or the next calibration has just started
+            self._msg_until = 0.0
+        elif not self._msg_until:
             self._msg_until = now + MSG_S
             self.refresh()                                   # the new center was saved by the thread
             self.cal_note.setText(_(CAL_TEXT[msg]))
-        elif msg is not None and now > self._msg_until:
+        elif now > self._msg_until:
             runner.cal_result(self.slot, clear=True)
             self._msg_until = 0.0
             self.cal_note.setText("")

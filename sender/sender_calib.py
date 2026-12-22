@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any, Final, TypeAlias
 
 import sender_net as net
 import sender_state as state
-from proto import CAL_FEW, CAL_MAX_S, CAL_MOVED, CAL_OK, CALF_STORED, T_CALRES, clamp
+from proto import CAL_FEW, CAL_MAX_S, CAL_MOVED, CAL_OK, CALF_STORED, T_CALRES, UINT32_MASK, clamp
 from fileio import read_json_object
 from sender_config import BURST_DELAYS, C
 
@@ -33,6 +33,7 @@ DUP_S: Final = 0.3       # the command arrives 3x (UDP) - repeats within this ti
 BIAS_DECIMALS: Final = 1             # the stored bias is rounded: more digits are noise
 AXES: Final = 3
 BIAS_LIMIT: Final = 1 << 15          # a gyro axis is an int16: a bias beyond it is not a calibration
+TIME_MAX: Final = UINT32_MASK        # the save time travels in a 32-bit field of the calres packet
 _MAC = re.compile(r"[0-9a-f]{2}(?::[0-9a-f]{2}){5}", re.IGNORECASE)
 _saved: dict[str, dict[str, Any]] | None = None     # MAC -> {"bias": [x, y, z], "t": save time (unix)}
 
@@ -47,7 +48,7 @@ def _entry(v: Any) -> dict[str, Any] | None:
         return None
     try:
         values = [float(x) for x in bias]
-        t = int(v.get("t", 0))
+        t = clamp(int(v.get("t", 0)), 0, TIME_MAX)
     except (TypeError, ValueError, OverflowError):
         return None
     return {"bias": values, "t": t} if all(math.isfinite(x) and abs(x) <= BIAS_LIMIT for x in values) else None
@@ -182,7 +183,7 @@ def startup_done(c: Ctrl, result: CalResult) -> None:
         c.gyro_bias, c.bias_known = bias, True
         print(f"Controller {c.idx}: gyro bias {[round(b) for b in bias]}")
     else:
-        print(f"Controller {c.idx}: calibration skipped (pad was moving)")
+        print(f"Controller {c.idx}: calibration skipped ({'pad was moving' if status == CAL_MOVED else 'no data'})")
 
 
 def finish(c: Ctrl, result: CalResult) -> None:

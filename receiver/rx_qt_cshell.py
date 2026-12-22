@@ -1030,7 +1030,7 @@ class ConsoleShell(QWidget):
         right.addWidget(self.crumb)
         self.right_stack = QStackedWidget()
         self.row_list = RowList()
-        self.row_list.clicked.connect(lambda _i: self.activate())
+        self.row_list.clicked.connect(self._row_clicked)
         self.text_edit = TextEditor(self.row_list, self._text_done)
         self.grid = PadGrid()
         self.grid.clicked.connect(self._grid_clicked)
@@ -1069,6 +1069,7 @@ class ConsoleShell(QWidget):
         self.win.stage_box.setVisible(self.win.view != "test")
         self.end_assign()
         self._settings_scope(False)
+        self.cal.cancel()                      # pair_poll runs only in this layout: a calibration left here would never end
         if self.listen is not None:
             self.listen = None
             self.win.listening = False
@@ -1190,6 +1191,7 @@ class ConsoleShell(QWidget):
             self.win.select_pad(cat.slot)
         self.right_stack.setCurrentIndex(1 if cat.grid else 0)
         self.row_list.browse = cat.browse
+        self.row_list.armed = None             # "Turn off the pad" confirmed for one pad does not count for the next one
         self.row_list.set_rows(cat.rows() if cat.rows is not None else [])
         self._sync_dim()
         self._desc()
@@ -1705,6 +1707,13 @@ class ConsoleShell(QWidget):
         """The editor closed: the shell takes the keyboard focus back and shows the new text."""
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self.refresh(time.monotonic())
+
+    def _row_clicked(self, _i: int) -> None:
+        """A mouse click on a row acts at once, also when the category list had the focus (after a change of the tab)."""
+        if self.row_list.can_focus():
+            self.focus = "rows"
+            self._desc()
+        self.activate()
 
     def _cat_clicked(self, _i: int) -> None:
         """A mouse click on a category: show it and enter it."""

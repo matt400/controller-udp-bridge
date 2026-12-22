@@ -34,7 +34,7 @@ from xml.sax.saxutils import escape, unescape
 from typing import Final
 
 import rx_winapi
-from rx_config import PY_FLAGS
+from rx_config import HERE, PY_FLAGS
 
 NAME: Final = "DualSenseBridge"
 ADMIN_NAME: Final = "DualSenseBridgeAdmin"     # start on demand as administrator (no UAC) - no trigger
@@ -208,9 +208,15 @@ def create_task(exe: str, args: str, elevated: bool = False, name: str = NAME, l
 def _create_xml(xml: str, name: str = NAME) -> tuple[bool, str]:
     """Create a task from an XML definition; returns (ok, error description).
 
-    The XML is UTF-16 (that is how schtasks reads it); the temporary file is always removed.
+    The XML is UTF-16 (that is how schtasks reads it); the temporary file is always removed. An administrator writes it into
+    the receiver's folder, not into %TEMP%: any program of the user can change files there, and one that put its own command
+    into the XML before schtasks reads it would get a task that runs with the highest privileges. (Such a task is created only
+    while the receiver's folder is closed to ordinary programs, see rx_security.elevation_exposed.)
     """
-    fd, path = tempfile.mkstemp(suffix=".xml")
+    try:
+        fd, path = tempfile.mkstemp(suffix=".xml", dir=HERE if rx_winapi.is_admin() else None)
+    except OSError as e:
+        return False, repr(e)
     try:
         with os.fdopen(fd, "w", encoding="utf-16") as f:
             f.write(xml)
