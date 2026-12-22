@@ -54,5 +54,25 @@ assert len(asked) == 1 and len(spawned) == 1, "UAC declined: an ordinary restart
 spawned.clear(); answer[0] = True
 W.relaunch(admin=True)
 assert len(asked) == 2 and not spawned, "UAC accepted: one new process, not two"
+assert not any(a.startswith("--restart-console") for a in asked[-1]), "no console state given: no argument"
+W.relaunch({"DSB_CONSOLE_ON": "0"}, admin=True)
+assert asked[-1][-3:] == ["--pads", "2", "--restart-console=0"], asked[-1]
+answer[0] = False
+W.relaunch({"DSB_CONSOLE_ON": "1"}, admin=True)
+assert spawned[-1][0][-2:] == ["--pads", "2"] and spawned[-1][1]["env"]["DSB_CONSOLE_ON"] == "1", spawned[-1]
+ok("relaunch as administrator: the console mode state is an argument (UAC drops the environment), declined: a variable as before")
+
+import rx_config
+real_argv = sys.argv
+os.environ.pop("DSB_CONSOLE_ON", None)
+sys.argv = ["rc.py", "--pads", "2", "--restart-console=1"]
+rx_config.take_restart_args()
+assert sys.argv == ["rc.py", "--pads", "2"] and os.environ.pop("DSB_CONSOLE_ON") == "1", sys.argv
+assert "restart-console" not in rx_config.autostart_command()[1]
+sys.argv = ["rc.py", "--restart-console=evil"]
+rx_config.take_restart_args()
+assert sys.argv == ["rc.py"] and "DSB_CONSOLE_ON" not in os.environ, "an unknown value is dropped"
+sys.argv = real_argv
+ok("the new process: the state back in the environment, the argument gone (not in the next restart or the autostart task)")
 ok("relaunch as administrator: one process, whatever the answer in UAC")
 print("RELAUNCH JOB OK")

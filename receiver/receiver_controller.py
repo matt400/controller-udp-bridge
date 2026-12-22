@@ -59,8 +59,15 @@ from types import ModuleType, TracebackType
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
 
-import rx_config
-from rx_config import C, use_saved_slots
+import rx_rescue
+
+try:
+    import rx_config
+    from rx_config import C, use_saved_slots
+except Exception as e:      # whatever the update broke
+    if __name__ == "__main__":
+        rx_rescue.failed_start(e)
+    raise
 
 
 def _startup_events(rx_winapi: ModuleType) -> None:
@@ -168,7 +175,7 @@ def elevate() -> None:
         if rx_autostart.run_admin_task(rx_config.autostart_command()[1]):
             print("Started as administrator through the DualSenseBridgeAdmin task (no UAC)")
             sys.exit(0)
-    cmd = rx_winapi.python_cmd(sys.argv[0], *sys.argv[1:])
+    cmd = rx_winapi.python_cmd(sys.argv[0], *sys.argv[1:], *rx_config.restart_args(os.environ))
     if rx_winapi.relaunch_admin(cmd):
         sys.exit(0)
     print("Administrator rights declined (UAC) - running without them: HIDMaestro cannot create virtual pads")
@@ -435,6 +442,7 @@ def main() -> None:
     Elevate, load the configuration, initialise the modules, start the worker threads and run the GUI (or the network
     loop alone), then shut everything down in order - optionally restarting the process.
     """
+    rx_config.take_restart_args()      # before anything reads or passes on the command line
     elevate()
     import rx_security
     rx_security.protect_elevated()     # before pythonnet, ssl or git: they read the environment when they load
@@ -464,4 +472,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:      # new code that dies during its probation is undone at once
+        rx_rescue.failed_start(e)
+        raise

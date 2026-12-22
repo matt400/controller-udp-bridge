@@ -376,13 +376,16 @@ def clear_update_state(root: str) -> None:
         pass
 
 
-def begin_probation(root: str, old: str, new: str) -> None:
+def begin_probation(root: str, old: str, new: str, git_exe: str = "") -> None:
     """Note, before restarting into ``new``, that it is on probation and ``old`` is where to go back.
+
+    git_exe: the git the updater used, for a rollback that cannot look for a trusted one itself (receiver/rx_rescue.py).
 
     Raises:
         OSError: The note could not be written (the caller logs it: the update still goes on, without a rollback).
     """
-    _write_state(root, {"state": PROBATION, "previous": old, "new": new, "time": int(time.time()), "boots": 0})
+    _write_state(root, {"state": PROBATION, "previous": old, "new": new, "time": int(time.time()), "boots": 0,
+                        "git": git_exe})
 
 
 def note_boot(root: str) -> dict[str, Any]:

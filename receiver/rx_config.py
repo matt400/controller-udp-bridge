@@ -10,7 +10,7 @@ import io
 import os
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from types import SimpleNamespace
 from typing import Any, Final, TextIO
 
@@ -81,6 +81,10 @@ CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share
 PY_FLAGS: Final = ("-E", "-s")
 # the receiver's locked dependencies installed by hand, as administrator in the repository folder (rx_update.pip_install_cmd
 # does the same from the window): -s and no --user, so they land where a receiver running as administrator (-E -s) looks
+# A restart hands the console mode state ("1" / "0") to the new process in this variable. UAC starts a process with the user's
+# own environment, so there it travels as an argument, taken off the command line again at once (take_restart_args).
+CONSOLE_ENV: Final = "DSB_CONSOLE_ON"
+CONSOLE_ARG: Final = "--restart-console="
 PIP_HINT: Final = "python -s -m pip install --require-hashes --only-binary :all: -r receiver\\requirements.txt"
 
 C = SimpleNamespace()
@@ -212,6 +216,23 @@ def set_autostart(on: bool) -> None:
         print(rx_autostart.enable(exe, args, elevated=elevated))
     else:
         print(rx_autostart.disable())
+
+
+def restart_args(env: Mapping[str, str]) -> list[str]:
+    """The arguments that carry the restart state of ``env`` through UAC ([] when there is none)."""
+    value = env.get(CONSOLE_ENV)
+    return [CONSOLE_ARG + value] if value in ("0", "1") else []
+
+
+def take_restart_args() -> None:
+    """Move the restart state from the command line to the environment.
+
+    It is for this start only: left in sys.argv it would be repeated by the next restart and saved in the autostart task.
+    """
+    for arg in [a for a in sys.argv[1:] if a.startswith(CONSOLE_ARG)]:
+        sys.argv.remove(arg)
+        if (value := arg.removeprefix(CONSOLE_ARG)) in ("0", "1"):
+            os.environ[CONSOLE_ENV] = value
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

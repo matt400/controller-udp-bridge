@@ -248,7 +248,9 @@ uprawnienia.
 - **Wycofanie.** Przed restartem do nowego kodu aktualizacja zapisuje poprzedni commit w `.git/dualsense-update.json`.
   Nowy kod jest na okresie próbnym: nadajnik musi przez 10 s wykonywać pętlę pingów, receiver mieć wątek sieci i okno, w
   ciągu 30 s. W przeciwnym razie - albo gdy wcześniejszy start nowego kodu padł - repozytorium wraca do poprzedniego
-  commita i startuje stara wersja; okno pokazuje „aktualizacja wycofana, powód: …”. Na nadajniku jednostka systemd z
+  commita i startuje stara wersja; okno pokazuje „aktualizacja wycofana, powód: …”. Kod receivera, którego nie da się nawet
+  zaimportować, jest cofany przy tym samym starcie (`receiver/rx_rescue.py`, tylko biblioteka standardowa); wyjątkiem są sam
+  ten plik i `receiver_controller.py`. Na nadajniku jednostka systemd z
   `OnFailure=` (`dualsense-sender-rollback.service`, należąca do roota kopia `sender/service/rollback.py` w
   `/usr/local/lib/dualsense-sender/`, której aktualizacja nie zmieni) cofa też nowy kod, który w ogóle nie startuje, a
   `StartLimitIntervalSec` / `StartLimitBurst` zatrzymują niekończącą się pętlę restartów.
