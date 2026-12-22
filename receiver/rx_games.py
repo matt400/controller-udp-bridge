@@ -15,14 +15,28 @@ import rx_state as S
 import rx_winapi as W
 from rx_config import C
 
+# Windows' own processes: some hold the foreground for a moment (dwm.exe at start-up, consent.exe on the UAC prompt, sihost.exe),
+# the rest are listed so that none of them is ever taken for a game. Names only: a rule on the Windows folder would also hide
+# games run by a program from it (javaw.exe).
+SYSTEM_EXES: Final = frozenset("""
+dwm.exe csrss.exe wininit.exe winlogon.exe logonui.exe userinit.exe smss.exe services.exe lsass.exe lsaiso.exe svchost.exe
+fontdrvhost.exe sihost.exe taskhostw.exe taskhost.exe ctfmon.exe dllhost.exe runtimebroker.exe backgroundtaskhost.exe
+audiodg.exe spoolsv.exe wudfhost.exe wmiprvse.exe smartscreen.exe securityhealthsystray.exe securityhealthhost.exe
+consent.exe credentialuibroker.exe useroobebroker.exe lockapp.exe lockapphost.exe
+explorer.exe applicationframehost.exe shellhost.exe shellexperiencehost.exe startmenuexperiencehost.exe searchhost.exe
+searchapp.exe searchui.exe searchindexer.exe textinputhost.exe systemsettings.exe systemsettingsbroker.exe
+systemsettingsadminflows.exe widgets.exe widgetservice.exe widgetboard.exe crossdeviceresume.exe pickerhost.exe
+openwith.exe rundll32.exe msiexec.exe werfault.exe wermgr.exe displayswitch.exe fodhelper.exe
+osk.exe tabtip.exe magnify.exe narrator.exe utilman.exe atbroker.exe
+taskmgr.exe control.exe mmc.exe regedit.exe msconfig.exe perfmon.exe resmon.exe
+cmd.exe powershell.exe pwsh.exe windowsterminal.exe conhost.exe openconsole.exe wscript.exe cscript.exe
+gamebar.exe gamebarftserver.exe gamebarpresencewriter.exe
+""".split())
 # programs that are not games - they never reach the "recent games" list in the editor (the profile still switches
 # to the default one when you move to them from a game)
-NOT_GAMES = frozenset("""
-explorer.exe msedge.exe chrome.exe firefox.exe opera.exe brave.exe vivaldi.exe python.exe pythonw.exe
-applicationframehost.exe searchhost.exe searchapp.exe shellexperiencehost.exe startmenuexperiencehost.exe
-lockapp.exe textinputhost.exe systemsettings.exe taskmgr.exe cmd.exe powershell.exe pwsh.exe
-windowsterminal.exe conhost.exe openconsole.exe code.exe notepad.exe discord.exe steam.exe steamwebhelper.exe
-epicgameslauncher.exe gamebar.exe gamebarftserver.exe obs64.exe spotify.exe
+NOT_GAMES: Final = SYSTEM_EXES | frozenset("""
+msedge.exe chrome.exe firefox.exe opera.exe brave.exe vivaldi.exe python.exe pythonw.exe code.exe notepad.exe discord.exe
+steam.exe steamwebhelper.exe epicgameslauncher.exe obs64.exe spotify.exe
 """.split())
 RECENT_MAX: Final = 12
 POLL_S: Final = 0.5
@@ -89,6 +103,17 @@ def poll_once() -> None:
 _procs: list[Any] = [0.0, None]           # (time, set of running programs) - at most one process snapshot per PROCS_S
 
 
+def is_running(exe: str, now: float | None = None) -> bool:
+    """Whether a program runs, from a process snapshot cached for PROCS_S; True when the snapshot cannot be taken (unknown)."""
+    now = time.monotonic() if now is None else now
+    if _procs[1] is None or now - _procs[0] >= PROCS_S:
+        try:
+            _procs[:] = [now, W.running_exes()]
+        except (OSError, AttributeError):
+            return True
+    return exe in _procs[1]
+
+
 def release_closed(now: float | None = None) -> None:
     """Release what games that no longer run still hold: trigger effects (rx_feedback.forget_ended_games) and a profile's Xbox pad.
 
@@ -98,12 +123,8 @@ def release_closed(now: float | None = None) -> None:
     now = time.monotonic() if now is None else now
 
     def running(exe: str) -> bool:
-        if _procs[1] is None or now - _procs[0] >= PROCS_S:
-            try:
-                _procs[:] = [now, W.running_exes()]
-            except (OSError, AttributeError):
-                return True    # unknown - triggers / the Xbox pad stay (a switch to another game or a pad disconnect releases them)
-        return exe in _procs[1]
+        # unknown counts as running: triggers / the Xbox pad stay (a switch to another game or a pad disconnect releases them)
+        return is_running(exe, now)
     F.forget_ended_games(running)
     S.release_vpad(running)
 

@@ -86,6 +86,16 @@ FG[0] = "notepad.exe"; rx_games.poll_once()
 assert A.take() == [], "a program that is not a game: no offer"
 ok("rx_games.poll_once queues the notes")
 
+# Windows' own processes hold the foreground for a moment (dwm.exe when the receiver starts): no offer, no game, not a recent one
+rx_games.recent.clear()
+for name in ("dwm.exe", "consent.exe", "logonui.exe", "sihost.exe"):
+    FG[0] = name; rx_games.poll_once()
+    assert S.game == name and A.take() == [], f"{name}: no offer"
+    assert not rx_games.in_game() and rx_games.recent == [], f"{name}: not a game"
+FG[0] = "javaw.exe"; rx_games.poll_once()
+assert [x.exe for x in A.take()] == ["javaw.exe"], "a game run by Java still gets its offer"
+ok("Windows' own processes are never games")
+
 # notes that cannot be shown yet go back to the front, in order
 A.reset()
 a, b, c = (A.Note(A.SWITCHED, 0, "a.exe", 500.0), A.Note(A.SUGGEST, 0, "b.exe", 501.0), A.Note(A.SWITCHED, 1, "c.exe", 502.0))

@@ -249,7 +249,7 @@
   **W grze tryb się nie przełącza:** podwójne R2 działa tylko, gdy na pierwszym planie jest program z listy
   `allowed_apps` (pulpit, Steam / Big Picture, launchery - lista do edycji w Ustawieniach); w grze podwójne R2 jest
   po prostu ignorowane (bez mignięcia - to zwykła rozgrywka), a włączenie po połączeniu mastera czeka, aż gra zejdzie
-  z pierwszego planu.
+  z pierwszego planu. Procesy samego Windows (np. `dwm.exe` tuż po starcie) go nie wstrzymują, chyba że działa pod nimi gra.
 
   | | Ekran (`SetDisplayConfig`, awaryjnie `DisplaySwitch.exe`) | Dźwięk | Powiadomienie |
   |---|---|---|---|

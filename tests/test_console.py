@@ -472,6 +472,26 @@ tick(c)
 check(c.on, "game closed (desktop in the foreground) -> auto-ON")
 check(any("czekania" in e.text for e in rx_events.since(0)), "in the log: turned on after waiting (how many seconds)")
 c.close(restart=True)
+# a process of Windows itself in front (dwm.exe when the PC starts) is no game: auto-ON does not wait for the desktop
+import rx_games
+real_running = rx_games.W.running_exes
+rx_games.recent.clear()
+c = new_console(toggle_button="r2"); calls.clear()
+rxenv.FG[0] = "dwm.exe"
+feed(T_BYE, 1); clock.advance(1.1); feed(T_IDENT, 1, MAC.encode())
+state(1)
+check(turned(c) and c._pending is None, "dwm.exe in the foreground: auto-ON at once")
+# ... unless it covers a game that still runs (a UAC prompt over it)
+rx_games.recent[:] = ["ittakestwo.exe"]; rxenv.FG[0] = "consent.exe"
+rx_games.W.running_exes = lambda: {"ittakestwo.exe"}; rx_games._procs[:] = [0.0, None]
+check(c.blocked_by() == "ittakestwo.exe", "the UAC prompt over a running game: still blocked")
+rx_games.W.running_exes = lambda: {"explorer.exe"}; rx_games._procs[:] = [0.0, None]
+check(c.blocked_by() is None, "the game has exited: not blocked")
+c.close(restart=True)
+c = new_console(toggle_button="r2", allowed_apps=("steam.exe",)); rxenv.FG[0] = "explorer.exe"
+check(c.blocked_by() == "explorer.exe", "the desktop removed from the list in the settings still blocks")
+c.close(restart=True)
+rx_games.W.running_exes = real_running; rx_games._procs[:] = [0.0, None]; rx_games.recent.clear()
 c = new_console(toggle_button="r2", allowed_apps=("explorer.exe",)); rxenv.FG[0] = "steam.exe"
 for v in (255, 0, 255, 0):
     state(0, rt=v); clock.advance(0.03)
