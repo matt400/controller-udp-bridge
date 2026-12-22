@@ -41,6 +41,7 @@ from typing import Any, Final, TypeAlias
 import rx_audio
 import rx_display
 import rx_events as ev
+import rx_games
 import rx_master as master
 import rx_settings
 import rx_state as S
@@ -394,12 +395,18 @@ class Console:
         """Return the foreground program that blocks switching (a game), or None.
 
         An empty allowed_apps = no blocking (otherwise a cleared field in Settings blocked switching everywhere, the desktop
-        too).
+        too). A process of Windows itself (dwm.exe at start-up, the UAC prompt) is no game, but it can cover one: then a
+        recent game that still runs blocks. Those that DEFAULT_APPS names (explorer.exe) follow the user's list alone.
         """
-        if not self.cfg.allowed_apps:
+        allowed = self.cfg.allowed_apps
+        if not allowed:
             return None
         exe = _foreground()
-        return exe if exe and exe not in self.cfg.allowed_apps else None
+        if not exe or exe in allowed:
+            return None
+        if exe in rx_games.SYSTEM_EXES and exe not in DEFAULT_APPS:
+            return next((e for e in tuple(rx_games.recent) if e not in allowed and rx_games.is_running(e)), None)
+        return exe
 
     def _auto_on(self, i: int) -> None:
         """Queued auto-ON: wait (pending) when a game is in the foreground, otherwise switch on."""

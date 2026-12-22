@@ -255,7 +255,7 @@
   **The mode doesn't switch in a game:** double R2 works only when a program from the `allowed_apps` list is in the
   foreground (desktop, Steam / Big Picture, launchers - the list is editable in Settings); in a game double R2 is
   simply ignored (no flash - it's normal gameplay), and turning it on when the master connects waits until the game
-  leaves the foreground.
+  leaves the foreground. Windows' own processes (e.g. `dwm.exe` right after start-up) do not hold it back, unless a game runs behind them.
 
   | | Display (`SetDisplayConfig`, fallback `DisplaySwitch.exe`) | Sound | Notification |
   |---|---|---|---|
