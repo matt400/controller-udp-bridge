@@ -124,7 +124,7 @@ def _read(path: str) -> Backup | None:
         return None
     try:
         t = float(meta.get("time") or os.path.getmtime(path))
-    except (TypeError, ValueError, OSError):
+    except (TypeError, ValueError, OverflowError, OSError):
         t = 0.0
     return Backup(os.path.basename(path), t, str(meta.get("commit") or ""), str(meta.get("new") or ""),
                   str(meta.get("reason") or "manual"), names)
@@ -172,5 +172,8 @@ def restore(name: str, commit: str = "") -> tuple[bool, str]:
 
 
 def describe_time(t: float) -> str:
-    """Format the backup time as "dd.mm.yyyy HH:MM" in local time, "?" when unknown."""
-    return time.strftime("%d.%m.%Y %H:%M", time.localtime(t)) if t else "?"
+    """Format the backup time as "dd.mm.yyyy HH:MM" in local time, "?" when unknown or no date at all (a damaged meta.json)."""
+    try:
+        return time.strftime("%d.%m.%Y %H:%M", time.localtime(t)) if t else "?"
+    except (ValueError, OverflowError, OSError):
+        return "?"

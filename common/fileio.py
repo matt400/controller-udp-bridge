@@ -48,9 +48,9 @@ def _fits_default(key: str, value: Any, default: Any) -> bool:
             return False
         try:
             number = (int(value) if isinstance(default, int) else float(value)) if isinstance(value, str) else float(value)
+            return math.isfinite(number)            # inside the try: a whole number too big for a float raises here
         except (ValueError, OverflowError):
             return False
-        return math.isfinite(number)
     if isinstance(default, str):
         return isinstance(value, str) or (key == KEY_SETTING and isinstance(value, int | float) and not isinstance(value, bool))
     if isinstance(default, list):

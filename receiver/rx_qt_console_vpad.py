@@ -62,6 +62,7 @@ class VpadTab(TabBase):
         self.vpad_deps.clicked.connect(self._deps_install)
         self._deps_msg = ""
         self._deps_busy = False
+        self._hm_busy = False
         self._audio_gen = 0         # the newest audio listing; an older one that finishes late is dropped
         self._audio_err = False     # the status line shows the audio listing error (only that one is cleared by a later listing)
         self.outputs_listed.connect(self._outputs_ready)
@@ -145,13 +146,17 @@ class VpadTab(TabBase):
         Looks for .NET 10 again too (installed by the user meanwhile): when it is there, the pads without a virtual pad retry.
         """
         def run() -> None:
-            if rx_hm.need_dotnet() and rx_hm.recheck_dotnet():
-                self._net_msg = _("✓ .NET 10 zainstalowany - wirtualne pady powstają teraz")
-                rx_vpad.retry_failed()
-            rx_hm_update.refresh()
+            try:
+                if rx_hm.need_dotnet() and rx_hm.recheck_dotnet():
+                    self._net_msg = _("✓ .NET 10 zainstalowany - wirtualne pady powstają teraz")
+                    rx_vpad.retry_failed()
+                rx_hm_update.refresh()
+            finally:
+                self._hm_busy = False
+        self._hm_busy = True                    # the timer goes on until the thread is done, also before the download itself starts
         threading.Thread(target=run, name="hidmaestro check", daemon=True).start()
         self._hm_timer.start()
-        self._vpad_state(busy=True)
+        self._vpad_state()
 
     def _deps_install(self) -> None:
         """Install the locked dependencies (pythonnet is missing for this Python) in the background, then let the pads retry.
@@ -192,7 +197,7 @@ class VpadTab(TabBase):
         self.vpad_limits.setText(text)
         self.vpad_limits.setVisible(bool(text))
 
-    def _vpad_state(self, busy: bool = False) -> None:
+    def _vpad_state(self) -> None:
         """What works now: the kind of plugged pads.
 
         The HIDMaestro version (downloaded / newest / downloading / error), the reason for working without HIDMaestro, the
@@ -204,7 +209,7 @@ class VpadTab(TabBase):
         used = sorted({rx_vpad.LABELS[k] for k in rx_vpad.kinds if k})
         lines = [_("Teraz: {kinds}").format(kinds=", ".join(used)) if used else _("Teraz: żaden wirtualny pad nie jest podłączony")]
         st = rx_hm_update.refresh_status() if not rx_hm_update.status.busy else rx_hm_update.status
-        busy = busy or st.busy
+        busy = self._hm_busy or st.busy
         lines += self._hm_download_lines(st, busy)
         if bad := rx_hm_update.bad_versions():
             lines.append(_("Wersje HIDMaestro, które nie zadziałały: {v}").format(v=", ".join(sorted(bad))))

@@ -154,6 +154,7 @@ def record_interpreter(path: str = INTERPRETER_FILE) -> bool:
 LOG_ROTATE_BYTES: Final = 1_000_000   # a log larger than this is moved to <log>.1 (at startup and while running)
 WINDOWLESS_LOG: Final = "receiver.log"  # log_file when none is set and there is no console (pythonw: the autostart)
 MAX_PADS: Final = 8
+PORT_MAX: Final = 65535          # the highest UDP port
 MIN_PS_HOLD_S: Final = 0.3            # a shorter PS hold would fire by accident
 RGB_LEN: Final = 3
 COLOR_MAX: Final = 255
@@ -381,11 +382,20 @@ def use_saved_slots(count: int) -> None:
         _apply_slots(C.cfg)
 
 
+def _port(cfg: dict[str, Any], key: str) -> int:
+    """Return a UDP port setting; one outside 1-65535 = the default (bind() raises OverflowError for it, not an OSError)."""
+    port = int(cfg[key])
+    if not 1 <= port <= PORT_MAX:
+        print(f"WARNING: {key} = {port} is not a port (1-{PORT_MAX}) - using the default {DEFAULTS[key]!r}")
+        return int(DEFAULTS[key])
+    return port
+
+
 def _apply_network(cfg: dict[str, Any]) -> None:
     """Fill C with the network, DSU and report-rate settings."""
-    C.IN_PORT = int(cfg["in_port"])
+    C.IN_PORT = _port(cfg, "in_port")
     C.IN_BIND = str(cfg["in_bind"] or "0.0.0.0")
-    C.DSU_PORT = int(cfg["dsu_port"])
+    C.DSU_PORT = _port(cfg, "dsu_port")
     C.DSU_BIND = str(cfg["dsu_bind"] or DEFAULT_DSU_BIND)
     C.DSU_MAX_CLIENTS = max(1, int(cfg["dsu_max_clients"]))
     C.DSU_ALLOW = frozenset(str(a) for a in cfg["dsu_allow"])
@@ -398,7 +408,7 @@ def _apply_network(cfg: dict[str, Any]) -> None:
 
 def _signs(cfg: dict[str, Any], key: str) -> tuple[float, ...]:
     """Return the x, y, z factors of a sensor axis setting; a list of another length (the DSU code unpacks three) = the default."""
-    signs = tuple(cfg[key])
+    signs = tuple(float(v) for v in cfg[key])         # load_config also accepts numbers written as text
     if len(signs) != len(DEFAULTS[key]):
         print(f"WARNING: {key} = {list(signs)!r} needs {len(DEFAULTS[key])} values - using the default {DEFAULTS[key]!r}")
         return tuple(DEFAULTS[key])
@@ -465,7 +475,7 @@ def _apply_shortcuts(cfg: dict[str, Any]) -> None:
     C.UPDATE_CHANNEL = cfg["update_channel"]
     C.CONFIRM = bool(cfg["confirm"])
     C.LOW_BATT_NOTIFY = bool(cfg["low_batt_notify"])
-    C.IDLE_RGB = tuple(max(0, min(COLOR_MAX, int(v))) for v in ([*list(cfg["idle_lightbar"]), 0, 0, 0])[:RGB_LEN])
+    C.IDLE_RGB = tuple(max(0, min(COLOR_MAX, int(float(v)))) for v in ([*list(cfg["idle_lightbar"]), 0, 0, 0])[:RGB_LEN])
     C.GAME_PROFILES = bool(cfg["game_profiles"])
     C.GAME_IGNORE = {str(x).lower() for x in cfg["game_ignore"]}
 

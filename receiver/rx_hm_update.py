@@ -233,7 +233,8 @@ def mark_bad(path: str, why: str) -> str | None:
     install, say) is still better than none.
 
     Returns:
-        The tag marked bad, or None (the DLL is not from the downloaded versions, or there is nothing to fall back to).
+        The tag marked bad, or None (the DLL is not from the downloaded versions, there is nothing to fall back to, or the mark
+        could not be saved).
     """
     folder = os.path.normcase(os.path.dirname(os.path.abspath(path)))
     mine = next((t for t, p in usable() if os.path.normcase(os.path.abspath(p)) == folder), None)
@@ -242,7 +243,11 @@ def mark_bad(path: str, why: str) -> str | None:
     with _lock_state:
         bad = bad_versions()
         bad[mine] = why[:200]
-        write_json(_state_path(), {"bad": bad}, indent=2)
+        try:
+            write_json(_state_path(), {"bad": bad}, indent=2)
+        except OSError as e:            # not recorded = the older version would not load after a restart either
+            print(f"HIDMaestro {mine}: cannot mark it as not working in {_state_path()}: {e}")
+            return None
     return mine
 
 

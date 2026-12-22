@@ -60,7 +60,7 @@ unsafe_parent() {
 
 if live; then
 	if [ "$(id -u)" -ne 0 ]; then
-		echo "Run as root: doas $0 $*" >&2
+		echo "Run as root: doas $0 with the same arguments" >&2
 		exit 1
 	fi
 	if [ ! -d /run/systemd/system ]; then
@@ -281,6 +281,6 @@ if live; then
 fi
 RUN_AS=root
 [ $USER_MODE -eq 1 ] && RUN_AS="the user $SVC_USER"
-echo "Service $NAME (systemd) runs as $RUN_AS: $DIR/sender_controller.py $*"
+echo "Service $NAME (systemd) runs as $RUN_AS: $DIR/sender_controller.py $ARGS"     # not $*: it holds the key from --key
 echo "Log: journalctl -u $NAME -f (a rolled-back update: journalctl -u $NAME-rollback)"
 echo "Disable any previous sender autostart - two senders at once fight over the pads."

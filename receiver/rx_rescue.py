@@ -95,7 +95,10 @@ def roll_back(root: str, reason: str) -> bool:
         if head != new:                 # someone moved the repository on by hand: not overruled
             print(f"Update: not rolled back: HEAD is {head[:7]}, not the update {new[:7]}")
             return False
-        r = _git(git, root, "reset", "--hard", "--quiet", prev)
+        # --keep leaves the user's own changes in files the update did not touch; --hard only when one of its files was changed
+        r = _git(git, root, "reset", "--keep", "--quiet", prev)
+        if r.returncode:
+            r = _git(git, root, "reset", "--hard", "--quiet", prev)
         if r.returncode:
             print(f"Update: cannot roll back: {(r.stderr or r.stdout).strip()}")
             return False

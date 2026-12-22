@@ -739,6 +739,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         # a socket address / port, a window start option or the slot count
         restart_changed = self._restart_changed(new.general) or self._slots_changed(new.vpad)
         rx_settings.apply(new)
+        self.sender_cfg.send_dropped()
         owner = self.owner()
         if hasattr(owner, "set_screen_choice"):
             # both setters re-place the window and raise it, so call them only for what actually changed

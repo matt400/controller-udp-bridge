@@ -107,6 +107,7 @@ SPEAKER_BUFFER_MIN_MS, SPEAKER_BUFFER_MAX_MS = 20, 200    # at least two 10 ms f
 HAPTICS_BUFFER_MIN_MS, HAPTICS_BUFFER_MAX_MS = 10, 200     # one chunk is 10.7 ms; a longer buffer than 200 ms is no longer "feel"
 RT_PRIORITY_MAX: Final = 99             # the highest SCHED_FIFO priority
 PORT_MAX: Final = 65535                 # the highest UDP port
+MAX_PADS_LIMIT: Final = int(cfgspec.SPECS[cfgspec.BY_KEY["max_pads"]].hi)     # the receiver has no more slots than this
 SECONDS_PER_MINUTE: Final = 60
 MS_PER_S: Final = 1000.0
 
@@ -228,6 +229,9 @@ def _apply_network(cfg: dict[str, Any]) -> None:
         print(f"Cannot resolve host {C.HOST!r}: {e} - trying again in the background (check host if this does not go away)")
     C.PORT = _in_range("port", cfg["port"], 1, PORT_MAX)
     C.MAX_PADS = _in_range("max_pads", cfg["max_pads"], 1)
+    if C.MAX_PADS > MAX_PADS_LIMIT:
+        print(f"WARNING: max_pads = {C.MAX_PADS} is more than the receiver has slots for - using {MAX_PADS_LIMIT}")
+        C.MAX_PADS = MAX_PADS_LIMIT
     C.KEY = str(cfg["key"]).encode() if cfg["key"] else b""
     C.KEY_FIXED = bool(C.KEY)           # a key from the configuration / --key / PADKEY: pairing does not replace it
     if C.KEY_FIXED and proto.key_is_weak(C.KEY):
@@ -350,7 +354,7 @@ def refresh() -> None:
     _apply_pad_tuning(cfg)
     _apply_touch(cfg)
     _apply_runtime(cfg)
-    C.MAX_PADS = max(1, int(cfg["max_pads"]))
+    C.MAX_PADS = clamp(int(cfg["max_pads"]), 1, MAX_PADS_LIMIT)
 
 
 def init(argv: Sequence[str] | None = None) -> SimpleNamespace:
@@ -366,7 +370,7 @@ def init(argv: Sequence[str] | None = None) -> SimpleNamespace:
         The configuration object (the same C every module imports).
 
     Raises:
-        SystemExit: The host is missing or cannot be resolved.
+        SystemExit: The host is missing, a number is out of range or the configuration file cannot be read.
     """
     cfg = _merge_settings(_parse_args(argv))
     BASE.clear()

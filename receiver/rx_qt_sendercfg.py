@@ -251,12 +251,13 @@ class SenderCfgPanel:
     def __init__(self) -> None:
         """Build the rows; nothing is loaded yet."""
         self.pending: dict[str, cfgspec.Value] = {}
+        self.dropped: set[str] = set()              # settings to give back to sender.toml on Save (the sender holds another value)
         self.rows = {name: _Row(name, info, self) for name, info in infos().items()}
         self.status = label("", wrap=True)
         self.refresh_btn = button(_("Odczytaj z nadajnika"), small=True)
         self.refresh_btn.clicked.connect(self._reread)
         self.reset_all_btn = button(_("Wszystko z pliku konfiguracji"), small=True)
-        self.reset_all_btn.clicked.connect(self.reset)
+        self.reset_all_btn.clicked.connect(lambda: self.reset())
         self._gen = -1
         self.timer = QTimer()
         self.timer.setInterval(REFRESH_MS)
@@ -279,6 +280,7 @@ class SenderCfgPanel:
     def load(self, cfg: rx_settings.SenderConfig) -> None:
         """Fill the tab from the stored choices."""
         self.pending = dict(cfg.values)
+        self.dropped.clear()
         self._gen = -1
         self.refresh()
         self.timer.start()
@@ -296,15 +298,30 @@ class SenderCfgPanel:
         """The user set a control: keep it, or drop the entry when it equals the sender.toml value."""
         row = S.sender_cfg.get(name)
         if row is not None and row.base == value:
-            self.pending.pop(name, None)
+            self._drop(name)
         else:
             self.pending[name] = value
+            self.dropped.discard(name)
         self._badge(name)
+
+    def _drop(self, name: str) -> None:
+        """Forget the choice; a value the sender still holds (also one set from another computer) is reset on Save."""
+        self.pending.pop(name, None)
+        row = S.sender_cfg.get(name)
+        if row is not None and row.remote:
+            self.dropped.add(name)
+
+    def send_dropped(self) -> None:
+        """Save: ask the sender to go back to sender.toml (rx_sender_cfg.sync resets only what this computer had set)."""
+        for name in sorted(self.dropped):
+            rx_sender_cfg.reset(name)
+        self.dropped.clear()
 
     def reset(self, name: str | None = None) -> None:
         """Drop the choice for one setting (``None``: all) - the control shows the sender.toml value again."""
-        for n in ([name] if name else list(self.pending)):
-            self.pending.pop(n, None)
+        everything = [n for n in self.rows if n in self.pending or ((row := S.sender_cfg.get(n)) is not None and row.remote)]
+        for n in [name] if name else everything:
+            self._drop(n)
             self._show_current(n)
             self._badge(n)
 
@@ -316,12 +333,14 @@ class SenderCfgPanel:
         self.refresh()
 
     def _show_current(self, name: str) -> None:
-        """Show the value in force: the user's choice, else what the sender reports, else the built-in default."""
+        """Show the user's choice (a dropped one = the sender.toml value), else what the sender reports, else the built-in default."""
         row = S.sender_cfg.get(name)
         if name in self.pending:
             value = self.pending[name]
+        elif row is None:
+            value = self.rows[name].info.default
         else:
-            value = row.value if row is not None else self.rows[name].info.default
+            value = row.base if name in self.dropped else row.value
         self.rows[name].show(value)
 
     def _badge(self, name: str) -> None:
@@ -340,8 +359,10 @@ class SenderCfgPanel:
                 parts.append(_("zadziała po ponownym połączeniu pada"))
             else:
                 parts.append(_("zadziała od razu"))
+        elif name in self.dropped:
+            parts.append(_("zmienione tutaj - zapisz, żeby wysłać"))
         r.badge.setText(" · ".join(parts))
-        r.reset.setVisible(name in self.pending or (row is not None and row.remote))
+        r.reset.setVisible(name in self.pending or (row is not None and row.remote and name not in self.dropped))
 
     def _text(self, name: str, value: cfgspec.Value) -> str:
         """A value for people: the name of a choice, yes / no for a switch, the number with its unit."""

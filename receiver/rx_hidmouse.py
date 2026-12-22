@@ -175,11 +175,17 @@ def create(backend: Any) -> Device:
     return Device(*rx_hm.create_mouse(backend, INDEX, VID, PID, KEY))
 
 
-def _release_sendinput() -> None:
-    """Let go of the buttons SendInput holds before the device takes over (its reports start with no button down)."""
-    global _buttons
+def _take_over(d: Device) -> None:
+    """Make `d` the mouse and let go of the buttons SendInput holds (the device's reports start with no button down).
+
+    Under one lock with send(): a press between the release and the switch would go out through SendInput and its release
+    through the device, so Windows would keep the button down.
+    """
+    global device, _buttons
     with _lock:
         held, _buttons = _buttons, 0
+        queue.clear()
+        device = d
     if held & LEFT:
         W.send_mouse(LUP)
     if held & RIGHT:
@@ -192,7 +198,7 @@ def sync() -> None:
     A failure is tried again like a virtual pad's (rx_vpad.attempt): on a pad's next connection, after retry_failed() or with
     another DLL - not on every round, so the log gets one warning per attempt.
     """
-    global device, error, _failed_at
+    global error, _failed_at
     if device is not None or not any(S.alive) or (error and _failed_at == rx_vpad.attempt()):
         return
     backend = rx_vpad.hm_backend()
@@ -204,10 +210,8 @@ def sync() -> None:
         error, _failed_at = rx_hm.describe_error(e), rx_vpad.attempt()
         ev.warn(_("Mysz ze sterownika niedostępna - kursor przez SendInput (nie działa m.in. na oknie UAC): {why}").format(why=error))
         return
-    _release_sendinput()
-    queue.clear()
     error, _failed_at = "", None
-    device = d
+    _take_over(d)
     print("Mouse -> HIDMaestro HID mouse")
 
 

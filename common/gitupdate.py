@@ -276,8 +276,12 @@ def verify_args(signers: str, keygen: str) -> tuple[str, ...]:
 
 
 def latest_release(root: str, git_exe: str | None = None) -> str:
-    """Return the newest release tag (``v*`` by version order) in the repository, or "" when there is none."""
-    out = git(root, "tag", "--list", RELEASE_GLOB, "--sort=-v:refname", git_exe=git_exe).stdout.split()
+    """Return the newest release tag (``v*`` by version order) in the repository, or "" when there is none.
+
+    versionsort.suffix puts a pre-release before its release: by default git sorts v1.0-rc1 after v1.0, so everyone would
+    stay on the last release candidate.
+    """
+    out = git(root, "-c", "versionsort.suffix=-", "tag", "--list", RELEASE_GLOB, "--sort=-v:refname", git_exe=git_exe).stdout.split()
     return next((t for t in out if _RELEASE_RE.fullmatch(t)), "")
 
 
@@ -293,7 +297,9 @@ def verify_release(root: str, tag: str, git_exe: str | None = None, signers: str
     r = git(root, *verify_args(signers, keygen), "verify-tag", f"refs/tags/{tag}", git_exe=git_exe)
     if r.returncode:
         return f"release {tag} has no valid signature from common/allowed_signers ({git_error(r.stderr or r.stdout) or 'unsigned'})"
-    return ""
+    # git checks the signed content, not the name of the ref: any other signed tag pushed again as v99 would pass as a release
+    signed = git(root, "for-each-ref", "--format=%(tag)", f"refs/tags/{tag}", git_exe=git_exe).stdout.strip()
+    return "" if signed == tag else f"release {tag} is the signed tag {signed!r} under another name"
 
 
 def git_update(root: str, channel: str = CHANNEL_STABLE, git_exe: str | None = None, env: dict[str, str] | None = None,
@@ -403,6 +409,16 @@ def note_boot(root: str) -> dict[str, Any]:
     return st
 
 
+def _reset_to(root: str, commit: str, git_exe: str | None) -> subprocess.CompletedProcess[str]:
+    """Move the repository back to ``commit``, keeping the user's own changes in files the update did not touch.
+
+    Such changes do not stop an update (a fast-forward leaves them alone), so undoing it must not erase them either. Only when
+    a file of the update itself was changed since is everything reset: a working program matters more then.
+    """
+    kept = git(root, "reset", "--keep", "--quiet", commit, git_exe=git_exe)
+    return kept if not kept.returncode else git(root, "reset", "--hard", "--quiet", commit, git_exe=git_exe)
+
+
 def rollback(root: str, reason: str, git_exe: str | None = None) -> str:
     """Reset the repository to the commit before the update on probation; return "" on success, else why not.
 
@@ -420,7 +436,7 @@ def rollback(root: str, reason: str, git_exe: str | None = None) -> str:
         if head != new:
             clear_update_state(root)
             return f"HEAD is {head[:COMMIT_ABBREV_LEN]}, not the update {new[:COMMIT_ABBREV_LEN]} - left as it is"
-        r = git(root, "reset", "--hard", "--quiet", prev, git_exe=git_exe)
+        r = _reset_to(root, prev, git_exe)
         if r.returncode:
             return git_error(r.stderr or r.stdout) or "git reset failed"
         _write_state(root, {"state": ROLLED_BACK, "previous": prev, "failed": new, "reason": reason, "time": int(time.time())})

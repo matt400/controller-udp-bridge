@@ -5,6 +5,7 @@ No state: ``sender_bt.Bluetooth`` drives the operations and uses these helpers (
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Awaitable, Callable, Iterable
 from subprocess import DEVNULL, PIPE
@@ -47,7 +48,8 @@ async def run_cmd(argv: Iterable[str], timeout: float) -> tuple[int, str, str]:
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)
     except TimeoutError:
-        proc.kill()
+        with contextlib.suppress(ProcessLookupError):       # it may have ended just now
+            proc.kill()
         await proc.wait()              # without this a zombie process is left behind
         return -1, "", "timed out"
     code = proc.returncode           # set once communicate() has returned
