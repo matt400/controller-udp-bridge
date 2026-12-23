@@ -29,6 +29,7 @@ import contextlib
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from xml.sax.saxutils import escape, unescape
 from typing import Final
@@ -344,20 +345,39 @@ def ensure_admin_task(exe: str, args: str) -> bool:
         return False
 
 
+def _starts_this_receiver(xml: str, args: str) -> bool:
+    """Whether the task would start the receiver like this start (its arguments: ``args``); the reason is printed if not.
+
+    A task whose script or Python is gone (the folder moved, Python upgraded) still "runs" for schtasks, but nothing
+    starts. A path of this start with non-ASCII characters may come back garbled from schtasks, so then a missing file
+    proves nothing.
+    """
+    own = task_action(xml)
+    if own is None:
+        gone = args.isascii()
+    elif own[1] != args:
+        print("Admin start task has other arguments than this start - asking through UAC instead")
+        return False
+    else:
+        gone = sys.executable.isascii() and not os.path.isfile(own[0])
+    if gone:
+        print("Admin start task points to files that are gone - asking through UAC instead")
+    return not gone
+
+
 def run_admin_task(args: str | None = None) -> bool:
     """Start the receiver as administrator without UAC: an existing ADMIN_NAME task with the highest privileges -> schtasks /run.
 
     True when it started. No task / ordinary privileges in the task -> False (then the UAC prompt). args: the
     arguments of this start (rx_config.autostart_command) - a task with different ones -> False: the task would run the
-    receiver with its own, and the --config / --pads of this start would be lost silently.
+    receiver with its own, and the --config / --pads of this start would be lost silently. The same for a task whose files
+    are gone (_starts_this_receiver).
     """
     try:
         r = _schtasks("/query", "/tn", ADMIN_NAME, "/xml")
         if r.returncode != 0 or HIGHEST not in r.stdout:
             return False
-        own = task_action(r.stdout) if args is not None else None
-        if own is not None and own[1] != args:
-            print("Admin start task has other arguments than this start - asking through UAC instead")
+        if args is not None and not _starts_this_receiver(r.stdout, args):
             return False
         return _schtasks("/run", "/tn", ADMIN_NAME).returncode == 0
     except _TASK_ERRORS as e:

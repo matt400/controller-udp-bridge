@@ -375,11 +375,20 @@ def _write_state(root: str, state: dict[str, Any]) -> None:
 
 
 def clear_update_state(root: str) -> None:
-    """Remove the note (the new code is healthy, or a rollback note was reported)."""
+    """Remove the note (the new code is healthy, or a rollback note was reported).
+
+    A note that cannot be removed (a read-only .git, on Windows a file another program holds open) is emptied instead: a
+    probation note left behind would undo a healthy version at the next start. Never raises.
+    """
     try:
         os.remove(os.path.join(root, UPDATE_STATE))
     except FileNotFoundError:
         pass
+    except OSError as e:
+        try:
+            _write_state(root, {})
+        except OSError:
+            print(f"Update: cannot remove {UPDATE_STATE}: {e}")
 
 
 def begin_probation(root: str, old: str, new: str, git_exe: str = "") -> None:
@@ -432,7 +441,10 @@ def rollback(root: str, reason: str, git_exe: str | None = None) -> str:
     if not (_FULL_HASH_RE.fullmatch(prev) and _FULL_HASH_RE.fullmatch(new)):
         return "the probation note has no valid commit"
     try:
-        head = git(root, "rev-parse", "HEAD", git_exe=git_exe).stdout.strip()
+        r = git(root, "rev-parse", "HEAD", git_exe=git_exe)
+        head = r.stdout.strip()
+        if r.returncode or not head:          # git itself failed: this says nothing about HEAD, so the note stays
+            return git_error(r.stderr or r.stdout) or "git rev-parse failed"
         if head != new:
             clear_update_state(root)
             return f"HEAD is {head[:COMMIT_ABBREV_LEN]}, not the update {new[:COMMIT_ABBREV_LEN]} - left as it is"

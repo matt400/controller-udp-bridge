@@ -307,6 +307,8 @@ def send(op: int, arg: int = 0, mac: str = "") -> bool:
     if op in OPS:                      # the operation is in progress at once (scan and keepalive do not block the buttons)
         pending = (op, mac_text(raw), time.monotonic())
         _logged = None                 # the same operation a second time also reaches the log
+    elif op == BT_SCAN_START and _logged is not None and _logged[0] == op:
+        _logged = None                 # so does a second failed scan
     # the same packet (the same number) now and twice later - like the pad commands (rx_net.send_repeat): three copies
     # sent at once vanish together in one loss burst, and with a number each they would be separate commands for the sender
     rx_net.send_repeat(rx_net.codec.pack(T_BTCMD, 255, op, arg, raw), 3)

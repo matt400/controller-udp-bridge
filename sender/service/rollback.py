@@ -86,7 +86,10 @@ def roll_back(repo: str) -> str:
         return "nothing to roll back (no update on probation)"
     if not (isinstance(prev, str) and isinstance(new, str) and FULL_HASH.fullmatch(prev) and FULL_HASH.fullmatch(new)):
         return "the probation note has no valid commit - left as it is"
-    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    r = _git(repo, "rev-parse", "HEAD")
+    head = r.stdout.strip()
+    if r.returncode or not head:            # git itself failed: this says nothing about HEAD, so the note stays
+        raise RuntimeError(f"git rev-parse failed: {(r.stderr or r.stdout).strip()}")
     if head != new:
         os.remove(path)
         return f"HEAD is {head[:7]}, not the update {new[:7]} - left as it is"

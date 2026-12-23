@@ -307,9 +307,10 @@ def load_mode(path: str, default: tuple[int, str]) -> tuple[int, str]:
     except (OSError, ValueError) as e:
         print(f"Bluetooth adapter: {path} ignored ({e!r})")
         return default
-    if raw.get("mode") not in MODES:
+    name, key = raw.get("mode"), raw.get("device", "")
+    if not isinstance(name, str) or name not in MODES:      # a list / object is not hashable: checked first
         return default
-    mode, key = MODES[raw["mode"]], raw.get("device", "")
+    mode = MODES[name]
     return (mode, key) if mode != BTA_PICK or (isinstance(key, str) and key) else default
 
 

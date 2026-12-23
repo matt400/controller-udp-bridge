@@ -67,7 +67,6 @@ EN: Final[dict[str, str]] = {
     "Krótka wibracja i mignięcie lightbara.": "A short rumble and a lightbar blink.",
     "Na pewno? Naciśnij ✕ jeszcze raz": "Sure? Press ✕ again",
     "Naciśnij przycisk, który ma zastąpić {x}": "Press the button that should replace {x}",
-    "Nadajnik nie odpowiada (Bluetooth niedostępny)": "The sender does not answer (Bluetooth unavailable)",
     "Opóźnienie sieci (ping)": "Network latency (ping)",
     "PC (mysz)": "PC (mouse)",
     "Pad  ›  Przyciski": "Pad  ›  Buttons",
@@ -82,7 +81,6 @@ EN: Final[dict[str, str]] = {
     "Bez myszy touchpada: wirtualny pad jak fizyczny w bieżącym profilu":
         "Touchpad mouse off: virtual pad like the physical one in the current profile",
     "jak fizyczny pad": "like the physical pad",
-    "Jak pad": "Like the pad",
     "Gra widzi pada jako: {kind}": "The game sees the pad as: {kind}",
     "Typ pada: {kind}": "Pad type: {kind}",
     "Za jaki pad gra uważa ten profil: taki jak trzymany, PlayStation (DualSense) albo Xbox 360. "
@@ -93,11 +91,8 @@ EN: Final[dict[str, str]] = {
     "Zapisuje się od razu. Skrót: PS + ↑ / ↓.":
         "For this profile: the pad you hold, PlayStation or Xbox 360 (games that do not know PlayStation). "
         "Saved at once. Shortcut: PS + ↑ / ↓.",
-    "Pakiety do PC: {v} / s": "Packets to the PC: {v} / s",
-    "Pakiety stanu: {n:.0f} / s": "State packets: {n:.0f} / s",
     "Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.":
         "Downloads the new version from GitHub for the receiver and the sender; both restart.",
-    "Połączeń od startu: {n}": "Connections since start: {n}",
     "Profil: {p}": "Profile: {p}",
     "Przełącz na układ Console (duże elementy, sterowanie padem)": "Switch to the Console layout (big elements, pad control)",
     "Przełącza okno na układ myszy. Skrót: PS + Options przez 1,5 s.":
@@ -105,7 +100,6 @@ EN: Final[dict[str, str]] = {
     "Przy włączeniu trybu konsoli": "When the console mode switches on",
     "Przyciski": "Buttons",
     "Przypisz naciśnięciem": "Bind by pressing",
-    "Raport pada: {v} Hz": "Pad report rate: {v} Hz",
     "Resetuj": "Reset",
     "Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).":
         "A scan takes the radio from connected pads for a while (latency spikes).",
@@ -154,7 +148,6 @@ EN: Final[dict[str, str]] = {
     "OD": "FROM",
     "DO": "TO",
     "Wszystkie pady": "All pads",
-    "Wybierz": "Select",
     "Wyłącz pad": "Turn the pad off",
     "Zakładka": "Tab",
     "Zatrzymuje receiver; wirtualne pady znikają.": "Stops the receiver; the virtual pads disappear.",
@@ -312,8 +305,8 @@ EN: Final[dict[str, str]] = {
         "The sender has a key in its configuration (sender.toml / --key / PADKEY) - pairing does not replace it. Remove it "
         "there, or enter the same key in the receiver.",
     "Nadajnik nie mógł zapisać klucza (pair_file) - sprawdź jego log.": "The sender could not save the key (pair_file) - check its log.",
-    "Parowanie przerwane w nadajniku (zaczęte ponownie albo z innego okna).":
-        "Pairing stopped on the sender (started again, or from another window).",
+    "Parowanie przerwane w nadajniku (pad się rozłączył, zaczęto ponownie albo z innego okna).":
+        "Pairing stopped on the sender (the pad disconnected, started again, or from another window).",
     "Parowanie jest wyłączone w nadajniku (pair_file = \"\" w sender.toml).":
         "Pairing is switched off on the sender (pair_file = \"\" in sender.toml).",
     "Parowanie nie powiodło się.": "Pairing failed.",
@@ -408,19 +401,13 @@ EN: Final[dict[str, str]] = {
     "Wyłączyć?": "Turn off?",
     "Rozłącza pada przez Bluetooth - pad się wyłącza": "Disconnects the pad over Bluetooth - it switches off",
     "Test wibracji": "Test rumble",
-    "+ Profil dla gry": "+ Profile for a game",
     "Dziennik": "Log",
     "Brak zdarzeń": "No events",
     "wpisy: {n}": "entries: {n}",
     "Ukryte przez filtr: {n}": "Hidden by the filter: {n}",
     "System": "System",
     "Edytor profilu": "Profile editor",
-    "Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły.": "Click to choose a pad. Click the chosen pad for its details.",
-    "Otwiera edytor profilu: wibracje, gyro, dostępność i lista zmian": (
-        "Opens the profile editor: rumble, gyro, accessibility and the list of changes"
-    ),
     "Skróty": "Shortcuts",
-    "Szczegóły pada": "Pad details",
     "Zamknij panel": "Close panel",
     "brak sygnału": "no signal",
     "Krótka wibracja i mignięcie lightbara - sprawdza, czy wibracja dochodzi do pada":
@@ -563,7 +550,6 @@ EN: Final[dict[str, str]] = {
     "pad master": "master pad",
     "zwykły pad": "ordinary pad",
     "ładuje się": "charging",
-    "Taki jak pad": "Like the pad",
     "Fizyczny": "Physical",
     "PS": "PS",
     "Xbox": "Xbox",
@@ -611,7 +597,6 @@ EN: Final[dict[str, str]] = {
     "Nowy profil dla gry": "New profile for a game",
     "Usuń": "Delete",
     "Kasuje ten profil gry (drugie kliknięcie potwierdza)": "Deletes this game profile (a second click confirms)",
-    "Profil: {name}": "Profile: {name}",
     "Edytuj profil": "Edit profile",
     "Usunąć?": "Sure?",
     "Nazwa programu jak w Menedżerze zadań → Szczegóły": "Program name as shown in Task Manager → Details",
@@ -693,7 +678,6 @@ EN: Final[dict[str, str]] = {
     "wyłączona": "disabled",
     "odwróć X": "invert X",
     "odwróć Y": "invert Y",
-    "środek": "centered",
     "zawsze": "always",
     "przytrzymaj {b}": "hold {b}",
     "prawa gałka": "right stick",
@@ -935,6 +919,8 @@ EN: Final[dict[str, str]] = {
     "Nadajnik: wersja {s}": "Sender: version {s}",
     "Nadajnik nie podaje wersji (starsza wersja albo nie klon git)":
         "The sender does not report its version (older version or not a git clone)",
+    "nadajnik bez klucza - nie przyjmuje polecenia aktualizacji, sparuj go (Ustawienia → Bezpieczeństwo)":
+        "the sender has no key - it does not accept the update command, pair it (Settings → Security)",
     "nadajnik niepołączony - zaktualizuje się następnym razem": "sender not connected - it will be updated next time",
     "nadajnik w starej wersji - zaktualizuj go raz ręcznie (git pull na urządzeniu nadajnika)":
         "the sender is too old - update it once by hand (git pull on the sender device)",
@@ -1097,7 +1083,6 @@ EN: Final[dict[str, str]] = {
     "Wszystkie wpisy": "All entries",
     "Ostrzeżenia i błędy": "Warnings and errors",
     "Tylko błędy": "Errors only",
-    "Które wpisy pokazywać": "Which entries to show",
     " linii": " lines",
     "Limit linii w panelu (starsze znikają)": "Line limit in the panel (older lines disappear)",
     "Kopiuj": "Copy",
@@ -1304,7 +1289,6 @@ EN: Final[dict[str, str]] = {
         "The cursor stands - touch the touchpad, the fingers and the click show on the pad drawing. To finish: the PS "
         "button on the pad, {s} s without a touch, or this button (with a mouse).",
     "BLOKADA": "OUTPUT LOCK",
-    "RUCH": "MOTION",
     "Ruch pada": "Pad motion",
     "Akcelerometr": "Accelerometer",
     "Dryf gałek": "Stick drift",
@@ -1592,7 +1576,6 @@ EN: Final[dict[str, str]] = {
     "Podgląd - funkcja jest wyłączona": "Preview - the feature is off",
     "Środek ustawiony.": "Center set.",
     "Kalibracja nie wyszła - trzymaj pada nieruchomo przez chwilę.": "Calibration failed - hold the pad still for a moment.",
-    "PADY": "PADS",
     "Zwiń kolumnę padów": "Collapse the pad column",
     "Rozwiń kolumnę padów": "Expand the pad column",
     "CELOWANIE - PODGLĄD": "AIMING - PREVIEW",
@@ -1891,6 +1874,7 @@ EN: Final[dict[str, str]] = {
         "on the sender (port in sender.toml). Address and port changes count after a receiver restart; the client limit and the list "
         "of allowed DSU addresses apply at once.",
     "Adres IPv4 w zakładce Ogólne jest nieprawidłowy ({err}).": "An IPv4 address in the General tab is not valid ({err}).",
+    "Port pada i port serwera DSU muszą być różne.": "The pad port and the DSU server port must differ.",
     "USTAWIENIA NADAJNIKA": "SENDER SETTINGS",
     "Odczytaj z nadajnika": "Read from the sender",
     "Wszystko z pliku konfiguracji": "Everything back to the config file",

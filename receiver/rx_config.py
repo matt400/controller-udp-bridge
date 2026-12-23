@@ -176,7 +176,8 @@ def autostart_command(argv: Sequence[str] | None = None) -> tuple[str, str]:
     """Return (program, arguments) for autostart.
 
     Pythonw instead of python (no console), PY_FLAGS (the task runs it as administrator: no PYTHON* variables, no user
-    site-packages), the script and the arguments without --autostart, the --config path made absolute.
+    site-packages), the script and the arguments without --autostart, the --config path made absolute (an empty one = no
+    file stays empty).
     """
     import subprocess
 
@@ -193,11 +194,12 @@ def autostart_command(argv: Sequence[str] | None = None) -> tuple[str, str]:
             i += 1
             continue
         if a.startswith("--config="):
-            extra.append("--config=" + os.path.abspath(a.split("=", 1)[1]))
+            path = a.split("=", 1)[1]
+            extra.append("--config=" + (os.path.abspath(path) if path else ""))
             i += 1
             continue
         if a == "--config" and i + 1 < len(args):
-            extra += [a, os.path.abspath(args[i + 1])]
+            extra += [a, os.path.abspath(args[i + 1]) if args[i + 1] else ""]
             i += 2
             continue
         extra.append(a)

@@ -387,8 +387,9 @@ class Editor:
         """
         sticks = sum(1 for phys, target in self._stick_targets().items() if target != phys)
         inverted = sum(1 for name in B.STICKS if (e := self.stick(name))["inv_x"] or e["inv_y"])
-        return {"part": len(self.prof["buttons"]) + sticks + inverted + len(self.prof["tuning"]) + len(self.prof["triggers"]),
-                "rumble": len(self.prof.get("feedback", {})) + (self.vpad_kind() is not None),
+        game_rumble = int("rumble" in self.prof["triggers"])        # "Wibracja z gry na spustach": on the rumble page
+        return {"part": len(self.prof["buttons"]) + sticks + inverted + len(self.prof["tuning"]) + len(self.prof["triggers"]) - game_rumble,
+                "rumble": len(self.prof.get("feedback", {})) + game_rumble + (self.vpad_kind() is not None),
                 "gyro": int(self.gyro()["mode"] != "off")}
 
     def _describe_tuning(self, name: str) -> str:

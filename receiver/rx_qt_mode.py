@@ -13,6 +13,7 @@ from PySide6.QtCore import QEasingCurve, QSettings, Qt, QVariantAnimation
 from PySide6.QtGui import QPainter, QPaintEvent, QPixmap
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
+import rx_console
 import rx_settings
 
 if TYPE_CHECKING:
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
 MODE_MS: Final = 450               # the crossfade of a layout switch; the pad's entry (PadView.APPEAR_S) takes as long
 MODES: Final = ("pc", "console")
+BEFORE_KEY: Final = "ui_mode_before"       # receiver_ui.ini: the layout to go back to when the console mode ends
 
 
 class _Fade(QWidget):
@@ -76,10 +78,29 @@ class ModeSwitch:
         self.ui_mode, self.before_console, self.listening = "pc", None, False
 
     def restore_ui_mode(self) -> None:
-        """Take the layout saved at the last exit (after the UI is built; no animation at startup)."""
+        """Take the layout saved at the last exit (after the UI is built; no animation at startup).
+
+        A layout the console mode (the TV) had only borrowed is still to be given back: when that mode ends if it goes on
+        after a restart, now if it ended without this window (the receiver or the PC was switched off meanwhile).
+        """
         saved = str(self.settings.value("ui_mode", "pc"))
+        before = str(self.settings.value(BEFORE_KEY, "") or "")
+        if before in MODES and rx_console.on_or_restoring():
+            self.before_console = before
+        elif before:
+            self._remember(None)
+            saved = before if before in MODES else saved
+            self.settings.setValue("ui_mode", saved)
         if saved == "console":
             self.set_ui_mode("console", animate=False)
+
+    def _remember(self, mode: str | None) -> None:
+        """Keep the layout to go back to after the console mode, also across a restart (None = nothing to go back to)."""
+        self.before_console = mode
+        if mode is None:
+            self.settings.remove(BEFORE_KEY)
+        else:
+            self.settings.setValue(BEFORE_KEY, mode)
 
     def set_ui_mode(self, mode: str, animate: bool = True) -> None:
         """Switch the layout ("pc" or "console"); the selection (pad, part, tab) is kept, the output lock follows."""
@@ -106,8 +127,9 @@ class ModeSwitch:
         view = rx_settings.cur.ui.console_view
         if on:
             if view != "keep" and view != self.ui_mode:
-                self.before_console = self.ui_mode
+                self._remember(self.ui_mode)
                 self.set_ui_mode(view)
         elif self.before_console is not None:
-            back, self.before_console = self.before_console, None
+            back = self.before_console
+            self._remember(None)
             self.set_ui_mode(back)

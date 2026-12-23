@@ -169,7 +169,7 @@ def _merge_settings(args: argparse.Namespace) -> dict[str, Any]:
         value = getattr(args, name)
         if value is not None:
             cfg[name] = value
-    if not cfg.get("host"):
+    if not str(cfg.get("host") or "").strip():        # " " would resolve as "" = 0.0.0.0
         raise SystemExit("No receiver host. Pass it as an argument (python sender_controller.py 192.168.1.100) "
                          "or set host in the --config file.")
     if not cfg.get("key"):

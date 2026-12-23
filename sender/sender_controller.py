@@ -188,5 +188,6 @@ if __name__ == "__main__":
     if state.restart:                  # after an update: new code in the same process (the service PID stays the same)
         print("Restarting with the updated code")
         sys.stdout.flush()
+        sender_rt.before_exec()
         # orig_argv keeps the interpreter options (service: python3 -u) - without -u the log would lag after an update (buffering)
         os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])

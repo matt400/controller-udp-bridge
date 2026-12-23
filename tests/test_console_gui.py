@@ -10,7 +10,7 @@ C.cfg["tray"] = False
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 import rx_audio, rx_console, rx_qt
 from rx_console import Console, ConsoleConfig
-from chk import ok
+from chk import ok, qwait_for
 pump = lambda ms=40: QTest.qWait(ms)
 BTN = lambda n: BIT[n]
 
@@ -78,6 +78,7 @@ ok("Test: uses the values from the window, saves nothing")
 # ---------- "Zapisz" (save): console.json + restart ----------
 S.restart = False; closed = []
 QApplication.instance().quit = lambda: closed.append(True)  # no event loop in the test
+assert qwait_for(lambda: dlg.tv.findData("Headphones (USB)") >= 0), "the outputs are listed in the background after present()"
 dlg.set_button("cross"); dlg.tv.set_data("Speakers (Realtek)"); dlg.pc.set_data("Headphones (USB)")
 assert dlg.tv_res.currentData() == "2560x1440" and dlg.tv_scale.currentData() == 200, "default TV 1440p / 200 %"
 dlg.tv_res.set_data("3840x2160"); dlg.tv_scale.set_data(150)

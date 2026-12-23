@@ -42,6 +42,7 @@ class UpdateFlow:
     _upd_pct: int                          # the percent shown (never goes back)
     _upd_seen: float                       # the time of the last stage change (the stuck guard counts from it)
     _upd_sender: bool                      # the sender answers with a result (a new enough version, online at the click)
+    _upd_skip: str = ""                       # why the sender got no command, shown with the result ("" = it got one)
     _upd_wait_t0: float                    # the start of the wait for the sender
     _upd_left: int | None                  # seconds left on the countdown shown
     _upd_commit: str                       # the sender's commit at the click: a new one after its restart = updated
@@ -66,7 +67,12 @@ class UpdateFlow:
         self._set_progress(0)
         self.note(_("Pobieranie aktualizacji…"), "")
         # a new sender answers with a result; without a key it refuses the update (proto.NO_KEY_CMDS): only the receiver updates
-        self._upd_sender = S.sender_online() and S.sender_build is not None and not keyless()
+        online = S.sender_online()
+        self._upd_sender = online and S.sender_build is not None and not keyless()
+        # why the sender gets no command ("" = it does, or it is too old to know it: rx_update.sender_text says so)
+        self._upd_skip = (_("nadajnik niepołączony - zaktualizuje się następnym razem") if not online else
+                          _("nadajnik bez klucza - nie przyjmuje polecenia aktualizacji, sparuj go (Ustawienia → Bezpieczeństwo)")
+                          if S.sender_build is not None and not self._upd_sender else "")
         self._upd_seen = time.monotonic()
         self._upd_wait_t0 = 0.0
         self._upd_left = None
@@ -75,9 +81,8 @@ class UpdateFlow:
         QTimer.singleShot(int(UPDATE_STUCK_S * 1000), lambda: self._update_stuck(run))
         self._upd_commit = S.sender_build[0] if S.sender_build else ""   # a new commit after the restart = updated
         S.sender_update_msg = ""                 # the reason from the previous attempt must not describe this one
-        if S.sender_build is not None:
+        if self._upd_sender and S.sender_build is not None:
             S.sender_build = (*S.sender_build[:2], UPD_RUNNING, time.monotonic())
-        if self._upd_sender:
             rx_net.send_cmd(255, CMD_UPDATE)
         threading.Thread(target=self._update_thread, name="update", daemon=True).start()
 
@@ -122,6 +127,7 @@ class UpdateFlow:
         ev.error(text)
         self.update_ring.stop()
         self.update_btn.disarm()
+        self.update_btn.setToolTip(plain_tip(text))        # not the label of the stage it stopped at
         self.update_btn.setEnabled(True)
         self.note(text, "bad")
 
@@ -151,10 +157,7 @@ class UpdateFlow:
             QTimer.singleShot(250, self._update_poll)
             return
         parts = [r.text]
-        if S.sender_online() or S.sender_build is not None:
-            parts.append(rx_update.sender_text(S.sender_build, S.sender_update_msg, self._upd_commit))
-        else:
-            parts.append(_("nadajnik niepołączony - zaktualizuje się następnym razem"))
+        parts.append(self._upd_skip or rx_update.sender_text(S.sender_build, S.sender_update_msg, self._upd_commit))
         text = " · ".join(parts)
         print(f"Update: {text}")
         (ev.info if r.ok else ev.error)(_("Aktualizacja: {text}").format(text=text))
