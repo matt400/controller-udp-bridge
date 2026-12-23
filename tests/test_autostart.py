@@ -129,6 +129,30 @@ qrc[0], qout[0] = 1, "<Task>" + A.HIGHEST + "</Task>"
 assert not A.run_admin_task() and runs[-1][0] == "/query", "no task"
 ok("DualSenseBridgeAdmin task: created without a trigger, run only with the highest privileges")
 
+# ---------- the admin task of a receiver that is not there any more ----------
+real_exe = sys.executable
+gone = os.path.join(TMP, "gone", "receiver_controller.py")
+def admin_task(exe, args):
+    qrc[0], qout[0] = 0, A.task_xml(exe, args, "C:\\", "PC\\Ala", elevated=True, logon=False)
+start = f'-E -s "{script}"'
+admin_task(real_exe, start)
+assert A.run_admin_task(start) and runs[-1][0] == "/run", "the same receiver: through the task"
+admin_task(real_exe, f'-E -s "{gone}"')
+assert not A.run_admin_task(start) and runs[-1][0] == "/query", "the old folder is gone: schtasks would report success and nothing would start"
+admin_task(os.path.join(TMP, "Python310", "pythonw.exe"), start)
+assert not A.run_admin_task(start) and runs[-1][0] == "/query", "the Python of the task was uninstalled: the same"
+own_start = '-E -s "C:\\Użytkownicy\\receiver_controller.py"'
+admin_task(real_exe, '-E -s "C:\\U?ytkownicy\\receiver_controller.py"')
+assert A.run_admin_task(own_start) and runs[-1][0] == "/run", "a path garbled by the console code page proves nothing: as before"
+ok("the admin task with a missing script or Python is not run (a UAC prompt instead of a start that never happens)")
+
+# ---------- --config "" (no file) stays empty ----------
+import rx_config
+for argv, want in ((["--config="], "--config="), (["--config", "", "--pads", "2"], '--config "" --pads 2')):
+    assert rx_config.autostart_command(argv)[1].endswith(want), f"{argv}: {rx_config.autostart_command(argv)[1]}"
+assert os.path.abspath("r.toml") in rx_config.autostart_command(["--config", "r.toml"])[1], "a real path is made absolute"
+ok('autostart keeps --config "" - not the current folder, which is no file to read')
+
 # ---------- code a regular user can change: no task with the highest privileges ----------
 tasks = {}
 def task_schtasks(*args):

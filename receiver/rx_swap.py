@@ -58,7 +58,7 @@ def _exchange_feedback(a: int, b: int) -> None:
     """
     import rx_feedback as F                 # rx_feedback imports route() from here - import here
     F.fb[a], F.fb[b] = F.fb[b], F.fb[a]
-    for sent in (F.fb_sent, F.trig_sent):
+    for sent in (F.fb_sent, F.trig_sent, F.leds_sent):
         sent[a] = sent[b] = None
     F.fb_event.set()
 

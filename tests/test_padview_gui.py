@@ -79,7 +79,6 @@ before = view.t
 view.tick(before + 5)
 check(view.t == before, "a hidden window does not animate")
 
-sys.exit(1 if fails else 0)
 
 # ---------- a stick has two independent arrows: movement and press ----------
 check(arrows.stick_moves({}) == {}, "sticks acting as themselves: no movement arrows")
@@ -107,10 +106,11 @@ view.grab()                                                  # the new arrows pa
 # ---------- style C: chips, fading removed arrows, the live source ----------
 view.set_profile({"buttons": {"cross": "circle"}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
 check(view._label(view.links[0]).count("→") == 1, "a chip names source and target")
-view.t = 10.0
+view.t += 100.0                                              # everything removed above has faded long ago
+view.grab()
 view.set_profile({"buttons": {}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
 check(len(view.dying) == 1, "a removed arrow fades out instead of vanishing")
-view.t = 10.0 + arrows.FADE_S + 0.1
+view.t += arrows.FADE_S + 0.1
 view.grab()
 check(not view.dying, "and is gone when the fade ends")
 view.set_profile({"buttons": {"cross": "circle"}, "sticks": {}, "tuning": {}, "gyro": {}, "triggers": {}})
@@ -118,3 +118,28 @@ view.set_live({"cross"}, (128, 128), (128, 128), 0, 0)
 check(view._link_live(view.links[0]), "a held source makes its arrow live")
 view.set_live(set(), (128, 128), (128, 128), 0, 0)
 check(not view._link_live(view.links[0]), "released: calm again")
+
+# ---------- a photo whose positions cannot be read: the drawing stays, with its own positions ----------
+import tempfile
+from pathlib import Path
+from PySide6.QtGui import QColor, QImage
+
+drawn = QImage(A.static_layer(A.DS4, 100, 70))
+real_skins = A.SKINS
+with tempfile.TemporaryDirectory() as d:
+    A.SKINS = Path(d)
+    photo = QImage(100, 70, QImage.Format.Format_ARGB32)
+    photo.fill(QColor("#ff0000"))
+    photo.save(str(A.SKINS / "ds4.png"))
+    (A.SKINS / "ds4.json").write_text("{broken", encoding="utf-8")
+    A.load_skins.cache_clear()
+    check(A.load_skins() == frozenset() and A.static_layer(A.DS4, 100, 70) == drawn, "broken positions: the drawing, not the photo")
+    (A.SKINS / "ds4.json").write_text("{}", encoding="utf-8")
+    A.load_skins.cache_clear()
+    A.load_skins()
+    check(A.static_layer(A.DS4, 100, 70) != drawn, "readable positions: the photo")
+A.SKINS = real_skins
+A.load_skins.cache_clear()
+A.static_layer.cache_clear()
+
+sys.exit(1 if fails else 0)

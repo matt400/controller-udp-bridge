@@ -156,10 +156,10 @@ S.want[0].clear()
 S.stop.set()
 S.wake[0].set()
 
-sys.exit(1 if fails else 0)
-
 # ---------- the firmware version rides in the padkind packet ----------
 feed(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6, 0x0224)
 check(S.pad_fw[0] == 0x0224, "the padkind packet's firmware reaches the state")
 feed(T_PADKIND, 0, PK_DUALSENSE, PF_MOTION, 0x054C, 0x0CE6, 0)
 check(S.pad_fw[0] == 0, "0 = the sender could not read it")
+
+sys.exit(1 if fails else 0)

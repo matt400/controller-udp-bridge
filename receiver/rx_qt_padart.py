@@ -402,7 +402,7 @@ def static_layer(kind: str, width: int, height: int) -> QImage:
     p = QPainter(img)
     p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
     p.setTransform(QTransform().scale(width / SPACE_W, height / SPACE_H))
-    if has_skin(kind):
+    if kind in load_skins():            # a photo without readable positions: the drawing, like the live parts on top of it
         p.drawImage(QRectF(0, 0, SPACE_W, SPACE_H), QImage(str(SKINS / f"{kind}.png")))
         p.end()
         return img

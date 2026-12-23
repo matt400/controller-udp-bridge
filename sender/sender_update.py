@@ -28,6 +28,7 @@ import gitupdate
 import proto
 import sender_batt
 import sender_net as net
+import sender_rt
 import sender_state as state
 from proto import BATT_UNKNOWN, T_BUILD3, T_UPDMSG, UPD_DONE, UPD_NONE, UPD_RUNNING, utf8_field
 from sender_config import C
@@ -76,7 +77,8 @@ def check_probation() -> None:
         gitupdate.clear_update_state(ROOT)
     elif kind == gitupdate.PROBATION:
         if st.get("boots", 1) > 1:
-            roll_back("the new version stopped before it was healthy")
+            if not roll_back("the new version stopped before it was healthy"):
+                _probation_t = time.monotonic()      # it runs on: once healthy the note goes, or a later start would undo it
             return
         _probation_t = time.monotonic()
         _watchdog = threading.Timer(gitupdate.PROBATION_S, _probation_expired)
@@ -120,17 +122,22 @@ def _probation_expired() -> None:
     roll_back(f"no ping loop within {gitupdate.PROBATION_S:g} s of the start")
 
 
-def roll_back(reason: str) -> None:
-    """Reset the repository to the commit before the update and run the previous version in this process (os.execv)."""
+def roll_back(reason: str) -> bool:
+    """Reset the repository to the commit before the update and run the previous version in this process (os.execv).
+
+    Returns False when it could not be undone; after a rollback it does not return (outside the tests).
+    """
     global _probation_t
     err = gitupdate.rollback(ROOT, reason)
     if err:
         print(f"Update: cannot roll back ({reason}): {err}")
-        return
+        return False
     _probation_t = None
     print(f"Update: rolled back ({reason}) - restarting with the previous version")
     sys.stdout.flush()
+    sender_rt.before_exec()
     _exec(sys.executable, [sys.executable, *sys.orig_argv[1:]])
+    return True
 
 
 def send_build() -> None:

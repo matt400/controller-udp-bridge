@@ -220,8 +220,8 @@ def setup(low_latency: bool, cpu_latency_us: int, rt_priority: int) -> None:
     A small negative nice value and (if configured) real-time scheduling are always attempted; the PM QoS request
     and the fast-core pinning only run when low_latency is enabled. The steps that worked are summarised in one log line.
     """
-    try:
-        os.nice(RUNTIME_NICE)
+    try:                      # an absolute value: a restart (os.execv) keeps the nice value, os.nice would add to it again
+        os.setpriority(os.PRIO_PROCESS, 0, min(RUNTIME_NICE, os.getpriority(os.PRIO_PROCESS, 0)))
     except OSError:
         pass                  # without privileges the priority simply stays normal
     fast_cpus()                                  # reads sysfs now, before the loop runs: a later apply() does not have to
@@ -231,6 +231,17 @@ def setup(low_latency: bool, cpu_latency_us: int, rt_priority: int) -> None:
     done = [r for r in results if r]
     if done:
         print("Low latency: " + ", ".join(done))
+
+
+def before_exec() -> None:
+    """Undo what os.execv would pass on to the restarted sender: the CPU set and the real-time policy of the calling thread.
+
+    The new process does not know that this one set them: it would take the fast cores for all it may use (switching
+    low_latency off would release nothing) and stay real-time with rt_priority = 0. Its own setup() sets them again.
+    """
+    unpin_cpus()
+    if _realtime_on:
+        normal_scheduler()
 
 
 def status() -> tuple[bool, bool, bool]:

@@ -399,6 +399,7 @@ class SenderCfgPanel:
         text, role = self._state_text()
         self.status.setText(text)
         set_prop(self.status, "level", role)
+        self.refresh_btn.setEnabled(rx_sender_cfg.can_send())
         gen = S.sender_cfg_gen
         if gen == self._gen:
             return
@@ -407,5 +408,4 @@ class SenderCfgPanel:
             if not (isinstance(row_.control, NumberInput) and row_.control.field.isModified()):    # never overwrite typing
                 self._show_current(name)
             self._badge(name)
-        self.refresh_btn.setEnabled(rx_sender_cfg.can_send())
 

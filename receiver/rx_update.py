@@ -299,7 +299,10 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
         old = gitupdate.git(root, "rev-parse", cur, git_exe=git).stdout.strip() or cur
         files = gitupdate.git(root, "diff", "--name-only", old, new, git_exe=git).stdout.splitlines()
         print(f"Update: code {new[:SHORT_HASH]} already downloaded, running {cur} - restart needed")
-    count = gitupdate.git(root, "rev-list", "--count", f"{old}..{new}", git_exe=git).stdout.strip() or "?"
+    try:
+        count = gitupdate.git(root, "rev-list", "--count", f"{old}..{new}", git_exe=git).stdout.strip() or "?"
+    except (OSError, subprocess.SubprocessError):       # only a number for the message: the backup, pip and the probation must follow
+        count = "?"
     text = _("Zaktualizowano ({n} zmian): {old} → {new}").format(n=count, old=old[:SHORT_HASH], new=new[:SHORT_HASH])
     text += " · " + _backup(old, new)
     report(PCT_BACKED_UP)
@@ -355,8 +358,8 @@ def startup_check(needed: Collection[str], stop: threading.Event, root: str = RO
         print(f"Update rolled back: {rolled_back}")
         ev.warn(_("Aktualizacja wycofana, powód: {reason}").format(reason=rolled_back))
     elif kind == gitupdate.PROBATION:
-        if st.get("boots", 1) > 1:
-            _roll_back(root, "the new version stopped before it was healthy")
+        # one that could not be undone runs on, watched like a first start: otherwise a later start would undo a healthy version
+        if st.get("boots", 1) > 1 and _roll_back(root, "the new version stopped before it was healthy"):
             return
         print(f"Update: the new version is on probation - rolled back unless it is up within {gitupdate.PROBATION_S:g} s")
         threading.Thread(target=_watch, args=(root, frozenset(needed), stop), name="update probation", daemon=True).start()
@@ -380,14 +383,15 @@ def _watch(root: str, needed: frozenset[str], stop: threading.Event) -> None:
             return
 
 
-def _roll_back(root: str, reason: str) -> None:
-    """Reset to the commit before the update and start that version (restart_after_rollback)."""
+def _roll_back(root: str, reason: str) -> bool:
+    """Reset to the commit before the update and start that version (restart_after_rollback); False = it could not be undone."""
     err = gitupdate.rollback(root, reason)
     if err:
         print(f"Update: cannot roll back ({reason}): {err}")
-        return
+        return False
     print(f"Update: rolled back ({reason}) - restarting with the previous version")
     restart_after_rollback()
+    return True
 
 
 def _backup(old: str, new: str) -> str:

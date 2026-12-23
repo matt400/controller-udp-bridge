@@ -84,7 +84,7 @@ class Row:
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
         return (self.kind, self.text, self.value, self.on, self.tone, hash(self.plot), self.keys, self.big, self.head, self.chip,
-                self.meta, self.bars, self.glyphs)
+                self.meta, self.bars, self.glyphs, self.desc, self.act is None, self.adj is None)
 
 
 @dataclass(slots=True)

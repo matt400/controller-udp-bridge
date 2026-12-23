@@ -91,7 +91,11 @@ def roll_back(root: str, reason: str) -> bool:
         print("Update: cannot roll back: git not found")
         return False
     try:
-        head = _git(git, root, "rev-parse", "HEAD").stdout.strip()
+        r = _git(git, root, "rev-parse", "HEAD")
+        head = r.stdout.strip()
+        if r.returncode or not head:
+            print(f"Update: cannot roll back: {(r.stderr or r.stdout).strip() or 'git rev-parse failed'}")
+            return False
         if head != new:                 # someone moved the repository on by hand: not overruled
             print(f"Update: not rolled back: HEAD is {head[:7]}, not the update {new[:7]}")
             return False

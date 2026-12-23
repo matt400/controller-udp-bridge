@@ -508,6 +508,7 @@ class Console:
         """The first job: restore the mode after a restart, else set the startup screen mode and the PC sound."""
         if self._restore_on:
             self._apply(True, why=_("po restarcie receivera"), toast=False)
+            self._restore_on = False
             return
         _step("display", _display, self.cfg.startup_mode)
         if self.cfg.audio_pc:
@@ -644,6 +645,11 @@ def is_on() -> bool:
     leave the mode on forever).
     """
     return ctl is not None and ctl.on and ctl._revert is None
+
+
+def on_or_restoring() -> bool:
+    """Like is_on(), also while the mode is only about to be restored after a restart (the worker has not switched it yet)."""
+    return is_on() or (ctl is not None and ctl._restore_on)
 
 
 def switch_off(why: str) -> None:

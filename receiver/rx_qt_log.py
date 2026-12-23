@@ -352,7 +352,11 @@ class LogPanel(QFrame):
             # a sender event with its own timestamp (collected while the receiver was not running, e.g. "pad connected
             # to the phone" from before the receiver started) is older than the displayed entries - appending it at the end
             # would break the time order
+            bar = self.view.verticalScrollBar()
+            at, at_end = bar.value(), bar.value() >= bar.maximum() - 4
             self.rebuild()
+            if not at_end:             # the user reads older entries: stay there
+                bar.setValue(at)
             return
         self._seq = max(e.seq for e in new)
         self._last = max(self._last, _order(new[-1]))

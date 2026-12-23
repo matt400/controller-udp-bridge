@@ -164,7 +164,7 @@ A._schtasks = schtasks(task_xml.replace(script, script + "x"))
 check(A.elevate(r"C:\Py\pythonw.exe", f'"{script}"') and f'"{script}"' in written[-1],
       "the task command cannot be read: as before - this process's command")
 
-admin_xml = A.task_xml(r"C:\Py\pythonw.exe", task_args, ROOT, r"PC\Ala", elevated=True, logon=False)
+admin_xml = A.task_xml(sys.executable, task_args, ROOT, r"PC\Ala", elevated=True, logon=False)
 A._schtasks = schtasks(admin_xml)
 runs.clear()
 check(A.run_admin_task(task_args) and runs[-1][0] == "/run", "the same arguments: start through the task")

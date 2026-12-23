@@ -8,6 +8,7 @@ The protocol and the crypto are in common/pairing.py; this module is the sender'
                     opens the PC's commitment - only then is the sequence derived (and acknowledged with a PAIR_ARMED status,
                     resent for a repeated reveal); a reveal that does not match is ignored; cancel ends the request, the
                     ticket or the session
+  pad_gone(c)       pad c disconnected: the ticket or the session bound to it ends at once (its presses can never come)
   on_mask(c)        a button change of pad c (from the pad stream, next to Wake-on-LAN): while a request is alive,
                     Create + Options held for ARM_HOLD_S issue the ticket (OP_OPEN to the PC) and bind the attempt to that
                     pad; after the reveal every new press of a sequence button on it is checked at once - the first wrong
@@ -432,6 +433,20 @@ def _watch_bt_hold(c: Ctrl) -> None:
     elif not held and _bt_hold is not None and _bt_hold[0] is c:
         _bt_hold[1].cancel()
         _bt_hold = None
+
+
+def pad_gone(c: Ctrl) -> None:
+    """Pad c disconnected (called when its Ctrl is closed): a pairing bound to it can never finish, so it ends now.
+
+    A pad that comes back is a new Ctrl, whose presses do not count; without this the window waited for the sequence until
+    PAIR_TIMEOUT_S. After the ticket alone the window's request goes on: the gesture can be made again, on any pad.
+    """
+    if _hold is not None and _hold[0] is c:
+        _drop_hold()
+    if _ticket is not None and _ticket.pad is c:
+        _drop_ticket()
+    if current is not None and current.pad is c:
+        _end(current, PAIR_CANCELLED)
 
 
 def on_mask(c: Ctrl) -> None:

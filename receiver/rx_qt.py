@@ -812,6 +812,9 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         embedded = not self.fullscreen() and self.ui_mode != "console"
         dlg = self.settings_dlg
         if dlg is not None and dlg.embedded != embedded:       # the other form was asked for (full screen was switched): build it anew
+            if dlg.restarting:                                 # deleting it would lose the restart it is waiting for
+                self.settings_btn.setChecked(False)
+                return
             dlg.hide()
             self.main_stack.removeWidget(dlg)
             dlg.deleteLater()

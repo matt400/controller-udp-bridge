@@ -150,21 +150,25 @@ class AccessPanel(QWidget):
         rings = {n: A.describe(self.cfg, n)["outer"] for n in A.STICKS if self.cfg.get("on") and n in self.cfg}
         self.reach_changed.emit({n: v for n, v in rings.items() if v < 1.0})
 
-    def _store(self, cfg: dict[str, Any], now: bool = False) -> None:
-        """Keep the new settings and save them (at once, or after the last slider move)."""
+    def _store(self, cfg: dict[str, Any], now: bool = False) -> bool:
+        """Keep the new settings and save them (at once, or after the last slider move); False = a failed save."""
         self.cfg = cfg
         self._pending = (self.slot, cfg)
         if now:
-            self.flush()
-        else:
-            self._save_timer.start()
+            return self.flush()
+        self._save_timer.start()
+        return True
 
-    def flush(self) -> None:
-        """Save a pending edit now (the timer, a pad switch, the view closed)."""
+    def flush(self) -> bool:
+        """Save a pending edit now (the timer, a pad switch, the view closed); False = it could not be saved (shown)."""
         self._save_timer.stop()
         pending, self._pending = self._pending, None
-        if pending is not None:
-            P.set_access(*pending)
+        if pending is None:
+            return True
+        ok, msg = P.set_access(*pending)
+        if not ok:
+            self._note(msg, "bad")
+        return ok
 
     # ---------- controls ----------
     def _toggled(self, on: bool) -> None:
@@ -192,8 +196,8 @@ class AccessPanel(QWidget):
     def _clear(self) -> None:
         """Remove all accessibility settings of this pad."""
         self.proposal = {}
-        self._store({}, now=True)
-        self._note("✓ " + _("Ustawienia trybu dostępności usunięte"), "ok")
+        if self._store({}, now=True):
+            self._note("✓ " + _("Ustawienia trybu dostępności usunięte"), "ok")
         self._load()
 
     # ---------- wizard ----------
@@ -280,8 +284,10 @@ class AccessPanel(QWidget):
         cfg = {**self.cfg, "on": True}
         for stick, values in proposal.items():
             cfg = A.merge_proposal(cfg, stick, **values)
-        self._store(A.normalize(cfg), now=True)
+        saved = self._store(A.normalize(cfg), now=True)
         self._load()
+        if not saved:
+            return                         # the reason is already shown
         lines = [_("{s}: zasięg {o}, strefa martwa {d}").format(
                      s=_(STICK_NAME[n]), o=_pct(A.describe(self.cfg, n)["outer"] * 100), d=_pct(A.describe(self.cfg, n)["dz"] * 100))
                  for n in proposal]

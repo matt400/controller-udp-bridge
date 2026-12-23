@@ -30,6 +30,7 @@ startup_mode applies as with autostart.
 ConsoleSettings itself holds the dialog, the Console / Mouse / Master / Window tabs and Save; the other tabs are mixins in their own
 modules (rx_qt_console_vpad, _general, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
 """
+import contextlib
 import threading
 from collections.abc import Callable, Iterable
 from dataclasses import replace
@@ -102,6 +103,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         """
         super().__init__(parent)
         self.embedded = embedded
+        self.restarting = False             # a backup was restored: the receiver restarts in a moment
         self.setObjectName("root")
         self.setWindowTitle(_("Ustawienia"))
         if embedded:
@@ -117,6 +119,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.captured.connect(self._on_captured)
         self._cap_timer = QTimer(self, singleShot=True, interval=CAPTURE_TIMEOUT_MS)
         self._cap_timer.timeout.connect(self._stop_capture)
+        # a child timer, not singleShot: open_settings may delete this window before the test is over
+        self._test_timer = QTimer(self, singleShot=True, interval=int((rx_console.TEST_S + 5) * 1000))
+        self._test_timer.timeout.connect(lambda: self.test_btn.setEnabled(True))
         self._build()
         if not lazy:
             self.finish()
@@ -570,7 +575,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                 names, err = [name for _, name in rx_audio.list_outputs()], None
             except Exception as e:      # noqa: BLE001 - reported in the window like in refresh()
                 names, err = [], e
-            self.outputs_listed.emit((gen, names, err))      # queued to the window thread
+            with contextlib.suppress(RuntimeError):          # this window was deleted meanwhile
+                self.outputs_listed.emit((gen, names, err))  # queued to the window thread
 
         threading.Thread(target=run, name="audio outputs", daemon=True).start()
 
@@ -705,7 +711,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._status(_("Test: TV i dźwięk TV na {s} s, potem powrót do trybu rozszerzonego.").format(
             s=f"{rx_console.TEST_S:.0f}"), "ok")
         self.test_btn.setEnabled(False)
-        QTimer.singleShot(int((rx_console.TEST_S + 5) * 1000), lambda: self.test_btn.setEnabled(True))
+        self._test_timer.start()
 
     def _save(self) -> None:
         """Validate and save everything.
@@ -714,7 +720,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         request.
         """
         try:
-            self._collect_general()
+            general = self._collect_general()
+            if general.in_port == general.dsu_port:          # one of the two servers could not start
+                raise ValueError(_("Port pada i port serwera DSU muszą być różne."))
         except ValueError as e:
             self.tabs.setCurrentIndex(self.tabs.indexOf(self.general_page))
             self._status(str(e), "bad")

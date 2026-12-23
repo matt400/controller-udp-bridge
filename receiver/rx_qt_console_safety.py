@@ -57,7 +57,7 @@ def _pair_failure_text(code: int) -> str:
             pairing.PAIR_FIXED_KEY: _("Nadajnik ma klucz w konfiguracji (sender.toml / --key / PADKEY) - parowanie go nie "
                                       "zastępuje. Usuń go tam albo wpisz ten sam klucz w receiverze."),
             pairing.PAIR_SAVE_FAILED: _("Nadajnik nie mógł zapisać klucza (pair_file) - sprawdź jego log."),
-            pairing.PAIR_CANCELLED: _("Parowanie przerwane w nadajniku (zaczęte ponownie albo z innego okna)."),
+            pairing.PAIR_CANCELLED: _("Parowanie przerwane w nadajniku (pad się rozłączył, zaczęto ponownie albo z innego okna)."),
             pairing.PAIR_DISABLED: _("Parowanie jest wyłączone w nadajniku (pair_file = \"\" w sender.toml)."),
             pairing.PAIR_BUSY: _("Za dużo prób parowania w krótkim czasie - spróbuj ponownie za 2 minuty."),
             pairing.PAIR_IN_USE: _("Nadajnik paruje się już z innym oknem - spróbuj ponownie za chwilę.")}.get(
@@ -139,6 +139,7 @@ class SafetyTabs(TabBase):
         self._load_backups()
         if ok:
             self._stop_capture()
+            self.restarting = True
             self.save_btn.setEnabled(False)       # Save before the restart would overwrite the files just restored
             QTimer.singleShot(RESTORE_RESTART_MS, self.saved.emit)   # the settings are read at startup
 

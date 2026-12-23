@@ -17,6 +17,7 @@ import sender_calib as calib
 import sender_events as events
 import sender_hidraw
 import sender_padtype as padtype
+import sender_pairing
 import sender_state as state
 import sender_streams as streams
 from proto import CAL_FEW, E_ERROR, E_NO_SLOT, E_PAD_OFF, E_PAD_ON, LAT_NONE, PF_MOTION, PF_TOUCHPAD, T_BYE, TRIG2_OFF, pad_ident, printable
@@ -488,6 +489,7 @@ async def _teardown(c: Ctrl, tasks: list[asyncio.Task[None]]) -> None:
     emit_repeat(T_BYE, c.idx)
     c.sealed = True
     state.active.pop(c.key, None)
+    sender_pairing.pad_gone(c)
     print(f"Controller {c.idx}: disconnected (waiting for reconnect)")
     events.info(E_PAD_OFF, c.idx)
     if tasks:            # a pad that never started would be restarted in a tight loop; it waits for the periodic scan
