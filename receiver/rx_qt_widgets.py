@@ -1,7 +1,7 @@
 """Receiver: small window widgets.
 
-A slider with a value (also inline in a row), a button with confirmation, an animated progress ring, a battery bar, a switch and
-its row (``ToggleRow``, ``setting_row`` for any control, ``titled`` for a heading block), a collapsible "Advanced" section, tabs
+A slider with a value (also inline in a row), a button with confirmation, an animated progress ring, a switch and
+its row (``ToggleRow``, ``setting_row`` for any control, ``card`` for a framed block with a heading), a collapsible "Advanced" section, tabs
 in a column on the left, a frame floating over the pad drawing (the live previews), a latency segment bar, the sender pill that
 shows the sender device's battery.
 """
@@ -69,7 +69,7 @@ def button(text: str, primary: bool = False, small: bool = False) -> QPushButton
 
 
 def icon_button(name: str, tip_text: str, size: int = 20) -> QPushButton:
-    """A button with only an icon (rx_qt_icons) and a tooltip - the window header, the pad card."""
+    """A button with only an icon (rx_qt_icons) and a tooltip - the side menu, the pad card."""
     from rx_qt_icons import icon
     b = button("")
     b.setProperty("iconic", True)
@@ -184,19 +184,6 @@ def group(title: str, *items: QWidget | QLayout | Note) -> QFrame:
     return box
 
 
-def titled(title: str, frame: QWidget | None = None) -> tuple[QWidget, QVBoxLayout]:
-    """A block of the PC panels without a frame: a small caps heading, then the content added to the returned layout.
-
-    `frame` lets the caller keep its own widget as the block (e.g. one that is shown or hidden as a whole).
-    """
-    box = frame if frame is not None else QWidget()
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(px(8))
-    lay.addWidget(label(title, "h2"))
-    return box, lay
-
-
 def card(title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
     """A framed block of the Test view: a small caps heading, then the content added to the returned layout."""
     box = frame if frame is not None else QFrame()
@@ -205,25 +192,6 @@ def card(title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
     lay.setContentsMargins(px(12), px(10), px(12), px(12))
     lay.setSpacing(px(8))
     lay.addWidget(label(title, "h2"))
-    return box, lay
-
-
-def section(icon_name: str, title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
-    """A card of a narrow side panel: an icon + heading row, then the content added to the returned layout.
-
-    `frame` lets the caller keep its own widget as the card (e.g. a block that is shown or hidden as a whole). The margins are
-    small so a section still fits the right panel without a horizontal scroll.
-    """
-    box = frame if frame is not None else QFrame()
-    box.setObjectName("group")
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(12, 10, 12, 12)
-    lay.setSpacing(8)
-    head = QHBoxLayout()
-    head.setSpacing(6)
-    head.addWidget(icon_label(icon_name, px(16)))
-    head.addWidget(label(title, "h2"), 1)
-    lay.addLayout(head)
     return box, lay
 
 
@@ -573,6 +541,8 @@ class SliderRow(QFrame):
         super().__init__()
         self.lo, self.step, self.unit, self.fmt = lo, step, unit, fmt   # fmt(v) -> the value text (instead of unit)
         self.title, self.val = label(caption, None if inline else "dim", wrap=True), label("", "val")
+        self.hi = hi
+        self._loaded: float | None = None       # the value from set() until the slider moves: it can lie between two steps
         self.slider = _Slider(Qt.Orientation.Horizontal)
         self.slider.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.slider.setRange(0, round((hi - lo) / step))
@@ -609,7 +579,9 @@ class SliderRow(QFrame):
         return f"{round(v)}%" if self.unit == "%" else f"{round(v)} {self.unit}".rstrip()
 
     def value(self) -> float:
-        """The current value in display units (lo + position * step)."""
+        """The current value in display units: as loaded while the slider was not moved, else lo + position * step."""
+        if self._loaded is not None:
+            return self._loaded
         v: float = self.lo + self.slider.value() * self.step
         return v
 
@@ -618,10 +590,12 @@ class SliderRow(QFrame):
         self.slider.blockSignals(True)
         self.slider.setValue(round((v - self.lo) / self.step))
         self.slider.blockSignals(False)
+        self._loaded = min(max(v, self.lo), self.hi)
         self.val.setText(self._text(self.value()))
 
     def _moved(self, _pos: int) -> None:
         """User moved the slider: refresh the label and emit `changed`."""
+        self._loaded = None
         v = self.value()
         self.val.setText(self._text(v))
         self.changed.emit(v)
@@ -1050,40 +1024,6 @@ class SegmentBar(QWidget):
             last = k == len(self.parts) - 1
             p.fillRect(QRectF(x, 0, seg if last else max(0.0, seg - 1.5), h), QColor(color))
             x += seg
-
-
-class BatteryBar(QWidget):
-    """A rounded battery bar; pct = None -> an empty track (unknown state)."""
-
-    def __init__(self, height: int = 10) -> None:
-        """A bar `height` px high showing an unknown level."""
-        super().__init__()
-        self.setFixedHeight(height)
-        self.pct: float | None = None
-        self.color = QColor(OK)
-
-    def sizeHint(self) -> QSize:
-        """A wide, flat default size."""
-        return QSize(120, self.height())
-
-    def set(self, pct: float | None, color: Any) -> None:
-        """Update the percentage and colour; repaint only when something changed."""
-        color = QColor(color)
-        if (pct, color) != (self.pct, self.color):
-            self.pct, self.color = pct, color
-            self.update()
-
-    def paintEvent(self, _e: QPaintEvent) -> None:
-        """Paint the track, then the filled part (never narrower than its height)."""
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(TRACK))
-        p.drawRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
-        if self.pct:
-            p.setBrush(self.color)
-            p.drawRoundedRect(QRectF(0, 0, max(w * self.pct / 100, h), h), h / 2, h / 2)   # min. width = a dot
 
 
 class BatteryPill(QLabel):

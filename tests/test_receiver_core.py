@@ -9,7 +9,7 @@ from chk import ok
 # ---------- shaping ----------
 assert SH.shape_stick(200, 50, {}) == (200, 50)
 t = SH.normalize_tuning({"left": {"dz": 0.1}})["left"]
-assert SH.shape_stick(128 + 10, 128, t) == (128, 128)                 # w strefie martwej
+assert SH.shape_stick(128 + 10, 128, t) == (128, 128)                 # inside the deadzone
 assert SH.shape_stick(128 + 12, 128 + 12, t) != (128, 128), "the dead zone is a circle: each axis is inside it, the deflection is not"
 assert SH.shape_stick(255, 128, t) == (255, 128) and SH.shape_stick(0, 128, t) == (0, 128)
 x, _ = SH.shape_stick(128 + 64, 128, t)                               # 50% -> (0.5-0.1)/0.9 = 44%
@@ -206,6 +206,9 @@ S.states[0].touch = ((1, 3, 1919, 1079), (1, 4, 960, 540)); S.mouse_mode[0] = Fa
 pkt = rx_dsu.build_data_packet(0, S.states[0], 2)
 assert rx_dsu.DSU_TOUCH.unpack_from(pkt, len(pkt) - 80 + 36) == (1, 3, 1919, rx_report.DS4_TOUCH_MAX_Y, 1, 4, 960, 471), pkt.hex()
 S.states[0].touch = ((0, 0, 0, 0), (0, 0, 0, 0))
+S.alive[0] = True; assert rx_dsu.build_data_packet(0, S.states[0], 3)[31] == 1
+S.alive[0] = False; assert rx_dsu.build_data_packet(0, S.states[0], 4)[31] == 0, "a pad that left is not reported as connected"
+S.alive[0] = True
 ok("DS4 / DSU report; DSU gets the touch in the DS4 scale")
 import socket as _socket
 _sk = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM); _sk.bind(("127.0.0.1", 0))

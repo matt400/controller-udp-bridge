@@ -100,9 +100,9 @@ def infos() -> dict[str, Info]:
                          _("Jak długo nadajnik mierzy spoczynkowy odczyt żyroskopu, gdy pad się połączy (pad musi leżeć nieruchomo). "
                            "Pad skalibrowany z okna odbiornika pomija ten krok. 0 = bez kalibracji. Dotyczy kolejnego połączenia "
                            "pada.")),
-        "calibrate_max_range": i(_("Największy odczyt uznany za spoczynek"), "", 4096, 0,
-                                 _("Jeśli podczas kalibracji odczyt żyroskopu jest większy, pad uznany jest za ruszany i kalibracja "
-                                   "jest powtarzana. Dotyczy kolejnego połączenia pada.")),
+        "calibrate_max_range": i(_("Największa zmiana odczytu uznana za spoczynek"), "", 4096, 0,
+                                 _("Jeśli podczas kalibracji odczyt żyroskopu waha się bardziej, pad uznany jest za ruszany i kalibracja "
+                                   "przepada (zostaje poprzednia korekta). Dotyczy następnej kalibracji.")),
         "autobias": i(_("Automatyczna korekta dryfu żyroskopu"), "", True, 0,
                       _("Gdy pad leży nieruchomo, nadajnik na bieżąco poprawia zerowy odczyt żyroskopu, żeby kamera w grze nie "
                         "uciekała.")),
@@ -257,6 +257,7 @@ class SenderCfgPanel:
         self.refresh_btn = button(_("Odczytaj z nadajnika"), small=True)
         self.refresh_btn.clicked.connect(self._reread)
         self.reset_all_btn = button(_("Wszystko z pliku konfiguracji"), small=True)
+        self.reset_all_btn.setProperty("cedits", True)        # the Console layout: sent on Save, so pressing it leaves unsaved changes
         self.reset_all_btn.clicked.connect(lambda: self.reset())
         self._gen = -1
         self.timer = QTimer()
@@ -282,12 +283,16 @@ class SenderCfgPanel:
         self.pending = dict(cfg.values)
         self.dropped.clear()
         self._gen = -1
-        self.refresh()
-        self.timer.start()
+        self.start()
 
     def collect(self) -> rx_settings.SenderConfig:
         """The choices made in the tab."""
         return rx_settings.SenderConfig(values=dict(self.pending))
+
+    def start(self) -> None:
+        """Refresh now and on the timer (the settings are open)."""
+        self.refresh()
+        self.timer.start()
 
     def stop(self) -> None:
         """Stop refreshing (the window closes; at exit the timer may be gone with the window already)."""
@@ -316,6 +321,8 @@ class SenderCfgPanel:
         for name in sorted(self.dropped):
             rx_sender_cfg.reset(name)
         self.dropped.clear()
+        for name in self.rows:
+            self._badge(name)                       # "save to send" no longer holds
 
     def reset(self, name: str | None = None) -> None:
         """Drop the choice for one setting (``None``: all) - the control shows the sender.toml value again."""
@@ -340,7 +347,7 @@ class SenderCfgPanel:
         elif row is None:
             value = self.rows[name].info.default
         else:
-            value = row.base if name in self.dropped else row.value
+            value = row.base if name in self.dropped or name in rx_sender_cfg.unsent_resets else row.value
         self.rows[name].show(value)
 
     def _badge(self, name: str) -> None:
@@ -350,8 +357,12 @@ class SenderCfgPanel:
         if row is not None:
             parts.append(_("w pliku nadajnika: {v}").format(v=self._text(name, row.base)))
         if name in self.pending:
-            parts.append(_("zmienione tutaj - zapisz, żeby wysłać") if row is None or row.value != self.pending[name]
-                         else _("zmienione tutaj"))
+            if row is not None and row.value == self.pending[name]:
+                parts.append(_("zmienione tutaj"))
+            elif rx_settings.cur.sender.values.get(name) == self.pending[name]:
+                parts.append(_("zapisane - czeka na nadajnik"))
+            else:
+                parts.append(_("zmienione tutaj - zapisz, żeby wysłać"))
             when = r.spec.when
             if when == cfgspec.WHEN_STREAM:
                 parts.append(_("zadziała od następnego strumienia dźwięku"))
@@ -361,8 +372,11 @@ class SenderCfgPanel:
                 parts.append(_("zadziała od razu"))
         elif name in self.dropped:
             parts.append(_("zmienione tutaj - zapisz, żeby wysłać"))
+        elif name in rx_sender_cfg.unsent_resets:
+            parts.append(_("zapisane - czeka na nadajnik"))
         r.badge.setText(" · ".join(parts))
-        r.reset.setVisible(name in self.pending or (row is not None and row.remote and name not in self.dropped))
+        r.reset.setVisible(name in self.pending or (row is not None and row.remote and name not in self.dropped
+                                                          and name not in rx_sender_cfg.unsent_resets))
 
     def _text(self, name: str, value: cfgspec.Value) -> str:
         """A value for people: the name of a choice, yes / no for a switch, the number with its unit."""

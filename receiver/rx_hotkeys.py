@@ -6,7 +6,7 @@
   PS + D-pad up / down     -> touchpad mouse sensitivity +/- 15 % (touchpad mouse on); otherwise the virtual pad kind of the
                               profile in use: up = Xbox 360, down = back to the physical pad's own kind
   PS + D-pad left / right  -> previous / next remap profile of this pad
-  PS + touchpad click      -> mouse / DS4 touch (handled in rx_net, only mark_used here)
+  PS + touchpad click      -> mouse / DS4 touch (handled in rx_padin, only mark_used here)
 
 Every shortcut can be restricted to the master pad (rx_master.allowed). Inputs used in a shortcut do not reach the game
 until they are released. It works on RAW inputs, before remapping, so remapping PS does not disable the shortcuts.
@@ -142,7 +142,7 @@ def _track_ps(i: int, h: Slot, ps: bool) -> None:
         if h.timer is not None:
             h.timer.cancel()
         if not h.used and master.check(i, "ps_game"):
-            _tap(i, refresh=False)     # the caller (rx_net) recomputes the state right after this anyway - already with the new inputs
+            _tap(i, refresh=False)     # the caller (rx_padin) recomputes the state right after this anyway - already with the new inputs
 
 
 def _dpad_combo(i: int, h: Slot, hat: tuple[int, int], prev: tuple[int, int]) -> None:
@@ -210,6 +210,9 @@ def _hold(i: int, gen: int) -> None:
     h = slots[i]
     if h.gen != gen or not h.down or h.used or C.PS_HOLD_ACTION == "none":
         return                         # "none": a long PS stays an ordinary PS for the game (a pulse on release)
+    import rx_testmode                 # rx_testmode imports this module - import here
+    if not rx_testmode.runs_shortcuts(i):
+        return
     h.used = True
     if not master.check(i, "ps_hold"):
         return
@@ -248,7 +251,7 @@ def _sens(i: int, factor: float) -> None:
     old = rx_mouse.sens[i]
     rx_mouse.sens[i] = new = round(min(SENS_MAX, max(SENS_MIN, old * factor)), 3)
     print(f"Controller {i}: touchpad mouse sensitivity {old:g} -> {new:g} (Settings → Mouse to keep it)")
-    F.pulse(i, "up" if new > old else "down")
+    F.pulse(i, "up" if factor > 1 else "down")      # the direction asked for, also at the end of the range
 
 
 def _vpad(i: int, choice: str) -> None:

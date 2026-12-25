@@ -32,6 +32,7 @@ for name in os.listdir(src):
     if name.endswith(".py"):
         text = open(os.path.join(src, name), encoding="utf-8").read()
         assert "shutil.which(" not in text, f"{name}: shutil.which searches PATH"
+        assert "find_library(" not in text and "import ctypes.util" not in text, f"{name}: find_library starts gcc / ld / ldconfig from PATH"
         for tool in ('"bluetoothctl"', '"busctl"', '"hciconfig"', '["ip"'):
             assert f"subprocess_exec({tool}" not in text and f"run([{tool[1:] if tool.startswith('[') else tool}" not in text, name
 ok("no sender module starts a tool by a bare name")

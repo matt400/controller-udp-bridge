@@ -139,7 +139,7 @@ class HidWriter:
         if wait:
             self._thread.join(CLOSE_TIMEOUT_S)
 
-    # ---------- the thread ----------
+    # ---------- write times for the self-test (called on the loop) ----------
     def start_detail(self, limit: int) -> None:
         """Self-test: collect the time of every write (up to ``limit`` per kind) until stop_detail(); earlier numbers are dropped."""
         self._detail = {"hid": [], "audio": []}

@@ -16,7 +16,7 @@ every second. Operations run one at a time (BlueZ rejects parallel ones); a seco
 A missing busctl, bluetoothd, adapter or permissions is a BTS_* state in the window, not an exception - the loop keeps going.
 With several controllers (built-in + USB dongle) the choice is made by sender_btadapter - on every state refresh, and without
 a receiver every IDLE_S, so a dongle plugged in while running takes over the pads without a restart (also with the PC off); the mode
-(auto / built-in / manual) can be changed from the window.
+(auto / a chosen controller / manual) can be changed from the window.
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ class Bluetooth:
         self.ctrls: tuple[btadapter.Ctrl, ...] | None = None
         self.pick: btadapter.Ctrl | None = None
         self.adapter_err = ""
-        self.untrusted: set[str] = set()             # pads for which Trusted could not be set (trust_pads)
+        self.untrusted: set[str] = set()             # pads for which Trusted could not be set, already in the log (trust_pads)
         self.link_t = float("-inf")                  # when the pads' radio link was last read (send_links)
 
     # ---------- commands from the window (the asyncio loop thread, from on_readable) ----------
@@ -257,16 +257,18 @@ class Bluetooth:
         """Trust paired pads that are not trusted yet (paired outside the window or by an older version).
 
         Without it BlueZ rejects a connection that the pad starts (switching on with the PS button), and the pad goes
-        dark after a few seconds of blinking.
+        dark after a few seconds of blinking. A failure is tried again on the next refresh.
         """
         want = BTD_PAD | BTD_PAIRED
-        for d in [d for d in self.devices if d.flags & (want | BTD_TRUSTED) == want and d.mac not in self.untrusted]:
+        for d in [d for d in self.devices if d.flags & (want | BTD_TRUSTED) == want]:
             try:
                 await self.set_prop(dev_path(self.adapter, d.mac), DEVICE, "Trusted", True)
             except BtError as e:
-                self.untrusted.add(d.mac)            # once in the log, not on every refresh (every IDLE_S)
-                print(f"Bluetooth {d.mac}: cannot set trusted: {e}")
+                if d.mac not in self.untrusted:      # once in the log, not on every refresh (every IDLE_S)
+                    self.untrusted.add(d.mac)
+                    print(f"Bluetooth {d.mac}: cannot set trusted: {e}")
                 continue
+            self.untrusted.discard(d.mac)
             print(f"Bluetooth {d.mac}: paired pad was not trusted - trusted now")
             # looked up by address, not by the old object: a refresh that ran during the await above has replaced the list
             # (a changed RSSI makes the old Device unequal to the new one, so .index() would raise ValueError)
@@ -308,6 +310,8 @@ class Bluetooth:
             self.pick = await asyncio.to_thread(btadapter.apply, ctrls, mode, self.key, self.sysfs)
         except OSError as e:
             self.pick = btadapter.choose(ctrls, mode, self.key)
+            if self.pick is not None and old in ctrls and btadapter.is_blocked(self.pick.name, self.sysfs):
+                self.pick = old                      # the switch did not happen: the previous one is still in use
             msg = str(e) or repr(e)                  # the same form is stored and compared, or the log repeats on every refresh
             if msg != self.adapter_err:
                 print(f"Bluetooth adapter: cannot switch ({msg}) - run the sender as root")
@@ -344,7 +348,8 @@ class Bluetooth:
         """From the window: BTA_AUTO / BTA_MANUAL (BT_ADAPTER) or a specific controller (BT_ADAPTER_USE -> BTA_PICK).
 
         The choice is validated, remembered in bt.json, and applied at once. Entering manual mode first unblocks every
-        controller, so that nothing stays blocked by us.
+        controller, so that nothing stays blocked by us. A switch that failed is an error for the window; the choice stays
+        and is tried again on every refresh.
         """
         if self.sysfs is None:
             raise BtError("adapter choice disabled")
@@ -356,6 +361,8 @@ class Bluetooth:
         if mode == BTA_MANUAL and was != BTA_MANUAL:
             await asyncio.to_thread(btadapter.unblock_all, self.ctrls or btadapter.scan(self.sysfs), self.sysfs)
         await self.check_adapters(force=True)
+        if self.adapter_err:
+            raise BtError(f"cannot switch ({self.adapter_err})", classify(self.adapter_err, RESULTS, BTR_FAILED))
 
     async def use_adapter(self, index: int) -> None:
         """Use the controller hciN from the list in the window - remembered by the device identifier, not by the number."""
@@ -550,7 +557,7 @@ class Bluetooth:
         await self.refresh()
         try:
             await self.ensure_on()
-            if not self.adapter:
+            if not self.adapter or self.state != BTS_OK:     # BlueZ gone: the last adapter is still remembered
                 raise self.no_adapter()
             if self.adapter_count > 1 and self.adapter_addr:
                 # several controllers (built-in blocked + dongle): `bluetoothctl scan on` scans with bluetoothctl's default

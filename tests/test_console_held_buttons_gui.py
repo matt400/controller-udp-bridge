@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 
 C.cfg["tray"] = False
 import pairing
-import rx_console, rx_pairing, rx_qt, rx_qt_cshell
+import rx_console, rx_pairing, rx_qt, rx_qt_cshell, rx_qt_tv
 from proto import T_IDENT
 from chk import check, fails
 pump = lambda ms=40: QTest.qWait(ms)
@@ -43,6 +43,23 @@ step(); step(CROSS)
 check(sh.step == rx_qt_cshell.TARGET, "a new press does")
 sh.end_assign(); step()
 
+# ---------- picking the console mode button in the settings ----------
+import rx_qt_cdlg, rx_qt_cpages as pages
+sh.open_tabs(); sh.set_tab(pages.TABS.index("settings"))
+sh.cat_list.sel = 1 + pages.SETTINGS_PAGES.index("Tryb konsoli"); sh._show_cat()
+sh.focus, sh.row_list.sel = "rows", next(i for i, r in enumerate(sh.row_list.rows) if r.kind == "pick")
+form = rx_qt_cdlg.model(win)
+step(); step(CROSS)
+check(rx_console.ctl.capturing(), "cross on the row waits for a button")
+step(); step(R1); win.live_tick()
+check(form.toggle_button == "r1", "R1 is taken as the button")
+check(pages.TABS[sh.tab] == "settings" and sh.focus == "rows", "... and does not also go to the next tab, which would drop the choice")
+check(rx_qt_cdlg.dirty(win), "a picked button is an unsaved change")
+step(); step(CROSS); step()
+rx_qt_cdlg.stop(win)
+check(not rx_console.ctl.capturing(), "leaving the settings ends the pick")
+sh.open_home("remap"); step()
+
 # ---------- leaving the Test view with L1 + R1 ----------
 sh.open_home("test"); win.live_tick()
 before = win.ed.quick_vpad()
@@ -69,6 +86,8 @@ check(not S.states[0].blocked, "the end of the session does")
 win.live_tick()
 check(sh.focus == "cats", "the last press of the sequence, still held, does not act on the window")
 step()
+pump(round(rx_qt_tv.PAIR_SETTLE_S * 1000) + 50)      # the pads navigate again a moment after a pairing
+win.live_tick()
 
 # ---------- another window in front, a hidden window ----------
 target = nav.target

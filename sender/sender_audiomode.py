@@ -4,7 +4,7 @@ On a Bluetooth DualSense the actuators play audio once a setup report (0x31) swi
 bit (valid_flag0 0x01 / 0x02) takes them back. The streams themselves live elsewhere (``sender_haptics.HapticsStream``,
 ``sender_speaker.SpeakerStream``); this part keeps the pad in the right mode around them: it enters audio mode for the first
 stream, leaves it after the last one, writes the speaker volume, and owns the policy for a game's motors during a stream
-(``haptics_motors``: the haptics win and the motors wait, or the motors pause the haptics until they stop).
+(``haptics_motors``: the haptics / speaker win and the motors wait, or the motors pause them until they stop).
 
 ``Rumble`` owns the file descriptor, the writer thread and the report sequence counter, so every audio write goes through its
 ``_write``. The mixin reaches back into it only through the attributes and hooks declared under TYPE_CHECKING below: ``hid``
@@ -77,9 +77,10 @@ class AudioMode:
         self.t_audio = 0.0
         self.ducked = False
         self._resume = False                      # the report being sent stops the motors of a paused stream: audio mode follows it
+        self._volume = 0                          # the volume byte of the running speaker stream (sent again with the setup report)
         self._motors_noted = False                # "game rumble ignored" is logged once per stream
         self._haptics_fails = 0                   # audio writes that failed in a row (HAPTICS_FAIL_MAX)
-        self._haptics_timer = OneShot(self._resend_setup)   # the second setup report (HAPTICS_RESEND_S)
+        self._haptics_timer = OneShot(self._resend_setup)   # the second setup / volume report (HAPTICS_RESEND_S)
 
     def _close_audio(self) -> None:
         """End every stream before the final reports of Rumble.close: back to the normal mode, the resend timer cancelled."""
@@ -106,13 +107,17 @@ class AudioMode:
         if self.motor_policy == MOTORS_RUMBLE:
             if motors and not self.ducked:
                 self.ducked = True
-                print(f"Controller {self.idx}: game rumble pauses the haptics until the motors stop (haptics_motors = rumble)")
+                print(f"Controller {self.idx}: game rumble pauses the {self._playing()} until the motors stop (haptics_motors = rumble)")
             elif self.ducked and not motors:
                 self._resume = True
         elif motors and not self._motors_noted:
             self._motors_noted = True
-            print(f"Controller {self.idx}: game rumble ignored while haptics play (haptics_motors = haptics)")
+            print(f"Controller {self.idx}: game rumble ignored while {self._playing()} play (haptics_motors = haptics)")
         return not self.ducked
+
+    def _playing(self) -> str:
+        """What plays now, for the log lines."""
+        return " and ".join(name for on, name in ((self.haptics, "haptics"), (self.speaker, "speaker sounds")) if on)
 
     def haptics_begin(self) -> bool:
         """Put the pad into audio-haptics mode for a stream (HapticsStream calls it with the first chunk).
@@ -166,8 +171,10 @@ class AudioMode:
             return True
         if not self._can_audio():
             return False
+        self._volume = volume
         if self.haptics:                    # already in audio mode: the haptics setup report is in effect
             self.speaker = True
+            self._haptics_timer.arm(HAPTICS_RESEND_S)   # the volume report below goes out twice here too
         else:
             self._enter_audio(haptics=False)
         self._write_volume(volume)
@@ -219,9 +226,14 @@ class AudioMode:
             self._haptics_failed(e)
 
     def _resend_setup(self) -> None:
-        """Timer callback of _write_setup: the second setup report, unless the stream ended or the motors paused it meanwhile."""
+        """Timer callback: the second setup report, unless the stream ended or the motors paused it meanwhile; the volume with it.
+
+        The volume is set once per stream, so without a second copy one lost report left the whole stream silent.
+        """
         if self.audio:
             self._setup_report()
+        if self.audio and self.speaker:             # still (an error of the setup report can end the streams)
+            self._write_volume(self._volume)
 
     def write_haptics(self, report: HapticsReport) -> bool:
         """Write one haptics report (the stream's tick); Rumble owns the file descriptor and the sequence counter.
@@ -259,7 +271,7 @@ class AudioMode:
             self.haptics = self.speaker = False
             self._leave_audio()
         elif self._haptics_fails == 1:
-            print(f"Controller {self.idx}: haptics write failed ({error!r}) - retrying")
+            print(f"Controller {self.idx}: audio write failed ({error!r}) - retrying")
 
     def haptics_end(self) -> None:
         """Leave audio-haptics mode: a normal report (rumble, lightbar and trigger state) takes the actuators back from audio."""

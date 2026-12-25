@@ -9,14 +9,15 @@ HIDMaestro is the only backend: it needs administrator rights and .NET 10, and t
 (rx_hm_update) unless the settings name an own DLL. When it cannot load (no DLL yet, no .NET, no admin, a driver error) or a pad
 cannot be created, the slot has no virtual pad: the reason goes to the log, the pad card and the Pads tab (errors, hm_note), and
 the slot tries again on the pad's next connection, after a change of the DLL path or right after a download / .NET install
-(retry_failed). Changing the DLL path in the window unplugs and recreates the pads (no restart).
+(retry_failed). The process keeps the HIDMaestro it has loaded, so with working pads another DLL path counts after a restart.
 
 Fixed player order (fixed_slots): games, Steam and Windows number pads by the order in which devices appear.
 When the pad of slot 2 connects while slot 1 is empty, slot_mode decides how pad 2 stays player 2:
 - placeholder (default): pad 2 first waits the grace time (vpad.slot_grace_ms, 1 s) for pad 1 (two pads switched on together never need a
   placeholder, so Steam Input sees no extra device). Only if pad 1 is still missing, slot 1 gets a neutral virtual pad
   that pad 1 later takes over. It disappears together with the last pad of a higher slot. The placeholder is the kind of pad the
-  slot last had (last_family), so an Xbox pad coming back takes over an Xbox placeholder instead of re-plugging behind pad 2.
+  slot last had (last_family), so an Xbox pad coming back takes over an Xbox placeholder instead of re-plugging behind pad 2. A
+  pad that leaves such a slot leaves its virtual pad as the placeholder, also the kind its profile asked for.
 - hold: pad 2's virtual pad waits longer (HOLD_WAIT) for pad 1 and never uses a placeholder; if pad 1 does not come,
   pad 2 is plugged in alone (and may then be player 1).
 """
@@ -31,6 +32,7 @@ import rx_swap
 import rx_haptics
 import rx_hm
 import rx_hm_il
+import rx_hm_update
 import rx_latency
 import rx_settings
 import rx_state as S
@@ -96,7 +98,7 @@ failing: list[bool] = []   # the slot could not create a pad - higher slots do n
 _failed_at: list[tuple[float | None, int, int] | None] = []   # (connection, gen, retry_gen) of that failed attempt (_gave_up)
 errors: list[str] = []    # per slot: why its pad has no virtual pad ("" = none), for the pad card
 interval = 0.0            # 1 / pad_hz
-gen = 0                   # another DLL in the settings: plugged pads unplug and are created again with it
+gen = 0                   # another DLL in the settings while none is loaded: the slots without a pad try again with it
 retry_gen = 0             # retry_failed(): failed slots try again now instead of on the pad's next connection
 hm_note: str | None = None   # the last reason HIDMaestro could not load (window: the Pads tab, the pad cards)
 _hm_warned: str | None = None   # this reason has already reached the console (no repeats on every connection)
@@ -237,17 +239,38 @@ def wait_turn(idx: int, timeout: float = rx_hm.ORDER_WAIT) -> bool:
     return bool(S.wait_slots(lambda: S.stop.is_set() or ready(), timeout)) and not S.stop.is_set()
 
 
-def vpad_changed(old: rx_settings.Settings, new: rx_settings.Settings) -> None:
-    """Settings: another DLL -> pads are created again; another order / mirror -> the slot threads check it at once.
+def _my_turn(idx: int) -> bool:
+    """Wait for the lower slots before plugging slot idx in; False when there is nothing to plug in any more.
 
-    The mirror switch does not bump ``gen``: _pump re-plugs only the slots whose virtual pad really changes (an Xbox / DS4 pad);
-    a DualSense keeps its virtual pad.
+    The pad may leave, or the receiver stop, during the wait (up to ORDER_WAIT): a device created then would only be removed again.
+    """
+    if not hold_for_lower(idx):
+        return False
+    in_order = wait_turn(idx, rx_hm.ORDER_WAIT)
+    if S.stop.is_set() or not needed(idx):
+        holding.discard(idx)
+        S.slots_touched()                   # the placeholders below were only needed for this slot
+        return False
+    if not in_order:
+        print(f"Controller {idx}: earlier slot not ready - plugging in anyway (player order may differ)")
+    return True
+
+
+def vpad_changed(old: rx_settings.Settings, new: rx_settings.Settings) -> None:
+    """Settings: another DLL -> the slots try it when none is loaded; another order / mirror -> the slot threads check it at once.
+
+    A loaded HIDMaestro stays until a restart (rx_hm.get), so unplugging the pads for another path would only disturb the game:
+    the user is told to restart instead (the Pads tab has the button). The mirror switch does not bump ``gen``: _pump re-plugs
+    only the slots whose virtual pad really changes (an Xbox / DS4 pad); a DualSense keeps its virtual pad.
     """
     global gen, _hm_warned
     if old.vpad.hm_dll != new.vpad.hm_dll:
         rx_hm.reset()
         _hm_warned = None
-        gen += 1
+        if rx_hm.loaded() is None:
+            gen += 1
+        elif tag := rx_hm_update.restart_tag():
+            ev.info(_("Uruchom ponownie, by użyć HIDMaestro {v}").format(v=tag))
     if old.vpad != new.vpad:
         S.slots_touched()                   # the order / mode decides needed(): the slot threads look again (S.wake too)
 
@@ -297,14 +320,28 @@ def hm_auto_enabled() -> bool:
 def hm_installed(tag: str) -> None:
     """rx_hm_update downloaded a new version.
 
-    Nothing was loaded -> the slots waiting for HIDMaestro create their pads now; an older one is loaded -> the new one after a
-    restart (the CLR keeps one version per process).
+    Nothing was loaded -> the slots waiting for HIDMaestro create their pads now; an older one is loaded, or was taken by the CLR
+    and failed (rx_hm.held) -> the new one after a restart (the CLR keeps one version per process).
     """
-    if rx_hm.loaded() is None:
+    if rx_hm.loaded() is None and not rx_hm.held():
         ev.info(_("HIDMaestro {v} pobrany - wirtualne pady powstają teraz").format(v=tag))
         retry_failed()
     else:
         ev.info(_("HIDMaestro {v} pobrany - zadziała po restarcie receivera").format(v=tag))
+
+
+def hm_download_failed() -> None:
+    """rx_hm_update could not download HIDMaestro: slots told "still being downloaded" get the reason instead (once, not every hour)."""
+    if hm_note == _("HIDMaestro jest jeszcze pobierany"):
+        retry_failed()
+
+
+def _not_downloaded() -> str:
+    """Why the DLL is not on disk in the automatic mode: the last download failed, or it has not finished yet."""
+    st = rx_hm_update.status
+    if st.error and not st.busy:
+        return _("Pobieranie HIDMaestro: {err}").format(err=st.error)
+    return _("HIDMaestro jest jeszcze pobierany")
 
 
 def hm_backend() -> rx_hm.Backend | None:
@@ -313,7 +350,7 @@ def hm_backend() -> rx_hm.Backend | None:
     try:
         b = rx_hm.get(rx_settings.cur.vpad.hm_dll)
     except rx_hm_il.HMError as e:
-        _note_hm(_("HIDMaestro jest jeszcze pobierany") if e.missing and hm_auto_enabled() else str(e))
+        _note_hm(_not_downloaded() if e.missing and hm_auto_enabled() else str(e))
         return None
     hm_note = None
     return b
@@ -350,11 +387,30 @@ def virtual_family(idx: int) -> int:
     """The family of the virtual pad a slot should have.
 
     The kind the profile in use asks for (S.vpad_kind: an Xbox 360 pad for a game that reads only XInput, say); otherwise the
-    physical pad's (mirror on) or always a DualSense (mirror off).
+    physical pad's (mirror on) or always a DualSense (mirror off). An "other" pad counts as an Xbox pad: both get the same virtual
+    pad, so a change between the two must not re-plug it.
+
+    A plugged virtual pad stays what it is until the pad in the slot has said who it is (ident or padkind): a placeholder left by a pad
+    whose profile asks for another kind would otherwise be re-plugged when that pad leaves and again when it comes back.
     """
+    plugged = kinds[idx] if idx < len(kinds) else None
+    if plugged and idx < len(S.pad_id) and S.pad_id[idx] is None and S.pad_kind[idx] is None:
+        return PROFILE_FAMILY[plugged]
     if idx < len(S.vpad_kind) and (asked := S.vpad_kind[idx]):
         return PROFILE_FAMILY[asked]
-    return physical_family(idx) if rx_settings.cur.vpad.mirror else PK_DUALSENSE
+    family = physical_family(idx) if rx_settings.cur.vpad.mirror else PK_DUALSENSE
+    return PK_XBOX if family == PK_OTHER else family
+
+
+def _other_kind(idx: int, family: int) -> bool:
+    """Whether the slot needs another kind of virtual pad than the plugged one (family).
+
+    A difference is confirmed under profile_lock: an ident sets the pad's id a moment before the kind its profile asks for.
+    """
+    if virtual_family(idx) == family:
+        return False
+    with S.profile_lock:
+        return virtual_family(idx) != family
 
 
 def wait_kind(idx: int, timeout: float = KIND_WAIT_S) -> None:
@@ -364,7 +420,7 @@ def wait_kind(idx: int, timeout: float = KIND_WAIT_S) -> None:
     """
     if not S.want[idx].is_set() or S.pad_kind[idx] is not None:
         return
-    S.wait_slots(lambda: S.stop.is_set() or S.pad_kind[idx] is not None, timeout)   # rx_net touches the slots on padkind
+    S.wait_slots(lambda: S.stop.is_set() or S.pad_kind[idx] is not None, timeout)   # rx_padin touches the slots on padkind
 
 
 def _hm_pad(hm: rx_hm.Backend, idx: int, family: int) -> tuple[Any, str]:
@@ -375,7 +431,7 @@ def _hm_pad(hm: rx_hm.Backend, idx: int, family: int) -> tuple[Any, str]:
         F.game(idx, large, small, rgb=rgb, trig=trig, leds=leds, power=power, legacy=legacy)
     if family == PK_DS4:
         return hm.create_ds4(idx, on_fb), "ds4"
-    if family in (PK_XBOX, PK_OTHER):
+    if family == PK_XBOX:
         return hm.create_x360(idx, on_fb), "x360"
     pad = rx_haptics.create_composite(hm, idx, on_fb) if rx_haptics.composite_wanted(idx) else None
     return (pad if pad is not None else hm.create(idx, on_fb)), "ds5"
@@ -412,12 +468,12 @@ def _pump(idx: int, o: Out, my_gen: int, family: int) -> None:
     arrived in it, or the mirror setting changed. It sleeps on S.wake only: a state change sets it, and so does every slot
     change (S.slots_touched: a pad left, a setting, S.stop), which is when the conditions above can change.
     """
-    while needed(idx) and not S.stop.is_set() and gen == my_gen and virtual_family(idx) == family:
+    while needed(idx) and not S.stop.is_set() and gen == my_gen and not _other_kind(idx, family):
         S.wake[idx].wait()
         d = o.last + interval - time.perf_counter()
         if d > 0:
             time.sleep(d)          # further changes in this window merge into one report
-        if not needed(idx) or S.stop.is_set() or gen != my_gen or virtual_family(idx) != family:
+        if not needed(idx) or S.stop.is_set() or gen != my_gen or _other_kind(idx, family):
             break
         with o.lock:
             if not S.wake[idx].is_set():
@@ -551,10 +607,8 @@ def slot_thread(idx: int) -> None:
             break
         pad = o = None
         my_gen, my_retry, conn = gen, retry_gen, _connection(idx)
-        if idx and not hold_for_lower(idx):
+        if idx and not _my_turn(idx):
             continue
-        if idx and not wait_turn(idx, rx_hm.ORDER_WAIT):
-            print(f"Controller {idx}: earlier slot not ready - plugging in anyway (player order may differ)")
         made = _try_create(idx, (conn, my_gen, my_retry))
         if made is None:
             _wait_next_connection(idx, my_gen, my_retry, conn)

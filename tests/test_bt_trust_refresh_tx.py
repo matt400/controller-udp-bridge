@@ -1,6 +1,8 @@
 """Sender: trust_pads copes with a refresh that replaced the list during the await.
     python3 tests/test_bt_trust_refresh_tx.py sender"""
 import asyncio
+import contextlib
+import io
 import sys
 import tempfile
 
@@ -31,5 +33,24 @@ async def t_trust():
     await sender_bt.Bluetooth.trust_pads(fake)
     check(len(fake.devices) == 1 and fake.devices[0].flags & BTD_TRUSTED, "trust_pads: survives a refresh that replaced the list")
 asyncio.run(t_trust())
+
+
+# ---------- a failed attempt is repeated on the next refresh, logged once ----------
+async def t_retry():
+    b = sender_bt.Bluetooth(run=None, emit=lambda *a: None)
+    b.adapter, tries = "/org/bluez/hci0", []
+    async def set_prop(*a):
+        tries.append(a)
+        if len(tries) < 3:
+            raise sender_bt.BtError("Connection timed out")
+    b.set_prop = set_prop
+    b.devices = [sender_bt.Device("aa:bb:cc:dd:ee:02", "pad", None, BTD_PAD | BTD_PAIRED)]
+    log = io.StringIO()
+    with contextlib.redirect_stdout(log):
+        for _ in range(4):
+            await b.trust_pads()
+    check(len(tries) == 3 and b.devices[0].flags & BTD_TRUSTED, f"a pad that could not be trusted once is trusted later ({len(tries)} tries)")
+    check(log.getvalue().count("cannot set trusted") == 1, "the failure is logged once")
+asyncio.run(t_retry())
 
 sys.exit(1 if fails else 0)

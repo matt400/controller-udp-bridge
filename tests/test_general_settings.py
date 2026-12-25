@@ -2,6 +2,7 @@
 settings.json round trip, and how a change reaches C.* (the options that need a restart only after one).
     python3 tests/test_general_settings.py receiver"""
 import json, os, sys
+from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import gitupdate
@@ -33,12 +34,20 @@ for name, values in {"update_channel": ("dev", "", None, 1), "ps_hold_s": (0.1, 
 check(V["dsu_allow"](["192.168.1.30", "192.168.1.30", " 10.0.0.2 "]) == ("192.168.1.30", "10.0.0.2"), "dsu_allow: stripped, no repeats, order kept")
 check(V["in_bind"]("") == "" and V["update_channel"]("main") == "main" and V["ps_hold_s"](1) == 1.0, "the usual values pass")
 
-# ---------- from receiver.toml: the toml seeds the section, a value outside the window's range is skipped ----------
+# ---------- from receiver.toml: the toml seeds the section, converted and limited to what the window allows ----------
 cfg = {**DEFAULTS, "update_channel": "main", "ps_hold_s": 2.5, "dsu_allow": ["192.168.1.30"], "in_port": 6000, "unplug_s": 5000}
 g = rx_general.from_cfg(cfg)
 check(g.update_channel == "main" and g.ps_hold_s == 2.5 and g.dsu_allow == ("192.168.1.30",) and g.in_port == 6000,
       "from_cfg: the toml values become the section")
-check(g.unplug_s == G().unplug_s, "from_cfg: a value outside the window's range gives the default, not a crash")
+check(g.unplug_s == 600.0, "from_cfg: a value outside the window's range becomes the nearest allowed one, not the default")
+g = rx_general.from_cfg({**DEFAULTS, "in_port": "6000", "stale_s": "2.5", "confirm": 0, "game_profiles": 0, "dsu_max_clients": 40, "ps_hold_s": 0.1})
+check((g.in_port, g.stale_s, g.confirm, g.game_profiles, g.dsu_max_clients, g.ps_hold_s) == (6000, 2.5, False, False, 32, 0.3),
+      f"from_cfg: a number written as text and 0 / 1 for a flag keep their meaning ({g})")
+check(rx_general.from_cfg({**DEFAULTS, "in_port": 70000}).in_port == 5005, "from_cfg: no port at all gives the default one")
+allow = rx_general.from_cfg({**DEFAULTS, "dsu_allow": ["192.168.1.30", "htpc.local", 5]}).dsu_allow
+check(allow == ("192.168.1.30",), f"from_cfg: dsu_allow keeps the usable addresses ({allow})")
+allow = rx_general.from_cfg({**DEFAULTS, "dsu_allow": ["htpc.local"]}).dsu_allow
+check(bool(allow) and "192.168.1.30" not in allow, f"from_cfg: a dsu_allow with nothing usable lets nobody in, not everybody ({allow})")
 check(rx_general.from_cfg({}) == G(), "from_cfg: an empty configuration is the defaults")
 
 # ---------- settings.json: written, read back, repaired ----------
@@ -85,6 +94,21 @@ rx_settings.apply(Settings(general=G(ps_hold_s=0.5, in_port=6000, tray=False, st
 check(rx_general.restart_needed(rx_settings.cur.general) == [], "back to the running values: no restart")
 rx_settings.apply(Settings(mouse=rx_settings.MouseConfig(sens=2.0), general=rx_settings.cur.general))
 check(C.UPDATE_CHANNEL == "stable", "a change in another section leaves the options as they are")
+
+# the "update available" note belongs to the channel it was found on
+rx_update.available = rx_update.Available(3, "x", "abc1234")
+rx_settings.apply(replace(rx_settings.cur, general=replace(rx_settings.cur.general, scroll_sens=1.1)))
+check(rx_update.available is not None, "another option changed: the note stays")
+rx_settings.apply(replace(rx_settings.cur, general=replace(rx_settings.cur.general, update_channel="main")))
+check(rx_update.available is None, "another channel: what the old one offered is gone")
+def late():
+    was, C.UPDATE_CHANNEL = C.UPDATE_CHANNEL, "stable"         # the channel changes while the first check runs
+    return rx_update.Available(3, was, "abc1234")
+rx_update.check_available, real_check = late, rx_update.check_available
+rx_update._check_once()
+check(rx_update.available == rx_update.Available(3, "stable", "abc1234"), "a check of the channel left meanwhile is done again for the new one")
+rx_update.available = None
+rx_update.check_available = real_check
 
 # every live option, each with a value other than its default: the code that reads C.* gets all of them
 LIVE = {"update_channel": ("main", "UPDATE_CHANNEL"), "ps_modifier": (False, "PS_MODIFIER"), "ps_hold_s": (2.0, "PS_HOLD_S"),

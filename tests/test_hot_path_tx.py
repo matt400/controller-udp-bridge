@@ -87,6 +87,20 @@ async def t_pump():
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
 
+    # ready: after the clock switch (which empties the kernel's queue) and with the reader registered, before the first event
+    dev, w = make_dev()
+    order = []
+    evr._use_monotonic_clock = lambda d: order.append("clock") or True
+    try:
+        os.write(w, raw(9))
+        task = asyncio.create_task(st.pump(dev, lambda *ev: order.append("event"), lambda: order.append(("ready", dev.fd in regs))))
+        await asyncio.sleep(0.02)
+    finally:
+        evr._use_monotonic_clock = real_clock
+    check(order == ["clock", ("ready", True), "event"], f"pump: the stream reads its state again once the clock is switched ({order})")
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
     # a bug in the handler ends the loop like it did with async_read_loop (the supervisor reports it)
     dev, w = make_dev()
     def bad(*_ev):

@@ -81,7 +81,7 @@ class CommandFn(Protocol):
 
 
 class TriggersFn(Protocol):
-    """trig / trig2 / trig3: the trigger effects (4, 12 or 12 + raw game effects + flags values)."""
+    """trig3: the trigger effects (12 values of the profile, the game's raw effects, flags)."""
 
     def __call__(self, idx: int, vals: Sequence[Any], /) -> None: ...  # noqa: D102
 

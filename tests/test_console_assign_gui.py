@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 C.cfg["tray"] = False
 import rx_console, rx_qt, rx_qt_tv
 from proto import T_IDENT
-from chk import check
+from chk import check, fails
 pump = lambda ms=40: QTest.qWait(ms)
 
 check(rx_qt_tv.stick_dirs(128, 128) == set(), "a centred stick is no direction")
@@ -78,3 +78,45 @@ sh.pad_input("cross")
 sh.open_tabs()
 check(sh.step == 1 and win.pad.assign is None, "leaving the home screen drops a half-made choice")
 check(sh.header.step == 0 or sh.header.step == 1, "the header shows the step")
+
+# the keyboard while the shell listens for a pad button: Escape cancels, the arrows do not move the choice away
+from PySide6.QtCore import Qt
+
+sh.open_home("remap")
+win.part = "cross"
+sh.pad_input("cross"); sh.pad_input("l1")
+QTest.keyClick(sh, Qt.Key.Key_Up)
+check(sh.listen is not None and win.part == "cross", "listening: an arrow key changes nothing")
+QTest.keyClick(sh, Qt.Key.Key_Escape)
+check(sh.listen is None and not win.listening and sh.pane == "home", "listening: Escape cancels it and stays on the screen")
+
+# L2 / R2 while a target is being chosen: the choice was for the pad that is left
+feed(T_IDENT, 1, b"bb:bb:bb:bb:bb:0b"); S.alive[1] = True; state(1)
+win.slow_tick()
+sh.pad_input("cross"); sh.pad_input("triangle")
+sh.pad_input("r2")
+check(win.ed.slot == 1 and sh.step == 1 and win.pad.assign is None, "R2 in step 2 drops the half-made choice")
+sh.pad_input("cross"); sh.pad_input("circle")
+check(not win.ed.prof["buttons"], "nothing was changed on the other pad")
+
+# the mouse: a click on the pad selects in step 1, points at the target in step 2 and is no answer to the listening
+win.pad.part_clicked.emit("cross")
+check(win.part == "cross" and sh.step == 1, "a click in step 1 selects the button")
+sh.pad_input("cross")
+win.pad.part_clicked.emit("triangle")
+check(win.part == "cross" and win.pad.assign == ("cross", "triangle"), "a click in step 2 points at the target, the source stays")
+sh.pad_input("cross")
+check(win.ed.prof["buttons"] == {"cross": "triangle"}, f"confirmed: the chosen button got it: {win.ed.prof['buttons']}")
+win.ed.clear_button("cross"); win.on_edit()
+S.alive[win.ed.slot] = True
+sh.start_listen()
+win.pad.part_clicked.emit("square")
+check(sh.listen is not None and win.part == "cross", "a click while listening changes nothing")
+sh.finish_listen(None)
+
+# more remaps than fit beside the pad: the rest is counted, the one in focus stays on the list
+rows = [("#fff", str(k), k == 8) for k in range(9)]
+shown, hidden = sh.changes.fitting(rows, 6)
+check(len(shown) == 5 and hidden == 4 and shown[-1][2], "nine remaps in six places: four rows, the focused one, then '+4'")
+check(sh.changes.fitting(rows[:6], 6) == (rows[:6], 0), "six fit: all of them are listed")
+sys.exit(1 if fails else 0)

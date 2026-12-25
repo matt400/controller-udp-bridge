@@ -5,6 +5,8 @@ rem administrator (receiver\interpreter.txt, rx_config.INTERPRETER_FILE), a bez 
 setlocal
 cd /d "%~dp0"
 set "PY="
+rem interpreter.txt jest w UTF-8: bez tej strony kodowej sciezka z polskimi literami bylaby nieczytelna
+"%SystemRoot%\System32\chcp.com" 65001 >nul
 if exist "receiver\interpreter.txt" set /p PY=<"receiver\interpreter.txt"
 if defined PY if not exist "%PY%" set "PY="
 if not defined PY set "PY=%SystemRoot%\py.exe"

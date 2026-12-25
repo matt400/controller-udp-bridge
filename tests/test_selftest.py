@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 
 import proto
-from chk import check, fails, wait_for
+from chk import check, fails, raises, wait_for
 from proto import (BODY, PK_DUALSENSE, RUMBLE_HIDRAW, SENDER_VERSION, SR_COUNT, SR_DONE, SR_FB, SR_HAPT, SR_SPK, SR_SYS, SR_WRITES,
                    SRC_PC, SRC_REPEAT, SRC_WATCHDOG, SRF_PINNED, SRF_RT, ST_BEGIN, ST_END, ST_HAPTICS, ST_RECORDS, ST_SNAP, ST_SPEAKER,
                    T_STCMD, T_STRES)
@@ -193,6 +193,9 @@ class StubLink:
         self.injected = list(units)
         self.sent += len(self.injected)
 
+    def clear_injected(self):
+        self.injected = []
+
 
 class Feeder(threading.Thread):
     """Latency samples as the network thread would add them (constant, so the percentiles are known)."""
@@ -249,6 +252,7 @@ check(res["meta"].status == T.OK and res["meta"].data["sender_version"] == SENDE
 check(res["meta"].data["pad_mac"] == "aa:bb:cc:xx:xx:xx" and res["meta"].data["pad_firmware"] == "0x0123", "meta: the pad MAC is masked, the firmware comes from the sender")
 check(res["meta"].data["pad_family"] == "DualSense" and "vpad" in res["meta"].data, "meta: the pad family and the virtual pad")
 idle = res["idle"].data
+check(idle["series"]["state_pps"]["n"] <= 2, f"idle: sampled twice a second, not on every tick ({idle['series']['state_pps']['n']} samples in 0.6 s)")
 check(res["idle"].status == T.OK and idle["series"]["rtt_ms"]["n"] > 0 and idle["series"]["rtt_ms"]["p50"] == 12.0, f"idle: round trip series with percentiles ({idle['series']['rtt_ms']})")
 lat = res["latency"].data
 check(res["latency"].status == T.OK and lat["samples"] >= 10 and lat["window_s"] == 1, f"latency: samples of the window ({lat['samples']})")
@@ -271,6 +275,9 @@ check(res["audio"].status == T.OK and au["haptics"]["receiver"]["sent"] == len(h
 check(au["haptics"]["sender"]["chunks"] == 50 and au["haptics"]["sender"]["depth_ms"] == 12.3 and au["haptics"]["sent_minus_received"] == len(hap.injected) - 50,
       f"audio: the sender's counters next to ours ({au['haptics']['sender']})")
 check("not the sound" in au["note"], "audio: the report says it measures the path, not the sound")
+_note, res["audio"].note = res["audio"].note, "broken"
+check(R.build(run)["steps"]["audio"]["note"] == "broken", "a failed audio step: the report shows its error, not the general note")
+res["audio"].note = _note
 cpu = res["cpu"].data
 check(res["cpu"].status == T.OK and cpu["at_start"]["governor"] == "performance" and cpu["at_end"]["load1"] == 0.8 and cpu["at_start"]["realtime"], f"cpu: start and end records ({cpu['at_start']})")
 check(cpu["hidraw_writes_in_test"]["reports"]["n"] == 120 and cpu["hidraw_since_connect"]["writes"] == 400, "cpu: hidraw write numbers (this test, since connect)")
@@ -352,6 +359,108 @@ probe._fill_link_hci(rx_diag.Link(-60, 200, 3, time.monotonic()))
 check(meta.data["bluetooth"]["link_hci"] == 3, "the first reading names the controller in the meta data")
 probe._fill_link_hci(rx_diag.Link(-60, 200, 5, time.monotonic()))
 check(meta.data["bluetooth"]["link_hci"] == 3, "a later reading does not overwrite it")
+
+# ---------- "Stop" while the run waits for a silent sender: at once, and a late old run leaves the next one alone ----------
+pad_ready()
+run = T.SelfTest(0)                         # the real waits: 1.5 s for the first answer
+run.start()
+check(wait_for(lambda: run._began), "the run asks the sender, which does not answer")
+t0 = time.monotonic()
+run.abort()
+run.join(5)
+check(time.monotonic() - t0 < 1.0 and run.finished, f"stopped within a tick, not after the answer's time limit ({time.monotonic() - t0:.2f} s)")
+new = T.SelfTest(0)
+T.current, N.fb_tap, rx_testmode.latency_probe = new, new._tap, True
+F.hold(0, 5.0)
+run._cleanup(N)
+check(N.fb_tap == new._tap and rx_testmode.latency_probe and T.current is new and F.hold_until[0] > 0.0,
+      "an old run that ends late keeps its hands off the new run's tap, probe and hold")
+new._cleanup(N)
+check(N.fb_tap is None and T.current is None and F.hold_until[0] == 0.0, "the new run's own cleanup gives them back")
+
+# ---------- stopped in the middle of the audio stream: the rest is not played ----------
+hap.injected = []
+run = T.SelfTest(0)
+run.sender_ok = True
+failed = []
+
+
+def audio():
+    try:
+        run._audio_path("haptics", SR_HAPT, ST_HAPTICS)
+    except T.AbortedError:
+        failed.append("aborted")
+
+
+th = threading.Thread(target=audio)
+th.start()
+check(wait_for(lambda: hap.injected), "the test stream is queued")
+run.abort()
+th.join(3)
+check(failed == ["aborted"] and hap.injected == [], "Stop drops what was not played yet")
+out = []
+for link, unit in ((rx_haptics.Link(0, send=lambda *a: out.append(a), clock=lambda: 0.0), bytes([5]) * len(rx_haptics.ZERO_CHUNK)),
+                   (rx_speaker.SpeakerLink(0, send=lambda *a: out.append(a), clock=lambda: 0.0), b"x" * len(rx_speaker.SpeakerLink.ZERO))):
+    out.clear()
+    link._inject.extend([unit] * 3)
+    for _ in range(4):
+        link._push(unit, from_pcm=False)
+    link._pace(0.0)
+    link.clear_injected()
+    for k in range(1, 6):
+        link._pace(float(k))
+    check(not link._inject and not link._active and [a[2] for a in out] == [link.START, link.END], f"{link.KIND}: cleared - the stream ends at once {[a[2] for a in out]}")
+    link._push(unit, from_pcm=True)
+    link.clear_injected()
+    check(link._active and len(link._queue) == 1, f"{link.KIND}: the game's own stream goes on")
+
+# ---------- the "game stopped" cases: the real game's feedback comes back, its report rate does not change the numbers ----------
+import rx_events
+import rx_fbcfg
+pad_ready()
+F.reset(0)
+trig = (b"\x21" + bytes(10), None)
+F.game(0, rgb=(9, 8, 7), trig=trig, leds=(1, 2))
+for _ in range(10):
+    F.game(0, large=0, small=0)
+    time.sleep(0.016)                       # a 60 Hz game: the timeout it taught is far below STALE
+f = F.fb[0]
+learned = f.dt
+check(wait_for(lambda: not f.note and not f.trig_note), "the game's first colour and effects are logged")
+logged = len(rx_events.since(0))
+
+
+def game_run():
+    r = T.SelfTest(0)
+    r.sender_ok = True
+    N.fb_tap = r._tap
+    return r
+
+
+run = game_run()
+cases = run._game_cases()
+check(900 <= cases["game_stale"]["stopped_after_ms"] <= 1700, f"after a 60 Hz game: still the full timeout ({cases['game_stale']})")
+check(200 <= cases["game_gap"]["stopped_after_ms"] <= 900, f"... and the gap ({cases['game_gap']})")
+
+
+def intact():
+    return (f.has_rgb, f.r, f.g, f.b, f.trig, f.leds, f.dt, f.rumbling) == (True, 9, 8, 7, trig, (1, 2), learned, False)
+
+
+check(intact(), f"the game's colour, trigger effects, LEDs and rate are as before ({f})")
+run = game_run()
+th = threading.Thread(target=lambda: failed.append(raises(T.AbortedError, lambda: run._game_case(0, F.GAME_RUMBLE_STALE_S, True), "Stop in a game case")))
+th.start()
+check(wait_for(lambda: f.rumbling), "the case rumbles")
+run.abort()
+th.join(3)
+check(intact(), "stopped in the middle: nothing of the test is left")
+check(len(rx_events.since(0)) == logged, f"no line about a game that is not there {[e.text for e in rx_events.since(0)][logged:]}")
+real_vib, rx_fbcfg.vib = rx_fbcfg.vib, lambda i: 0
+cases = game_run()._game_cases()
+check("skipped" in cases["game_stale"] and "skipped" in cases["game_gap"], f"vibration off: nothing to measure, no 0 ms ({cases})")
+rx_fbcfg.vib = real_vib
+N.fb_tap = None
 
 S.stop.set(); F.fb_event.set(); fb_thread.join(2)
 sys.exit(1 if fails else 0)

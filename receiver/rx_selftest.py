@@ -37,6 +37,7 @@ from datetime import datetime
 from typing import Any, Final
 
 import rx_diag
+import rx_fbcfg
 import rx_fbstate
 import rx_feedback as F
 import rx_latency
@@ -54,8 +55,7 @@ OK, SKIPPED, ABORTED, FAILED, NO_DATA = "ok", "skipped", "aborted", "failed", "n
 LATENCY_WINDOWS: Final = (5, 15, 30, 60)         # the windows the user may pick [s]
 MIN_LATENCY_SAMPLES: Final = 10                  # fewer samples than this is "no data" (as the pad card)
 SENDER_WATCHDOG_S: Final = 1.5                   # sender_rumble.WATCHDOG_S: the motors stop this long after the last refresh
-POLL_S: Final = 0.25                             # how often the latency step reads the samples
-TICK_S: Final = 0.05                             # the granularity of every wait (abort reacts within this)
+TICK_S: Final = 0.05                             # the granularity of every wait (abort reacts within it) and of reading the latency samples
 WRAP: Final = 1 << 32
 HALF: Final = 1 << 31
 NS_PER_S: Final = 1_000_000_000
@@ -130,16 +130,16 @@ class FbRec:
 
 
 class Inbox:
-    """What the sender sent back during a run (the network thread adds, the run thread waits)."""
+    """What the sender sent back during a run (the network thread adds, the run thread reads)."""
 
     def __init__(self) -> None:
         """Start empty."""
-        self.cond = threading.Condition()
+        self.lock = threading.Lock()
         self.clear()
 
     def clear(self) -> None:
         """Forget everything (a new run)."""
-        with self.cond:
+        with self.lock:
             self.sys: list[tuple[int, ...]] = []
             self.count: tuple[int, ...] | None = None
             self.fb: dict[int, list[FbRec]] = defaultdict(list)       # sequence number -> records (one per way)
@@ -152,7 +152,7 @@ class Inbox:
 
     def add(self, kind: int, flags: int, ref: int, v: Sequence[int]) -> None:
         """One stres record. A record that came twice (the results asked for again) is counted once."""
-        with self.cond:
+        with self.lock:
             if kind == SR_SYS:
                 self.sys.append((flags, *v))       # (flags, governor, clock, max clock, load, firmware, cpus)
             elif kind == SR_COUNT:
@@ -165,7 +165,6 @@ class Inbox:
                 self.streams[(kind, flags)] = tuple(v)
             elif kind == SR_DONE:
                 self.done = v[0]
-            self.cond.notify_all()
 
     def _add_fb(self, flags: int, ref: int, v: Sequence[int]) -> None:
         """A rumble write record (caller holds the lock)."""
@@ -180,11 +179,6 @@ class Inbox:
             self.repeats += 1
         elif rec.seq:
             self.fb[rec.seq].append(rec)
-
-    def wait(self, ready: Callable[[], bool], timeout: float) -> bool:
-        """Wait until ``ready()`` (checked under the lock) or the timeout; -> whether it became true."""
-        with self.cond:
-            return self.cond.wait_for(ready, timeout)
 
 
 inbox = Inbox()
@@ -447,19 +441,25 @@ class SelfTest:
             self.fraction = 1.0
 
     def _cleanup(self, net: Any) -> None:
-        """Give everything back: the tap, the latency probe, the feedback hold, the sender's measurement; then mark the run finished."""
-        net.fb_tap = None
-        testmode.latency_probe = False
-        try:
-            F.release(self.slot)
-            if self._began:
-                self._ask(ST_END, 0)
-        except Exception as e:  # noqa: BLE001 - the cleanup must reach `finished`
-            self.error = self.error or f"cleanup: {e!r}"
-        self.collecting = False
+        """Give everything back: the tap, the latency probe, the feedback hold, the sender's measurement; then mark the run finished.
+
+        A newer run may have started before this thread got here: the tap and the probe are the new run's by then, and so are the
+        hold and the measurement when it tests the same pad.
+        """
         global current
-        if current is self:
+        newer = current if current is not self else None
+        if newer is None:
+            net.fb_tap = None
+            testmode.latency_probe = False
             current = None
+        if newer is None or newer.slot != self.slot:
+            try:
+                F.release(self.slot)
+                if self._began:
+                    self._ask(ST_END, 0)
+            except Exception as e:  # noqa: BLE001 - the cleanup must reach `finished`
+                self.error = self.error or f"cleanup: {e!r}"
+        self.collecting = False
         self.finished = True
 
     # ----- 1. meta -----
@@ -497,7 +497,7 @@ class SelfTest:
             self.collecting = True
             self._began = True
             self._ask(ST_BEGIN, 0)
-            self.sender_ok = inbox.wait(lambda: bool(inbox.sys), self.plan.ack_s)
+            self.sender_ok = self._until(lambda: bool(inbox.sys), self.plan.ack_s)
         if self.sender_ok:
             r.data["pad_firmware"] = fw = _firmware(inbox.sys[0][5])
             if fw and S.pad_id[i]:
@@ -542,12 +542,14 @@ class SelfTest:
             for k, v in zip(keys, vals, strict=True):
                 if v is not None:
                     series[k].append(float(v))
-            self.fraction = min(1.0, (now - t0) / self.plan.idle_s)
+
+        def progress() -> None:
+            self.fraction = min(1.0, (time.monotonic() - t0) / self.plan.idle_s)
 
         t0 = time.monotonic()
         steps = max(1, round(self.plan.idle_s / 0.5))
         for _ in range(steps):
-            self._wait(self.plan.idle_s / steps, sample)
+            self._wait(self.plan.idle_s / steps, progress)
             sample()
         self._fill_link_hci(rx_diag.link_of(i))
         r.data = {"seconds": self.plan.idle_s, "series": {k: series_stats(v) for k, v in series.items()},
@@ -624,7 +626,7 @@ class SelfTest:
             tap = next((t for t in taps if t.send_ns >= t_ns and (t.small, t.large) == (small, large)), None)
             if tap is not None:
                 react.append((tap.send_ns - t_ns) / NS_PER_MS)
-        with inbox.cond:
+        with inbox.lock:
             recs = {k: list(v) for k, v in inbox.fb.items()}
         out = summarize_writes(taps, recs)
         out.update(levels=[{"small": s, "large": lg} for s, lg, _ in orders], pulse_order_to_send_ms=series_stats(react),
@@ -655,25 +657,39 @@ class SelfTest:
         i = self.slot
         if rx_swap.route(i) != i:
             return {"game_stale": {"skipped": "the players are swapped"}, "game_gap": {"skipped": "the players are swapped"}}
+        if rx_fbcfg.vib(i) == 0:                      # the motors stay at 0 whatever the game does: there is nothing to stop
+            off = {"skipped": "the vibration intensity of this pad is off"}
+            return {"game_stale": off, "game_gap": dict(off)}
         stale = self._game_case(i, F.GAME_RUMBLE_STALE_S, with_reports=False)
         self.fraction = 0.9
         gap = self._game_case(i, F.GAME_RUMBLE_GAP_S, with_reports=True)
-        F.reset(i)
         return {"game_stale": stale, "game_gap": gap}
 
     def _game_case(self, i: int, expected_s: float, with_reports: bool) -> dict[str, Any]:
-        """One case: a game rumble of 200, then no motor reports (with_reports: other reports go on). -> the time until the motors stop."""
+        """One case: a game rumble of 200, then no motor reports (with_reports: other reports go on). -> the time until the motors stop.
+
+        A real game may be holding this pad: only the motors and their timing are ours for the while, and they are given back; its
+        colour, trigger effects and LEDs are not touched. The motors are left at 0 (a game that rumbles sends them again).
+        """
         self._wait(0.3)                              # the previous stop is out
-        t0 = time.perf_counter_ns()
-        F.game(i, large=200, small=0)
-        deadline = time.monotonic() + expected_s + 1.5
-        found: Tap | None = None
-        while time.monotonic() < deadline and found is None:
-            if with_reports:
-                F.game(i, rgb=(0, 90, 255))          # a menu: colour reports, no motors
-            self._wait(TICK_S)
-            found = first_after(self._taps_copy(), t0)
-        F.reset(i)
+        f = rx_fbstate.fb[i]
+        before = f.seen, f.legacy, f.motor_noted, f.t, f.dt, f.t_other
+        f.motor_noted = True                         # no "the game uses rumble" line in the log
+        f.t = f.dt = 0.0                             # the full timeout, not the one learned from the real game's report rate
+        try:
+            t0 = time.perf_counter_ns()
+            F.game(i, large=200, small=0)
+            deadline = time.monotonic() + expected_s + 1.5
+            found: Tap | None = None
+            while time.monotonic() < deadline and found is None:
+                if with_reports:
+                    F.game(i, trig=(None, None))     # a menu: reports that carry no motors
+                self._wait(TICK_S)
+                found = first_after(self._taps_copy(), t0)
+        finally:
+            f.stop_rumble()
+            f.seen, f.legacy, f.motor_noted, f.t, f.dt, f.t_other = before
+            F.release(i)                             # the feedback thread sends the current state again
         return {"expected_ms": expected_s * 1000, "stopped_after_ms": None if found is None else round((found.send_ns - t0) / NS_PER_MS, 1)}
 
     # ----- 5. audio -----
@@ -704,7 +720,11 @@ class SelfTest:
         before = (link.sent, link.dropped, link.overruns)
         self._ask_stream_reset(snap)
         link.inject(units)
-        self._wait(seconds + self.plan.stream_tail_s)
+        try:
+            self._wait(seconds + self.plan.stream_tail_s)
+        except AbortedError:
+            link.clear_injected()                    # the rest would go on playing for seconds after "Stop"
+            raise
         sent = (link.sent - before[0], link.dropped - before[1], link.overruns - before[2])
         self._ask(ST_SNAP, snap)
         got = self._until(lambda: (kind, 0) in inbox.streams and (kind, 1) in inbox.streams, self.plan.result_s)
@@ -720,7 +740,7 @@ class SelfTest:
     def _ask_stream_reset(self, snap: int) -> None:
         """Forget the previous counters of a stream before it is played again (a repeated run keeps no stale numbers)."""
         kind = SR_HAPT if snap == ST_HAPTICS else SR_SPK
-        with inbox.cond:
+        with inbox.lock:
             inbox.streams.pop((kind, 0), None)
             inbox.streams.pop((kind, 1), None)
 
@@ -743,10 +763,10 @@ class SelfTest:
                 records so far, the measurement goes on.
         """
         for _ in range(2):
-            with inbox.cond:
+            with inbox.lock:
                 inbox.done = None
             self._ask(ST_END if final else ST_SNAP, ST_RECORDS)
-            if inbox.wait(lambda: inbox.done is not None, self.plan.result_s):
+            if self._until(lambda: inbox.done is not None, self.plan.result_s):
                 break
         if final:
             self._began = False                     # ended: the cleanup does not ask again
@@ -797,7 +817,7 @@ def sys_dict(v: Sequence[int]) -> dict[str, Any]:
 def cpu_dict(box: Inbox) -> dict[str, Any]:
     """The sender's system records (the start and the end of the run) and the hidraw write numbers."""
     out: dict[str, Any] = {}
-    with box.cond:
+    with box.lock:
         if box.sys:
             out["at_start"], out["at_end"] = sys_dict(box.sys[0]), sys_dict(box.sys[-1])
         if box.count:

@@ -70,6 +70,29 @@ async def supervise():
 asyncio.run(supervise())
 
 
+# ---------- full slots and a new pad of which only the main node ever appears ----------
+class DualSense(Dev):
+    name, info = "Wireless Controller", type("Info", (), {"vendor": 0x054C, "product": 0x0CE6})
+
+
+async def lone_node():
+    running = [sup.Ctrl(k, f"aa:bb:cc:dd:ee:0{k}", None, Dev(1), Dev(2)) for k in range(2)]
+    sup.state.active = {c.key: c for c in running}
+    sup.state.slots = {c.key: c.idx for c in running}
+    sup._first_seen.clear(); sup._no_slot.clear()
+    sup.discover = lambda: {"aa:bb:cc:dd:ee:09": {"pad": DualSense(9)}}
+    w = Watch()
+    w.change = True
+    task = asyncio.create_task(sup._supervise(w))
+    await asyncio.sleep(2.2)
+    check("aa:bb:cc:dd:ee:09" in sup._no_slot and not sup._first_seen, "full slots, an incomplete new pad: rejected after SETTLE_S")
+    check(w.wakes <= 7, f"... and the supervisor does not wake every 50 ms ({w.wakes} wakeups in 2.2 s)")
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+asyncio.run(lone_node())
+
+
 # ---------- Wake-on-LAN broadcast outside the asyncio loop ----------
 def slow_broadcast(ip, ip_output=None):
     time.sleep(0.4)                       # `ip addr` on a slow phone

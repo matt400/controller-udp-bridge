@@ -79,6 +79,19 @@ check(rx_update.check_available(root=repo) is None and not calls, "blocked insta
 rx_update._find_git = lambda: (None, "")
 r = rx_update.update(root=repo, pip=False)
 check(not r.ok and "Git for Windows" in r.text and install not in r.text, "nothing installed: the old 'not found' text")
+# the version shown in the window and the rollback at the start: the same git, never one gitupdate would take from PATH
+rx_update.gitupdate.begin_probation(repo, "a" * 40, "b" * 40)
+rx_update.gitupdate.git = lambda *a, **k: calls.append(k.get("git_exe")) or types.SimpleNamespace(returncode=1, stdout="", stderr="no")
+def ran():
+    calls.clear()
+    rx_update._version = None
+    rx_update.version()
+    rx_update._roll_back(repo, "test")
+    return list(calls)
+check(ran() == [], f"no git this process may run: neither the version nor the rollback runs one ({calls})")
+rx_update._find_git = lambda: (git_exe, "")
+check(ran() == [git_exe, git_exe], f"the trusted git by its full path ({calls})")
+rx_update._version = None
 rx_update.gitupdate.git, rx_update._find_git = real_git, real_find
 
 rx_security._winapi, rx_security._registry_install_path, rx_security.gitupdate.find_git = real

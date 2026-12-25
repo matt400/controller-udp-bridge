@@ -17,6 +17,7 @@ from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 import rx_access as A
+import rx_padcal
 import rx_profiles as P
 import rx_reach as R
 import rx_state as S
@@ -47,11 +48,13 @@ class AccessPanel(QWidget):
         """Build the switch, the stick choice with the four sliders, and the wizard controls."""
         super().__init__()
         self.slot = 0
+        self.key = S.profile_key(0)                         # the pad ``cfg`` belongs to (a slot can get another pad)
         self.cfg: dict[str, Any] = {}                       # the stored settings of this pad (rx_access.normalize format)
         self.stick = "right"                                # the stick the sliders edit
         self.wiz: R.Wizard | None = None
         self.proposal: dict[str, dict[str, float]] = {}     # the last finished wizard: what "Przywróć zalecane" returns to
-        self._pending: tuple[int, dict[str, Any]] | None = None
+        self._pending: tuple[str, dict[str, Any]] | None = None      # (pad key, settings) not saved yet
+        self._save_failed = False                           # the last save failed and the message line says so
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(SAVE_MS)
@@ -110,16 +113,30 @@ class AccessPanel(QWidget):
     def set_slot(self, slot: int) -> None:
         """Switch to another pad: the wizard and the proposal belong to the pad they were made on."""
         if slot != self.slot:
-            self.flush()                         # an edit of the old pad must not be lost or land on the new one
-            self.cancel()
-            self.slot = slot
-            self.proposal = {}
+            self._change_pad(slot)
+
+    def _change_pad(self, slot: int) -> None:
+        """Show the pad now in ``slot``."""
+        self.flush()                             # an edit of the old pad must not be lost or land on the new one
+        self.cancel()
+        if slot != self.slot or S.alive[slot]:   # a slot whose pad has just left keeps the message that says so
             self._note("", "")
-            self._load()
+        self.slot = slot
+        self.proposal = {}
+        self._save_failed = False
+        self.clear_btn.disarm()                  # its first click was for the other pad's settings
+        self._load()
+
+    def _same_pad(self) -> bool:
+        """True while the slot still holds the pad shown here; another one (it identified, or was swapped) is loaded instead."""
+        if S.profile_key(self.slot) == self.key:
+            return True
+        self._change_pad(self.slot)
+        return False
 
     def refresh(self) -> None:
         """Entering the tab: show what is stored now (unless an edit is still waiting to be saved)."""
-        if self._pending is None:
+        if self._same_pad() and self._pending is None:
             self._load()
 
     def rescale(self) -> None:
@@ -128,7 +145,8 @@ class AccessPanel(QWidget):
 
     def _load(self) -> None:
         """Read the pad's stored settings into the widgets (without emitting changes)."""
-        self.cfg = P.access(self.slot)
+        self.key = S.profile_key(self.slot)
+        self.cfg = rx_padcal.access(self.key)
         self.on.blockSignals(True)
         self.on.setChecked(bool(self.cfg.get("on")))
         self.on.blockSignals(False)
@@ -146,14 +164,14 @@ class AccessPanel(QWidget):
     def _after_edit(self) -> None:
         """Refresh what depends on the settings but is not a slider: the buttons and the range rings of the stick scope."""
         self.restore.setEnabled(self.stick in self.proposal)
-        self.clear_btn.setVisible(bool(self.cfg))
+        self.clear_btn.setVisible(bool(self.cfg) or self._save_failed)      # a failed clear can be tried again
         rings = {n: A.describe(self.cfg, n)["outer"] for n in A.STICKS if self.cfg.get("on") and n in self.cfg}
         self.reach_changed.emit({n: v for n, v in rings.items() if v < 1.0})
 
     def _store(self, cfg: dict[str, Any], now: bool = False) -> bool:
         """Keep the new settings and save them (at once, or after the last slider move); False = a failed save."""
         self.cfg = cfg
-        self._pending = (self.slot, cfg)
+        self._pending = (self.key, cfg)
         if now:
             return self.flush()
         self._save_timer.start()
@@ -165,14 +183,21 @@ class AccessPanel(QWidget):
         pending, self._pending = self._pending, None
         if pending is None:
             return True
-        ok, msg = P.set_access(*pending)
+        key, cfg = pending
+        # another pad may have taken the slot since the edit: the settings still go to the pad they were made for
+        ok, msg = P.set_access(self.slot, cfg) if key == S.profile_key(self.slot) else rx_padcal.set_access(key, cfg)
         if not ok:
             self._note(msg, "bad")
+        elif self._save_failed:                  # saved after all: the old failure must not stay on screen
+            self._note("", "")
+        self._save_failed = not ok
         return ok
 
     # ---------- controls ----------
     def _toggled(self, on: bool) -> None:
         """The mode switch of this pad."""
+        if not self._same_pad():
+            return
         self._store(A.normalize({**self.cfg, "on": on}), now=True)
         self._show_stick()
 
@@ -183,18 +208,22 @@ class AccessPanel(QWidget):
 
     def _edit(self, name: str, value: float) -> None:
         """A slider moved: percent sliders are fractions in the settings."""
+        if not self._same_pad():
+            return
         v = value if name == "curve" else value / 100
         self._store(A.merge_proposal(self.cfg, self.stick, **{name: v}))
         self._after_edit()          # not _show_stick: it would reset the slider that is being dragged
 
     def _restore(self) -> None:
         """Go back to the wizard's proposal for the shown stick."""
-        if p := self.proposal.get(self.stick):
+        if self._same_pad() and (p := self.proposal.get(self.stick)):
             self._store(A.merge_proposal(self.cfg, self.stick, **p), now=True)
             self._show_stick()
 
     def _clear(self) -> None:
         """Remove all accessibility settings of this pad."""
+        if not self._same_pad():
+            return
         self.proposal = {}
         if self._store({}, now=True):
             self._note("✓ " + _("Ustawienia trybu dostępności usunięte"), "ok")
@@ -211,7 +240,6 @@ class AccessPanel(QWidget):
         """Start the wizard for the chosen sticks, or stop a running one."""
         if self.wiz is not None:
             self.cancel()
-            self._note("", "")
             return
         if not S.alive[self.slot]:
             self._note(_("Pad niepodłączony."), "bad")
@@ -225,11 +253,12 @@ class AccessPanel(QWidget):
         self.busy_changed.emit(True)
 
     def cancel(self) -> None:
-        """Abort a running wizard and hide its bar (it must not reappear on the next visit)."""
+        """Abort a running wizard and hide its bar and step text (they must not reappear on the next visit)."""
         was = self.wiz is not None
         if self.wiz is not None:
             self.wiz.cancel()
             self.wiz = None
+            self._note("", "")
         self._show_progress(None)
         if was:
             self.busy_changed.emit(False)
@@ -250,13 +279,14 @@ class AccessPanel(QWidget):
         self._note(text, "")
 
     def tick(self, now: float) -> None:
-        """From the window clock: advance the wizard; a pad that left aborts it; the end applies the proposal."""
-        w = self.wiz
-        if w is None:
-            return
-        if not S.alive[self.slot]:
+        """From the window clock: follow the pad in the slot, advance the wizard.
+
+        A pad that left or was replaced aborts it; the end applies the proposal.
+        """
+        if self.wiz is not None and not S.alive[self.slot]:      # before the pad's identity: it goes with the pad
             self.cancel()
             self._note(_("Pad niepodłączony."), "bad")
+        if not self._same_pad() or (w := self.wiz) is None:
             return
         w.tick(now)
         if not w.done:

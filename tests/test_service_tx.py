@@ -51,6 +51,8 @@ unit = open(os.path.join(root, "etc/systemd/system/dualsense-sender.service")).r
 assert f'ExecStart=/usr/bin/python3 -E -s -u {TX}/sender_controller.py "192.168.1.4"' in unit and f"WorkingDirectory={TX}" in unit
 assert "@DIR@" not in unit and "@ARGS@" not in unit and "Restart=always" in unit
 assert systemd_argv(unit) == ["/usr/bin/python3", "-E", "-s", "-u", f"{TX}/sender_controller.py", "192.168.1.4"], systemd_argv(unit)
+live = open(SCRIPT).read().split("systemctl daemon-reload")[-1]
+assert 0 < live.find('systemctl reset-failed "$NAME"') < live.find("systemctl enable --now"), "a service stopped by its start limit can be started again"
 ok("systemd: unit with the directory and arguments, restart on failure")
 REPO = os.path.dirname(TX)
 assert "EnvironmentFile=-/etc/dualsense-sender.env" in unit and f"ReadWritePaths={REPO}" in unit and "@REPO@" not in unit
@@ -212,7 +214,7 @@ if not os.path.exists(os.path.join(TX, "sender.toml")):
     assert r.returncode == 1 and "sender.toml" in r.stderr, r.stderr
     ok("no sender.toml and no arguments: a clear error")
 
-# ---------- jedna instancja ----------
+# ---------- a single instance ----------
 import sender_controller as M
 name = b"\0dualsense-bridge-test-" + str(os.getpid()).encode()
 assert M.single_instance(name) is True

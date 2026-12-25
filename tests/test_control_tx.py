@@ -11,7 +11,7 @@ import sender_bt
 sender_bt.BLUETOOTHCTL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fakebin", "bluetoothctl")   # no PATH lookup as root
 net.link.clock.base = 0   # pings on the perf_counter clock (the test gives the pong times)
 from sender_ctrl import Ctrl
-from proto import Codec, T_CMD, T_INFO, T_PONG2, CMD_POWER_OFF, RTT_NONE
+from proto import Codec, T_CMD, T_INFO, T_PONG2, CMD_POWER_OFF, E_POWER_OFF, RTT_NONE
 out = []
 net.emit = sender_ctrl.net.emit = lambda t, i, *v: out.append((t, i, v))
 net.init()
@@ -51,6 +51,26 @@ asyncio.run(ctl.power_off(u, "test")); assert open(LOG).read() == ""
 path = os.environ["PATH"]; os.environ["PATH"] = "/nonexistent"
 c.powering_off = 0.0
 asyncio.run(ctl.power_off(c, "test")); os.environ["PATH"] = path
+
+# the receiver's log hears "powered off" only when a disconnect went through
+async def t_event():
+    said = []
+    real = ctl.events.info, ctl.sender_bt.bt.disconnect_pad, sender_bt.BLUETOOTHCTL
+    ctl.events.info = lambda code, *a: said.append(code)
+    try:
+        for dbus, tool, want in ((True, "/nonexistent", [E_POWER_OFF]), (False, real[2], [E_POWER_OFF]), (False, "/bin/false", []),
+                                 (False, "/nonexistent", [])):
+            async def disconnect(_mac, dbus=dbus):
+                assert not said, "no event before the disconnect"
+                return dbus
+            said.clear(); c.powering_off = -1e9
+            ctl.sender_bt.bt.disconnect_pad, sender_bt.BLUETOOTHCTL = disconnect, tool
+            await ctl.power_off(c, "test")
+            assert said == want, (dbus, tool, said)
+    finally:
+        ctl.events.info, ctl.sender_bt.bt.disconnect_pad, sender_bt.BLUETOOTHCTL = real
+asyncio.run(t_event())
+print("OK   the power-off event follows a successful disconnect only")
 print("OK   pad over USB skipped, missing bluetoothctl does not crash the sender")
 
 # a ping for the info packet

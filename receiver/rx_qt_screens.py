@@ -49,7 +49,7 @@ class ScreenPlacement(QMainWindow):
     """Screen, full screen and placement of the main window (see the module docstring)."""
 
     settings: QSettings        # the window's persistent settings (screen, full screen, size)
-    fs_btn: QToolButton        # the full screen button in the header
+    fs_btn: QToolButton        # the full screen button in the side menu
     _fitting: bool             # place_on_screen is resizing the window - this is not the user's choice
     _pref: QSize               # the size the user chose, restored on a bigger screen
     _screen_timer: QTimer      # fires once the screens stopped changing
@@ -105,7 +105,7 @@ class ScreenPlacement(QMainWindow):
             self.bring_to_front()
 
     def toggle_fullscreen(self) -> None:
-        """F11 / the header button: switch between the window and full screen."""
+        """F11 / the side menu button: switch between the window and full screen."""
         self.set_fullscreen(not self.fullscreen())
 
     def target_screen(self) -> QScreen:
@@ -121,13 +121,18 @@ class ScreenPlacement(QMainWindow):
         """The window on the screen (target_screen): filling its work area, or a chosen size in the centre.
 
         MODE_MAXIMIZED fills the work area exactly (the native maximize is not used, see the module docstring); MODE_SIZE
-        keeps the chosen resolution (shrunk when the screen is smaller) in the centre. Full screen is left to the caller
-        (showFullScreen). It does not show the window (one hidden in the tray stays hidden). -> the screen.
+        keeps the chosen resolution (shrunk when the screen is smaller) in the centre. Entering full screen is left to the
+        caller (showFullScreen); a window already in it covers the whole screen, because showFullScreen would then do nothing
+        and leave it at a window's size. It does not show the window (one hidden in the tray stays hidden). -> the screen.
         """
         target = self.target_screen()
         area = target.availableGeometry()
         self._fitting = True
         try:
+            if self.fullscreen() and self.isFullScreen():
+                if self.geometry() != target.geometry():
+                    self.setGeometry(target.geometry())
+                return target
             state = self.windowState()
             if state & (Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen) and not self.fullscreen():
                 self.setWindowState(state & ~(Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen))
@@ -156,7 +161,7 @@ class ScreenPlacement(QMainWindow):
         once more shortly after, which fixes the content drawn in a part of the window on mixed-DPI screens.
         """
         self.place_on_screen()
-        if self.isFullScreen() or self.isMaximized():
+        if self.isFullScreen() or self.isMaximized() or self.isMinimized():
             self.showNormal()
         else:
             self.show()

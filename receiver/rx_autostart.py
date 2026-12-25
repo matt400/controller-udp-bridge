@@ -13,10 +13,11 @@ for a long time. A "at logon" task starts without that delay, without a run time
   run_admin_task(args)  start the receiver as administrator without a UAC prompt (schtasks /run DualSenseBridgeAdmin) - only
                      when the task has the same arguments as this start
   harden()           an autostart task from an older receiver gets PY_FLAGS (no user site-packages / PYTHON*
-                     variables in a Python that runs as administrator) and the receiver's folder as its working folder
+                     variables in a Python that runs as administrator) and the receiver's folder as its working folder; one whose
+                     receiver is gone (the folder was moved) is pointed at this one, one whose Python is gone gets this Python
   elevate()          a task with the highest privileges (HIDMaestro creates pads only as administrator) - only an administrator
-                     process can change it, so a receiver running as administrator does it; the task command
-                     stays its own
+                     process can change it, so a receiver running as administrator does it; only for a task that starts
+                     this receiver, whose options stay its own
   demote()           the opposite while a regular user can change the code: the autostart task back to normal privileges
                      (Windows then asks through UAC) and no DualSenseBridgeAdmin task - otherwise any program of the user
                      could edit the code and get administrator rights at the next start, without a prompt
@@ -35,7 +36,10 @@ from xml.sax.saxutils import escape, unescape
 from typing import Final
 
 import rx_winapi
+import rx_config
+import rx_events as ev
 from rx_config import HERE, PY_FLAGS
+from rx_i18n import _
 
 NAME: Final = "DualSenseBridge"
 ADMIN_NAME: Final = "DualSenseBridgeAdmin"     # start on demand as administrator (no UAC) - no trigger
@@ -118,6 +122,7 @@ def _set_run(cmd: str | None) -> None:
 
 _ACTION: Final = re.compile(r"<Command>(.*?)</Command>\s*(?:<Arguments>(.*?)</Arguments>)?", re.S)
 _WORKDIR: Final = re.compile(r"<WorkingDirectory>(.*?)</WorkingDirectory>", re.S)
+_USER: Final = re.compile(r"<UserId>(.*?)</UserId>", re.S)
 _XML_QUOTES: Final = {"&quot;": '"', "&apos;": "'"}
 
 
@@ -127,13 +132,48 @@ def task_action(xml: str | None) -> tuple[str, str] | None:
     Only when the script from the arguments exists: schtasks returns the XML in the console code page, so a path with
     non-ASCII characters may come back garbled - then None (the caller keeps its own command).
     """
+    command = _command(xml)
+    if command is None:
+        return None
+    exe, args, script = command
+    return (exe, args) if os.path.isfile(script) else None
+
+
+def _command(xml: str | None) -> tuple[str, str, str] | None:
+    """The (program, arguments, script) written in a task definition, whether the script exists or not."""
     m = _ACTION.search(xml or "")
     if m is None:
         return None
     exe, args = unescape(m[1], _XML_QUOTES).strip(), unescape(m[2] or "", _XML_QUOTES).strip()
     bare = strip_py_flags(args)
-    script = split_command(bare)[0] if bare else exe
-    return (exe, args) if os.path.isfile(script) else None
+    return exe, args, split_command(bare)[0] if bare else exe
+
+
+def _script_gone(xml: str) -> bool:
+    """Whether the task's script is certainly gone (the receiver's folder moved), not just a path the console code page garbled.
+
+    Certain only while both that path and this receiver's own are plain ASCII ("?" is what a lost character becomes).
+    """
+    command = _command(xml)
+    if command is None:
+        return False
+    script = command[2]
+    return script.isascii() and "?" not in script and HERE.isascii() and not os.path.isfile(script)
+
+
+def _python_gone(exe: str) -> bool:
+    """Whether the task's Python is certainly gone: a full path, without a variable and not garbled (see _script_gone)."""
+    return os.path.isabs(exe) and exe.isascii() and not {"?", "%"} & set(exe) and not os.path.isfile(exe)
+
+
+def task_user(xml: str) -> str | None:
+    """The account a task belongs to (its SID, else its name), or None when no readable one is there.
+
+    A task that is rewritten keeps it: the receiver may run as another account (UAC with an administrator's password), and the
+    task would then start at that account's logon.
+    """
+    users = [unescape(u, _XML_QUOTES).strip() for u in _USER.findall(xml)]
+    return next((u for u in users if u.startswith("S-1-")), None) or next((u for u in users if u and u.isascii() and "?" not in u), None)
 
 
 def strip_py_flags(args: str) -> str:
@@ -172,22 +212,48 @@ def harden() -> bool:
 
     The task runs the receiver as administrator at every logon. Without PY_FLAGS that Python would load the user's
     site-packages and PYTHON* variables; with a wrong working folder it stops starting once that folder is removed. Its own
-    command is kept otherwise, and its privilege level too.
+    command is kept otherwise, and its privilege level too; an elevated task that starts something else than this receiver is
+    left alone (the "elevated" is read from text that any program of the user can put into a task of its own).
+
+    A task whose script or Python is gone starts nothing. Without the script it gets this receiver's command, at normal
+    privileges (sync_privileges raises them when that is safe); without the Python (upgraded, the old one uninstalled) a task of
+    this receiver gets the running one.
     """
     try:
         r = _schtasks("/query", "/tn", NAME, "/xml")
-        if r.returncode != 0 or (action := task_action(r.stdout)) is None:
+        if r.returncode != 0:
             return False
+        action = task_action(r.stdout)
+        if action is None:
+            return _script_gone(r.stdout) and _point_here(r.stdout)[0]
         exe, args = action
-        if args == with_py_flags(args) and _in_script_folder(r.stdout, exe, args):
+        own = _runs_this_script(args)
+        no_python = own and _python_gone(exe)
+        if args == with_py_flags(args) and _in_script_folder(r.stdout, exe, args) and not no_python:
             return False
-        ok, err = create_task(exe, with_py_flags(args), elevated=HIGHEST in r.stdout)
+        elevated = HIGHEST in r.stdout
+        if elevated and not own:        # rewritten with administrator rights: only this receiver, with its own Python (see elevate)
+            return False
+        if elevated or no_python:
+            exe = rx_config.autostart_command()[0]
+        ok, err = create_task(exe, with_py_flags(args), elevated=elevated, user=task_user(r.stdout))
         if not ok:
             print(f"Autostart: cannot repair the task ({err})")
         return ok
     except _TASK_ERRORS as e:
         print(f"Autostart: hardening failed: {e!r}")
         return False
+
+
+def _point_here(xml: str) -> tuple[bool, str]:
+    """Rewrite the autostart task ``xml`` to start this receiver, at normal privileges; tell the user. Returns (ok, error description)."""
+    exe, args = rx_config.autostart_command()
+    ok, err = create_task(exe, with_py_flags(args), elevated=False, user=task_user(xml))
+    if ok:
+        ev.warn(_("Autostart wskazywał na receiver, którego nie ma pod zapisaną ścieżką (np. folder przeniesiono) - teraz uruchamia ten"))
+    else:
+        print(f"Autostart: the task's receiver is gone and the task cannot be repaired ({err})")
+    return ok, err
 
 
 def split_command(cmd: str) -> tuple[str, str]:
@@ -201,9 +267,13 @@ def split_command(cmd: str) -> tuple[str, str]:
     return exe, args.strip()
 
 
-def create_task(exe: str, args: str, elevated: bool = False, name: str = NAME, logon: bool = True) -> tuple[bool, str]:
-    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description)."""
-    return _create_xml(task_xml(exe, args, _script_folder(exe, args), user_id(), elevated, logon), name)
+def create_task(exe: str, args: str, elevated: bool = False, name: str = NAME, logon: bool = True,
+                user: str | None = None) -> tuple[bool, str]:
+    """Create the task for `exe args` (the working folder is the script's folder); returns (ok, error description).
+
+    user: the account the task belongs to; None = the one this process runs as.
+    """
+    return _create_xml(task_xml(exe, args, _script_folder(exe, args), user or user_id(), elevated, logon), name)
 
 
 def _create_xml(xml: str, name: str = NAME) -> tuple[bool, str]:
@@ -283,20 +353,39 @@ def migrate() -> bool:
         return False
 
 
+def _runs_this_script(args: str) -> bool:
+    r"""Whether a task's arguments start this receiver's own script (Windows paths: any letter case).
+
+    The path must end where the text says so: Windows joins what directly follows a closing quote to the path, so
+    ``"...\receiver_controller.py"\..\..\x.py`` starts x.py, and a path with a space but no quotes ends at the space.
+    """
+    own = os.path.normcase(os.path.join(HERE, "receiver_controller.py"))
+    given = os.path.normcase(strip_py_flags(args))
+    return any(given == path or given.startswith(path + " ") for path in (f'"{own}"', *(() if " " in own else (own,))))
+
+
 def elevate(exe: str, args: str) -> bool:
     """Raise an existing autostart task without elevated privileges to the highest ones; True when changed.
 
     No task / already elevated / an error -> False (the receiver carries on). The definition is rebuilt (the XML from
-    schtasks /query comes in the console code page), but with the task's own command (task_action) - the exe, args of
-    this process only when it cannot be read: a manual start without --config (or with other options) must not replace
-    the autostart's command, or the next logon would start the receiver with different settings.
+    schtasks /query comes in the console code page), but with the task's own arguments (task_action) - the args of
+    this process only when they cannot be read: a manual start without --config (or with other options) must not replace
+    the autostart's options, or the next logon would start the receiver with different settings.
+
+    Any program of the user can write a task without elevated privileges (or the old Run entry that migrate() turns into one)
+    under this name. So only a task that runs this receiver's script is raised, and always with this receiver's Python:
+    those two were checked (rx_security.elevation_exposed), whatever else the task names was not.
     """
     try:
         r = _schtasks("/query", "/tn", NAME, "/xml")
         if r.returncode != 0 or LEAST not in r.stdout:
             return False
-        exe, args = task_action(r.stdout) or (exe, args)
-        ok, err = create_task(exe, with_py_flags(args), elevated=True)
+        if (action := task_action(r.stdout)) is not None:
+            args = action[1]
+            if not _runs_this_script(args):
+                print("Autostart: the task starts another program than this receiver - left at normal privileges")
+                return False
+        ok, err = create_task(exe, with_py_flags(args), elevated=True, user=task_user(r.stdout))
         if not ok:
             print(f"Autostart: cannot raise to highest privileges ({err})")
         return ok
@@ -310,15 +399,21 @@ def demote() -> bool:
 
     For a receiver whose code (or Python, or an own HIDMaestro DLL) a regular user can change: a task with the highest
     privileges would run that user's edits as administrator without a UAC prompt. The autostart task stays (with its own
-    command) at normal privileges - the receiver then asks through UAC; the start-on-demand admin task is removed.
+    command) at normal privileges - the receiver then asks through UAC; the start-on-demand admin task is removed. A task whose
+    command cannot be read back, or whose script is gone, is no exception: whoever puts a file at that path would get the
+    administrator rights, so it is pointed at this receiver.
     """
     changed = False
     try:
         r = _schtasks("/query", "/tn", NAME, "/xml")
-        if r.returncode == 0 and HIGHEST in r.stdout and (action := task_action(r.stdout)) is not None:
-            ok, err = create_task(action[0], with_py_flags(action[1]), elevated=False)
+        if r.returncode == 0 and HIGHEST in r.stdout:
+            if (action := task_action(r.stdout)) is not None:
+                ok, err = create_task(action[0], with_py_flags(action[1]), elevated=False, user=task_user(r.stdout))
+            else:
+                ok, err = _point_here(r.stdout)
             if not ok:
                 print(f"Autostart: cannot lower the privileges ({err})")
+                ev.error(_("Autostart nadal ma uprawnienia administratora - nie udało się ich odebrać: {err}").format(err=err))
             changed |= ok
         if _schtasks("/query", "/tn", ADMIN_NAME).returncode == 0:
             ok = _schtasks("/delete", "/tn", ADMIN_NAME, "/f").returncode == 0
@@ -393,10 +488,7 @@ def sync_privileges() -> None:
     (rx_security.elevation_exposed): both lose them - a task would hand any program of the user administrator rights
     without a prompt; the receiver asks through UAC until the folder is secured. Called by an elevated receiver only.
     """
-    import rx_events as ev
     import rx_security
-    import rx_config
-    from rx_i18n import _
     if rx_security.elevation_exposed():
         if demote():
             ev.warn(_("Autostart bez uprawnień administratora: folder receivera (albo Python lub własny DLL) może zmienić "

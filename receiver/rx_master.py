@@ -306,10 +306,16 @@ def _timer(h: Slot, delay: float, fn: Callable[..., None], *args: Any) -> None:
     h.timer = start_timer(delay, fn, *args)
 
 
+def _free(i: int) -> bool:
+    """Whether pad i may still act on a hold (rx_testmode.runs_shortcuts)."""
+    import rx_testmode                      # rx_testmode imports rx_master - import here
+    return rx_testmode.runs_shortcuts(i)
+
+
 def _claim(i: int, gen: int, button: str) -> None:
     """The claim timer fired: if PS + R3 are still held, this pad becomes the master (or confirm with a flash when it already is)."""
     h = slots[i]
-    if h.gen != gen or h.combo != button or not h.mod or not rx_settings.cur.master.claim_hold:
+    if h.gen != gen or h.combo != button or not h.mod or not rx_settings.cur.master.claim_hold or not _free(i):
         return
     h.combo = None
     if not may_claim(i):
@@ -324,7 +330,7 @@ def _claim(i: int, gen: int, button: str) -> None:
 def _held(i: int, gen: int, button: str, action: str) -> None:
     """The hold timer of a dangerous action fired: run it if the combination is still held."""
     h = slots[i]
-    if h.gen != gen or h.combo != button or not h.mod:
+    if h.gen != gen or h.combo != button or not h.mod or not _free(i):
         return
     h.combo = None
     _do(i, action)

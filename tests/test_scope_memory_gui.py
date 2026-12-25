@@ -67,6 +67,23 @@ owner, d = open_dialog()
 check(d.hap_scope.use_default.isChecked() and not d.light_scope.use_default.isChecked(),
       "the Haptics tab remembers the defaults, the Lightbar tab still the pad (separate memory)")
 
+# ---------- the picked pad (no entry of its own) is away for one opening of the settings, then back: selected again ----------
+rx_settings.apply(rx_settings.Settings())
+owner, d = open_dialog()
+for scope in (d.hap_scope, d.light_scope):
+    scope.use_default.setChecked(True)
+    scope.use_default.setChecked(False)
+alive, S.alive[0] = S.alive[0], False
+wanted = S.want[0].is_set()
+S.want[0].clear()
+d.reload()
+check(d.hap_scope.key() == d.light_scope.key() == DEFAULT_PAD, "the picked pad is away: the defaults are shown")
+S.alive[0] = alive
+if wanted:
+    S.want[0].set()
+d.reload()
+check(d.hap_scope.key() == A and d.light_scope.key() == A, f"the pad is back: picked again ({d.hap_scope.key()!r}, {d.light_scope.key()!r})")
+
 # ---------- a remembered pad that is gone: the defaults, not an empty or broken selection ----------
 QSettings(ini, QSettings.Format.IniFormat).setValue("scope_lightbar", "cc:cc:cc:cc:cc:09")
 owner, d = open_dialog()

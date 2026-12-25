@@ -26,7 +26,7 @@ from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, RV_FREQ, RV_GAIN,
 
 from rx_qt_console_util import TabBase
 
-SCOPE_HAPTICS = "scope_haptics"     # receiver_ui.ini key: the entry the tab showed last
+SCOPE_HAPTICS = "scope_haptics"     # receiver_ui.ini key: the entry picked last on the tab
 
 
 class HapticsTab(TabBase):
@@ -109,11 +109,11 @@ class HapticsTab(TabBase):
         self._pick_haptics_pad(key)
 
     def _load_haptics(self, cfg: HapticsConfig, speaker: SpeakerConfig) -> None:
-        """Fill the Haptics tab: the pad list (connected, remembered) and the values of the entry that was shown last."""
+        """Fill the Haptics tab: the pad list (connected, remembered) and the values of the entry that was picked last."""
         self._haptics = dict(cfg.pads)
         self._speaker = dict(speaker.pads)
         # reopening the window keeps the entry that was picked last (it would look like its setting was lost otherwise)
-        self.hap_scope.set_pads(self._scope_items({**self._haptics, **self._speaker}), self._haptics_key)
+        self.hap_scope.set_pads(self._scope_items({**self._haptics, **self._speaker}), self._saved_scope(SCOPE_HAPTICS, self._haptics_key))
         self._pick_haptics_pad(self.hap_scope.key())
 
     def _pick_haptics_pad(self, key: str) -> None:
@@ -220,7 +220,9 @@ class HapticsTab(TabBase):
     def _test_haptics(self) -> None:
         """Send a short tone through the haptics path to the chosen pad (with the strength shown, not the saved one)."""
         slot = self._haptics_pad_slot()
-        if slot is None:
+        if slot is None:                    # it left since the button was last refreshed
+            self._haptics_enable()
+            self._status(_("Pad nie jest podłączony."), "warn")
             return
         why = rx_haptics.test(slot, self.hap_gain.value() / 100)
         self._status(why or _("Ton próbny wysłany do pada."), "warn" if why else "ok")
@@ -228,7 +230,9 @@ class HapticsTab(TabBase):
     def _test_speaker(self) -> None:
         """Send the test jingle through the speaker path to the chosen pad (with the volume shown, not the saved one)."""
         slot = self._haptics_pad_slot()
-        if slot is None:
+        if slot is None:                    # it left since the button was last refreshed
+            self._haptics_enable()
+            self._status(_("Pad nie jest podłączony."), "warn")
             return
         why = rx_speaker.test(slot, self.spk_gain.value() / 100, self._eq_values())
         self._status(why or _("Jingiel wysłany do pada."), "warn" if why else "ok")

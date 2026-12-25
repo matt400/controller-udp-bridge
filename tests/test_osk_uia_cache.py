@@ -99,5 +99,18 @@ r.close()
 check(closed == [True] and r._auto is None and r._cache is None and r._cache_names is None,
       "close() drops the automation object and both cache requests before CoUninitialize")
 
+# ---------- which class makes the automation object ----------
+def make(cls, interface):
+    if cls == broken:
+        raise OSError("class not registered")
+    return cls, interface
+
+
+lib = types.SimpleNamespace(CUIAutomation8="8", CUIAutomation="old", IUIAutomation="iface")
+broken = None
+check(OF._create_uia(make, lib) == ("8", "iface"), "CUIAutomation8 first: the one with the timeouts")
+broken = "8"
+check(OF._create_uia(make, lib) == ("old", "iface"), "not registered: the plain CUIAutomation")
+
 print("ALL OK" if not fails else f"FAILURES: {len(fails)}")
 sys.exit(1 if fails else 0)

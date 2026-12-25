@@ -16,7 +16,7 @@ import rx_padcal
 import rx_profiles as P
 import rx_qt
 import rx_reach as R
-from proto import BODY, CMD_RAW_STICKS, RUMBLE_HIDRAW, T_CMD, T_IDENT
+from proto import BODY, CMD_RAW_STICKS, RUMBLE_HIDRAW, T_BYE, T_CMD, T_IDENT
 from chk import ok
 pump = lambda ms=40: QTest.qWait(ms)
 PAD = "aa:aa:aa:aa:aa:03"
@@ -120,21 +120,75 @@ assert ap.wiz is not None and S.states[0].blocked
 win.tabs.setCurrentWidget(win.gyro_page); pump()
 assert ap.wiz is None and not S.states[0].blocked and S.probe[0] is None, "another tab aborts the wizard"
 win.tabs.setCurrentWidget(win.access_scroll); pump()
+assert not ap.msg.isVisible(), f"back on the tab: no step text of the aborted wizard: {ap.msg.text()!r}"
+QTest.mouseClick(ap.start, Qt.MouseButton.LeftButton); pump()
+assert ap.wiz is not None and S.states[0].blocked
+win.close_panel(); pump()
+assert ap.wiz is None and not S.states[0].blocked, "closing the panel aborts the wizard and unlocks the output"
+win.open_panel("edit"); pump(300)
 ap.sl["outer"].slider.setValue(45)
 win.tabs.setCurrentWidget(win.gyro_page); pump(10)
 assert round(P.access(0)["right"]["outer"] * 100) == 40 + 45, "switching the tab saves the pending slider change"
 win.tabs.setCurrentWidget(win.access_scroll); pump()
 proposal = ap.sl["outer"].value()
-ok("tabs: leaving Dostępność aborts the wizard, removes the lock and saves the slider")
+ok("tabs: leaving Dostępność or closing the panel aborts the wizard, removes the lock and saves the slider")
+
+# a failed save says so, and the message goes with the next save that works
+def disk_full(*_a, **_k):
+    raise OSError("disk full")
+
+
+real_write, rx_padcal.write_json = rx_padcal.write_json, disk_full
+ap.on.click()
+assert "disk full" in ap.msg.text(), ap.msg.text()
+rx_padcal.write_json = real_write
+ap.on.click()
+assert not ap.msg.isVisible() and ap.on.isChecked(), f"saved: the old failure is gone: {ap.msg.text()!r}"
+ok("a failed save is shown until a save works")
 
 # ---------- clearing and switching pads ----------
 win.select_pad(1); pump()
 assert ap.slot == 1 and not ap.on.isChecked() and ap.sl["outer"].value() == 100 and P.access(1) == {}, "settings are per pad"
 win.select_pad(0); pump()
 assert ap.slot == 0 and ap.on.isChecked() and ap.sl["outer"].value() == proposal
+rx_padcal.write_json = disk_full
+ap.clear_btn.click(); ap.clear_btn.click(); pump()
+assert "disk full" in ap.msg.text() and ap.clear_btn.isVisible(), "a failed clear can be tried again"
+rx_padcal.write_json = real_write
 ap.clear_btn.click(); ap.clear_btn.click(); pump()
 assert P.access(0) == {} and not ap.on.isChecked() and not ap.clear_btn.isVisible() and panel.scope.reach == {}
 state(0, sticks=(128, 128, 220, 128))
 assert S.states[0].rx == 220, "after clearing the game gets the stick unchanged again"
 win.seg.buttons["out"].click(); pump()
 ok("clearing and switching: settings per pad, Clear restores normal stick behaviour")
+
+# ---------- another pad takes the slot while the tab is open ----------
+OTHER = "aa:aa:aa:aa:aa:04"
+stored = {"on": True, "left": {"outer": 0.6, "dz": 0.1}, "right": {"outer": 0.7}}
+rx_padcal.set_access(OTHER, stored)
+stored = rx_padcal.access(OTHER)
+win.open_panel("edit"); win.tabs.setCurrentWidget(win.access_scroll); pump()
+win.live_timer.stop()                                             # the window clock has not run yet: only the panel's own checks
+ap.sl["outer"].slider.setValue(50)                                # 90 %, not saved yet
+feed(T_IDENT, 0, OTHER.encode())
+assert S.profile_key(0) == OTHER
+ap.sl["dz"].slider.setValue(5); pump(450)
+assert rx_padcal.access(OTHER) == stored, f"the new pad's stored settings are kept: {rx_padcal.access(OTHER)}"
+assert rx_padcal.access(PAD)["right"]["outer"] == 0.9, "the waiting edit went to the pad it was made for"
+assert ap.on.isChecked() and ap.sl["outer"].value() == 70 and ap.sl["dz"].value() == 0, "the panel shows the new pad's settings"
+ap.sl["dz"].slider.setValue(5); pump(450)
+assert rx_padcal.access(OTHER)["left"] == stored["left"] and rx_padcal.access(OTHER)["right"]["dz"] == 0.05, "an edit now changes only its value"
+QTest.mouseClick(ap.start, Qt.MouseButton.LeftButton)
+assert ap.wiz is not None
+feed(T_IDENT, 0, PAD.encode()); ap.tick(0.0)
+assert ap.wiz is None and not S.states[0].blocked and ap.sl["outer"].value() == 90, "the wizard of the old pad is cancelled"
+ok("a pad change in the slot: the panel follows it, settings never cross between pads")
+
+# ---------- the pad disconnects during the wizard ----------
+state(0)
+QTest.mouseClick(ap.start, Qt.MouseButton.LeftButton)
+assert ap.wiz is not None
+feed(T_BYE, 0)
+ap.tick(0.0); win.slow_tick(); ap.tick(0.0)                       # its identity goes with it, then it is shown as an offline pad
+assert ap.wiz is None and ap.msg.text() == "Pad niepodłączony.", f"the panel says why the wizard ended: {ap.msg.text()!r}"
+ok("a pad that disconnects during the wizard: the message stays")

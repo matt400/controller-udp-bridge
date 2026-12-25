@@ -25,11 +25,14 @@ class PadScope(QWidget):
         super().__init__()
         self.pads = Combo()
         self.pads.setProperty("ccaption", _("Pad"))     # the caption of the Console layout's row
+        self.pads.setProperty("cview", True)            # ... which only chooses what the page shows: no unsaved change
         self.pads.changed.connect(self._picked)
         self.use_default = ToggleRow(_("Ustawienia domyślne"))
         self.use_default.setToolTip(_("Włączone: edytujesz ustawienia, które dostają pady bez własnego. Wyłączone: edytujesz wybrany pad."))
+        self.use_default.setProperty("cview", True)
         self.use_default.toggled.connect(self._toggled)
         self.drop = icon_button("reset", _("Przywróć ustawienia domyślne dla tego pada"), 16)
+        self.drop.setProperty("cedits", True)
         self.drop.clicked.connect(self.reset)
         self.hint = label("", "dim", wrap=True)
         row = QHBoxLayout()

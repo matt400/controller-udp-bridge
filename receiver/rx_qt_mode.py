@@ -64,6 +64,9 @@ class ModeSwitch:
     pad_lay: QVBoxLayout
     profile_bar: QWidget
     part: str | None
+    panel_page: str | None
+    view: str
+    edit_view: str
     ui_mode: str
     before_console: str | None          # the layout to return to when the console mode switches off (None = we did not change it)
 
@@ -71,11 +74,22 @@ class ModeSwitch:
         """Whether an animation may be drawn (the window overrides this: visible, in front, no game)."""
         return False
 
+    def set_view(self, view: str) -> None:
+        """Switch the pad view (the window overrides this)."""
+
+    def close_panel(self) -> None:
+        """Close the side panel (the window overrides this)."""
+
+    def show_part(self, name: str | None) -> None:
+        """Select a pad part (None = none) and load it in the editor (the window overrides this)."""
+
     listening: bool                     # the Console layout waits for a pad button to bind (the output to the game is locked)
 
     def init_mode_state(self) -> None:
         """Start in the PC layout, nothing to return to, not listening (before the UI is built)."""
         self.ui_mode, self.before_console, self.listening = "pc", None, False
+        self._pc_part: str | None = None         # the PC layout's selection and side panel when the Console layout took over
+        self._pc_panel: str | None = None
 
     def restore_ui_mode(self) -> None:
         """Take the layout saved at the last exit (after the UI is built; no animation at startup).
@@ -103,10 +117,18 @@ class ModeSwitch:
             self.settings.setValue(BEFORE_KEY, mode)
 
     def set_ui_mode(self, mode: str, animate: bool = True) -> None:
-        """Switch the layout ("pc" or "console"); the selection (pad, part, tab) is kept, the output lock follows."""
+        """Switch the layout ("pc" or "console"); the selection (pad, part, tab) is kept, the output lock follows.
+
+        The Console layout has no Details view, so entering it leaves that view. It always has a part selected (the cursor); going
+        back, the PC layout takes that part over only when it had one selected itself - otherwise it returns with none.
+        """
         if mode not in MODES or mode == self.ui_mode:
             return
         shot = self.mode_stack.grab() if animate and self._can_slide() else None
+        if mode == "console":
+            if self.view == "details":
+                self.set_view(self.edit_view)
+            self._pc_part, self._pc_panel = self.part, self.panel_page
         self.ui_mode = mode
         self.settings.setValue("ui_mode", mode)
         if mode == "console":
@@ -117,10 +139,18 @@ class ModeSwitch:
             self.pad_lay.insertWidget(self.pad_lay.indexOf(self.profile_bar) + 1, self.pad, 1)   # its own place: under the bar, stretching
             self.pad.show()
             self.mode_stack.setCurrentIndex(0)
-            self.pad.set_selected(self.part)
+            self._restore_part()
         self.pad.replay_entry()
         if shot is not None:
             _Fade(self.mode_stack, shot)
+
+    def _restore_part(self) -> None:
+        """Back in the PC layout: the editor shows the part selected in the Console layout, or nothing when none was selected before."""
+        if self._pc_part is None:
+            self.part = None
+            if self.panel_page == "edit" and self._pc_panel != "edit":
+                self.close_panel()               # leaving the Test view in the Console layout opened the editor for its cursor
+        self.show_part(self.part)
 
     def console_mode_changed(self, on: bool) -> None:
         """The console mode (the TV) switched (GUI thread): take the layout of Settings -> Window view, go back when it ends."""

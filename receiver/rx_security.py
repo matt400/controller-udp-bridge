@@ -95,7 +95,7 @@ SAFE_ENV: Final = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_SSH_COMMAND": pinned_s
 class Issue:
     """One security problem: a stable code for tests and the log, and the text shown in the window."""
 
-    code: str        # key / keyfile / dsu / folder / python / dll / git / flags
+    code: str        # key / weak_key / keyfile / bind / dsu / folder / python / dll / git / flags
     text: str        # user-facing description (translated)
 
 
@@ -263,8 +263,8 @@ def issues() -> list[Issue]:
                                        "klucz”.").format(bits=f"{proto.key_bits(C.KEY):.0f}", min=proto.KEY_MIN_BITS)))
     if C.IN_BIND in ANY_HOSTS and (ip := sender_facing_ip()):
         out.append(Issue("bind", _("Receiver słucha na wszystkich kartach sieciowych (in_bind = 0.0.0.0), także w VPN i w "
-                                   "publicznym Wi-Fi. Nadajnik łączy się przez {ip}: ustaw in_bind = \"{ip}\" w "
-                                   "receiver.toml, a pakiety z innych sieci nie dotrą do receivera.").format(ip=ip)))
+                                   "publicznym Wi-Fi. Nadajnik łączy się przez {ip}: wpisz ten adres w "
+                                   "Ustawienia → Ogólne → Sieć, a pakiety z innych sieci nie dotrą do receivera.").format(ip=ip)))
     if C.DSU_BIND not in LOCAL_HOSTS and not C.DSU_ALLOW:
         out.append(Issue("dsu", _("Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy "
                                   "i przyciski padów, a podrobiony adres zamienia serwer w źródło ruchu do dowolnego "

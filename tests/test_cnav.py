@@ -49,11 +49,11 @@ l.feed(fs({"options"}), 0.0)
 check(l.feed(fs({"options", "l1"}), 0.2) == (N.BIND, "l1"), "Listen: another button pressed with Options held binds that one")
 # idle timeout
 l = L()
-check(l.feed(fs(), 4.9) == (N.WAIT, None) and abs(l.idle_left(4.0) - 1.0) < 1e-9, "Listen: 5 s idle not yet")
+check(l.feed(fs(), 4.9) == (N.WAIT, None), "Listen: 5 s idle not yet")
 check(l.feed(fs(), 5.0) == (N.CANCEL, None), "Listen: 5 s without a press cancels")
 l = L(t=10.0)
-l.feed(fs({"options"}), 13.0)
-check(l.feed(fs({"options"}), 13.5) == (N.WAIT, None) and l.idle_left(13.5) == 4.5, "Listen: the Options press renews the idle time")
+l.feed(fs({"options"}), 14.5)
+check(l.feed(fs({"options"}), 15.2) == (N.WAIT, None), "Listen: the idle time does not cancel while Options is held")
 
 
 # ---------- nearest: the walk over the pad's buttons follows the drawing ----------

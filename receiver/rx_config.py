@@ -79,12 +79,12 @@ CHOICES: Final = {"ps_hold_action": ("gamebar", "bigpicture", "none"), "ps_share
 # the elevated receiver - a silent way from user to administrator through the DualSenseBridgeAdmin / autostart tasks.
 # Not -I: it also drops the script's folder from sys.path, and the receiver's modules import each other from it.
 PY_FLAGS: Final = ("-E", "-s")
-# the receiver's locked dependencies installed by hand, as administrator in the repository folder (rx_update.pip_install_cmd
-# does the same from the window): -s and no --user, so they land where a receiver running as administrator (-E -s) looks
 # A restart hands the console mode state ("1" / "0") to the new process in this variable. UAC starts a process with the user's
 # own environment, so there it travels as an argument, taken off the command line again at once (take_restart_args).
 CONSOLE_ENV: Final = "DSB_CONSOLE_ON"
 CONSOLE_ARG: Final = "--restart-console="
+# the receiver's locked dependencies installed by hand, as administrator in the repository folder (rx_update.pip_install_cmd
+# does the same from the window): -s and no --user, so they land where a receiver running as administrator (-E -s) looks
 PIP_HINT: Final = "python -s -m pip install --require-hashes --only-binary :all: -r receiver\\requirements.txt"
 
 C = SimpleNamespace()

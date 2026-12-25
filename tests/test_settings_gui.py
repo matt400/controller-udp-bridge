@@ -331,6 +331,11 @@ def full(on):
 assert not win.fullscreen()
 win.toggle_fullscreen()
 assert qwait_for(lambda: full(True), 3.0) and win.settings.value("fullscreen") in (True, "true"), "F11: full screen"
+if not is_ci:
+    whole = win.screen().geometry()
+    for again in (win.bring_to_front, lambda: win.set_screen_choice(win.screen_choice()), win._screens_settled):
+        again(); pump()
+        assert win.isFullScreen() and win.geometry().contains(whole), f"already full screen: it keeps covering the screen, {win.geometry()}"
 
 win.fs_btn.click()
 assert qwait_for(lambda: full(False), 3.0), "F11 / button: back to a window"

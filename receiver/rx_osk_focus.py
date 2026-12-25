@@ -36,7 +36,7 @@ import rx_state as S
 import rx_winapi as W
 from rx_config import C
 from rx_i18n import _
-from rx_osk_rules import FocusInfo, FocusTracker, Target, describe, verdict
+from rx_osk_rules import STALE_FOCUS_S, FocusInfo, FocusTracker, Target, describe, verdict
 
 POLL_S: Final = 0.15            # how often the focus is read
 INACTIVE_S: Final = 0.5         # how often an inactive watch looks whether it should start
@@ -108,6 +108,8 @@ class FocusWatch:
 
     def step(self, now: float) -> float:
         """One pass: read the focus (when active), feed the tracker, publish a change; returns how long to wait for the next one."""
+        if now - self.heartbeat > STALE_FOCUS_S and self._sent[0]:
+            self._sent = (False, *self._sent[1:])     # silent that long (a hung program): the keyboard was hidden - publish it again
         self.heartbeat = now
         if not self.is_active() or self.unavailable:
             self.tracker.reset()
@@ -232,6 +234,18 @@ def _init_mta(comtypes: Any) -> None:
         comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
 
 
+def _create_uia(create: Callable[..., Any], uia: Any) -> Any:
+    """The IUIAutomation object: CUIAutomation8 (Windows 8+), the only class documented to have the timeouts of IUIAutomation2.
+
+    Without it the plain CUIAutomation: reading works the same, a hung program just blocks a read for the default time.
+    """
+    try:
+        return create(uia.CUIAutomation8, interface=uia.IUIAutomation)
+    except Exception as e:  # noqa: BLE001 - AttributeError (an old type library) / COMError (class not registered)
+        print(f"Keyboard: CUIAutomation8 not available ({e!r}) - using CUIAutomation")
+        return create(uia.CUIAutomation, interface=uia.IUIAutomation)
+
+
 class UiaReader:
     """The focused control through IUIAutomation (comtypes, the wrappers generated from UIAutomationCore.dll)."""
 
@@ -245,7 +259,7 @@ class UiaReader:
             GetModule("UIAutomationCore.dll")
             from comtypes.gen import UIAutomationClient
             self._uia = uia = UIAutomationClient
-            self._auto: Any = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
+            self._auto: Any = _create_uia(CreateObject, uia)
             self._cache, self._cache_names = self._cache_request(False), self._cache_request(True)
         except BaseException:
             self._auto = None

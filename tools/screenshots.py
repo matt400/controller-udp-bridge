@@ -51,7 +51,7 @@ def save(widget: QWidget, name: str) -> None:
     """Grab the widget and write it to OUT/<name>.png."""
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{name}.png"
-    widget.grab().save(str(path), "PNG", 0)                        # 0 = najmocniejsza kompresja (bezstratnie)
+    widget.grab().save(str(path), "PNG", 0)                        # 0 = the strongest compression (lossless)
     print(f"saved {path} ({path.stat().st_size // 1024} KB)")
 
 

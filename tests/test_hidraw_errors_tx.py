@@ -90,7 +90,7 @@ async def main():
 
 asyncio.run(main())
 
-# ---------- UTF-8 na granicy znaku ----------
+# ---------- UTF-8 cut inside a character ----------
 events.set_enabled(True)
 events.add(proto.EV_ERROR, proto.E_ERROR, 255, "błąd: " + "żółć" * 30)
 sent = []

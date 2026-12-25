@@ -38,6 +38,22 @@ def find(index: int, text: str):
     """The row of page ``index`` whose caption starts with ``text``."""
     return next(r for r in rx_qt_cdlg.rows(win, index) if r.text.startswith(text))
 
+# ---------- texts around a control name its row, they are no rows of their own ----------
+from rx_settings import MASTER_ACTIONS
+for name in ("Tryb konsoli", "Master", "Wake-on-LAN"):
+    check(not any(r.text == "+" for r in rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index(name))), f"{name}: no row called +")
+master = rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index("Master"))
+captions = [r.text for r in master if r.kind == "value"]
+infos = [r.text for r in master if r.kind == "info"]
+check(all(sum(c.startswith(text) for c in captions) == 1 for text, _hold in MASTER_ACTIONS.values()), f"the master actions are captions: {captions}")
+check(not any(i.startswith(text) for i in infos for text, _hold in MASTER_ACTIONS.values()), "and not lines of text as well")
+action = dict(zip(captions, (r for r in master if r.kind == "value"), strict=True))
+check((action["Zamknij grę  (przytrzymaj)"].value, action["Zamknij grę  (przytrzymaj)"].desc) == ("Trójkąt", ""),
+      f"a list of button icons shows the name of the chosen button, as its value: {action['Zamknij grę  (przytrzymaj)']}")
+find(pages.SETTINGS_PAGES.index("Wake-on-LAN"), "Kombinacja na padzie")
+screens = [r for r in rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index("Tryb konsoli")) if r.text.startswith("Ekran trybu konsoli")]
+check([r.kind for r in screens] == ["value"], "the console screen's caption is on its row, not a line after it")
+
 # ---------- a row works like the control ----------
 tab = pages.SETTINGS_PAGES.index("Mysz")
 row = find(tab, "Czułość")
@@ -109,6 +125,17 @@ sh.focus = "rows"
 sh.pad_input("options"); pump(100)
 check(not rx_qt_cdlg.dirty(win), "saving clears the flag")
 
+# ---------- a button that edits options counts as an unsaved change, choosing which pad to show does not ----------
+for name, text in (("Mysz", "Domyślne"), ("Tryb konsoli", "Przywróć domyślną listę"), ("Lightbar", "Kolor domyślny"),
+                   ("Nadajnik", "Wszystko z pliku")):
+    rx_qt_cdlg.begin(win)
+    find(pages.SETTINGS_PAGES.index(name), text).act()
+    check(rx_qt_cdlg.dirty(win), f"{name}: {text!r} leaves unsaved changes")
+rx_qt_cdlg.begin(win)
+find(pages.SETTINGS_PAGES.index("Lightbar"), "Ustawienia domyślne").act()
+check(not rx_qt_cdlg.dirty(win), "showing another pad's settings changes nothing")
+rx_qt_cdlg.begin(win)
+
 # ---------- "View and window" is saved at once: Options on another page must not put the old values back ----------
 ui0 = rx_settings.cur.ui
 view_rows = lambda: pages.categories(win, "settings")[0].rows()
@@ -119,6 +146,29 @@ check((picked.console_view, picked.pads_mode, picked.lang) == ("pc", "fixed", "e
 rx_qt_cdlg.save(win); pump(100)
 check(rx_settings.cur.ui == picked, f"saving the settings keeps them: {rx_settings.cur.ui}")
 rx_settings.apply(rx_settings.Settings(ui=ui0)); rx_qt_cdlg.begin(win)
+
+# ---------- backups: only the pressed Restore waits for its second press, and what an action says is in the footer ----------
+import rx_backup
+rx_settings.save(rx_settings.cur, C.SETTINGS_PATH)
+for _n in range(2):
+    rx_backup.create("manual")
+real_restore, rx_backup.restore = rx_backup.restore, lambda *_a: (False, "disk full")
+sh.cat_list.sel = 1 + pages.SETTINGS_PAGES.index("Kopie")
+rx_qt_cdlg.begin(win); sh._show_cat(); sh.focus = "rows"
+at = [i for i, r in enumerate(sh.row_list.rows) if r.confirm]
+sh.row_list.select(at[1]); sh.pad_input("cross")
+check([i for i in at if sh.row_list.rows[i].ident() == sh.row_list.armed] == [at[1]], "one Restore row of the two is armed")
+sh.pad_input("cross")
+check(sh.footer.note == "disk full", f"a failed restore is said in the footer: {sh.footer.note!r}")
+rx_backup.restore = real_restore
+sh.row_list.select(next(i for i, r in enumerate(sh.row_list.rows) if r.text == "Zrób kopię teraz")); sh.pad_input("cross")
+check(sh.footer.note == "✓ Kopia zapisana.", f"a backup made too: {sh.footer.note!r}")
+real_save, rx_qt_cdlg.save = rx_qt_cdlg.save, lambda _w: ("no access", "bad")
+sh.save_settings()
+rx_qt_cdlg.save = lambda _w: ("", "")          # the next Save works and restarts the receiver
+sh.save_settings()
+check(sh.flash is None and "no access" not in sh.footer.note, "a Save that restarts takes the error of the failed one off the footer")
+rx_qt_cdlg.save = real_save
 
 # ---------- the rows list: whole rows, a path line, a hint for the selected row ----------
 sh.cat_list.sel = 1 + console_page

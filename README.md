@@ -55,7 +55,7 @@ touchpad as a mouse, pairing pads and a master pad.
 | Gyro and accelerometer | ✅ | ✅ | — | ❌ | DSU for emulators, aiming, tilt as a stick, calibration |
 | Touchpad (click, 2 fingers) | ✅ | ✅ | — | — | touch in games or mouse (cursor, scroll, right button) |
 | Battery and charging | ✅ | ✅ | ✅ | ✅ | level and warning, if the Linux driver reports the battery |
-| Lightbar | ✅ | ⚠️ | — | — | own colour per pad, the game's colour or by battery; DualShock 4 needs the `hid-playstation` driver |
+| Lightbar | ✅ | ❌ | — | — | own colour per pad, the game's colour or by battery |
 | Rumble (2 motors) | ✅ | ✅ | ✅ | ✅ | DualSense: through the driver and HID; others: through the Linux driver |
 | Adaptive triggers | ✅ | — | — | — | resistance, click, vibration; from the profile or from the game |
 | HD haptics | ✅ | — | — | ❌ | opt-in, from the game's audio, per pad |

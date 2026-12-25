@@ -95,7 +95,7 @@ check(all(E.preset_of(v) == k and len(v) == E.NUM_BANDS and all(E.GAIN_DB[0] <= 
       "presets: valid and recognized by their values")
 check(E.preset_of((1, 0, 0, 0, 0)) == "custom", "other values = custom")
 
-# ---------- miks z korektorem ----------
+# ---------- the mix with the equalizer ----------
 eqs = E.Equalizer()
 eqs.set_gains(band(2, 12))
 loud = [round(30000 * math.sin(2 * math.pi * 1000 * i / RATE)) for i in range(4800)]

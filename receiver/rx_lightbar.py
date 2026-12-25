@@ -1,9 +1,9 @@
 """Receiver: lightbar colour from the settings (settings.json -> lightbar) - pure functions, no threads.
 
 Layers, from weakest to strongest: the pad's own colour from the settings (fixed or battery-based) -> the colour set by
-the game (the game wins as soon as it has set anything) -> red blinking on low battery (also over the game colour) ->
-shortcut confirmations (rx_feedback.PULSES, e.g. the golden flash of the master action). Charging has no effect of its
-own; a charging pad does not blink.
+the game (the game wins as soon as it has set anything, unless the pad's settings keep it out: PadLight.game) -> red
+blinking on low battery (also over the game colour) -> shortcut confirmations (rx_feedback.PULSES, e.g. the golden
+flash of the master action). Charging has no effect of its own; a charging pad does not blink.
 """
 from __future__ import annotations
 

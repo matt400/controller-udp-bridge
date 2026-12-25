@@ -69,12 +69,7 @@ class Listen:
     src: str
     started: float
     stale: set[str] = field(default_factory=set)       # held when the listening began: ignored until released
-    last: float = 0.0                                  # the last moment something happened (the idle timeout counts from it)
     options_since: float | None = None
-
-    def __post_init__(self) -> None:
-        """The idle timeout starts with the listening."""
-        self.last = self.started
 
     def feed(self, pressed: frozenset[str], now: float) -> tuple[str, str | None]:
         """One sample: (WAIT, None), (BIND, input name) or (CANCEL, None)."""
@@ -85,20 +80,16 @@ class Listen:
             return BIND, others[0]
         if CANCEL_BUTTON in live:
             if self.options_since is None:
-                self.options_since = self.last = now
+                self.options_since = now
             return (CANCEL, None) if now - self.options_since >= CANCEL_HOLD_S else (WAIT, None)
         if self.options_since is not None:             # released before the hold ended: a tap is a button like any other
             self.options_since = None
             return BIND, CANCEL_BUTTON
-        return (CANCEL, None) if now - self.last >= LISTEN_IDLE_S else (WAIT, None)
+        return (CANCEL, None) if now - self.started >= LISTEN_IDLE_S else (WAIT, None)
 
     def ring(self, now: float) -> float:
         """0..1: how far the Options hold has come (the cancel ring on the bar)."""
         return 0.0 if self.options_since is None else min(1.0, (now - self.options_since) / CANCEL_HOLD_S)
-
-    def idle_left(self, now: float) -> float:
-        """Seconds until the idle timeout cancels the listening."""
-        return max(0.0, LISTEN_IDLE_S - (now - self.last))
 
 
 CONE: Final = 1.6           # a neighbour counts in a direction while its sideways offset is at most this times its distance along it

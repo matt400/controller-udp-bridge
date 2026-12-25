@@ -1,10 +1,10 @@
 """Receiver: feedback to the pad (rumble, lightbar) from the game, shortcut confirmations and trigger effects.
 
 Rumble and lightbar come from the game through the virtual pad (HIDMaestro's output reports); the confirmations are short pulses
-for shortcuts. Trigger effects come from the active profile (a game cannot set them through DS4 - the sender does it with an HID report):
-resistance, click, trigger vibration and game rumble on the triggers (computed on the sender from the same rumble
-packets). The master feature "triggers" (Settings -> Master) = effects only on the master pad, other pads get plain
-triggers.
+for shortcuts. Trigger effects come from the active profile - resistance, click, trigger vibration and game rumble on the triggers
+(computed on the sender from the same rumble packets) - and from a game that drives the virtual DualSense's triggers; on a trigger
+with a profile effect the profile wins (rx_fbtrig). The master feature "triggers" (Settings -> Master) = effects only on the master
+pad, other pads get plain triggers.
 
 Lightbar: a colour from the game applies only when a game is in the foreground (rx_games.in_game: not the desktop, Steam,
 a launcher) and the pad has "Game may change colour" (PadLight.game). Outside a game, and with the option off, the colour comes
@@ -356,7 +356,7 @@ def _tick_pad(i: int, now: float, send: SendFeedback, send_trig: SendTriggers | 
 def feedback_thread(send: SendFeedback, send_trig: SendTriggers | None = None, send_leds: SendLeds | None = None) -> None:
     """Run the feedback loop: send(slot, (small, large, r, g, b, flags)) goes to the sender (rx_net.send_feedback).
 
-    send_trig(slot, trig3 values (15), trig2 (12) or trig (4), repeats) sends trigger effects (rx_net.send_triggers).
+    send_trig(slot, trig3 values (15), repeats) sends trigger effects (rx_net.send_triggers).
     send_leds(slot, (flags, mute LED, player LEDs), repeats) sends the LEDs the game set (rx_net.send_leds).
     Feedback goes out on change, every 0.5 s while rumbling (refreshes its timeout on the sender) and every 5 s at rest
     (a lost packet will not leave a wrong lightbar colour).

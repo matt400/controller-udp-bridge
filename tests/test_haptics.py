@@ -37,7 +37,7 @@ def amp_at(f, rate=48000):
     d = H.Decimator(rate)
     sec = 0.6
     out, _ = d.feed(pcm(lambda k: math.sin(2 * math.pi * f * k / rate), int(sec * rate), rate, amp=10000))
-    out = out[len(out) // 3:]                       # po ustaleniu filtra
+    out = out[len(out) // 3:]                       # once the filter has settled
     return goertzel(out, f, 3000) / 10000
 
 for f in (50, 160, 500, 900):
@@ -162,7 +162,7 @@ check(lk2.dropped > 0, f"too long a chunk: the oldest chunks dropped ({lk2.dropp
 check(all(b[0] - a[0] > 0.008 for a, b in zip(sent_pk, sent_pk[1:] if len(sent_pk) > 1 else [], strict=False)), "no packet burst")
 check(sent_pk and sent_pk[0][2] == HAPT_START, "START on the first one sent")
 
-# ---------- bramki ----------
+# ---------- gates ----------
 S.sender_info[0] = (proto.SENDER_VERSION, 3, 0)
 check(not H.sender_haptics(0) and not H.composite_wanted(0), "no CAP_HAPTICS: no composite")
 S.sender_info[0] = (proto.SENDER_VERSION, 3, 0)

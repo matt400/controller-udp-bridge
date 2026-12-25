@@ -9,14 +9,15 @@ pad, physical buttons (before remapping). While PS is held these are PS shortcut
   cross              click (button, check box), expand a list, choose a pad part; on a text box: the on-screen keyboard
                      (console mode, rx_qt_osk_own) - the D-pad only moves the focus over a text box, ←/→ still change a number
   circle             back: collapse a list, close a drawer (Bluetooth, shortcuts), close Settings, leave full screen
-  L1 / R1            previous / next pad (the card on the left)
+  L1 / R1            previous / next pad (the tiles on top)
 In the Console layout (rx_qt_cshell) the same pad buttons drive its own screens instead: L1 / R1 tabs, L2 / R2 pads,
 D-pad the rows, cross activates, circle goes back; PS + Options held 1.5 s returns to the PC layout. While a button is being
-bound (Console remap) no pad controls the window.
-An open Bluetooth drawer (the header icon: D-pad to it, cross) keeps the focus inside itself - the D-pad walks only over
+bound (Console remap) or picked as the console mode button (Settings) no pad controls the window.
+An open Bluetooth drawer (the side menu icon: D-pad to it, cross) keeps the focus inside itself - the D-pad walks only over
 its buttons (scan, device rows: Pair / Connect / Disconnect, Forget), circle closes it. In the shortcuts drawer
 D-pad up / down scrolls the list.
-In the Test view the tested pad does not control the window (its buttons are being tested); holding circle leaves the test.
+In the Test view the tested pad does not control the window (its buttons are being tested); holding circle on it leaves the
+test (in the Console layout: L1 + R1).
 While pairing with the sender (Settings -> Security) no pad controls the window: the sequence is pressed on a pad.
 A pad the on-screen keyboard holds (rx_osk) types instead: it does not control the window until the keyboard gives it back.
 Without an HMAC key (fail-closed: anyone on the network could send pad packets) the pad reaches only the pairing controls -
@@ -33,6 +34,8 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSlid
 
 import rx_buttons as B
 import rx_cnav
+import rx_console
+import rx_known as known
 import rx_pairing
 import rx_qt_osk_own
 import rx_state as S
@@ -44,6 +47,7 @@ if TYPE_CHECKING:
     from rx_qt import MainWindow
 
 REPEAT_DELAY_S, REPEAT_EVERY_S = 0.40, 0.12
+PAIR_SETTLE_S = 0.3                 # after a pairing: the press that ended it (its state may arrive after the outcome) is no navigation
 DIRS = ("dpad_up", "dpad_down", "dpad_left", "dpad_right")
 STICK_DIRS = ("stick_up", "stick_down", "stick_left", "stick_right")     # the left stick as directions (Console: pad button assignment)
 STICK_NAV = 64                      # how far from the centre (of 0..255) the stick counts as a direction
@@ -112,12 +116,15 @@ class PadNav:
         self.prev: frozenset[str] = frozenset()
         self.seen: list[frozenset[str]] = [frozenset()] * C.NUM_PADS    # what each pad held at the last step, navigating or not
         self.held: dict[str, float] = {}                 # direction -> time of the next repeat
+        self.picking = False                             # the console mode button was being picked at the last step
+        self.pairing = False                             # the pads answer a pairing, or ended one less than PAIR_SETTLE_S ago
+        self.pair_until = 0.0
         self.back = rx_cnav.Hold(rx_cnav.PC_BACK, rx_cnav.PC_BACK_S)    # PS + Options held: the Console layout returns to PC
 
     def _pressed(self) -> frozenset[str]:
         """The set of pad inputs pressed now on all connected pads (raw, before remapping); the tested pad is skipped in the Test view."""
         out: set[str] = set()
-        if rx_pairing.active() or self.win.listening:
+        if self.pairing or self.win.listening or self.picking:
             return frozenset()         # the pairing sequence / a button to bind is being pressed on a pad: not navigation
         testing = self.win.view == "test"
         shell = getattr(self.win, "cshell", None)
@@ -125,7 +132,7 @@ class PadNav:
         stick = shell is not None and self.win.ui_mode == "console" and shell.pane == "home" and shell.home_mode == "remap"
         for i in range(C.NUM_PADS):
             if testing and i == self.win.ed.slot:
-                continue               # Test view: the tested pad does not control the window (exit: hold circle)
+                continue               # Test view: the tested pad does not control the window (exit: hold circle, Console: L1 + R1)
             if S.alive[i] and not S.states[i].osk:      # a pad the on-screen keyboard holds types, it does not navigate
                 raw = S.states[i].raw
                 out |= B.pressed_inputs(*raw)
@@ -143,6 +150,12 @@ class PadNav:
         self.seen = [frozenset(B.pressed_inputs(*S.states[i].raw) | stick_dirs(*S.states[i].rawst[:2])) if S.alive[i] else frozenset()
                      for i in range(C.NUM_PADS)]
         return before
+
+    def _follow_pairing(self, now: float) -> None:
+        """Whether the pads answer a pairing, or ended one a moment ago."""
+        if rx_pairing.active():
+            self.pair_until = now + PAIR_SETTLE_S
+        self.pairing = now < self.pair_until
 
     def _stale(self, name: str, before: list[frozenset[str]]) -> bool:
         """Whether `name` is only held on, not pressed: every pad that holds it now already held it at the previous step."""
@@ -165,15 +178,21 @@ class PadNav:
         """
         root = self.target()
         before = self.arm()
+        self._follow_pairing(now)
         if root is None:               # nothing to control; `seen` still follows the pads, so a held button is no press later
             self.prev = frozenset()
             self.held.clear()
             return
+        # the network thread ends the pick before this step sees the press: that press is still the answer, not navigation
+        was_picking, picking = self.picking, rx_console.ctl is not None and rx_console.ctl.capturing()
+        self.picking = was_picking or picking
         pressed = self._pressed()
+        self.picking = picking
         prev, self.prev = self.prev, pressed
         if self.win.ui_mode != "console":
             self.back.reset()
-        elif keyless():                # no key = nothing to do here but pair: the PC layout has the pairing bar
+        elif not rx_pairing.active() and keyless():     # no key = nothing to do here but pair: the PC layout has the pairing bar
+            # (a running pairing stays here: its new key counts as none until the last sequence, which this layout's card shows)
             self.win.set_ui_mode("pc")
         elif self.back.update(pressed, now):
             self.win.set_ui_mode("pc")                    # the shortcut that works on every Console screen
@@ -308,11 +327,14 @@ class PadNav:
         else:
             self.win.set_fullscreen(False)
 
+    def pads(self) -> list[int]:
+        """The slots with a pad, also an offline one (its profile can be edited); an empty slot of a fixed strip is left out."""
+        return [i for i in range(len(self.win.cards)) if known.shown(i)]
+
     def step_pad(self, step: int) -> None:
-        """Select the previous / next pad that is connected or wanted (wraps to the first / last when there is none further)."""
+        """Select the previous / next slot with a pad (wraps to the first / last when there is none further)."""
         win = self.win
-        n = len(win.cards)
-        live = [i for i in range(n) if S.alive[i] or S.want[i].is_set()] or list(range(n))
+        live = self.pads() or list(range(len(win.cards)))
         cur = win.ed.slot
         later = [i for i in live if (i - cur) * step > 0]
         nxt = (min(later, key=lambda i: abs(i - cur)) if later else (live[0] if step > 0 else live[-1]))

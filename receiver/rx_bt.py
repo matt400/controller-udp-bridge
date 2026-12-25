@@ -157,12 +157,14 @@ _cround: _Round | None = None
 pending: tuple[int, str, float] | None = None   # the sent command (op, MAC, time) - the button is "in progress" at once
 _round: _Round | None = None
 _logged: tuple[int, int, str] | None = None
+_before: tuple[int, int, str] | None = None     # the result the same operation already had when it was sent again (see _log_result)
+_target: tuple[str, str] | None = None          # (MAC, name) of the device of the last sent operation: a forgotten one leaves the list
 
 
 def reset() -> None:
     """Forget everything (a new sender session)."""
-    global status, devices, pending, _round, _logged, controllers, _cround
-    status, devices, pending, _round, _logged, controllers, _cround = None, (), None, None, None, (), None
+    global status, devices, pending, _round, _logged, _before, _target, controllers, _cround
+    status, devices, pending, _round, _logged, _before, _target, controllers, _cround = None, (), None, None, None, None, None, (), None
 
 
 # ---------- network thread ----------
@@ -182,6 +184,8 @@ def _on_state(v: tuple[Any, ...], now: float) -> None:
     """Store the new state; a BTF_LIST state starts (or, with 0 devices, clears) a device round; log a finished operation."""
     global status, devices, _round, controllers
     st, flags, left, conn, n, gen, op, res, mac = v
+    if op == BT_SCAN_START and res == BTR_OK and not flags & BTF_SCANNING:
+        res = BTR_NONE                  # the sender keeps "scan: started" as its last result: a scan that ended has none to show
     prev, status = status, Status(st, flags, left, conn, op, res, mac_text(mac), now)
     if prev is None:
         print(f"Sender Bluetooth: {STATE_TEXT.get(st, st)}")
@@ -228,9 +232,16 @@ def _log_result(s: Status, first: bool = False) -> None:
 
     ``first``: the first state of a session. Its finished operation is from before (the receiver was restarted), so it is only
     remembered - unless this window has just asked for it.
+
+    A command sent again while the state still carries its previous result: that same result is not the answer until the sender
+    has shown it running (a state on its way when the command was sent), or PENDING_S passed without that.
     """
-    global _logged, pending
+    global _logged, _before, pending
     key = (s.op, s.result, s.mac)
+    if s.result == BTR_RUNNING:
+        _before = None
+    elif key == _before and pending is not None and s.t - pending[2] < PENDING_S:
+        return
     if s.result in (BTR_NONE, BTR_RUNNING) or s.op == BT_LIST or key == _logged:
         if s.result == BTR_RUNNING:
             _logged = None
@@ -259,9 +270,10 @@ def device(mac: str) -> Device | None:
 
 
 def name(mac: str) -> str:
-    """The device name, or the MAC when it is not in the list."""
-    d = device(mac)
-    return d.name if d is not None else mac
+    """The device name (also of the last operation's device when it has left the list), or the MAC when it is not known."""
+    if (d := device(mac)) is not None:
+        return d.name
+    return _target[1] if _target is not None and _target[0] == mac else mac
 
 
 def result_text(op: int, result: int, mac: str = "") -> str:
@@ -300,13 +312,15 @@ def any_busy(now: float | None = None) -> bool:
 
 def send(op: int, arg: int = 0, mac: str = "") -> bool:
     """A command to the sender (3x). -> False when the sender does not know it (no btstate) or there is no address."""
-    global pending, _logged
+    global pending, _logged, _before, _target
     if not supported() or S.peer is None:
         return False
     raw = mac_bytes(mac) or bytes(6)
     if op in OPS:                      # the operation is in progress at once (scan and keepalive do not block the buttons)
         pending = (op, mac_text(raw), time.monotonic())
+        _target = (pending[1], name(pending[1]))
         _logged = None                 # the same operation a second time also reaches the log
+        _before = (status.op, status.result, status.mac) if status is not None else None
     elif op == BT_SCAN_START and _logged is not None and _logged[0] == op:
         _logged = None                 # so does a second failed scan
     # the same packet (the same number) now and twice later - like the pad commands (rx_net.send_repeat): three copies
@@ -376,7 +390,7 @@ def active_controller() -> Controller | None:
 
 
 def indicator(now: float | None = None) -> tuple[str, str]:
-    """The Bluetooth dot in the header: (level, description). Level: ok / scan / warn / bad / "" (grey - unknown)."""
+    """The dot on the side menu's Bluetooth icon: (level, description). Level: ok / scan / warn / bad / "" (grey - unknown)."""
     now = time.monotonic() if now is None else now
     s = status
     if s is None:

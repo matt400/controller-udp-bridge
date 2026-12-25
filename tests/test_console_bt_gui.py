@@ -12,7 +12,7 @@ import rx_bt as RB
 import rx_qt, rx_qt_cpages as pages
 from proto import (BODY, BT_ADAPTER, BT_ADAPTER_USE, BT_CONNECT, BT_LIST, BT_PAIR, BT_POWER, BT_REMOVE, BTA_AUTO, BTA_MANUAL,
                    BTC_ACTIVE, BTC_BLOCKED, BTC_USB, BTD_CONNECTED, BTD_PAD, BTD_PAIRED, BTD_TRUSTED, BTF_HAS_BUILTIN,
-                   BTF_HAS_USB, BTF_LIST, BTF_MODE_SHIFT, BTF_ON_USB, BTR_OK, BTS_OFF, BTS_OK, T_BTCMD, T_BTCTRL,
+                   BTF_HAS_USB, BTF_LIST, BTF_MODE_SHIFT, BTF_ON_USB, BTR_FAILED, BTR_OK, BTS_OFF, BTS_OK, T_BTCMD, T_BTCTRL,
                    T_BTDEV, T_BTSTATE, mac_bytes)
 from chk import check, fails
 pump = lambda ms=40: QTest.qWait(ms)
@@ -129,6 +129,13 @@ sent = [(op, arg) for op, arg, _m in cmds()]
 check(sent == [(BT_ADAPTER, BTA_MANUAL)] * 3, f"the modes wrap around: {sent}")
 rxenv.sent.clear(); rows[1].act()
 check([(op, arg) for op, arg, _m in cmds()] == [(BT_ADAPTER_USE, 0)] * 3, "Use sends the controller's index")
+
+bt_list(DEVS, flags=both | BTF_ON_USB | BTA_AUTO << BTF_MODE_SHIFT, op=BT_ADAPTER_USE, res=BTR_FAILED)
+rows = pages._bt_adapter_rows()
+check(rows[0].kind == "info" and rows[0].tone == "warn" and "Zmiana kontrolera" in rows[0].text and rows[1].kind == "value",
+      f"a failed change of the controller is said on its own page: {rows[0].text}")
+bt_list(DEVS, flags=both | BTF_ON_USB | BTA_AUTO << BTF_MODE_SHIFT, op=BT_CONNECT, res=BTR_FAILED, mac=PAD)
+check(pages._bt_adapter_rows()[0].kind == "value", "... the result of a device's operation is not")
 
 # ---------- in the window: the list is kept alive, Forget needs a second press ----------
 RB.pending = None                              # the commands above left one "in progress"

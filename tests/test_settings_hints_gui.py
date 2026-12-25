@@ -115,6 +115,7 @@ with warnings.catch_warnings():
 pump()
 check(any(lb.text() == _("Zmiana języka działa po restarcie receivera.") and not lb.isHidden() for lb in w2.findChildren(QLabel)),
       "the window form (no hovering with a pad) keeps the descriptions as visible lines")
+check(not w2.hint.text(), "... and its bottom row does not ask to hover over a row")
 before = QApplication.focusWidget()
 press("dpad_down"); press("dpad_down")
 after = QApplication.focusWidget()

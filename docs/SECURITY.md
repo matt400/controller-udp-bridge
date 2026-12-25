@@ -77,7 +77,10 @@ mode, pad audio). The first wrong button, a cancel or 60 s without the sequence 
 blind guess, and every new try needs you to click **Pair now** again). The receiver also refuses to start pairing
 while the sender's address is less than 10 s old or no pad has sent anything through it yet, takes pairing packets only
 from the address the pairing started with, and pins the paired sender's IP address: it moves only after a packet
-signed with the key, never after a ping or an unsigned packet.
+signed with the key and fresh, never after a replayed ping or an unsigned packet. When the two sides have different keys
+(one was reinstalled, or the receiver's own sequence was pressed wrong after the sender had saved the new key), the sender's
+packets are rejected and it looks offline: **Pair now** then talks to the address they come from, also only once it is
+10 s old. The pad cannot be checked in that state; the receiver's own sequence still decides.
 
 The sender takes part in an exchange only after Create + Options were held on one of its pads: until then a pairing
 request is only noted. The gesture makes the sender send a random ticket to the PC, and only a request that carries this
@@ -103,8 +106,8 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
 
 A key typed by hand must be random and long: every signed packet is an HMAC of content anyone on the network can see, so
 one captured packet is enough to try guesses offline, as fast as the attacker's hardware allows. Both sides estimate the
-strength of a hand-set key at startup and warn (the log, and Settings → Security in the window) below about 128 bits
-- 32 hex digits or 22 URL-safe base64 characters - or with fewer than 8 different characters. The key still works; replace
+strength of a hand-set key at startup and warn (the log, and Settings → Security in the window) below about 128 bits (32
+hex digits or 22 URL-safe base64 characters) or with fewer than 8 different characters. The key still works; replace
 it. Stretching a weak key with a key-derivation function would not help here (a 4-digit key stays 10 000 guesses), so
 the fix is a random key or pairing, whose key is 256 random bits.
 
@@ -139,7 +142,9 @@ older version is no longer used and can be deleted.
   so it counts as exposed too. While the folder is exposed the receiver does not run git at all (no update check, the
   Update button explains why) until you secure it. It also keeps no task that starts it as administrator without a UAC
   prompt: the autostart task drops to normal privileges and the start-on-demand admin task is removed, so every start
-  asks through UAC; after **Secure folder** the tasks get their privileges back. Python installed "for this user only"
+  asks through UAC (an autostart task whose receiver is gone, e.g. after moving the folder, is pointed at the running one);
+  after **Secure folder** the tasks get their privileges back. Only a task that runs this receiver's own script is raised, and
+  always with this receiver's Python: any program can write a task without privileges under that name. Python installed "for this user only"
   and an own HIDMaestro DLL in a folder you can write to have the same problem (and the same effect) - install Python for
   all users.
 - **What runs as administrator.** Every Python the receiver starts (restart, elevation, the autostart and

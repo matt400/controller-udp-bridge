@@ -136,6 +136,9 @@ d = {cfgspec.SPECS[x[0]].key: x for x in r}
 check(d["haptics_buffer_ms"][3] == CFGF_REMOTE and d["haptics_buffer_ms"][4] == 40 and d["haptics_buffer_ms"][5] == 20 and d["pad_min_dt"][3] == 0,
       "read after a change: the change flag only on changed ones, the value from the file next to it")
 
+r = ask(setting("calibrate_max_range", 5000, 5), pc.pack(T_CFGSET, 255, CFG_RESET, ID["calibrate_max_range"], 5, 0.0))
+check([x[1] for x in r] == [CFGR_OK, CFGR_OK], "calibrate_max_range counts from the next calibration of a connected pad: not LATER")
+
 # ---------- bad values and unknown settings: nothing changes ----------
 before = dict(sender_config.CHANGES)
 for name, value in (("haptics_buffer_ms", 5000), ("haptics_buffer_ms", 3), ("speaker_opus_bytes", 10), ("rt_priority", 100), ("tap_max_s", 0.0)):
@@ -197,12 +200,21 @@ state.active = {}
 class Stub:
     stick_dz = 3
     _raw_timer = None
+    starting = False
+    def __init__(s): s.calls = []
+    def resync(s): s.calls.append(("resync", s.stick_dz))
+    def request_send(s): s.calls.append("send")
 stub = Stub()
 Ctrl.refresh_deadzone(stub)
 check(stub.stick_dz == 9, "Ctrl.refresh_deadzone takes the new dead zone")
+check(stub.calls == [("resync", 9), "send"], f"a resting stick is read again with the new dead zone and sent ({stub.calls})")
 stub.stick_dz, stub._raw_timer = 0, object()
 Ctrl.refresh_deadzone(stub)
 check(stub.stick_dz == 0, "during a drift measurement (CMD_RAW_STICKS) the deadzone stays 0")
+stub = Stub()
+stub.starting = True
+Ctrl.refresh_deadzone(stub)
+check(stub.stick_dz == 9 and not stub.calls, f"a pad still starting: the value only, no state before its identifier ({stub.calls})")
 
 # ---------- sender_rt.apply: turning on and off ----------
 fakes = {"realtime": lambda p: f"SCHED_FIFO {p}", "hold_cpu_latency": lambda us: f"latency {us}", "pin_fast_cpus": lambda: "fast cores 0",

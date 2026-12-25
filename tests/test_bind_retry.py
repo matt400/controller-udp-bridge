@@ -3,10 +3,11 @@
 in_bind = the PC's address is what Settings -> Security suggests, and the autostart runs before DHCP has assigned it; the DSU
 port may be held by another program although the pads do not need it.
     python3 tests/test_bind_retry.py receiver"""
-import os, socket, sys
+import contextlib, io, os, socket, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 from chk import check, fails, raises, wait_for
+import receiver_controller
 import rx_dsu
 import rx_events as ev
 from proto import T_PING
@@ -20,6 +21,10 @@ N.BIND_RETRY_S = rx_dsu.BIND_RETRY_S = 0.05
 C.IN_BIND, C.IN_PORT = MISSING, 0
 N.init()
 check(N.in_sock is None and any(MISSING in w for w in warnings()), "in_bind not there yet: no socket, a warning, no exit")
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    receiver_controller._announce_listening()
+check("Listening for events" not in log.getvalue(), f"the startup line does not claim to listen ({log.getvalue().strip()})")
 check(N._receive() == (None, ("", 0), 0) and N.in_sock is None, "still missing: the loop goes on as after a receive timeout")
 net = S.start_thread("net", N.net_loop)
 C.IN_BIND = "127.0.0.1"            # the address "appeared"

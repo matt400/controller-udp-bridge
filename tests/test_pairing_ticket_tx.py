@@ -146,6 +146,26 @@ async def main():
     hello(other)
     check(SP._request.session == other and packets(P.OP_REPLY, other)[-1][1] == P.PAIR_NEED_ARM,
           "a stale request gives way to a new window's one")
+    SP.reset(); out.clear(); pulses.clear()
+
+    # 8. the window's hellos get lost for a moment during the hold: the same hold counts when they are back
+    hello(window)
+    c.mask = P.ARM_BITS; SP.on_mask(c)
+    SP._request.seen = time.monotonic() - P.REQUEST_ALIVE_S - 0.1
+    await asyncio.sleep(SP.ARM_HOLD_S + 0.05)
+    check(not pulses and not packets(P.OP_OPEN), "no hellos when the hold is over: no ticket yet")
+    hello(window)
+    await asyncio.sleep(P.OPEN_EVERY_S + 0.05)
+    check(pulses == ["pair_armed"] and packets(P.OP_OPEN, window), "the hellos are back, the buttons still held: the ticket goes out")
+    SP.reset(); out.clear(); pulses.clear()
+    hello(window)
+    SP.on_mask(c)
+    SP._request.seen = time.monotonic() - P.REQUEST_ALIVE_S - 0.1
+    await asyncio.sleep(SP.ARM_HOLD_S + 0.05)
+    c.mask = 0; SP.on_mask(c)
+    hello(window)
+    await asyncio.sleep(P.OPEN_EVERY_S + 0.05)
+    check(not pulses and SP._hold is None, "released during the gap: nothing goes out")
     SP.reset()
 
 

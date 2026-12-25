@@ -182,12 +182,28 @@ async def run() -> None:
                 send_build()
 
 
+def _update_running() -> gitupdate.PullResult:
+    """gitupdate.git_update measured from the RUNNING code, not from HEAD (blocking: git).
+
+    The code on disk can be newer than this process (a git pull by hand, a restart that failed): "no change" would then leave the
+    old code running for good, and a rollback would go to a commit that never ran here.
+    """
+    st, msg, old, new, files = gitupdate.git_update(ROOT, C.UPDATE_CHANNEL, default_branch_only=True)
+    cur = version[0]
+    if st in (UPD_DONE, proto.UPD_NO_CHANGE) and cur and new and not old.startswith(cur):
+        ran = gitupdate.git(ROOT, "rev-parse", cur).stdout.strip()
+        if ran and ran != new:
+            print(f"Update: this process runs {cur}, the code on disk was already at {old[:gitupdate.COMMIT_ABBREV_LEN]}")
+            st, old, files = UPD_DONE, ran, gitupdate.git(ROOT, "diff", "--name-only", ran, new).stdout.splitlines()
+    return gitupdate.PullResult(st, msg, old, new, files)
+
+
 async def _pull_and_report() -> None:
     """The body of run(): git pull in a worker thread, log the outcome, send the final state, restart after new code."""
     global status, fail_msg
     print(f"Update requested from PC - channel {C.UPDATE_CHANNEL}")
     send_build()
-    st, msg, old, new, files = await asyncio.to_thread(gitupdate.git_update, ROOT, C.UPDATE_CHANNEL, default_branch_only=True)
+    st, msg, old, new, files = await asyncio.to_thread(_update_running)
     status, fail_msg = st, msg if st == proto.UPD_FAILED else ""
     detail = msg or (f"{old[:7]} -> {new[:7]}" if st == UPD_DONE else ROOT if st == proto.UPD_NOT_GIT else "")
     print(f"Update: {TEXT.get(st, st)}" + (f" ({detail})" if detail else ""))

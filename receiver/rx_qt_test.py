@@ -1,6 +1,6 @@
 """Receiver: the Test view (the window's right panel) - pad motion on charts, stick drift, gyro calibration.
 
-Works on the selected pad (the card on the left). While the view is shown the game may get a neutral pad state (a lock - on by
+Works on the selected pad (the tile on top). While the view is shown the game may get a neutral pad state (a lock - on by
 default, remembered in receiver_ui.ini), so that testing buttons does not click in the game; the pad drawing shows the physical
 state. Refresh: tick() from the window clock (30 Hz) only while the view is visible.
   Motion:    gyro [°/s] and accelerometer [g], 3 axes, the last CHART_S seconds, the scale adapts to the motion.
@@ -295,16 +295,22 @@ class StickScope(QWidget):
 
 
 class TestPanel(QWidget):
-    """The right panel in the Test view. block_changed(bool) - the user toggled the lock of output to the game."""
+    """The right panel in the Test view.
+
+    block_changed(bool) - the user toggled the lock of output to the game; drift_measured(pad key, {stick: peak}) - a valid measurement.
+    """
 
     block_changed = Signal(bool)
+    drift_measured = Signal(str, object)
 
     def __init__(self, block_on: bool = True) -> None:
         """Build the panel: the output lock, motion charts, the stick scope with drift measurement, and the gyro calibration."""
         super().__init__()
         self.slot = 0
+        self.pad: str | None = S.pad_id[0]            # the pad the panel's results belong to (another one can take the slot)
         self.run: D.DriftRun | None = None            # in progress
         self.result: D.DriftResult | None = None      # the last drift measurement result
+        self.unsaved = False                          # the last write of the correction failed: it works, but only until a restart
         self.cal_t0: float | None = None              # gyro calibration: when the command was sent (None = nothing running)
         self.cal_note: tuple[str, str] | None = None  # (text, level) of the calibration result that should stay visible
         self.query_t = 0.0               # when we last asked the sender for the calibration state
@@ -376,8 +382,6 @@ class TestPanel(QWidget):
         box.addWidget(self.drift_bar)
         self.drift_res = label("", wrap=True)
         box.addWidget(self.drift_res)
-        row = QHBoxLayout()
-        row.setSpacing(px(8))
         self.measure = button(_("Zmierz dryf ({s} s)").format(s=f"{D.MEASURE_S:g}"))
         set_prop(self.measure, "outline", True)
         self.measure.setIcon(icon("target"))
@@ -419,9 +423,23 @@ class TestPanel(QWidget):
     def set_slot(self, slot: int) -> None:
         """Switch the panel to another pad and reset the view."""
         if slot != self.slot:
-            self.slot = slot
+            self.slot, self.pad = slot, S.pad_id[slot]
             self.selftest.set_slot(slot)
             self.reset_view()
+
+    def _follow_pad(self) -> None:
+        """Another pad took the slot: the measurements and charts of the previous one do not count for it."""
+        pad = S.pad_id[self.slot]
+        if pad is None or pad == self.pad:            # None: the pad is away; the same one may come back
+            return
+        known, self.pad = self.pad is not None, pad
+        if known:
+            self.reset_view()
+
+    def forget_cal_note(self, slot: int) -> None:
+        """A gyro calibration of the pad was started elsewhere: the result shown here is out of date."""
+        if slot == self.slot:
+            self.cal_note = None
 
     def activate(self, on: bool) -> None:
         """Entering the Test view (ask for the calibration state from the sender) / leaving it (cancel the measurement)."""
@@ -448,6 +466,7 @@ class TestPanel(QWidget):
     def reset_view(self) -> None:
         """Clear charts, results and bars after a pad change, and ask for the calibration state."""
         self.cancel()
+        self.unsaved = False
         self.result = None
         self.cal_t0 = self.cal_note = None
         self.gyro_chart.clear()
@@ -456,6 +475,7 @@ class TestPanel(QWidget):
         self._bar(self.drift_bar, None)
         self._bar(self.cal_bar, None)
         self._result("", "")
+        self.clear_btn.disarm()          # its first click was for the other pad's correction
         self._query(time.monotonic())
         self.refresh()
 
@@ -502,25 +522,30 @@ class TestPanel(QWidget):
             return
         self.cancel()
         self.result = None
+        self._result("", "")             # the outcome of the previous measurement does not describe this one
         self.scope.clear()
         self.run = D.DriftRun(self.slot, time.monotonic(), P.raw_sticks if P.sender_calib(self.slot) else None)
         self.refresh()
 
     def apply_drift(self) -> None:
         """Save the proposed dead zones as the pad's drift correction (not after a measurement with movement)."""
+        self._follow_pad()
         if self.result is None or self.result.moved:
             return
         vals = {n: self.result.stick(n).dz for n in ("left", "right")}
         ok, msg = P.set_drift(self.slot, vals)
         self._result(("✓ " + _("Zastosowano: L {l}, R {r}").format(l=pct(vals["left"]), r=pct(vals["right"])))
                      if ok else msg, "ok" if ok else "bad")
-        self.result = None
+        self.unsaved = not ok
+        if ok:                           # after a failed write the result stays: the button tries again
+            self.result = None
         self.refresh()
 
     def clear_drift(self) -> None:
         """Remove the pad's drift correction."""
         ok, msg = P.set_drift(self.slot, {"left": 0, "right": 0})
         self._result(("✓ " + _("Korekcja dryfu usunięta")) if ok else msg, "ok" if ok else "bad")
+        self.unsaved = not ok
         self.refresh()
 
     def _drift_tick(self, now: float) -> None:
@@ -540,7 +565,9 @@ class TestPanel(QWidget):
         self._bar(self.drift_bar, None)
         self.result = res
         if res is not None and not res.moved:
-            self.scope.set_drift({n: res.stick(n).peak for n in ("left", "right")})
+            peaks = {n: res.stick(n).peak for n in ("left", "right")}
+            self.scope.set_drift(peaks)
+            self.drift_measured.emit(S.profile_key(self.slot), peaks)
         self._show_result(res)
         self.refresh()
 
@@ -638,13 +665,13 @@ class TestPanel(QWidget):
         self.measure.setEnabled(alive and not busy)
         self.measure.setText(_("Mierzę…") if busy else _("Zmierz dryf ({s} s)").format(s=f"{D.MEASURE_S:g}"))
         d = P.drift(i)
-        res = self.result                  # something to apply = a valid measurement that differs from the stored correction
+        res = self.result                  # something to apply = a valid measurement that differs from the correction, or is unsaved
         self.apply.setEnabled(res is not None and not res.moved and not busy
-                              and any(abs(res.stick(n).dz - d.get(n, 0.0)) > DZ_SAME for n in ("left", "right")))
+                              and (self.unsaved or any(abs(res.stick(n).dz - d.get(n, 0.0)) > DZ_SAME for n in ("left", "right"))))
         self.corr.setText(_("Korekcja dryfu: L {l} · R {r}").format(l=pct(d["left"]) if d.get("left") else "—",
                                                                    r=pct(d["right"]) if d.get("right") else "—")
                           if d else _("Bez korekcji dryfu - strefa martwa tylko z profilu."))
-        self.clear_btn.setVisible(bool(d))
+        self.clear_btn.setVisible(bool(d) or self.unsaved)
         peak = {} if self.result is None or self.result.moved else {n: self.result.stick(n).peak for n in ("left", "right")}
         self.scope.set_marks(d, peak)
         self.cal_btn.setEnabled(alive and P.sender_calib(i) and self.cal_t0 is None)
@@ -654,6 +681,7 @@ class TestPanel(QWidget):
         self.cal_text.setToolTip(tip)
         set_prop(self.cal_text, "level", level)
         self._refresh_touchpad(alive)
+        self.selftest.refresh()            # its start button needs a connected pad
 
     def _refresh_touchpad(self, alive: bool) -> None:
         """The touchpad block: shown in the mouse mode; the button starts the capture or (with a countdown) ends it."""
@@ -674,6 +702,7 @@ class TestPanel(QWidget):
 
         Charts, sticks, the progress of the measurement and calibration. live = rx_profiles.live() of the pad.
         """
+        self._follow_pad()
         t = P.test_live(self.slot)
         self.gyro_chart.push(v / C.GYRO_RES for v in t["gyro"])
         self.acc_chart.push(v / C.ACC_RES for v in t["acc"])

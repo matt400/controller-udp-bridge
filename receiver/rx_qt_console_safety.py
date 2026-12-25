@@ -22,6 +22,7 @@ from rx_qt_console_util import row_of, TabBase
 
 RESTORE_RESTART_MS = 1500     # after restoring a backup: the message is visible this long, then the receiver restarts
 PAIR_POLL_MS = 150            # the pairing block follows rx_pairing this often while a session runs
+SAFETY_REFRESH_MS = 1000        # how often the open settings re-check the findings and whether pairing can start
 PAIR_ICON_PX = 34
 # the sequence buttons (pairing.SAS_BITS, in that order) -> the icons of rx_qt_icons
 PAIR_KIND_NAMES = {rx_pairing.XBOX: "Xbox", rx_pairing.NINTENDO: "Switch"}   # an unknown pad's label is a direction: no name
@@ -82,8 +83,8 @@ class SafetyTabs(TabBase):
         now.setIcon(icon("backup"))
         now.clicked.connect(self._backup_now)
         box = group(_("KOPIE USTAWIEŃ"),
-                    note(_("Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json "
-                            "i gyrostick.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
+                    note(_("Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json, "
+                            "gyrostick.json i pads.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
                             "też da się je cofnąć - a potem uruchamia receiver od nowa.").format(n=rx_backup.KEEP)),
                     self.backup_rows, left(now))
         return [box]
@@ -117,6 +118,7 @@ class SafetyTabs(TabBase):
         hl.addLayout(text, 1)
         restore = ConfirmButton(_("Przywróć"), _("Przywrócić?"), small=True)
         restore.setToolTip(_("Zastępuje bieżące ustawienia tymi z kopii i uruchamia receiver od nowa"))
+        restore.setProperty("ckey", b.name)            # the Console layout: which of the rows called "Restore" it is
         restore.confirmed.connect(lambda name=b.name: self._restore(name))
         hl.addWidget(restore, 0, Qt.AlignmentFlag.AlignVCenter)
         return row
@@ -133,7 +135,9 @@ class SafetyTabs(TabBase):
                      "ok" if b else "warn")
 
     def _restore(self, name: str) -> None:
-        """Restore a backup; on success disable Save and restart the receiver shortly."""
+        """Restore a backup; on success disable Save and restart the receiver shortly (a second click before that does nothing)."""
+        if self.restarting:
+            return
         ok, msg = rx_backup.restore(name, rx_update.version()[0] or "")
         self._status(("✓ " if ok else "") + msg, "ok" if ok else "bad")
         self._load_backups()
@@ -187,6 +191,8 @@ class SafetyTabs(TabBase):
         self._pair_shown: tuple[tuple[int, ...], int, tuple[str, ...]] | None = None
         self._pair_timer = QTimer(self, interval=PAIR_POLL_MS)
         self._pair_timer.timeout.connect(self._pair_state)
+        self._safety_timer = QTimer(self, interval=SAFETY_REFRESH_MS)     # runs while the settings are open (reload / showEvent)
+        self._safety_timer.timeout.connect(self._safety_state)
         box = group(_("PAROWANIE Z NADAJNIKIEM"),
                     note(_("Zamiast przepisywać klucz: receiver i nadajnik uzgadniają go przez sieć, a Ty potwierdzasz "
                             "go na padzie sekwencją przycisków, którą widać tylko tutaj. Ktoś w sieci jej nie zna, więc "
@@ -260,6 +266,16 @@ class SafetyTabs(TabBase):
         rx_pairing.cancel()
         self._pair_timer.stop()
         self._pair_state()
+
+    def _safety_state(self) -> None:
+        """Bring what can change while the settings are open up to date (the sender came, a pad connected or left).
+
+        The findings, the pairing block (a running pairing has its own timer) and the haptics / speaker Test buttons.
+        """
+        self._haptics_enable()
+        if not rx_pairing.active():
+            self._sec_state()
+            self._pair_state()
 
     def _pair_state(self) -> None:
         """Show the pairing state: the instruction, the sequence and progress, or the outcome."""

@@ -272,13 +272,16 @@ import rx_status
 from proto import SENDER_VERSION, T_VERSION
 S.sender_info[0] = None
 check(rx_status.rumble_status(0)[1] == "warn", "no version packet = old sender")
-from proto import WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OK, WHY_OPEN
+from proto import WHY_ACCESS, WHY_NO_FF, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF, WHY_OK, WHY_OPEN
 feed(T_VERSION, 0, SENDER_VERSION, 3, WHY_OK)
 check(S.sender_info[0] == (SENDER_VERSION, 3, WHY_OK) and "HID" in rx_status.rumble_status(0)[0], rx_status.rumble_status(0))
-for why, word in ((WHY_ACCESS, "uprawnień"), (WHY_NO_HIDRAW, "jądrze"), (WHY_NOT_FOUND, "nie znaleziono"), (WHY_OPEN, "niedostępna")):
+for why, word in ((WHY_ACCESS, "uprawnień"), (WHY_NO_HIDRAW, "jądrze"), (WHY_NOT_FOUND, "nie znaleziono"), (WHY_OPEN, "niedostępna"),
+                  (WHY_NO_FF, "sterowniku")):
     feed(T_VERSION, 0, SENDER_VERSION, 0, why)
     st = rx_status.rumble_status(0)
     check(st[1] == "bad" and word in st[0] and st[2], f"reason for no rumble on the card: {st}")
+feed(T_VERSION, 0, SENDER_VERSION, 0, WHY_OFF)
+check("Ustawienia → Nadajnik" in rx_status.rumble_status(0)[2], "rumble off: the hint names the Sender tab, which overrides sender.toml")
 ok("version packet: sender version and rumble methods")
 
 print("FAIL" if fails else "PASS", "master:", len(fails), "failures" if fails else "all OK")

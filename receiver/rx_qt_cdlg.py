@@ -10,7 +10,9 @@ becomes a ``text`` row with its text (a list: the number of entries) in a chip; 
 on-screen keyboard (rx_qt_ctext) and puts the text back into the box.
 Nothing is stored here: a row's action is a call on the widget, so a change reaches the options exactly like a click in the
 window, and ``save`` is that window's own Save. The one thing kept is a flag on the model window, ``cdirty``: set when a row
-that changes an option (a switch, a value) was used, cleared by loading or saving, read by the shell to warn about unsaved changes.
+that changes an option (a switch, a value, a button marked ``cedits``) was used or a picked button / colour arrived, cleared by
+loading or saving, read by the shell to warn about unsaved changes. A control marked ``cview`` only chooses what the page shows.
+``ckey`` tells buttons with the same text apart (the Restore of each backup): only the pressed one waits for its second press.
 A pick button (a label with the chosen value, ``cvalue``, next to a button) becomes one ``pick`` row: caption, the value in a chip.
 """
 from __future__ import annotations
@@ -106,10 +108,11 @@ class _Builder:
             self.pending = lb
 
     def flush(self) -> None:
-        """A caption that no control took is a line of text."""
+        """A caption that no control took is text: a row for each of its lines (a row has room for two, wrapped)."""
         lb, self.pending = self.pending, None
         if lb is not None:
-            self.rows.append(Row("info", lb.text().strip(), tone=LEVEL_TONES.get(str(lb.property("level") or ""), "")))
+            tone = LEVEL_TONES.get(str(lb.property("level") or ""), "")
+            self.rows += [Row("info", line.strip(), tone=tone) for line in lb.text().splitlines() if line.strip()]
 
     def _touched(self) -> None:
         """An option was changed from a row: flag the settings window."""
@@ -123,6 +126,12 @@ class _Builder:
             return act()
         return run
 
+    def _button_act(self, w: QPushButton) -> Callable[[], object] | None:
+        """The click of a button (one that edits options flags them as unsaved); None while it is disabled."""
+        if not w.isEnabled():
+            return None
+        return self._mark(w.click) if w.property("cedits") else w.click
+
     def _mark_adj(self, adj: Callable[[int], None]) -> Callable[[int], None]:
         """The same for a ``‹ value ›`` change."""
         def run(step: int) -> None:
@@ -130,10 +139,8 @@ class _Builder:
             adj(step)
         return run
 
-    def _caption(self, w: QWidget, own: str = "") -> str:
-        """The caption of a control: its own, the label before it, or a property set for it."""
-        if own:
-            return own
+    def _caption(self, w: QWidget) -> str:
+        """The caption of a control: the label before it, or a property set for it."""
         if self.pending is not None:
             text, self.pending = self.pending.text().strip(), None
             return text
@@ -155,13 +162,14 @@ class _Builder:
             self.flush()
             self._slider(w)
         elif isinstance(w, ScreenPicker):
-            self._screens(self._caption(w, _("Ekran trybu konsoli")), w)
+            self._screens(self._caption(w), w)
         elif isinstance(w, (QLineEdit, QPlainTextEdit)):
             self._text(w)
         elif isinstance(w, ConfirmButton):
             self.flush()
             self.rows.append(Row("button", w.caption, desc=_desc(w, self.root), confirm=w.armed_text if w.isEnabled() else "",
-                                 act=w.confirmed.emit if w.isEnabled() else None))
+                                 act=w.confirmed.emit if w.isEnabled() else None,
+                                 key=str(w.property("ckey") or "")))
         elif isinstance(w, QPushButton) and self.cvalue is not None:
             armed = bool(w.property("armed"))
             value, self.cvalue = self.cvalue, None
@@ -169,7 +177,7 @@ class _Builder:
                                  tone="warn" if armed else "", act=w.click if w.isEnabled() else None))
         elif isinstance(w, QPushButton):
             self.flush()
-            self.rows.append(Row("button", w.text() or w.toolTip(), desc=_desc(w, self.root), act=w.click if w.isEnabled() else None))
+            self.rows.append(Row("button", w.text() or w.toolTip(), desc=_desc(w, self.root), act=self._button_act(w)))
 
     def _text(self, w: QLineEdit | QPlainTextEdit) -> None:
         """A text box: a row with its text; cross opens the editor (the shell), ``act`` flags a kept change as unsaved."""
@@ -177,9 +185,9 @@ class _Builder:
         self.rows.append(Row("text", self._caption(w) or w.placeholderText() or _("Tekst"), value=shown_text(w), desc=_desc(w, self.root),
                              act=self._touched if usable else None, field=w))
 
-    def _toggle(self, text: str, w: QWidget, on: bool, act: object) -> None:
-        self.rows.append(Row("toggle", text, on=on, desc=_desc(w, self.root),
-                             act=self._mark(act) if w.isEnabled() else None))  # type: ignore[arg-type]
+    def _toggle(self, text: str, w: QWidget, on: bool, act: Callable[[], object]) -> None:
+        run = act if w.property("cview") else self._mark(act)
+        self.rows.append(Row("toggle", text, on=on, desc=_desc(w, self.root), act=run if w.isEnabled() else None))
 
     def _combo(self, text: str, cb: Combo) -> None:
         """A list: left / right pick the previous / next item (wrapping), as if it were chosen in the opened list."""
@@ -189,8 +197,10 @@ class _Builder:
                 i = (cb.currentIndex() + step) % n
                 cb.setCurrentIndex(i)
                 cb.changed.emit(cb.itemData(i))
-        self.rows.append(Row("value", text, value=cb.currentText() or "—", desc=_desc(cb, self.root),
-                             adj=self._mark_adj(adj) if cb.isEnabled() else None))
+        run = adj if cb.property("cview") else self._mark_adj(adj)
+        # a list's tooltip is the name of its item's icon: the value of an item without a text (a pad button), never the explanation
+        self.rows.append(Row("value", text, value=cb.currentText() or cb.toolTip() or "—", desc=_desc(cb.parentWidget(), self.root),
+                             adj=run if cb.isEnabled() else None))
 
     def _number(self, text: str, num: NumberInput) -> None:
         """A number: left / right change it by its step (more for a wide range)."""
@@ -277,6 +287,7 @@ def begin(win: MainWindow) -> None:
     dlg = model(win)
     dlg.reload()
     dlg.setProperty("cdirty", False)
+    dlg.setProperty("csaid", None)
 
 
 def sync_ui(win: MainWindow) -> None:
@@ -290,11 +301,22 @@ def sync_ui(win: MainWindow) -> None:
 
 
 def stop(win: MainWindow) -> None:
-    """The Console layout leaves the settings: stop what the window's tabs refresh on a timer; unsaved changes are dropped."""
+    """The Console layout leaves the settings: stop the timers and the pick of a pad button; unsaved changes are dropped."""
     dlg = win.settings_model_or_none()
     if dlg is not None:
         dlg.sender_cfg.stop()
+        if dlg.built():
+            dlg._safety_timer.stop()
+            if dlg._cap_timer.isActive():
+                dlg._stop_capture()
         dlg.setProperty("cdirty", False)
+
+
+def pairing_ended(win: MainWindow) -> None:
+    """Show the outcome of a pairing on the Security page at once (its own timer is up to 150 ms late): the Pair row is back."""
+    dlg = win.settings_model_or_none()
+    if dlg is not None and dlg.built():
+        dlg._pair_state()
 
 
 def dirty(win: MainWindow) -> bool:
@@ -303,11 +325,30 @@ def dirty(win: MainWindow) -> bool:
     return dlg is not None and bool(dlg.property("cdirty"))
 
 
+def run(win: MainWindow, act: Callable[[], object]) -> tuple[str, str]:
+    """Run a row's action; returns what the settings window said about it (a backup made, a failed restore) and the level, or ""."""
+    dlg = model(win)
+    dlg._status("")                 # only what this action says: the window's status line is not on the Console screen
+    act()
+    dlg.setProperty("csaid", dlg.status.text())
+    return dlg.status.text(), str(dlg.status.property("level") or "")
+
+
+def late(win: MainWindow) -> tuple[str, str]:
+    """What the settings window said after the action had returned (the audio devices are listed in a thread), once; else ""."""
+    dlg = win.settings_model_or_none()
+    if dlg is None or (said := dlg.property("csaid")) is None or said == (text := dlg.status.text()):
+        return "", ""
+    dlg.setProperty("csaid", text)
+    return text, str(dlg.status.property("level") or "")
+
+
 def save(win: MainWindow) -> tuple[str, str]:
     """Save like the window's Save button; returns the message it showed and its level ("ok", "bad", or "" when it restarts)."""
     dlg = model(win)
-    dlg.status.setText("")
+    dlg._status("")                 # also the level: an earlier error must not be read as this Save's result
     dlg._save()
+    dlg.setProperty("csaid", dlg.status.text())
     level = str(dlg.status.property("level") or "")
     if level != "bad":
         dlg.setProperty("cdirty", False)

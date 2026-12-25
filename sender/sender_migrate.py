@@ -118,7 +118,7 @@ def migrate(path: str, log: Callable[[str], None] = print) -> list[Change]:
     a file that belongs to the user. If writing fails, the old defaults simply stay in use.
     """
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", newline="") as f:      # newline="": CRLF line endings stay as they are
             text = f.read()
     except FileNotFoundError:
         return []

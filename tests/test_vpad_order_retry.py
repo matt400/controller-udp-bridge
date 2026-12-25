@@ -11,9 +11,13 @@ import rx_state as S
 from chk import check, fails, wait_for
 
 
+made: list[int] = []            # the slots whose device was created
+
+
 class Slow(FakePad):
     def __init__(self, *a):
         super().__init__(*a)
+        made.append(self.slot)
         time.sleep(0.3 if self.slot == 0 else 0.02)    # slot 0's device takes longer this time (PnP: 0.1 s .. several s)
 
 
@@ -44,5 +48,19 @@ check(order == [0, 1], f"after retry_failed slot 0 plugs in first although its d
 
 S.want[0].clear(); S.want[1].clear(); S.wake[0].set(); S.wake[1].set()
 check(wait_for(lambda: not S.plugged[0] and not S.plugged[1]), "cleanup")
+
+# ---------- the pad leaves, or the receiver stops, while its slot waits for the slower slot 0 ----------
+made.clear()
+S.want[0].set(); S.want[1].set(); time.sleep(0.1)       # slot 0 is creating its device
+S.want[1].clear()
+check(wait_for(lambda: S.plugged[0]), "slot 0 plugged in")
+time.sleep(0.15)
+check(made == [0] and not rx_vpad.holding, f"a pad that left while waiting gets no device: {made}")
+S.want[0].clear()
+check(wait_for(lambda: not S.plugged[0]), "slot 0 unplugged")
+made.clear()
+S.want[0].set(); S.want[1].set(); time.sleep(0.1)
+S.stop.set(); time.sleep(0.5)
+check(made == [0], f"nor does a waiting slot when the receiver stops: {made}")
 S.stop.set()
 sys.exit(1 if fails else 0)

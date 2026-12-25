@@ -1,7 +1,7 @@
 """Receiver, sender, common, tools and tests: comments and command-line help are in English.
 
 Window texts stay Polish `_("...")` keys (translated in rx_i18n), so only comments and `help=` strings are checked. A line is
-Polish when it has a Polish letter or a word that only the Polish side of rx_i18n uses; a UI label quoted inside a comment
+Polish when it has a Polish letter or a word that only the Polish side of rx_i18n or of the docs uses; a UI label quoted inside a comment
 ("Dostępność") is allowed.
     python3 tests/test_english_source.py receiver"""
 import ast
@@ -17,16 +17,28 @@ root = os.path.dirname(os.path.abspath(sys.argv[1]))
 letters = re.compile(r"[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
 quoted = re.compile(r"\"[^\"]*\"|'[^']*'|„[^”]*”|`[^`]*`")
 word = re.compile(r"[^\W\d_]{3,}")
+# endings no English word has: they catch a Polish word that neither the window nor the docs happen to use
+endings = re.compile(r"[a-z](?:cja|cje|cji|ejsz[aey]|nych|nego|owania|owanie)\b", re.IGNORECASE)
 # words of both languages that the dictionaries happen to use only on the Polish side
-SHARED = {"stale", "test", "pad", "pady", "master", "preset", "profil", "gyro", "haptics", "lightbar", "touchpad", "admin"}
+SHARED = {"stale", "test", "pad", "pady", "master", "preset", "profil", "gyro", "haptics", "lightbar", "touchpad", "admin", "element"}
+
+
+def doc_words(polish: bool) -> set[str]:
+    """Words of the Polish or of the English user docs."""
+    words: set[str] = set()
+    for folder in (root, os.path.join(root, "docs")):
+        for name in os.listdir(folder):
+            if name.endswith(".md") and name.endswith(".pl.md") == polish:
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    words |= {w.lower() for w in word.findall(f.read())}
+    return words
 
 
 def polish_words() -> set[str]:
-    """Words that appear in the Polish keys of rx_i18n's dictionaries but never in their English values."""
+    """Words that appear in the Polish keys of rx_i18n's dictionaries or in the Polish docs but never on their English side."""
     with open(os.path.join(root, "receiver", "rx_i18n.py"), encoding="utf-8") as f:
         tree = ast.parse(f.read())
-    pl: set[str] = set()
-    en: set[str] = set()
+    pl, en = doc_words(polish=True), doc_words(polish=False)
     for node in ast.walk(tree):
         if isinstance(node, ast.Dict):
             for k, v in zip(node.keys, node.values, strict=True):
@@ -42,7 +54,7 @@ PL_WORDS = polish_words()
 def is_polish(text: str) -> bool:
     """Whether `text`, with quoted parts removed, reads as Polish."""
     text = quoted.sub("", text)
-    return bool(letters.search(text)) or any(w.lower() in PL_WORDS for w in word.findall(text))
+    return bool(letters.search(text) or endings.search(text)) or any(w.lower() in PL_WORDS for w in word.findall(text))
 
 
 def offenders(path: str) -> list[str]:
@@ -59,6 +71,8 @@ def offenders(path: str) -> list[str]:
     return bad
 
 
+check(is_polish("# 0 = najmocniejsza kompresja (bezstratnie)") and not is_polish("# 0 = the strongest compression (lossless)"),
+      "Polish without Polish letters, in words the window and the docs do not use, is recognised")
 check(len(PL_WORDS) > 100, f"Polish vocabulary built from rx_i18n ({len(PL_WORDS)} words)")
 for folder in ("receiver", "sender", "common", "tools", "tests"):
     for name in sorted(os.listdir(os.path.join(root, folder))):

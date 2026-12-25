@@ -23,7 +23,7 @@ else python3 -m pyflakes $RX/*.py $TX/*.py $CM/*.py | grep -v "imported but unus
 if python3 -m mypy --version >/dev/null 2>&1; then      # python3 -m: the same interpreter (and packages) as the tests
   (cd $RX && python3 -m mypy --config-file ../pyproject.toml --platform win32 --no-error-summary .) || fail=1
   (cd $TX && python3 -m mypy --config-file ../pyproject.toml --no-error-summary .) || fail=1
-fi
+else echo "SKIP  mypy (not installed)"; fi
 for f in $CM/*.py; do n=$(basename "$f")      # common/ is the one copy: no proto.py / fileio.py / ... in receiver/ or sender/
   if [ -e $RX/$n ] || [ -e $TX/$n ]; then echo "FAIL  $n belongs only in $CM/ (no copies in receiver/ or sender/)"; fail=1; fi; done
 # The tests are found by name, so a new file runs without being listed here:
@@ -46,11 +46,14 @@ run test_proto_golden_tx $PY $T/test_proto_golden.py $TX
 xargs -P "$JOBS" -L 1 sh -c '
   name=$1; shift; res="$0/res.$name"
   export BTLOG="$(mktemp)"
-  if out=$(timeout 120 "$@" 2>&1); then printf "OK    %s\n" "$name" > "$res"; else printf "FAIL  %s\n%s\n" "$name" "$(printf "%s\n" "$out" | tail -20)" > "$res"; fi
+  if out=$(timeout 120 "$@" 2>&1); then printf "OK    %s\n" "$name" > "$res"; printf "%s\n" "$out" | grep "^SKIP" >> "$res"; else printf "FAIL  %s\n%s\n" "$name" "$(printf "%s\n" "$out" | tail -20)" > "$res"; fi
   if printf "%s" "$out" | grep -q "^FAIL"; then printf "FAIL  %s (assert)\n" "$name" >> "$res"; fi
   # an exception that killed a thread or an asyncio task only prints (the exit code stays 0): a hidden race must fail the test
   if printf "%s" "$out" | grep -qE "^(Exception in thread |Task exception was never retrieved|Exception in callback |Unhandled exception in )"; then
     printf "FAIL  %s (uncaught exception in a thread or task)\n%s\n" "$name" "$(printf "%s\n" "$out" | grep -A12 -E "^(Exception in thread |Task exception|Exception in callback |Unhandled exception in )" | head -30)" >> "$res"; fi
+  # PySide6 prints an exception from a slot, timer or event handler and carries on with exit code 0
+  case "$name" in *_gui) if printf "%s" "$out" | grep -q "^Traceback (most recent call last)"; then
+    printf "FAIL  %s (uncaught exception in a Qt slot or event)\n%s\n" "$name" "$(printf "%s\n" "$out" | grep -A12 "^Traceback" | head -30)" >> "$res"; fi;; esac
   rm -f "$BTLOG"' "$OUT" < "$OUT/jobs"
 while read -r name _rest; do
   cat "$OUT/res.$name" 2>/dev/null || { printf 'FAIL  %s (no result)\n' "$name"; fail=1; }

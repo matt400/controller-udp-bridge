@@ -28,6 +28,7 @@ An error in any step is logged and does not stop the others.
 from __future__ import annotations
 
 import contextlib
+import math
 import os
 import queue
 import subprocess
@@ -68,6 +69,8 @@ CONFIG_VERSION: Final = 3
 MIN_DOUBLE_CLICK_MS: Final = 200
 # the "Test" button: this many seconds in the ON mode, then OFF by itself (extend, the monitor does not stay black)
 TEST_S: Final = 10.0
+# a receiver restart with the mode off: the pads that come back within this time do not switch it on (_skip_auto_until)
+SKIP_AUTO_S: Final = 60.0
 APP_NAME: Final = "DualSense bridge"
 # a trigger as the mode button: pressed from half travel, released when it falls below half of the deepest point of that
 # press (hysteresis - jitter does not give a "double click", but a quick double tap that only lets the trigger go part
@@ -227,10 +230,10 @@ def _tv_display(screen: str) -> None:
     _display("tv")
 
 
-def _active_monitors() -> list[str] | None:
-    """Return the device paths of the active screens, or None (no API / an error)."""
+def _monitors() -> list[rx_display.Monitor] | None:
+    """Return the connected screens, or None (no API / an error)."""
     try:
-        return [m.id for m in rx_display.list_monitors() if m.active]
+        return rx_display.list_monitors()
     except (OSError, AttributeError):
         return None
 
@@ -290,6 +293,15 @@ def auto_pad(i: int) -> bool:
     return not any(S.alive[k] for k in range(len(S.alive)) if k != i)
 
 
+def _still_auto_pad(i: int) -> bool:
+    """Whether a waiting auto-ON of slot i still holds: the master may have changed; without one the pad was the first and stays it.
+
+    Asking auto_pad again would drop it when a second pad connects meanwhile (the worker is busy for seconds at startup, a game
+    can be in front for hours).
+    """
+    return not rx_settings.cur.master.pad or master.is_master(i)
+
+
 class Console:
     """The console mode controller: double-click detection on the network thread, a worker thread for the system commands."""
 
@@ -316,7 +328,8 @@ class Console:
         self._restore_on = restored == "1"  # a restart with the mode on -> stays on
         self._pending: int | None = None   # auto-ON waiting for a game to leave the foreground (the master's slot)
         self._pending_since = 0.0
-        self._skip_auto = restored == "0"   # a restart with the mode off -> the master reconnecting does not switch it on
+        # a restart with the mode off -> the master reconnecting does not switch it on; one that comes much later was switched on anew
+        self._skip_auto_until = time.monotonic() + SKIP_AUTO_S if restored == "0" else 0.0
 
     # ---------- network thread ----------
     def on_state(self, i: int, mask: int, hx: int, hy: int, lt: int, rt: int) -> None:
@@ -370,7 +383,7 @@ class Console:
 
         Without a master in the settings the connection alone decides: the identifier arrives right after the first packet
         and would set auto-ON a second time - after a receiver restart with the mode off the first one uses up the skip
-        (_skip_auto) and the second would switch the mode on anyway; with a game in the foreground the warning would go
+        (_skip_auto_until) and the second would switch the mode on anyway; with a game in the foreground the warning would go
         out twice.
         """
         if not self.cfg.auto_on_master or keyless():     # without a key the console mode is off (rx_master.KEY_FEATURES)
@@ -383,8 +396,8 @@ class Console:
                       + (f"not the master ({rx_settings.cur.master.pad})" if rx_settings.cur.master.pad
                          else "another controller is already connected") + ", no auto-ON")
             return
-        if self._skip_auto:
-            self._skip_auto = False
+        skip, self._skip_auto_until = time.monotonic() < self._skip_auto_until, 0.0
+        if skip:
             print("Console: master connected - auto-ON skipped (receiver restarted with console mode off)")
             ev.info(_("Tryb konsoli: auto-włączenie pominięte - restart receivera przy wyłączonym trybie"))
             return
@@ -410,7 +423,7 @@ class Console:
 
     def _auto_on(self, i: int) -> None:
         """Queued auto-ON: wait (pending) when a game is in the foreground, otherwise switch on."""
-        if self.on or not auto_pad(i):             # the pad in the slot or the master may have changed while queued
+        if self.on or not _still_auto_pad(i):      # the pad in the slot or the master may have changed while queued
             return
         if (exe := self.blocked_by()) is not None:
             print(f"Console: master connected, {exe} in the foreground - console mode waits until it is not")
@@ -458,6 +471,10 @@ class Console:
         self._cap_prev = [pressed_inputs(*s.raw) for s in S.states]
         self._capture = cb
 
+    def capturing(self) -> bool:
+        """Whether the next pressed button is waited for."""
+        return self._capture is not None
+
     def cancel_capture(self) -> None:
         """Stop waiting for a button press."""
         self._capture = None
@@ -486,9 +503,8 @@ class Console:
     def _tick(self) -> None:
         """Periodic work: release a waiting auto-ON, verify the TV layout, end a test, auto-OFF after silence."""
         now = time.monotonic()
-        if self._pending is not None:
-            i = self._pending
-            if self.on or not S.alive[i] or not auto_pad(i):
+        if (i := self._pending) is not None:     # read once: switch_off() / power_off() clear it from other threads
+            if self.on or not S.alive[i] or not _still_auto_pad(i):
                 self._pending = None                 # already on / the master left - stop waiting
             elif self.blocked_by() is None:
                 self._pending = None
@@ -500,7 +516,7 @@ class Console:
             self._check_tv()
         if self._revert and now >= self._revert[0]:
             self._apply(False, self._revert[1], _("koniec testu"))
-        elif self.on and now - max(self._since, max(S.last_seen, default=0.0)) > self.cfg.timeout_s:
+        elif self.on and self._revert is None and now - max(self._since, max(S.last_seen, default=0.0)) > self.cfg.timeout_s:
             print(f"Console: no packets from the pad for {self.cfg.timeout_s}s - auto-OFF")
             self._apply(False, why=_("Brak sygnału z pada przez {s} s").format(s=self.cfg.timeout_s))
 
@@ -520,14 +536,20 @@ class Console:
         self._pending = None
         self._apply(not self.on)
 
-    def _apply(self, on: bool, cfg: ConsoleConfig | None = None, why: str = "", toast: bool = True) -> None:
-        """Switch the mode on / off.
+    def _apply(self, on: bool, cfg: ConsoleConfig | None = None, why: str = "", toast: bool = True,
+               test: bool = False) -> None:
+        """Switch the mode on / off (test: on for a "Test", which _test() ends).
 
         The screen topology, the TV resolution, the audio device, the log / event and the toast (each step isolated by
         _step).
         """
         cfg = cfg or self.cfg
-        self.on, self._since, self._revert = on, time.monotonic(), None
+        # is_on() is asked meanwhile (switching takes seconds): "on" is never seen without the mark of a Test
+        if on:
+            self._revert = (math.inf, cfg) if test else None
+        self.on, self._since = on, time.monotonic()
+        if not on:
+            self._revert = None
         self._verify = [self._since + d for d in VERIFY_AFTER_S] if on else []
         if on:
             _step("display", _tv_display, cfg.tv_screen)
@@ -545,29 +567,43 @@ class Console:
             _step("window layout", on_mode, on)
 
     def _check_tv(self) -> None:
-        """The mode is on but Windows restored its layout (more screens, or not the picked one) -> switch again."""
+        """The mode is on but the picture is on more screens, or not on the picked one -> switch again.
+
+        A picked screen that is not connected was reported when the mode went on, and the second screen stands in for it: that is no
+        reason to switch again, but the later checks go on (a TV may take a while to wake up).
+        """
         cfg = self._revert[1] if self._revert else self.cfg
         n = _screens()
-        if n is None or (n <= 1 and (not cfg.tv_screen or _active_monitors() in (None, [cfg.tv_screen]))):
+        found = _monitors() if cfg.tv_screen else None
+        missing = found is not None and all(m.id != cfg.tv_screen for m in found)
+        if n is not None and n <= 1 and missing:
+            return
+        if n is None or (n <= 1 and (found is None or [m.id for m in found if m.active] == [cfg.tv_screen])):
             self._verify.clear()             # the TV only (or it cannot be checked) - no more watching
             return
-        print(f"Console: ON, but the layout differs ({n} active, Windows restored its own) - switching to the TV again")
-        ev.warn(_("Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV"))
-        _step("display", _tv_display, cfg.tv_screen)
+        if n > 1:
+            print(f"Console: ON, but the layout differs ({n} active, Windows restored its own) - switching to the TV again")
+            ev.warn(_("Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV"))
+        else:
+            print("Console: ON, but the picture is not on the picked screen - switching to it again")
+            ev.warn(_("Tryb konsoli: obraz nie jest na wybranym ekranie - ponowne przełączenie"))
+        _step("display", _tv_display, "" if missing else cfg.tv_screen)
         if (cfg.tv_width and cfg.tv_height) or cfg.tv_scale:
             _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
 
     def _test(self, cfg: ConsoleConfig) -> None:
         """Switch ON with cfg and schedule the return to OFF after TEST_S."""
-        self._apply(True, cfg)
+        self._apply(True, cfg, test=True)
         self._revert = (time.monotonic() + TEST_S, cfg)
 
     def power_off(self, why: str) -> bool:
         """Switch the mode off before a PC shutdown / sleep (a Windows session end too); True when the mode was on.
 
         We wait for it to finish (POWER_WAIT_S at most). Windows remembers the screen layout, so without this the picture
-        would be on the TV only after the computer starts. Callable from any thread.
+        would be on the TV only after the computer starts. Callable from any thread. An auto-ON still waiting for a game to
+        close is dropped too: the shutdown closes the game, and the mode would go on then.
         """
+        self._pending = None
         if not self.on:
             return False
         done = threading.Event()

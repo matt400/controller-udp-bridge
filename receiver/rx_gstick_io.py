@@ -6,7 +6,7 @@
   runner       the instance used by the window (rx_qt_gstick) and receiver_controller (starts the thread)
 
 The thread knows nothing about Qt: the window polls snapshot() with a timer and passes setting changes via set_config() (signal -> slot).
-Force release: disabling the feature, a profile / foreground game change, losing the pad, stopping.
+Force release: disabling the feature, a change of the foreground game (Config.focus_release), losing the pad, stopping.
 """
 import os
 import threading
@@ -40,6 +40,7 @@ class Store:
     def __init__(self, file: str | None = None) -> None:
         """`file` overrides the default location (tests)."""
         self.file = file
+        self.error = ""                 # why the last write failed, "" once a write succeeds (each write holds every pad)
         self._lock = threading.Lock()
         self._cfgs: dict[str, Config] | None = None
 
@@ -78,7 +79,9 @@ class Store:
                            indent=2, sort_keys=True)
             except OSError as e:
                 print(f"Gyro stick file {self._path()}: cannot save ({e})")
+                self.error = str(e)
                 return False
+            self.error = ""
             return True
 
 

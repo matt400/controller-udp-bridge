@@ -274,7 +274,7 @@ class _TouchStream:
     """
 
     def __init__(self, c: Ctrl) -> None:
-        """Bind the loop to a pad and read the fingers that are already down."""
+        """Bind the loop to a pad and read the fingers and the button that are already down."""
         self.c = c
         self.loop = asyncio.get_running_loop()
         self.max_x, self.max_y = _touch_range(c.touch_dev)
@@ -282,9 +282,9 @@ class _TouchStream:
         # A finger that is already down (a pad connected with a palm on the touchpad, a touchpad attached later) is also
         # "on": the kernel will not send it ABS_MT_TRACKING_ID until it is lifted - without this its movement gave neither a
         # cursor nor DS4 touch. Such a contact does not end with a tap (as after SYN_DROPPED).
-        self.fingers = [_Finger(tid >= 0, tid & TOUCH_ID_MASK if tid >= 0 else 0, x, y)
-                        for tid, x, y in _kernel_slots(c.touch_dev, TOUCH_SLOTS)]
+        self.fingers = [_Finger() for _ in range(TOUCH_SLOTS)]
         self.prev: list[tuple[int, int] | None] = [None] * TOUCH_SLOTS   # previous finger position; None = a fresh finger, no delta
+        _resync_touch(c, self.fingers, self.prev)
         self.sess: _Session | None = None
         self.last_touch = IDLE_TP
         self.dropping = False
@@ -342,8 +342,9 @@ class _TouchStream:
                 self.resynced = False
                 return
             self.sess = _Session(now)
-            if self.resynced:
-                self.sess.clicked = True    # a finger placed during lost events - no tap
+            # no tap: a finger placed during lost events, or the button is already down (its press can come before the first
+            # SYN_REPORT of the contact)
+            self.sess.clicked = self.resynced or bool(c.tp)
         self.resynced = False
         _frame_mouse(c, self.fingers, self.prev, self.sess)
         self.last_touch = _frame_touch_packet(c, self.fingers, self.max_x, self.max_y, self.last_touch)

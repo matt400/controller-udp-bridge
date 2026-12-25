@@ -1,6 +1,7 @@
 # Receiver (Windows). Copy it as receiver.toml, uncomment and change what you need.
 # receiver.toml next to receiver_controller.py is loaded by itself; another file: python receiver_controller.py --config other.toml
-# The values below are the defaults.
+# The values below are the defaults. The options that are also in the window (Settings -> General) come from settings.json once the
+# window has saved anything: a change here does not count then (docs/CONFIGURATION.md).
 
 # in_port = 5005
 # in_bind = "0.0.0.0"   # the address the pad socket listens on; the PC's address on the sender's network = only that network
@@ -11,7 +12,7 @@
 # dsu_allow = []   # with dsu_bind open to the network: only these client IPs, e.g. ["192.168.1.30"]; [] = any
 # pads = 4   # the number of slots (1-8); virtual pads are created only for connected ones. Set here, it overrides Settings -> Pads
 # mouse_pads = [0]   # which controllers start in the mouse mode (with a master pad: the master has the mouse)
-# pad_hz = 1000   # the highest DS4 report rate (merging bursts of packets, like the sender's pad_min_dt = 1 ms); 0 = no limit
+# pad_hz = 1000   # the highest report rate of a virtual pad (merging bursts of packets, like the sender's pad_min_dt = 1 ms); 0 = no limit
 # dsu_hz = 1000   # same for DSU; 0 = no limit
 # dsu_tx_interval = 0.5   # do not send an unchanged DSU state more often than this
 # dsu_batch = false   # several DSU packets in one datagram - not every client accepts that
@@ -24,10 +25,10 @@
 # scroll_natural = false   # True = the content follows the fingers (like on a phone)
 # stale_s = 1.0   # silence longer than this -> reset the state (against "stuck buttons"); lower = held buttons let go
 #   sooner after a real drop, but a short Wi-Fi hiccup then releases the throttle / brake mid-game (docs/CONFIGURATION.md)
-# unplug_s = 10.0   # silence longer than this -> unplug the virtual DS4
+# unplug_s = 10.0   # silence longer than this -> unplug the virtual pad
 # allow = ""   # e.g. "192.168.1.50" - only packets from this IP
 # key = ""   # a shared HMAC key (or the PADKEY environment variable) - the same in the sender. Without it anyone on the
-#   LAN can control this computer through the receiver (mouse, master pad actions). Generate one:
+#   LAN can steer the pads in a game, and the mouse, master pad actions, console mode and pad audio stay off. Generate one:
 #   python -c "import secrets; print(secrets.token_hex(24))"
 #   Easier: leave key empty and pair in the window (Settings -> Security -> Pair with the sender): the key is agreed over
 #   the network and confirmed with a button sequence on the pad. A key set here is never replaced by pairing.

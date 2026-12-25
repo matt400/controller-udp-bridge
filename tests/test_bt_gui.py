@@ -2,6 +2,7 @@
 Connect / Disconnect / Forget, turning the adapter on, operation result) and driving the panel with the pad alone in TV mode (D-pad only
 inside the panel, ✕ clicks, ○ closes, focus goes back to the icon). Screenshot: tests/bt_drawer.png."""
 import sys, os, time
+from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
@@ -142,6 +143,9 @@ bt_list(devs2[:2], flags=BTF_SCANNING, left=21, op=BT_SCAN_START, res=BTR_OK); d
 assert drawer.scan_btn.text() == "Zatrzymaj skanowanie (21 s)"
 drawer.scan_btn.click()
 assert without_list(cmds()) == [(BT_SCAN_STOP, 0, bytes(6))] * 3
+assert "Skanowanie" in drawer.result.text()
+bt_list(devs2[:2], op=BT_SCAN_START, res=BTR_OK); drawer.refresh()
+assert drawer.result.text() == "", f"the scan is over: not 'started' any more, {drawer.result.text()}"
 bt_list(devs2[:2], st=BTS_OFF); drawer.refresh()
 assert drawer.power_btn.isVisible() and not rows() and "niedostępna" in drawer.empty.text()
 drawer.power_btn.click()
@@ -193,7 +197,16 @@ while QApplication.focusWidget() is not rows()[1].btn:
 rxenv.sent.clear()
 press("cross")
 assert without_list(cmds()) == [(BT_PAIR, 0, mac_bytes(PAD))] * 3, "✕ clicks the action in the row"
+assert QApplication.focusWidget() is not rows()[1].btn, "the button is disabled while the operation runs"
 bt_list(DEVS, op=BT_PAIR, res=BTR_OK, mac=PAD); drawer.refresh()
+assert QApplication.focusWidget() is rows()[1].btn, "the focus is back on the button, the pad does not lose its place"
+rows()[2].forget.setFocus(Qt.FocusReason.TabFocusReason); rows()[2].forget.confirmed.emit()
+bt_list(DEVS[:2], op=BT_REMOVE, res=BTR_OK, mac=PHONE); drawer.refresh()
+assert QApplication.focusWidget() is drawer.scan_btn, "a forgotten device: the focus goes to the scan button"
+rows()[1].btn.setFocus(Qt.FocusReason.TabFocusReason); press("cross"); press("dpad_up")
+moved = QApplication.focusWidget()
+bt_list(DEVS, op=BT_PAIR, res=BTR_OK, mac=PAD); drawer.refresh()
+assert QApplication.focusWidget() is moved is not rows()[1].btn, "moved on meanwhile: the focus stays where the user put it"
 press("circle"); settle_drawers(win)
 assert not drawer.is_open() and win.fullscreen() and QApplication.focusWidget() is win.bt_btn, \
     "○ closes the panel (not full screen), focus goes back to the icon"
@@ -254,6 +267,13 @@ rxenv.sent.clear(); drawer.scan_btn.click()
 assert not cmds(), "sender without Bluetooth support - nothing goes out"
 drawer.close_drawer(); settle_drawers(win)
 ok("sender without Bluetooth from the window (older / offline): the panel explains, buttons disabled")
+
+# ---------- the sender goes silent in the middle of an operation ----------
+bt_list(DEVS, flags=BTF_BUSY, op=BT_PAIR, res=BTR_RUNNING, mac=PAD); drawer.refresh()
+assert "Parowanie" in drawer.result.text()
+RB.status = replace(RB.status, t=RB.status.t - RB.STALE_S - 1); drawer.refresh()
+assert drawer.result.text() == "", f"nothing is running any more, {drawer.result.text()}"
+ok("a silent sender: no operation shown as running")
 
 win.quit()
 print("BT GUI OK")

@@ -5,8 +5,8 @@ from typing import Final, TypeAlias
 
 import rx_latency
 import rx_state as S
-from proto import (CAP_TRIGGERS, RUMBLE_EVDEV, SENDER_VERSION, RUMBLE_HIDRAW, STATE_CHARGING, WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND,
-                   WHY_OFF)
+from proto import (CAP_TRIGGERS, RUMBLE_EVDEV, SENDER_VERSION, RUMBLE_HIDRAW, STATE_CHARGING, WHY_ACCESS, WHY_NO_FF, WHY_NO_HIDRAW,
+                   WHY_NOT_FOUND, WHY_OFF)
 from rx_i18n import _
 
 Info: TypeAlias = tuple[float | None, int, int, float]       # (rtt ms, pad Hz, motion Hz, receive time)
@@ -152,7 +152,9 @@ def rumble_status(i: int) -> tuple[str, str, str]:
     bits, why = info[1] & (RUMBLE_EVDEV | RUMBLE_HIDRAW), info[2]     # the remaining bits are other capabilities of the sender
     if not bits:
         text, tip = {
-            WHY_OFF: (_("wibracja: wyłączona"), _("W sender.toml ustaw rumble = \"auto\".")),
+            WHY_OFF: (_("wibracja: wyłączona"),        # the Sender tab first: its choice overrides sender.toml
+                      _("Ustaw wibracje na „automatycznie” (Ustawienia → Nadajnik → Wibracje) "
+                        "albo rumble = \"auto\" w sender.toml.")),
             WHY_ACCESS: (_("wibracja: brak uprawnień"),
                          _("Nadajnik nie może otworzyć /dev/hidraw - uruchom go przez doas albo zainstaluj usługę: "
                            "doas ./install-service.sh")),
@@ -160,6 +162,9 @@ def rumble_status(i: int) -> tuple[str, str, str]:
                             _("Jądro nadajnika nie ma CONFIG_PLAYSTATION_FF ani CONFIG_HIDRAW - bez jednej z nich pad nie wibruje.")),
             WHY_NOT_FOUND: (_("wibracja: nie znaleziono pada"),
                             _("Nadajnik nie znalazł /dev/hidraw tego pada - na nadajniku: doas python3 sender_rumble.py --test")),
+            WHY_NO_FF: (_("wibracja: brak w sterowniku"),
+                        _("Ten pad (nie DualSense) wibruje tylko przez sterownik jądra nadajnika, "
+                          "a ten nie obsługuje dla niego wibracji.")),
         }.get(why, (_("wibracja: niedostępna"), _("Na nadajniku: doas python3 sender_rumble.py --test")))
         return text, "bad", tip
     ways = [w for b, w in ((RUMBLE_EVDEV, _("sterownik")), (RUMBLE_HIDRAW, "HID")) if bits & b]

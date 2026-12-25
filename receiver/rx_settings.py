@@ -2,7 +2,7 @@
 
   mouse     cursor sensitivity and stabilisation of the physical touchpad click (rx_mouse)
   master    which pad is the master, what only it may do, and the system actions "PS + button" (rx_master)
-  ui        window language, which pad cards the left column shows (only connected / a fixed number)
+  ui        window language, which pads the strip shows (connected and known ones / also a fixed number of slots)
   general   the receiver.toml options that were only in the file (rx_general): update channel, PS shortcuts, confirmations,
             game profiles, silence timeouts, scrolling, the pad / DSU ports and addresses, window start options
   lightbar lightbar colour when the game has set nothing (per pad, by MAC), low-battery blinking and its threshold
@@ -201,8 +201,8 @@ class UiConfig:
     """Window preferences."""
 
     lang: str = "pl"                # window language: pl | en (applied after a restart)
-    # which pad cards the left column shows: dynamic = only connected pads, fixed = the first pads_count slots always
-    # (a connected pad beyond them is shown too - it never disappears from the window)
+    # which pad tiles the strip shows: dynamic = the connected pads and the known offline ones, fixed = the first pads_count
+    # slots always too (a connected pad beyond them never disappears from the window)
     pads_mode: str = "dynamic"
     pads_count: int = 2
     # the layout the window takes when the console mode (the TV) switches on: the Console one, the PC one, or no change;
@@ -383,7 +383,7 @@ VpadConfig.V = {"fixed_slots": _bool, "slot_mode": _choice(SLOT_MODES),
 HAPTICS_GAIN: Final = (0, 200)      # strength [%]: the game's haptics waveform times this (a soft clip catches the peaks)
 
 
-INTENSITY: Final = (0, INTENSITY_MAX)   # the pad's own power levels: 8 = full, each step -12.5 %, 0 = off (rx_fbcfg)
+INTENSITY: Final = (0, INTENSITY_MAX)   # intensity levels: 8 = full, each step -12.5 %, 0 = off (rx_fbcfg)
 RV_GAIN: Final = RUMBLE_LIMITS["gain"][:2]   # game rumble on the triggers: strength [%] and frequency [Hz], as in a profile
 RV_FREQ: Final = RUMBLE_LIMITS["freq"][:2]
 
@@ -394,7 +394,7 @@ class PadHaptics:
 
     enabled: bool = False         # opt-in: the virtual pad becomes a USB composite (a kernel driver comes with it) on its next connect
     gain: int = 100               # strength [%]
-    vib: int = INTENSITY_MAX      # rumble / haptics intensity (the pad's motor power), 0 = off
+    vib: int = INTENSITY_MAX      # rumble / haptics intensity (scales the signal on the PC, rx_fbcfg), 0 = off
     trig: int = INTENSITY_MAX     # trigger effect intensity, 0 = no trigger effects
     rv_on: bool = False           # game rumble on the triggers
     rv_gain: int = RUMBLE_DEF["gain"]

@@ -46,6 +46,7 @@ TYPE_NAMES: Final = {BUTTON: "Button", COMBOBOX: "ComboBox", EDIT: "Edit", HYPER
                      TEXT: "Text", CUSTOM: "Custom", GROUP: "Group", DOCUMENT: "Document", WINDOW: "Window", PANE: "Pane"}
 
 SHOW_DELAY_S: Final = 0.05      # a text field keeps the focus this long before the keyboard shows (skips a focus passing through)
+STALE_FOCUS_S: Final = 3.0      # the focus thread silent this long while shown (hung in a UIA call): the window hides the keyboard
 HIDE_DELAY_S: Final = 0.25      # the focus is away from text fields this long before the keyboard hides (Start search flicker)
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from functools import partial
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
 
 import rx_bt
@@ -29,7 +29,7 @@ import rx_shortcuts
 import rx_state as S
 import rx_status as ST
 from rx_config import C
-from proto import BT_LIST, BTA_AUTO, BTR_NONE, BTR_OK, BTR_RUNNING, BTS_OFF, BTS_OK
+from proto import BT_ADAPTER, BT_ADAPTER_USE, BT_LIST, BTA_AUTO, BTR_NONE, BTR_OK, BTR_RUNNING, BTS_OFF, BTS_OK
 from rx_i18n import _
 from rx_qt_bt import ACTION, ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
 from rx_qt_home import tile_data
@@ -50,6 +50,17 @@ def tab_names() -> tuple[str, ...]:
     return (_("Pad"), _("Pady"), _("Ustawienia"), _("Diagnostyka"), "Bluetooth", _("Skróty"), _("Dziennik"), "System")
 
 
+def glyphs(kind: str) -> dict[str, str]:
+    """The names of the buttons the hints use, as printed on the pad of this drawing kind (A / B on Xbox, ✕ / ○ on PlayStation)."""
+    names = art.MODELS[kind].names
+    return {k: names.get(k, k.upper()) for k in ("cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "options")}
+
+
+def _selected_glyphs(win: MainWindow) -> dict[str, str]:
+    """``glyphs`` of the selected pad."""
+    return glyphs(tile_data(win.ed.slot, time.monotonic(), False).kind)
+
+
 @dataclass(slots=True)
 class Row:
     """One row of the column: info (text only), title (a heading), button, toggle, value, pick (a value + button) or text.
@@ -63,7 +74,7 @@ class Row:
     on: bool = False                 # toggle: the state
     desc: str = ""                   # the description shown under the list while the row is selected
     act: Callable[[], object] | None = None
-    adj: Callable[[int], None] | None = None     # value: -1 / +1
+    adj: Callable[[int], object] | None = None   # value: -1 / +1
     confirm: str = ""                # button: the text of the second press ("Quit?"), empty = acts at once
     tone: str = ""                   # info: "", "ok", "warn", "bad"; chart: the line's colour
     plot: tuple[float | None, ...] = ()          # chart: the samples (gaps = None)
@@ -75,11 +86,17 @@ class Row:
     meta: str = ""                   # device: the second line (address, signal)
     bars: int = -1                   # device: signal bars 0-4, -1 = none
     glyphs: tuple[tuple[str, str], ...] = ()     # value: coloured symbols (symbol, colour) drawn in the chip instead of the text
+    key: str = ""                    # what the row is about when its text changes or repeats (a device's address)
+    near: tuple[str, ...] = ()       # the rows (by ``ident``) that take the selection when this one is gone, the first that is there
     field: QWidget | None = None     # text: the settings window's text box the row edits (not part of sig: the value is)
 
     def focusable(self) -> bool:
         """Info lines, shortcuts, headings and charts are skipped by the selection."""
         return self.kind not in ("info", "title", "chart", "gap", "keys")
+
+    def ident(self) -> str:
+        """What stays the same about the row from one refresh to the next (the shell keeps the selection by it)."""
+        return self.key or self.text
 
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
@@ -96,9 +113,12 @@ class Cat:
     act: Callable[[], object] | None = None
     browse: bool = False             # the rows are all info lines: up / down scroll through them
     grid: bool = False               # the right side is the pad overview instead of rows
-    reset: Callable[[], None] | None = None      # the square button
     slot: int | None = None          # a category that belongs to a pad slot (choosing it selects that pad)
-    extra: list[str] = field(default_factory=list)
+
+    @property
+    def key(self) -> str | None:
+        """What the shell remembers a category by: its name, None for a pad's (that one follows the selected pad)."""
+        return self.name if self.slot is None else None
 
 
 def _shown(win: MainWindow) -> list[int]:
@@ -111,6 +131,7 @@ def _pad_rows(win: MainWindow, slot: int) -> list[Row]:
     now = time.monotonic()
     d = tile_data(slot, now, True)
     card = win.cards[slot]
+    g = glyphs(d.kind)
     rows = [Row("info", f"{rx_events.pad_name(slot)}  ·  {d.title}", tone="" if d.online else "warn")]
     if d.online:
         batt = f"{d.pct} %" if d.pct is not None else "?"
@@ -126,44 +147,71 @@ def _pad_rows(win: MainWindow, slot: int) -> list[Row]:
                                "nie znają PlayStation). Zapisuje się od razu. Skrót: PS + ↑ / ↓.")))
     master = rx_master.is_master(slot)
     rows.append(Row("toggle", _("Pad master"), on=master, desc=_("Ten pad może wszystko; pozostałe tylko to, na co mu pozwolisz."),
-                    act=card.toggle_master))
+                    act=card.toggle_master if master or d.online or d.waiting else None))      # as the crown on the pad card
     if d.online:
-        rows.append(Row("button", _("Test wibracji"), desc=_("Krótka wibracja i mignięcie lightbara."), act=card.test_rumble))
-        rows.append(Row("button", _("Zmierz dryf gałek"), act=lambda: win.cshell.calibrate("drift", slot),
-                        desc=_("Puść obie gałki: receiver zmierzy ich dryf i ustawi strefę martwą. ○ przerywa.")))
+        near = (_("Gra widzi pada jako"),)     # the pad goes away: not the row at that index, which would be the master switch
+        rows.append(Row("button", _("Test wibracji"), near=near, desc=_("Krótka wibracja i mignięcie lightbara."), act=card.test_rumble))
+        rows.append(Row("button", _("Zmierz dryf gałek"), act=lambda: win.cshell.calibrate("drift", slot), near=near,
+                        desc=_("Puść obie gałki: receiver zmierzy ich dryf i ustawi strefę martwą. {circle} przerywa.").format(
+                            circle=g["circle"])))
         if any(P.drift(slot).values()):
-            rows.append(Row("button", _("Usuń korekcję dryfu"), act=lambda: P.set_drift(slot, {"left": 0, "right": 0}),
+            rows.append(Row("button", _("Usuń korekcję dryfu"), act=partial(_clear_drift, win, slot),
+                            near=(_("Zmierz dryf gałek"), *near),     # not the row after it: a gyro calibration cannot be taken back
                             desc=_("Wraca do ustawień profilu, bez korekty zmierzonej dla tego pada.")))
-        rows.append(Row("button", _("Skalibruj żyroskop"), act=lambda: win.cshell.calibrate("gyro", slot),
-                        desc=_("Połóż pad nieruchomo: nadajnik zmierzy i zapisze offset żyroskopu. ○ przerywa.")))
-        rows.append(Row("button", _("Wyłącz pad"), confirm=_("Na pewno? Naciśnij ✕ jeszcze raz"),
-                        act=lambda: P.power_off(slot)))
+        rows.append(Row("button", _("Skalibruj żyroskop"), act=lambda: win.cshell.calibrate("gyro", slot), near=near,
+                        desc=_("Połóż pad nieruchomo: nadajnik zmierzy i zapisze offset żyroskopu. {circle} przerywa.").format(
+                            circle=g["circle"])))
+        rows.append(Row("button", _("Wyłącz pad"), confirm=_sure(g), near=near, act=lambda: P.power_off(slot)))
     return rows
 
 
+def _clear_drift(win: MainWindow, slot: int) -> None:
+    """Remove the drift correction of a pad; the footer says so (its row is gone), or why the save failed.
+
+    After a failed save the correction stays, and its row with it, for another try.
+    """
+    old = dict(P.drift(slot))
+    ok, msg = P.set_drift(slot, {"left": 0, "right": 0})
+    if not ok:
+        P.set_drift(slot, old)
+    win.note("✓ " + _("Korekcja dryfu usunięta") if ok else msg, "ok" if ok else "bad")
+
+
+def _sure(g: dict[str, str]) -> str:
+    """The text of a button that waits for its second press."""
+    return _("Na pewno? Naciśnij {cross} jeszcze raz").format(cross=g["cross"])
+
+
 def _update_row(win: MainWindow) -> Row:
-    """The Update button; while the update runs it is a progress line ("Updating… 40%") that cannot be pressed twice."""
+    """The Update button; while the update runs it shows the progress ("Updating… 40%") and cannot be pressed twice.
+
+    It stays a button (without an action): as a line of text it would pass the selection on to "Back to PC mode".
+    """
+    desc = _("Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa.")
     if win.update_ring.running():
-        return Row("info", f"{_('Aktualizuję…')} {getattr(win, '_upd_pct', 0)}%", tone="warn")
-    return Row("button", _("Aktualizuj"), confirm=_("Na pewno? Naciśnij ✕ jeszcze raz"), act=win.start_update,
-               desc=_("Pobiera nową wersję z GitHuba dla receivera i nadajnika; oba uruchamiają się od nowa."))
+        return Row("button", f"{_('Aktualizuję…')} {getattr(win, '_upd_pct', 0)}%", desc=desc, key="update")
+    return Row("button", _("Aktualizuj"), confirm=_sure(_selected_glyphs(win)), act=win.start_update, desc=desc, key="update")
 
 
 def _system_rows(win: MainWindow) -> list[Row]:
     """The system actions: the layout switch first, then what the icon rail's bottom group does."""
     tv: list[Row] = []
+    g = _selected_glyphs(win)
+    sure = _sure(g)
     if rx_console.is_on():
         tv.append(Row("button", _("Wyłącz tryb konsoli (TV)"), act=lambda: rx_console.switch_off(_("z okna")),
+                      near=("update",),      # gone once pressed: a second press must not run the next row, which leaves this layout
                       desc=_("Wraca do ekranu i dźwięku komputera; ten sam efekt co dwuklik przycisku trybu na padzie.")))
     return [
         *tv,
-        Row("button", _("Wróć do trybu PC"), desc=_("Przełącza okno na układ myszy. Skrót: PS + Options przez 1,5 s."),
+        Row("button", _("Wróć do trybu PC"),
+            desc=_("Przełącza okno na układ myszy. Skrót: PS + {options} przez 1,5 s.").format(options=g["options"]),
             act=lambda: win.set_ui_mode("pc")),
         Row("button", _("Pełny ekran (F11)"), act=win.toggle_fullscreen),
         _update_row(win),
-        Row("button", "Restart", confirm=_("Na pewno? Naciśnij ✕ jeszcze raz"), act=win.restart,
+        Row("button", "Restart", confirm=sure, act=win.restart,
             desc=_("Uruchamia receiver od nowa; pady na chwilę znikną.")),
-        Row("button", _("Zakończ"), confirm=_("Na pewno? Naciśnij ✕ jeszcze raz"), act=win.quit,
+        Row("button", _("Zakończ"), confirm=sure, act=win.quit,
             desc=_("Zatrzymuje receiver; wirtualne pady znikają.")),
     ]
 
@@ -249,7 +297,7 @@ def _set_ui(win: MainWindow, **kw: Any) -> None:
     """Change window preferences and persist them (same path as the settings window)."""
     ok, msg = rx_settings.update(C.SETTINGS_PATH, ui=replace(rx_settings.cur.ui, **kw))
     if not ok:
-        print(f"Console settings: {msg}")
+        win.note(msg, "bad")
         return
     import rx_qt_cdlg
     rx_qt_cdlg.sync_ui(win)
@@ -268,7 +316,7 @@ def _window_rows(win: MainWindow) -> list[Row]:
     views = {"console": _("Console (duże elementy, sterowanie padem)"), "pc": _("PC (mysz)"), "keep": _("Bez zmiany układu")}
     rows = [_ui_row(win, _("Przy włączeniu trybu konsoli"), "console_view", rx_settings.CONSOLE_VIEWS, views),
             _ui_row(win, _("Pasek padów"), "pads_mode", rx_settings.PADS_MODES,
-                    {"dynamic": _("tylko połączone"), "fixed": _("stała liczba")}),
+                    {"dynamic": _("połączone i znane"), "fixed": _("stała liczba")}),
             _ui_row(win, _("Język"), "lang", ("pl", "en"), {"pl": "Polski", "en": "English"},
                     desc=_("Zmiana działa po ponownym uruchomieniu receivera."))]
     if ui.pads_mode == "fixed":
@@ -278,7 +326,7 @@ def _window_rows(win: MainWindow) -> list[Row]:
     return rows
 
 
-_BT_TONE: Final = {"ok": "ok", "scan": "ok", "warn": "warn", "bad": "bad"}      # the header dot's level -> the info line's tone
+_BT_TONE: Final = {"ok": "ok", "scan": "ok", "warn": "warn", "bad": "bad"}      # the Bluetooth icon's level -> the info line's tone
 
 
 def _bt_guard(fn: Callable[[], object], busy: bool) -> Callable[[], object] | None:
@@ -286,31 +334,43 @@ def _bt_guard(fn: Callable[[], object], busy: bool) -> Callable[[], object] | No
     return None if busy else fn
 
 
-def _bt_device_rows(d: rx_bt.Device, now: float, busy: bool) -> list[Row]:
-    """A device: Pair / Connect / Disconnect by its state, and Forget for a paired one that is not connected."""
+def _bt_device_rows(d: rx_bt.Device, now: float, busy: bool, g: dict[str, str]) -> list[Row]:
+    """A device: Pair / Connect / Disconnect by its state, and Forget for a paired one that is not connected.
+
+    When a device leaves the list, the selection goes to the scan switch: the next row would be another pad's Disconnect.
+    """
     op = rx_bt.busy_op(d.mac, now)
     wait = busy and op is None
     state = _("połączony") if d.connected else _("sparowany") if d.paired else _("nowy")
     where = d.mac + (f"  ·  {d.rssi} dBm" if d.rssi is not None else "")
     if d.connected:
-        act, hint = partial(rx_bt.disconnect, d.mac), _("✕ rozłącza to urządzenie.")
+        act, hint = partial(rx_bt.disconnect, d.mac), _("{cross} rozłącza to urządzenie.").format(cross=g["cross"])
     elif d.paired:
         act, hint = partial(rx_bt.connect, d.mac), ""
     else:
-        act, hint = partial(rx_bt.pair, d.mac), _("✕ paruje i łączy; włącz najpierw tryb parowania na padzie.")
+        act, hint = partial(rx_bt.pair, d.mac), _("{cross} paruje i łączy; włącz najpierw tryb parowania na padzie.").format(
+            cross=g["cross"])
     text = f"{d.name}  ·  {_(rx_bt.OP_TEXT.get(op, 'Operacja'))}…" if op is not None else f"{d.name}  ·  {state}"
     kind = "disconnect" if d.connected else "connect" if d.paired else "pair"
     rows = [Row("button", text, act=None if op is not None else _bt_guard(act, wait), desc=where + ("  ·  " + hint if hint else ""),
                 head=d.name, chip=state, tone="ok" if d.connected else "" if d.paired else "warn", meta=where, bars=d.bars(),
-                value=_(rx_bt.OP_TEXT.get(op, "Operacja")) + "…" if op is not None else _(ACTION[kind]))]
+                value=_(rx_bt.OP_TEXT.get(op, "Operacja")) + "…" if op is not None else _(ACTION[kind]), key=d.mac, near=("scan",))]
     if d.paired and not d.connected:
         rows.append(Row("button", f"{_('Zapomnij')}  ·  {d.name}", act=_bt_guard(partial(rx_bt.remove, d.mac), busy or wait),
-                        confirm=_("Zapomnieć?"),
+                        confirm=_("Zapomnieć?"), key=f"forget {d.mac}", near=(d.mac, "scan"),
                         desc=_("Usuwa parowanie z nadajnika (np. pad sparowany potem z konsolą trzeba sparować od nowa)")))
     return rows
 
 
-def _bt_rows() -> list[Row]:
+def _bt_result(st: rx_bt.Status) -> list[Row]:
+    """The result of the last operation (or the one that runs) as an info line; none for a plain listing."""
+    if st.op == BT_LIST or st.result == BTR_NONE:
+        return []
+    return [Row("info", rx_bt.result_text(st.op, st.result, st.mac),
+                tone="ok" if st.result == BTR_OK else "" if st.result == BTR_RUNNING else "warn")]
+
+
+def _bt_rows(kind: str = art.DUALSENSE) -> list[Row]:
     """Bluetooth of the sender, as in the window's side panel.
 
     The state, the result of the last operation, the adapter power, the scan switch and the devices.
@@ -321,9 +381,7 @@ def _bt_rows() -> list[Row]:
     st = rx_bt.status
     if st is None or not rx_bt.supported(now):
         return rows
-    if st.op != BT_LIST and st.result != BTR_NONE:
-        rows.append(Row("info", rx_bt.result_text(st.op, st.result, st.mac),
-                        tone="ok" if st.result == BTR_OK else "" if st.result == BTR_RUNNING else "warn"))
+    rows += _bt_result(st)
     busy = rx_bt.any_busy(now)
     if st.state == BTS_OFF:
         rows.append(Row("button", _("Włącz Bluetooth"), act=_bt_guard(partial(rx_bt.power, True), busy)))
@@ -332,18 +390,18 @@ def _bt_rows() -> list[Row]:
     scanning = st.scanning
     rows.append(Row("toggle", _("Szukaj nowych padów"), on=scanning, act=_bt_guard(lambda: rx_bt.scan(not scanning),
                                                                                    busy and not scanning),
-                    desc=_("Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).")))
+                    desc=_("Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia)."), key="scan"))
     if st.state != BTS_OK:
         return rows
     for d in rx_bt.devices:
-        rows += _bt_device_rows(d, now, busy)
+        rows += _bt_device_rows(d, now, busy, glyphs(kind))
     if not rx_bt.devices:
         rows.append(Row("info", _("Brak urządzeń - uruchom skanowanie i włącz tryb parowania na padzie.")))
     return rows
 
 
-def _bt_adapter_rows() -> list[Row]:
-    """The sender's Bluetooth controllers: the choice mode (Auto / Selected / Manual) and one row per controller."""
+def _bt_adapter_rows(kind: str = art.DUALSENSE) -> list[Row]:
+    """The sender's Bluetooth controllers: the result of the last change, the choice mode (Auto / Selected / Manual) and the controllers."""
     now = time.monotonic()
     st = rx_bt.status
     if st is None or not rx_bt.supported(now) or st.mode == 0:
@@ -357,15 +415,17 @@ def _bt_adapter_rows() -> list[Row]:
             rx_bt.choose_mode(modes[(modes.index(st.mode) + by) % len(modes)])
 
     names = dict(ADAPTER_MODES)
-    rows = [Row("value", _("Tryb kontrolera"), value=_(names.get(st.mode, "Auto")), adj=step,
-                desc=_(ADAPTER_TIPS[st.mode]) if st.mode in ADAPTER_TIPS else "")]
+    rows = _bt_result(st) if st.op in (BT_ADAPTER, BT_ADAPTER_USE) else []       # the other operations belong to the devices
+    rows += [Row("value", _("Tryb kontrolera"), value=_(names.get(st.mode, "Auto")), adj=step,
+                 desc=_(ADAPTER_TIPS[st.mode]) if st.mode in ADAPTER_TIPS else "")]
     for c in rx_bt.controllers:
-        kind = "fixed" if c.fixed else "usb" if c.usb else "builtin"
+        place = "fixed" if c.fixed else "usb" if c.usb else "builtin"
         state = _("używany") if c.active else _("wyłączony") if c.blocked else _("włączony")
         pin = "  ·  " + _("wybrany") if c.picked else ""
-        rows.append(Row("button", f"{c.name}  ·  {_(CTRL_KIND[kind])}  ·  hci{c.index}  ·  {state}{pin}",
+        rows.append(Row("button", f"{c.name}  ·  {_(CTRL_KIND[place])}  ·  hci{c.index}  ·  {state}{pin}",
                         act=None if c.active else _bt_guard(partial(rx_bt.use_controller, c.index), busy),
-                        desc="" if c.active else _("✕ przełącza nadajnik na ten kontroler.")))
+                        desc="" if c.active else _("{cross} przełącza nadajnik na ten kontroler.").format(
+                            cross=glyphs(kind)["cross"]), key=f"controller {c.index}"))
     if len(rx_bt.controllers) > 1:
         rows.append(Row("info", _("Po zmianie kontrolera sparuj pady ponownie (każdy ma własny adres)"), tone="warn"))
     elif st.mode == BTA_AUTO and not st.has_usb:
@@ -389,7 +449,9 @@ def categories(win: MainWindow, tab: str) -> list[Cat]:
         return [Cat(_("Sieć"), rows=_diag_net, browse=True)] + [
             Cat(rx_events.pad_name(i), rows=partial(_diag_pad, i), browse=True, slot=i) for i in _shown(win)]
     if tab == "bt":
-        return [Cat(_("Urządzenia"), rows=_bt_rows), Cat(_("Kontroler"), rows=_bt_adapter_rows)]
+        def kind() -> str:
+            return tile_data(win.ed.slot, time.monotonic(), False).kind
+        return [Cat(_("Urządzenia"), rows=lambda: _bt_rows(kind())), Cat(_("Kontroler"), rows=lambda: _bt_adapter_rows(kind()))]
     if tab == "keys":
         return [Cat(g.title, rows=partial(_shortcut_rows, g), browse=True) for g in rx_shortcuts.groups()]
     if tab == "log":

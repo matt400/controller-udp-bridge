@@ -3,7 +3,7 @@
 A fake sender on 127.0.0.1 sends pings, an ident and pad states to the real receive loop (rx_net), and a DSU client on
 127.0.0.1 subscribes to the real DSU server (rx_dsu); the script checks that the pad state arrives, that pongs come back
 and that the DSU stream carries the pad. On Windows it runs against the real WinAPI (sockets, timers, thread priority) -
-the ``windows-net`` CI job; elsewhere ctypes.windll is stubbed the way tests/rxenv.py does it.
+a step of the ``windows-imports`` CI job; elsewhere ctypes.windll is stubbed the way tests/rxenv.py does it.
 
 ``--soak SECONDS`` keeps the stream going (250 states/s, pings, DSU) and samples the process every few seconds: memory
 (RSS), open handles / file descriptors, threads and the delivery latency of a state. It fails when any of them keeps
@@ -138,8 +138,9 @@ def _process_sample() -> dict[str, float]:
     out: dict[str, float] = {"threads": threading.active_count()}
     if os.name == "nt":
         k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        me = ctypes.c_void_p(-1)      # GetCurrentProcess(): the pseudo handle, full pointer width (a plain int is passed as 32 bits)
         handles = ctypes.c_ulong()
-        k32.GetProcessHandleCount(k32.GetCurrentProcess(), ctypes.byref(handles))
+        k32.GetProcessHandleCount(me, ctypes.byref(handles))
         out["handles"] = handles.value
 
         class Counters(ctypes.Structure):
@@ -149,7 +150,7 @@ def _process_sample() -> dict[str, float]:
                                                "PagefileUsage", "PeakPagefileUsage")]
         c = Counters()
         c.cb = ctypes.sizeof(c)
-        ctypes.windll.psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb)  # type: ignore[attr-defined]
+        ctypes.windll.psapi.GetProcessMemoryInfo(me, ctypes.byref(c), c.cb)  # type: ignore[attr-defined]
         out["rss_kb"] = c.WorkingSetSize / 1024
     elif os.path.isdir("/proc/self"):
         out["handles"] = len(os.listdir("/proc/self/fd"))

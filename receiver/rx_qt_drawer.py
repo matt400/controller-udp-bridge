@@ -5,9 +5,8 @@ The common base of the Bluetooth (rx_qt_bt) and shortcuts (rx_qt_keys) panels.
 The panel lies over the window (it does not change the layout) right next to the rail it was opened from (set_anchor), so
 the pointer travels as little as possible; without an anchor it opens at the left edge. While it slides it is clipped at the
 rail's edge, so it seems to come out from under the rail. A dimmed background (the rail stays clickable), a click on it or Esc
-closes it. TV mode: an
-open panel keeps the focus inside itself (rx_qt_tv.PadNav asks focus_scope()), circle closes it. A subclass builds its content
-in _build(lay) and may add _on_open() / _on_close() and first_focus().
+closes it. TV mode: an open panel keeps the focus inside itself (rx_qt_tv.PadNav asks focus_scope()), circle
+closes it. A subclass builds its content in _build(lay) and may add _on_open() / _on_close() and first_focus().
 """
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QPropertyAnimation, QRect, Qt, Signal
 from PySide6.QtGui import QKeySequence, QMoveEvent, QRegion, QShortcut
@@ -32,6 +31,7 @@ class SideDrawer(QFrame):
         super().__init__(host)
         self.host = host
         self.setObjectName("drawer")
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)     # a click inside keeps the focus here, not in the root: Esc works
         self._open = False
         self.anchor: QWidget | None = None       # the icon rail the drawer comes out of (set_anchor)
         self.scrim = QWidget(host)                 # dimmed background - a click closes the drawer
@@ -163,7 +163,7 @@ class SideDrawer(QFrame):
             self.hide()
 
     def place(self) -> None:
-        """Put the panel next to the rail, over the whole window height (the header too - it lies above everything)."""
+        """Put the panel next to the rail, over the whole window height (the bars on top too - it lies above everything)."""
         h = self.host.rect()
         self.resize(self.width(), h.height())
         if self._open and self.anim.state() != QPropertyAnimation.State.Running:

@@ -24,10 +24,12 @@ assert P.resolve(pad, None, True, True, None).state == P.APPLIED
 ok("state: offline / waiting for the sender / applied")
 
 t = P.explain(g)
-assert "eldenring.exe" in t and "Po zamknięciu gry" in t and "nadajnik" not in t
+assert "eldenring.exe" in t and "inne okno: profil domyślny" in t and "zamknięciu" not in t and "nadajnik" not in t
 assert "Do zmiany okna" in P.explain(m) and "ręcznie" in P.explain(m)
 assert "brak profilu" in P.explain(a) and "brak" in P.explain(P.resolve(pad, None, True, True, None)).splitlines()[0]
+assert "cofnięty" in P.explain(P.resolve(pad, None, True, True, "eldenring.exe", undone=True)), "an undone switch is explained"
 assert "nadajnik" in P.explain(P.resolve(pad, None, True, False, "x.exe")) and "niepodłączony" in P.explain(P.resolve(pad, None, False, False, "x.exe"))
+assert "wyłączony" in P.explain(P.resolve(pad, None, True, True, "eldenring.exe", auto=False)), "game profiles off: not \"no profile\""
 ok("tooltip: foreground program, rule, what happens next, pad state")
 
 # the live reader follows rx_state.active_key

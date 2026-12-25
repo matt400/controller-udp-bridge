@@ -227,6 +227,11 @@ retry = rx_vpad.retry_gen
 rx_vpad.hm_installed("v1.13.0")
 check(any("powstają teraz" in e.text for e in ev.since(seq)) and rx_vpad.retry_gen == retry + 1,
       "nothing loaded: the slots without a virtual pad try again at once")
+held, rx_hm._referenced = rx_hm._referenced, "/x/v1.12.0/HIDMaestro.Core.dll"
+seq = ev.since(0)[-1].seq if ev.since(0) else 0
+rx_vpad.hm_installed("v1.13.0")
+check(any("po restarcie" in e.text for e in ev.since(seq)), "another DLL was taken by the CLR and failed: the new one after a restart")
+rx_hm._referenced = held
 rx_hm._loaded = object()
 seq = ev.since(0)[-1].seq if ev.since(0) else 0
 rx_vpad.hm_installed("v1.14.0")
@@ -428,6 +433,44 @@ rx_hm._loaded = types.SimpleNamespace(path=new_dll)
 check(U.restart_tag() == "", "the newest version is loaded: nothing to restart for")
 rx_hm._loaded = None
 check(U.restart_tag() == "", "nothing loaded: nothing to restart for")
+
+# an own DLL in the settings: the restart loads that one, never the downloaded version
+own_dir = os.path.join(TMP, "own")
+os.makedirs(own_dir)
+own_dll = os.path.join(own_dir, U.DLL)
+open(own_dll, "wb").close()
+def set_own(path):
+    rx_settings.apply(replace(rx_settings.cur, vpad=replace(rx_settings.VpadConfig(), hm_dll=path)))
+set_own(own_dir)
+rx_hm._loaded = types.SimpleNamespace(path=own_dll)
+check(U.restart_tag() == "", "the own DLL is loaded: a newer downloaded version is not offered")
+rx_hm._loaded = types.SimpleNamespace(path=old_dll)
+check(U.restart_tag() == own_dir, "a downloaded version is loaded and an own DLL is set: the restart loads the own one")
+rx_hm._loaded = None
+
+# an own DLL the CLR took but which cannot be used, then the path cleared: the downloaded version is not to blame
+real_load, real_version, real_admin1 = rx_hm._load_clr, rx_hm.assembly_version, rx_winapi.is_admin
+hm_module = types.ModuleType("HIDMaestro")
+hm_module.HMContext = hm_module.HMController = object
+sys.modules["HIDMaestro"] = hm_module
+rx_winapi.is_admin = lambda: True
+rx_hm._load_clr = lambda path: types.SimpleNamespace(GetClrType=lambda t: t)
+rx_hm.assembly_version = lambda t: (0, 9, 0)
+U.PINNED_TAG = "v1.1.0"
+raises(rx_hm_il.HMError, lambda: rx_hm.get(own_dir), "an own DLL that is too old")
+set_own("")
+rx_hm.reset()
+try:
+    rx_hm.get("")
+    check(False, "a second copy of the assembly cannot load in this process")
+except rx_hm_il.HMError as e:
+    check("restart" in str(e) and own_dll in str(e), f"the reason: the other DLL stays until a restart ({e})")
+check(U.bad_versions() == {} and not U.failed_tag, f"the good downloaded version is not marked bad: {U.bad_versions()}")
+check(U.restart_tag() == "v1.1.0", "and the window offers the restart that loads it")
+rx_hm._load_clr, rx_hm.assembly_version, rx_winapi.is_admin = real_load, real_version, real_admin1
+del sys.modules["HIDMaestro"]
+rx_hm._referenced = ""
+rx_hm.reset()
 
 real_admin = rx_winapi.is_admin
 rx_winapi.is_admin = lambda: True

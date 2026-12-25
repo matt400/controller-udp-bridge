@@ -19,7 +19,8 @@
   cancel()         the window cancels (also when the settings window closes)
   status()         a snapshot for the window
   refusal()        why pairing cannot start now (a key from the configuration, pairing off, the sender offline, its address
-                   taken over only moments ago, no pad connected to it yet), or None
+                   taken over only moments ago, no pad connected to it yet), or None; a sender whose packets are rejected
+                   because the keys differ is not offline: pairing again is what fixes that
   notice()         what the main window's pairing bar says: pairing needed (no key), keys differ, or nothing
   pad_layouts()    the kinds of the connected pads, for the labels next to the sequence: the sender translates every pad to
                    the DualSense layout by position (bottom = cross, right = circle, top = triangle, left = square), so an
@@ -84,10 +85,11 @@ class Status:
     """What the window shows.
 
     Attributes:
-        phase: IDLE / HELLO / ARM / ARMED / DONE / FAILED.
-        sequence: The buttons to press (bits of SAS_BITS) once known, else empty.
-        presses: How many of them the sender has counted.
-        code: The PAIR_* status of a failure (NO_REPLY when the sender never answered), PAIR_DONE when done.
+        phase: IDLE / HELLO / ARM / ARMED / CONFIRM / DONE / FAILED.
+        sequence: The buttons to press (bits of SAS_BITS) once known, else empty; in CONFIRM the receiver's own.
+        presses: How many of them were counted (by the sender, in CONFIRM here).
+        code: The PAIR_* status of a failure (NO_REPLY when the sender never answered, CHALLENGE_WRONG for a wrong press of the
+            receiver's sequence), PAIR_DONE when done.
         fingerprint: A short label of the new key (done).
         error: A failure to save the key here (done on the sender, not here).
         peer: The IP address the session talks to (shown for the user to recognise the sender).
@@ -141,24 +143,37 @@ def _send(s: _Session, packet: bytes) -> None:
     rx_net.send_to(packet, s.peer)
 
 
+def _sender(now: float) -> tuple[tuple[str, int], float] | None:
+    """The sender to pair with: (address, since when it is there), None = offline.
+
+    While the keys differ (one side was reinstalled, or a pairing ended after the sender had saved its new key) no packet of
+    the sender is valid, so it looks offline; then it is the source of the rejected packets.
+    """
+    import rx_net
+    if S.peer is not None and S.sender_online(now):
+        return S.peer, S.peer_since
+    return rx_net.mismatch_source(now)
+
+
 def refusal(now: float | None = None) -> str | None:
     """Why pairing cannot start now, or None.
 
     "fixed" (a key from the configuration), "disabled" (pair_file = ""), "offline", "recent" (the sender's address was taken
     over less than PEER_SETTLE_S ago: a host that just took a silent sender's place must not be offered the pairing at
     once), "no_pad" (no pad sends through that sender yet: the sequence is pressed on one, and a sender that never sent a
-    pad's state is more likely an impostor).
+    pad's state is more likely an impostor). While the keys differ no pad state can be read, so "no_pad" is not checked then;
+    the receiver's own challenge still decides whether the key is taken.
     """
     if C.KEY_FIXED:
         return "fixed"
     if not C.PAIR_FILE:
         return "disabled"
     now = time.monotonic() if now is None else now
-    if S.peer is None or not S.sender_online(now):
+    if (sender := _sender(now)) is None:
         return "offline"
-    if now - S.peer_since < PEER_SETTLE_S:
+    if now - sender[1] < PEER_SETTLE_S:
         return "recent"
-    if not any(S.alive):
+    if S.sender_online(now) and not any(S.alive):
         return "no_pad"
     return None
 
@@ -284,9 +299,9 @@ def start(now: float | None = None) -> bool:
         return False
     cancel()
     now = time.monotonic() if now is None else now
-    peer = S.peer
-    if peer is None:
+    if (sender := _sender(now)) is None:
         return False
+    peer = sender[0]
     s = _Session(pairing.new_session(), pairing.new_nonce(), pairing.Party(), now, now, now, peer=peer)
     s.state = _status(s, HELLO)
     with _lock:
@@ -526,8 +541,8 @@ def _adopt(s: _Session) -> None:
 def repin(ip: str) -> None:
     """The paired sender sent a signed, fresh packet from a new IP address: the pinned address (and the key file) follow it.
 
-    Called by rx_net only for authenticated packets with the receiver's own key (never for a pending key or a ping), so a
-    host that merely sends from another address cannot move the pin.
+    Called by rx_net only for fresh packets authenticated with the receiver's own key (never for a pending key or a ping with a
+    stale token), so a host that merely sends from another address cannot move the pin.
     """
     if not C.PEER_PIN or ip == C.PEER_PIN or not C.KEY or C.KEY_PENDING:
         return

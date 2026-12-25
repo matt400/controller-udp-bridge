@@ -117,7 +117,6 @@ state(0, mask=0, batt=80)
 # ---------- Options held cancels, 5 s of silence cancels (pure logic in test_cnav, here the shell wiring) ----------
 sh.start_listen()
 sh.listen.started = time.monotonic() - rx_cnav.LISTEN_IDLE_S - 1
-sh.listen.last = sh.listen.started
 sh.tick(time.monotonic())
 check(sh.listen is None and not win.listening, "no press for 5 s: the listening is cancelled")
 
@@ -150,6 +149,22 @@ pg._window_rows(win)[1].adj(1)
 check(rx_settings.cur.ui.pads_mode == "fixed" and any(r.text for r in pg._window_rows(win) if r.value.isdigit()), "fixed pad strip shows the count row")
 pg._window_rows(win)[1].adj(1)
 check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
+
+# ---------- quick presses: each one starts from the value the previous one set ----------
+ui(pads_mode="fixed", pads_count=2)
+win.set_ui_mode("console", animate=False)
+sh.open_tabs()
+sh.set_tab(pages.TABS.index("settings"))
+sh.pad_input("cross")
+for _k in range(len(sh.row_list.rows)):
+    if sh.row_list.current().text != "Liczba padów":
+        sh.pad_input("dpad_down")
+for _k in range(3):
+    sh.pad_input("dpad_right")
+check(rx_settings.cur.ui.pads_count == 5 and sh.row_list.current().value == "5",
+      f"three quick presses are three steps, shown at once: {rx_settings.cur.ui.pads_count} / {sh.row_list.current().value}")
+ui(pads_mode="dynamic")
+win.set_ui_mode("pc", animate=False)
 
 # ---------- no pad: the home bar says so ----------
 S.alive[win.ed.slot] = False

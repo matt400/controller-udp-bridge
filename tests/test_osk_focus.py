@@ -174,6 +174,19 @@ check("UI Automation unavailable" in out and nw.unavailable, "no UIA: logged, th
 _, out = out_of(lambda: (nw.step(1.0), nw.step(2.0)))
 check(out == "", "no retry and no repeated log")
 
+# ---------- one read hung for longer than the window waits: it hid the keyboard, the field is published again ----------
+shows = []
+hw = OF.FocusWatch(lambda: r, lambda t: shows.append(t[:2]), is_active=lambda: True, own_foreground=lambda: False)
+r.cur = edit
+hw.heartbeat = 0.0
+for t in (0.1, 0.3, 0.5):
+    hw.step(t)
+check([s[0] for s in shows] == [True], f"shown once: {shows}")
+hw.step(0.5 + OF.STALE_FOCUS_S + 0.5)
+check(len(shows) == 2 and shows[1] == shows[0], f"the thread runs again: the same field is published again {shows}")
+hw.step(0.5 + OF.STALE_FOCUS_S + 0.6)
+check(len(shows) == 2, "and only once")
+
 # ---------- the real thread: reader made on the thread, events wake it, ends and closes on S.stop ----------
 r2 = Reader()
 made = []

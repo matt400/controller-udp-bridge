@@ -105,6 +105,7 @@ class NumberField(QLineEdit):
             self.commit()                                  # consumed: Enter must not also press the dialog's default button
         elif key == Qt.Key.Key_Escape and self.isModified():
             self._show()
+            self._note("")                 # the line under the field follows the number that came back
         else:
             super().keyPressEvent(e)
         if key in _ARROWS:

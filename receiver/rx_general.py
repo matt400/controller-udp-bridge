@@ -16,7 +16,13 @@ from typing import Any, Final
 
 import rx_settings
 import rx_state as S
+import rx_update
 from rx_config import DEFAULTS, C, refresh
+
+# numbers the receiver takes in a wider range than the window: from the toml they are moved to the nearest value the window allows
+_LIMITS: Final = {"ps_hold_s": rx_settings.PS_HOLD_LIMITS, "scroll_sens": rx_settings.SCROLL_LIMITS, "stale_s": rx_settings.STALE_LIMITS,
+                  "unplug_s": rx_settings.UNPLUG_LIMITS, "dsu_max_clients": rx_settings.DSU_CLIENT_LIMITS}
+NO_CLIENT: Final = "0.0.0.0"        # no datagram comes from this address: a dsu_allow list that lets nobody in ([] lets everybody in)
 
 # the sockets (pad events, DSU) are bound and the window is built at the start: a new value counts after a restart
 RESTART_KEYS: Final = frozenset({"in_port", "in_bind", "dsu_port", "dsu_bind", "gui_topmost", "tray", "gui_start_visible",
@@ -37,19 +43,49 @@ def to_cfg(g: rx_settings.GeneralConfig) -> dict[str, Any]:
     return out
 
 
-def from_cfg(cfg: dict[str, Any]) -> rx_settings.GeneralConfig:
-    """The section from the merged toml / command line values; a value the window could not hold (out of its range) is skipped.
+def _dsu_allow(given: Any) -> list[str]:
+    """The usable addresses of dsu_allow; a list with none of them allows nobody - an empty one would let everybody in."""
+    allowed: list[str] = []
+    for item in given:
+        try:
+            allowed += rx_settings.ip_list([item])
+        except ValueError as e:
+            print(f"WARNING: dsu_allow: {item!r} skipped ({e})")
+    if given and not allowed:
+        print("WARNING: dsu_allow has no usable address - no DSU client is allowed")
+        return [NO_CLIENT]
+    return allowed
 
-    The receiver does not refuse to start over such a value (rx_config clamps what it needs to), so it only stays out of the window
-    and settings.json takes the built-in default there.
+
+def _coerce(name: str, value: Any) -> Any:
+    """A toml value as the type and range the window keeps: the file may say confirm = 0, stale_s = "2.5" or unplug_s = 900."""
+    default = DEFAULTS[name]
+    if name == "dsu_allow":
+        return _dsu_allow(value)
+    if isinstance(default, bool):
+        return bool(value) if value in (0, 1) else value
+    if isinstance(default, int | float) and not isinstance(value, bool):
+        number = type(default)(value)
+        lo, hi = _LIMITS.get(name, (number, number))
+        if not lo <= number <= hi:
+            number = min(max(number, lo), hi)
+            print(f"WARNING: {name} = {value!r} is outside {lo}..{hi} - using {number!r}")
+        return number
+    return value
+
+
+def from_cfg(cfg: dict[str, Any]) -> rx_settings.GeneralConfig:
+    """The section from the merged toml / command line values.
+
+    The first ``apply`` puts the section into C, so what this returns is what the receiver runs with, not only what the window
+    shows: a value is converted and limited (``_coerce``), and only one that means nothing here gives the built-in default.
     """
     values: dict[str, Any] = {}
     for name in names():
         try:
-            values[name] = rx_settings.GeneralConfig.V[name](cfg[name])
+            values[name] = rx_settings.GeneralConfig.V[name](_coerce(name, cfg[name]))
         except (ValueError, TypeError, KeyError) as e:
-            print(f"Settings: {name} = {cfg.get(name)!r} from the configuration is outside what the window allows ({e}) - "
-                  f"the window shows the default {DEFAULTS[name]!r}")
+            print(f"WARNING: {name} = {cfg.get(name)!r} from the configuration cannot be used ({e}) - using the default {DEFAULTS[name]!r}")
     return rx_settings.GeneralConfig(**values)
 
 
@@ -67,8 +103,10 @@ def apply(g: rx_settings.GeneralConfig) -> None:
 def on_change(old: rx_settings.Settings, new: rx_settings.Settings) -> None:
     """Settings listener: pass the section on to C.* (the first time always, then only when the section changed)."""
     if _running is None or new.general != old.general:
-        before = C.GAME_PROFILES
+        before, channel = C.GAME_PROFILES, C.UPDATE_CHANNEL
         apply(new.general)
+        if channel != C.UPDATE_CHANNEL:
+            rx_update.channel_changed()
         if before != C.GAME_PROFILES:          # otherwise the game's profile would stay (or wait) until another program comes to the front
             for i in range(len(S.states)):
                 S.reload_profile(i)

@@ -131,8 +131,14 @@ class TabBase:
     vpad_dll: Any                           # the Pads tab's own DLL path: the Mouse tab checks that a DLL is there
 
     if TYPE_CHECKING:
+        def setProperty(self, name: str, value: object) -> bool:
+            """QObject.setProperty of the window."""
+
         def _haptics_hm_state(self) -> None:
             """Grey the Haptics tab when HIDMaestro does not work."""
+
+        def _haptics_enable(self) -> None:
+            """Enable the haptics / speaker Test buttons for a connected pad."""
 
         def _touchpad_state(self) -> None:
             """Update the touchpad handling group of the Mouse tab."""
@@ -146,10 +152,14 @@ class TabBase:
         def _outputs_ready(self, result: Any) -> None:
             """Take the audio output listing from the worker thread."""
 
-    def _saved_scope(self, name: str) -> str:
-        """The entry (DEFAULT_PAD or a pad key) a per-pad tab showed when it was last used; DEFAULT_PAD without a saved one."""
+    def _saved_scope(self, name: str, shown: str = DEFAULT_PAD) -> str:
+        """The entry (DEFAULT_PAD or a pad key) the user picked last on a per-pad tab; `shown` without an owner window.
+
+        Not the entry shown last: a picked pad that was away for one opening (the tab then shows the defaults) is selected again
+        once it is back.
+        """
         if self._ui is None:
-            return DEFAULT_PAD
+            return shown
         return str(self._ui.value(name, DEFAULT_PAD)) or DEFAULT_PAD
 
     def _remember_scope(self, name: str, key: str) -> None:

@@ -8,7 +8,7 @@ import rx_autostart as A
 from chk import ok
 NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
-# ---------- XML zadania ----------
+# ---------- the task XML ----------
 xml = A.task_xml(r"C:\Py\pythonw.exe", r'"C:\a & b\receiver_controller.py" --config x.toml', r"C:\a & b", r"PC\Ala")
 root = ET.fromstring(xml.split("\n", 1)[1])                       # no UTF-16 declaration (this is text, not bytes)
 get = lambda path: root.find(path, NS).text
@@ -28,7 +28,7 @@ assert A.split_command(r'"C:\Py 3\pythonw.exe" "C:\r\receiver_controller.py" --p
 assert A.split_command(r"C:\Py\pythonw.exe C:\r\rc.py") == (r"C:\Py\pythonw.exe", r"C:\r\rc.py")
 ok("command from the Run entry -> program + arguments (with and without quotes)")
 
-# ---------- enable / migrate / disable (schtasks i rejestr podmienione) ----------
+# ---------- enable / migrate / disable (schtasks and the registry faked) ----------
 reg, runs, rc, files, created = {}, [], [0], [], []
 def fake_schtasks(*args):
     runs.append(args)
@@ -108,10 +108,21 @@ script = os.path.join(os.path.dirname(A.__file__), "receiver_controller.py")
 own = f'"{script}" --config own.toml'
 qout[0] = A.task_xml(r"C:\Own\pythonw.exe", own, "C:\\", "PC\\Ala")
 assert A.elevate(r"C:\Py\pythonw.exe", r'"C:\r\receiver_controller.py" --pads 1')
-assert A.task_action(written[-1]) == (r"C:\Own\pythonw.exe", "-E -s " + own), "the task keeps its own command, with the interpreter flags"
+assert A.task_action(written[-1]) == (r"C:\Py\pythonw.exe", "-E -s " + own), \
+    "the task keeps its own options, with the interpreter flags and this receiver's Python (the task's may be anyone's program)"
 assert f"<WorkingDirectory>{os.path.dirname(script)}</WorkingDirectory>" in written[-1], "it runs in the script's folder"
-qout[0] = "<Task>" + A.HIGHEST + "</Task>"
 n = len(written)
+foreign = os.path.join(TMP, "evil.py")
+open(foreign, "w").close()
+# any program of the user can write such a task; Windows joins the text glued to a closing quote to the path (a name with .. = another file)
+for args in (f'"{foreign}"', f'-E -s "{foreign}" "{script}"', "", f'"{script}"/../../x/evil.py'):
+    qout[0] = A.task_xml(foreign, args, "C:\\", "PC\\Ala")
+    assert not A.elevate(r"C:\Py\pythonw.exe", own) and len(written) == n, f"a task that starts another program is not raised: {args}"
+here, A.HERE = A.HERE, os.path.join(TMP, "Program Files")
+spaced = os.path.join(A.HERE, "receiver_controller.py")
+assert A._runs_this_script(f'-E -s "{spaced}" --pads 2') and not A._runs_this_script(f"-E -s {spaced}"), "without quotes the path ends at its space"
+A.HERE = here
+qout[0] = "<Task>" + A.HIGHEST + "</Task>"
 assert not A.elevate("a.exe", "") and len(written) == n, "already elevated: no change"
 qrc[0], qout[0] = 1, "<Task>" + A.LEAST + "</Task>"
 assert not A.elevate("a.exe", "") and len(written) == n, "no task (autostart off): creates nothing, whatever schtasks prints"
@@ -183,7 +194,8 @@ for elevated, level in ((True, A.HIGHEST), (False, A.LEAST)):
     tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", args, r"C:\gone", r"PC\Ala", elevated=elevated)
     assert A.harden(), "a wrong working folder: rewritten"
     assert f"<WorkingDirectory>{folder}</WorkingDirectory>" in tasks[A.NAME] and level in tasks[A.NAME], "the same privileges"
-    assert A.task_action(tasks[A.NAME]) == (r"C:\Py\pythonw.exe", args) and "<LogonTrigger>" in tasks[A.NAME], "the same command and trigger"
+    assert A.task_action(tasks[A.NAME]) == (rx_config.autostart_command()[0] if elevated else r"C:\Py\pythonw.exe", args) \
+        and "<LogonTrigger>" in tasks[A.NAME], "the same arguments and trigger; with administrator rights always this receiver's Python"
     runs.clear()
     assert not A.harden() and [r[0] for r in runs] == ["/query"], "the next start finds nothing to do"
 tasks[A.NAME] = tasks[A.NAME].replace(f"<WorkingDirectory>{folder}</WorkingDirectory>", "")
@@ -192,9 +204,63 @@ tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", f'"{script}"', folder, r"PC\Ala
 assert A.harden() and A.task_action(tasks[A.NAME])[1] == f'-E -s "{script}"', "the right folder but no interpreter flags: repaired too"
 tasks[A.NAME] = garbled = A.task_xml(r"C:\Py\pythonw.exe", '-E -s "C:\\?\\receiver_controller.py"', r"C:\gone", r"PC\Ala")
 assert not A.harden() and tasks[A.NAME] == garbled, "a script path that cannot be read back: the task is left alone"
+
+# ---------- the Python of the task is gone (upgraded, the old one uninstalled) ----------
+old_python = os.path.join(TMP, "Python310", "pythonw.exe")
+for level in (A.HIGHEST, A.LEAST):
+    tasks[A.NAME] = A.task_xml(old_python, args, folder, r"PC\Ala", elevated=level == A.HIGHEST)
+    assert A.harden() and A.task_action(tasks[A.NAME]) == (rx_config.autostart_command()[0], args) and level in tasks[A.NAME], \
+        "it would start nothing at the next logon: this receiver's Python, the task's own arguments and privileges"
+    assert not A.harden(), "once"
+for python, command in ((old_python, f'-E -s "{foreign}"'), (os.path.join(TMP, "?ukasz", "pythonw.exe"), args), ("pythonw.exe", args)):
+    tasks[A.NAME] = kept = A.task_xml(python, command, A._script_folder(python, command), r"PC\Ala")
+    assert not A.harden() and tasks[A.NAME] == kept, f"another program, or a path that proves nothing: left alone ({python})"
+ok("a task whose Python was uninstalled gets the running one")
+
+# ---------- the receiver of the task is gone (the folder was moved) ----------
+import rx_events
+real_command = rx_config.autostart_command
+rx_config.autostart_command = lambda: (r"C:\Py\pythonw.exe", start)
+notes = lambda: [e.level for e in rx_events.since(0)]
+dead = f'-E -s "{gone}" --pads 2'
+tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", dead, os.path.dirname(gone), r"PC\Ala", elevated=True)
+n = len(notes())
+assert A.demote() and A.HIGHEST not in tasks[A.NAME], "a dead task does not keep the administrator rights: anyone could put a file there"
+assert A.task_action(tasks[A.NAME]) == (r"C:\Py\pythonw.exe", start) and notes()[n:] == ["warn"], "it starts this receiver, and the log says so"
+tasks[A.NAME] = garbled.replace(A.LEAST, A.HIGHEST)
+assert A.demote() and A.HIGHEST not in tasks[A.NAME], "a command that cannot be read back: the same"
+tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", dead, os.path.dirname(gone), r"PC\Ala", elevated=True)
+n = len(notes())
+assert A.harden() and A.task_action(tasks[A.NAME]) == (r"C:\Py\pythonw.exe", start) and A.LEAST in tasks[A.NAME] and notes()[n:] == ["warn"]
+assert not A.harden(), "once"
+tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", start, folder, r"PC\Ala", elevated=True)
+real_create, A.create_task = A.create_task, lambda *a, **k: (False, "Access denied")
+n = len(notes())
+assert not A.demote() and notes()[n:] == ["error"], "rights that could not be taken away are reported in the window"
+A.create_task = real_create
+ok("a task of a receiver that is gone: pointed at this one, at normal privileges, with a note in the log")
+
+# ---------- rewriting a task leaves it to its account ----------
+SID = "S-1-5-21-1-2-3-1001"
+users = lambda: set(ET.fromstring(tasks[A.NAME].split("\n", 1)[1]).itertext()) & {"PC\\Kid", "PC\\Admin", SID}
+real_user, A.user_id = A.user_id, lambda: "PC\\Admin"
+for rewrite, elevated, command in ((lambda: A.elevate("a", "b"), False, start), (A.demote, True, start), (A.harden, True, f'"{script}"'),
+                                   (A.harden, True, dead)):
+    tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", command, folder, "PC\\Kid", elevated=elevated)
+    assert rewrite() and users() == {"PC\\Kid"}, f"the administrator who rewrites it does not take it over: {users()}"
+tasks[A.NAME] = A.task_xml(r"C:\Py\pythonw.exe", start, folder, "PC\\Kid").replace("<UserId>PC\\Kid</UserId><LogonType>", f"<UserId>{SID}</UserId><LogonType>")
+assert A.elevate("a", "b") and users() == {SID}, "the SID is preferred: a name may come back garbled"
+assert A.task_user("<UserId>PC\\?ukasz</UserId>") is None, "a garbled name is not used"
+A.user_id = real_user
+rx_config.autostart_command = real_command
+ok("elevate / demote / harden keep the task's account")
 tasks.clear()
 assert not A.harden() and not tasks, "autostart off: no task appears"
-ok("harden: an existing task gets the receiver's folder, once, with its command and privileges kept")
+foreign = os.path.join(tempfile.mkdtemp(), "other.py"); open(foreign, "w").close()
+tasks[A.NAME] = planted = A.task_xml(r"C:\evil.exe", f'"{foreign}"', "/", A.user_id(), elevated=False).replace("</Task>", f"<Data>{A.HIGHEST}</Data></Task>")
+assert not A.harden() and tasks[A.NAME] == planted, "a task that only claims to be elevated and starts another program is not rewritten with administrator rights"
+del tasks[A.NAME]
+ok("harden: an existing task gets the receiver's folder, once, with its arguments and privileges kept")
 
 import rx_security, rx_config
 calls = []
@@ -209,7 +275,6 @@ calls.clear()
 rx_security.elevation_exposed = lambda: False
 A.sync_privileges()
 assert calls == ["elevate", "admin"], calls
-import rx_events
 assert [e.level for e in rx_events.since(0)][-2:] == ["warn", "info"], "both changes are in the window's event log"
 ok("sync_privileges: exposed code -> demote only (no task without a UAC prompt); secured -> elevate + the admin task")
 print("AUTOSTART OK")

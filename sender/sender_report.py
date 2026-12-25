@@ -2,7 +2,7 @@
 
 Everything here turns numbers into bytes: the 47-byte "common" part of the output report (valid flags, motors, trigger
 effects, lightbar, LEDs), its USB / Bluetooth wrapping (report 0x02 / 0x31 with the CRC32 seeded with 0xA2), the haptics
-setup report, the 11-byte trigger effects (resistance, weapon click, vibration) and the unpacking of the trig2 / trig3
+setup report, the 11-byte trigger effects (resistance, weapon click, vibration) and the unpacking of the trig3
 packet values. Nothing touches a file descriptor or the event loop, so the module is tested with plain byte
 comparisons; the file descriptors, timers and the sequence counter live in sender_rumble (class Rumble).
 """
@@ -64,7 +64,7 @@ WEAPON_STRENGTH_AT: Final = 3
 VIBRATION_FREQ_AT: Final = 9
 OFF_EFFECT: Final = bytes([TRIG_OFF]) + bytes(TRIGGER_LEN - 1)    # the Off effect: a trigger without resistance
 
-# ---- positions in the trig2 / trig3 packet values (see proto) ----
+# ---- positions in the trig3 packet values (see proto) ----
 L2_EFFECT_AT, R2_EFFECT_AT, EFFECT_FIELDS = 0, 4, 4     # (mode, a, b, c) for L2, then for R2
 RUMBLE_FX_AT = 8                                        # (flags, gain %, frequency Hz) of the game rumble on the triggers
 POWER_FX_AT = 11                                        # the pad's "reduce motor power" byte (MOTOR_POWER_AT), 0 = full power
@@ -152,7 +152,7 @@ def vibration_effect(start: int, amp: int, freq: int) -> bytes:
 
 
 def effect(mode: int, a: int, b: int, c: int) -> bytes:
-    """Build the trigger effect from a trig2 packet.
+    """Build one trigger's profile effect from the trig3 values.
 
     Args:
         mode: A TFX_* constant.

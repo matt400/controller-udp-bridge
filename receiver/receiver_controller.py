@@ -29,12 +29,13 @@ Files: proto.py (shared), rx_config.py, rx_state.py, rx_buttons.py (remap + rema
 The virtual pad is created only after the first packet from a given slot and disappears when the sender
 reports the pad disconnect (packet 8) or stays silent longer than unplug_s.
 
-After startup only the tray icon is visible. A click on the icon shows the single window: pads with battery and link on the left,
-the pad drawing in the middle (a click on a button, trigger or stick = remapping), profiles / gyro / the change list on the right
+After startup only the tray icon is visible. A click on the icon shows the single window: a strip with the pads on top,
+the pad drawing under it (a click on a button, trigger or stick = remapping), profiles / gyro / the change list on the right
 (changes take effect at once, Save = write to remap.json). The cross and minimise hide the window to the tray.
 A profile belongs to a pad (MAC), not to a slot, so swapping the pad order does not lose it.
 Shortcuts (PS as a modifier, ps_modifier): PS + touchpad click = mouse / DS4 touch, PS + Share = screenshot,
-PS + d-pad up/down = mouse sensitivity, PS + d-pad left/right = profile change, long PS = Game Bar / Big Picture.
+PS + d-pad up/down = mouse sensitivity (touchpad mouse off: virtual pad Xbox 360 / own kind),
+PS + d-pad left/right = profile change, long PS = Game Bar / Big Picture.
 Game profiles: a "pad@game.exe" profile turns on by itself when that game is in the foreground (a tab in the editor).
 Gyro: aiming with the gyroscope as the right stick or a mouse, set in the profile (editor -> Gyro aim).
 In mouse mode: 1 finger = cursor, tap = left click, 2 fingers = scrolling, 2-finger tap = right click (scroll_sens, scroll_natural).
@@ -222,6 +223,7 @@ def _init_modules() -> None:
     import rx_speaker
     import rx_state as S
     import rx_testmode
+    import rx_update
     import rx_winapi
 
     saved = rx_settings.load(C.SETTINGS_PATH, rx_settings.defaults(C.MOUSE_SENS, C.LOW_BATT, rx_general.from_cfg(C.cfg)))
@@ -231,6 +233,7 @@ def _init_modules() -> None:
     rx_settings.on_change(rx_general.on_change)      # before the first apply: the saved options reach C.* before sockets and window
     rx_settings.apply(saved)
     rx_i18n.set_lang(rx_settings.cur.ui.lang)     # window and notification language (Settings -> Window)
+    rx_update.announce_rollback()
     rx_diag.init(C.NUM_PADS)
     rx_mouse.init(C.NUM_PADS)
     rx_hotkeys.init(C.NUM_PADS)
@@ -271,6 +274,7 @@ def _start_workers() -> tuple[list[threading.Thread], threading.Thread]:
     if os.name == "nt":
         import rx_hm_update
         rx_hm_update.on_installed = rx_vpad.hm_installed
+        rx_hm_update.on_failed = rx_vpad.hm_download_failed
         S.start_thread("hidmaestro update", rx_hm_update.thread, S.stop, rx_vpad.hm_auto_enabled)
         # joined with the slot threads at shutdown: it removes its virtual touchpads when it ends
         slot_threads.append(S.start_thread("touchpad driver", rx_ptp.thread, S.stop, rx_mouse.release_own))
@@ -288,8 +292,12 @@ def _start_workers() -> tuple[list[threading.Thread], threading.Thread]:
 
 
 def _announce_listening() -> None:
-    """Print how the receiver listens: the port, the allowed source, authentication and DSU batching."""
+    """Print how the receiver listens (port, allowed source, authentication, DSU batching), or that the port is not available yet."""
     print(f"Virtual pads are created on demand (slots 0..{C.NUM_PADS - 1}).")
+    import rx_net
+    if rx_net.in_sock is None:
+        print(f"NOT listening for events yet: UDP {C.IN_PORT} is not available (tried again in the background)")
+        return
     print(f"Listening for events on UDP {C.IN_PORT}"
           + (f" (only from {C.ALLOWED_IP})" if C.ALLOWED_IP else " (any source - consider --allow IP)")
           + (", HMAC on" if C.KEY else ", NO authentication - consider --key")

@@ -117,7 +117,10 @@ def check_notes(tag: str, dll_sha: str, verify_zip: bool) -> list[str]:
         zip_want = notes_zip_hash(notes, tag)
         if zip_want is None:
             return ["the release notes have no SHA-256 of the zip"]
-        zip_got = zip_sha256(tag)
+        try:
+            zip_got = zip_sha256(tag)
+        except OSError as e:
+            return [f"cannot download the zip: {e}"]
         if zip_got != zip_want:
             return [f"the zip is {zip_got}, the release notes say {zip_want}"]
         print("the whole zip matches the SHA-256 of the release notes")

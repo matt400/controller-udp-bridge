@@ -134,6 +134,15 @@ assert h.get("*") == R.PadHaptics(True, 60) and h.get(A) == R.PadHaptics(False, 
 dlg._test_haptics(); pump()
 assert rx_haptics.link(0)._inject, "the test button queued a tone"
 rx_haptics.link(0).detach()
+S.alive[0] = False
+for test in (dlg.hap_test, dlg.spk_test):       # pressed before the settings noticed that the pad left
+    dlg._status(""); test.setEnabled(True); test.click()
+    assert "nie jest podłączony" in dlg.status.text() and not test.isEnabled(), "Test after the pad left says so"
+S.alive[0] = True; dlg._safety_timer.timeout.emit()
+assert dlg.hap_test.isEnabled() and dlg.spk_test.isEnabled(), "a pad that joins while the settings are open enables Test"
+S.alive[0] = False; dlg._safety_timer.timeout.emit()
+assert not dlg.hap_test.isEnabled() and not dlg.spk_test.isEnabled(), "... and one that leaves disables it"
+S.alive[0] = True
 dlg.close(); win.open_settings(); pump()
 assert dlg.hap_scope.key() == A and not dlg.hap_scope.use_default.isChecked() and dlg.hap_gain.value() == 120, \
     "after the window is opened again the last chosen pad with its own setting stays"

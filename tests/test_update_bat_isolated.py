@@ -33,6 +33,32 @@ check('if defined PY if not exist "%PY%" set "PY="' in bat, "a recorded interpre
 check('set "PY=%SystemRoot%\\py.exe"' in bat, "without a recorded one: py.exe from the Windows folder, by full path")
 check("\n" not in bat.replace("\r\n", ""), "update.bat keeps CRLF line ends")
 
+lower = bat.lower()
+check('"%systemroot%\\system32\\chcp.com" 65001' in lower and lower.index("chcp.com") < lower.index("set /p py="),
+      "the UTF-8 code page before interpreter.txt is read (a Polish letter in the path), chcp by full path")
+
+# ---------- the script run by update.bat takes the channel and the language of the settings ----------
+import rx_i18n
+import rx_update
+with tempfile.TemporaryDirectory() as tmp:
+    def options(toml=None, settings=None):
+        for name, text in (("receiver.toml", toml), ("settings.json", settings)):
+            path = os.path.join(tmp, name)
+            if text is None:
+                if os.path.exists(path):
+                    os.remove(path)
+            else:
+                with open(path, "w") as f:
+                    f.write(text)
+        rx_update.load_options(tmp)
+        return rx_update.channel(), rx_i18n.lang
+    check(options() == ("stable", "pl"), "no files: the defaults")
+    check(options('update_channel = "main"') == ("main", "pl"), "the channel of receiver.toml")
+    got = options('update_channel = "main"', '{"general": {"update_channel": "stable"}, "ui": {"lang": "en"}}')
+    check(got == ("stable", "en"), f"settings.json wins and gives the language ({got})")
+    check(options("update_channel = [") == ("stable", "pl"), "an unreadable receiver.toml does not stop the update")
+rx_i18n.set_lang("pl")
+
 # ---------- one place decides the interpreter of every elevated start ----------
 check(rx_winapi.python_cmd("x.py")[0] == rx_config.interpreter() == os.path.abspath(sys.executable),
       "restart / elevation use rx_config.interpreter()")

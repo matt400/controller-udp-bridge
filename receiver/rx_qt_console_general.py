@@ -18,7 +18,7 @@ from rx_settings import (DSU_CLIENT_LIMITS, PORT_LIMITS, PS_HOLD_LIMITS, SCROLL_
 
 CHANNEL_TEXT = {"stable": "stable: tylko podpisane wydania (zalecane)", "main": "main: gałąź main, bez weryfikacji podpisu"}
 HOLD_TEXT = {"gamebar": "Game Bar (Win + G)", "bigpicture": "Steam Big Picture", "none": "nic"}
-SHARE_TEXT = {"screenshot": "Zrzut ekranu (Win + PrtScr)", "capture": "Nagrywanie Game Bar", "none": "nic"}
+SHARE_TEXT = {"screenshot": "Zrzut ekranu (Win + PrtScr)", "capture": "Zrzut ekranu przez Game Bar", "none": "nic"}
 
 
 class GeneralTab(TabBase):

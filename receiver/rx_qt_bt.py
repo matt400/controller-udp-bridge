@@ -1,6 +1,6 @@
 """Receiver: the sender's Bluetooth in the window.
 
-A status dot in the header and a panel sliding out of the side menu (scan, device list, Pair / Connect / Disconnect /
+A status dot on the side menu's icon and a panel sliding out of the side menu (scan, device list, Pair / Connect / Disconnect /
 Forget). A phone behind a TV needs no screen or mouse.
 
 The panel (rx_qt_drawer.SideDrawer) lies over the window: a dimmed background, a click on it or Esc closes it. TV mode: the D-pad moves
@@ -244,6 +244,7 @@ class BtDrawer(SideDrawer):
         self.timer.setInterval(REFRESH_MS)
         self.timer.timeout.connect(self.refresh)
         self._keepalive = 0.0
+        self._lost: tuple[QWidget, QWidget | None] | None = None    # (the focused button an operation disabled, where Qt moved the focus)
 
     # ---------- building ----------
     def _build(self, lay: QVBoxLayout) -> None:
@@ -302,7 +303,7 @@ class BtDrawer(SideDrawer):
     # ---------- opening ----------
     def _on_open(self) -> None:
         """Panel opened: refresh at once and start the periodic refresh."""
-        self._keepalive = 0.0
+        self._keepalive, self._lost = 0.0, None
         self.refresh()
         self.timer.start()
 
@@ -352,6 +353,7 @@ class BtDrawer(SideDrawer):
         if self._open and self.window().isVisible() and now - self._keepalive >= BT.KEEPALIVE_S:
             self._keepalive = now
             BT.keepalive()
+        focus = self._focus()
         s, ok = BT.status, BT.supported(now)
         level, text = BT.indicator(now)
         self.status.setText(text)
@@ -368,7 +370,43 @@ class BtDrawer(SideDrawer):
         self.scan_btn.setEnabled(state in (BTS_OK, BTS_OFF) and (scanning or not busy))
         self._adapter(s if ok else None, busy, now)
         self._rows(now, busy, enabled=state == BTS_OK)
-        self._result(s)
+        self._result(s if ok or (s is not None and s.result != BTR_RUNNING) else None)      # a silent sender runs nothing
+        self._return_focus(focus)
+
+    def _focus(self) -> QWidget | None:
+        """The focused element of the panel, None when the focus is elsewhere."""
+        w: QWidget | None = self.window().focusWidget()
+        return w if w is not None and self.isAncestorOf(w) else None
+
+    def _return_focus(self, before: QWidget | None) -> None:
+        """Give the focus back to the button an operation disabled, once it works again (TV mode: the pad would lose its place).
+
+        Qt moves the focus off a disabled button by itself. A button that is gone or hidden by then (a forgotten device,
+        "Turn on") = the scan button; nothing happens when the user has moved on meanwhile. ``before``: the focus before this refresh.
+        """
+        now = self._focus()
+        if self._lost is None and before is not None and now is not before and not before.isEnabled():
+            self._lost = before, now
+        if self._lost is None:
+            return
+        button_, landed = self._lost
+        if now is not landed:
+            self._lost = None
+            return
+        target = button_ if button_.isVisibleTo(self) else self.scan_btn
+        if target.isEnabled():
+            self._lost = None
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _drop(self, row: QWidget, lay: QVBoxLayout) -> None:
+        """Remove a row that left its list; its focus (also one waiting to return to it) goes to the scan button."""
+        if row.isAncestorOf(self._focus() or self):
+            self.scan_btn.setFocus(Qt.FocusReason.OtherFocusReason)
+        if self._lost is not None and row.isAncestorOf(self._lost[0]):
+            self._lost = self.scan_btn, self._lost[1]
+        lay.removeWidget(row)
+        row.hide()
+        row.deleteLater()
 
     def _adapter(self, s: BT.Status | None, busy: bool, now: float) -> None:
         """Controller choice.
@@ -399,10 +437,7 @@ class BtDrawer(SideDrawer):
         """Controller rows - persistent (the pad focus does not jump), key = index and name."""
         order = [(c.index, c.name) for c in BT.controllers]
         for key in [k for k in self.ctrl_rows if k not in order]:
-            gone = self.ctrl_rows.pop(key)
-            self.ctrl_lay.removeWidget(gone)
-            gone.hide()
-            gone.deleteLater()
+            self._drop(self.ctrl_rows.pop(key), self.ctrl_lay)
         for k, c in enumerate(BT.controllers):
             row = self.ctrl_rows.get((c.index, c.name))
             if row is None:
@@ -429,12 +464,7 @@ class BtDrawer(SideDrawer):
         devs = BT.devices if enabled else ()
         order = [d.mac for d in devs]
         for mac in [m for m in self.rows if m not in order]:
-            gone = self.rows.pop(mac)
-            if gone.isAncestorOf(self.focusWidget() or self):
-                self.scan_btn.setFocus(Qt.FocusReason.OtherFocusReason)
-            self.list_lay.removeWidget(gone)
-            gone.hide()
-            gone.deleteLater()
+            self._drop(self.rows.pop(mac), self.list_lay)
         for d in devs:
             row = self.rows.get(d.mac)
             if row is None:
@@ -452,7 +482,7 @@ class BtDrawer(SideDrawer):
                            _("Lista niedostępna - Bluetooth nadajnika nie działa albo nadajnik jest offline."))
 
     def _tab_order(self) -> None:
-        """Focus order (Tab, D-pad) as on screen: close, power, scan, rows from the top."""
+        """Focus order (Tab, D-pad) as on screen: close, the controller choice, power, scan, rows from the top."""
         chain = [self.close_btn, *self.adapter_seg.buttons.values(),
                  *(b for r in self.ctrl_rows.values() for b in r.focusables()), self.power_btn, self.scan_btn]
         for k in range(self.list_lay.count()):
@@ -463,7 +493,7 @@ class BtDrawer(SideDrawer):
             QWidget.setTabOrder(a, b)
 
 def indicator_button(on_click: Callable[[], None]) -> tuple[QPushButton, Callable[[float], None]]:
-    """A button with the Bluetooth icon and a status dot for the window header. -> (the button, a refresh function(now))."""
+    """A button with the Bluetooth icon and a status dot for the side menu. -> (the button, a refresh function(now))."""
     btn = icon_button("bluetooth", _("Bluetooth nadajnika"))
     btn.clicked.connect(on_click)
     last: tuple[str, str] | None = None

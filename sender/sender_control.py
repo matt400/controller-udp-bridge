@@ -43,7 +43,7 @@ async def power_off(c: Ctrl, reason: str) -> None:
     Over USB there is nothing to disconnect, so the call is skipped (the key of a Bluetooth pad is its MAC address).
     The request is rate-limited per pad (RETRY_S). The preferred path asks the Bluetooth manager, which knows which
     adapter the pad is attached to (also a dongle, hci1); if that fails, it falls back to `bluetoothctl disconnect`
-    with a 10 s timeout, killing and reaping the process on timeout so no zombie is left behind.
+    with a 10 s timeout. The receiver's log hears about it only when the pad was really disconnected.
     """
     now = time.monotonic()
     if now - c.powering_off < RETRY_S:
@@ -53,24 +53,34 @@ async def power_off(c: Ctrl, reason: str) -> None:
         print(f"Controller {c.idx}: power off skipped - not a Bluetooth pad ({printable(c.key)})")
         return
     print(f"Controller {c.idx}: powering off ({reason})")
-    events.info(E_POWER_OFF, c.idx, reason)
-    if await sender_bt.bt.disconnect_pad(c.key):     # the adapter the pad is connected to (also the hci1 dongle)
-        return
+    # first on the adapter the pad is connected to (also the hci1 dongle)
+    if await sender_bt.bt.disconnect_pad(c.key) or await _bluetoothctl_disconnect(c.idx, c.key):
+        events.info(E_POWER_OFF, c.idx, reason)
+
+
+async def _bluetoothctl_disconnect(idx: int, mac: str) -> bool:
+    """Disconnect a pad with `bluetoothctl disconnect`; a stuck process is killed and reaped, so no zombie is left behind.
+
+    Returns:
+        True when bluetoothctl reported success.
+    """
     try:
-        proc = await asyncio.create_subprocess_exec(sender_bt.BLUETOOTHCTL, "disconnect", c.key, stdout=DEVNULL, stderr=PIPE)
+        proc = await asyncio.create_subprocess_exec(sender_bt.BLUETOOTHCTL, "disconnect", mac, stdout=DEVNULL, stderr=PIPE)
     except FileNotFoundError:
         print("Power off failed: bluetoothctl not found (install bluez)")
-        return
+        return False
     try:
         _, err = await asyncio.wait_for(proc.communicate(), DISCONNECT_TIMEOUT_S)
     except TimeoutError:
         with contextlib.suppress(ProcessLookupError):       # it may have ended just now
             proc.kill()
         await proc.wait()              # without this a zombie process is left behind
-        print(f"Controller {c.idx}: power off timed out")
-        return
+        print(f"Controller {idx}: power off timed out")
+        return False
     if proc.returncode:
-        print(f"Controller {c.idx}: power off failed: {err.decode(errors='replace').strip() or proc.returncode}")
+        print(f"Controller {idx}: power off failed: {err.decode(errors='replace').strip() or proc.returncode}")
+        return False
+    return True
 
 
 def on_command(idx: int, cmd: int, arg: int) -> None:

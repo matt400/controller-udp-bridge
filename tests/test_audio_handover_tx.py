@@ -78,9 +78,9 @@ class FakePad:
 class Pad:
     """One pad: the shared report, both streams wired like Ctrl does, and a scheduler that fires the due timers in order."""
 
-    def __init__(self, haptics_first, haptics_ms=20):
+    def __init__(self, haptics_first, haptics_ms=20, speaker_ms=30):
         self.dev, self.report, self.first = FakePad(), S.Report3x(), haptics_first
-        self.sp = S.SpeakerStream(0, self.dev, self.report, lambda: self.hs.drives(), 30, 100, 80,  # type: ignore[arg-type]
+        self.sp = S.SpeakerStream(0, self.dev, self.report, lambda: self.hs.drives(), speaker_ms, 100, 80,  # type: ignore[arg-type]
                                   clock=lambda: self.hs.clock_due())
         self.hs = H.HapticsStream(0, self.dev, haptics_ms, self.report, self.sp.clock_due, self.sp.take_clock)  # type: ignore[arg-type]
         self.spk_n = self.hapt_n = 0
@@ -205,6 +205,20 @@ async def scenarios():
             assert out[0][0] <= 6000.0071 + 0.03 + P, "...after its own playout delay, not after the haptics' longer one"
             assert pad.sp.stats.underruns == 0 and pad.sp.stats.dropped == 0, pad.sp.stats.text()
         ok("sound starting before the first tick of a long haptics buffer: the speaker plays on the haptics grid, no double report")
+
+        # both start together (a game's effect with sound): the haptics tick comes first and must not eat the speaker's buffer
+        for first in (False, True):
+            for buffer_ms in (30, 100, 200):
+                for offset in (-0.001, 0.001, 0.015):
+                    Clock.t = 7000.0
+                    pad = Pad(first, speaker_ms=buffer_ms)
+                    pad.next_feed, pad.next_hapt = 7000.0 + max(0.0, -offset), 7000.0 + max(0.0, offset)
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        pad.run(7001.0)
+                    depth, st = pad.sp.ring.depth, pad.sp.stats
+                    assert depth >= pad.sp.target - 1, f"{buffer_ms} ms, haptics {offset * 1000:+.0f} ms: only {depth} frames buffered"
+                    assert st.underruns == 0 and st.dropped == 0, st.text()
+        ok("haptics and sound starting together: the speaker's buffer still fills to its depth (30 / 100 / 200 ms)")
 
         # the clock the haptics stream joins, and what it does without one
         Clock.t = 1000.0

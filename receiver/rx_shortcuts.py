@@ -116,7 +116,7 @@ def _console() -> Group:
             Shortcut(("share", "×2"), _("To samo na padach bez touchpada (Xbox, Switch)"), "minimize"),
         ]
     return Group(_("Tryb konsoli"), tuple(items),
-                 _("Działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze."))
+                 _("Przełączanie trybu działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze."))
 
 
 def _wol() -> Group:

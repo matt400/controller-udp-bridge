@@ -34,6 +34,8 @@ class ReportDev:
         self.events = events
     def absinfo(self, c):
         raise OSError
+    def active_keys(self):
+        return []
     async def async_read_loop(self):
         await ReportDev.report
         for e in self.events:
@@ -49,7 +51,8 @@ async def same_report():
     c.t_state = 0.0
     sent.clear()
     tasks = [asyncio.create_task(sender_streams.stream_pad(c)), asyncio.create_task(sender_streams.stream_motion(c))]
-    await asyncio.sleep(0.01)
+    await asyncio.sleep(0.05)                              # past the state the stream sends when it starts, and its repeats
+    sent.clear()
     t0 = _time.monotonic()
     ReportDev.report.set_result(None)                      # a pad report arrived
     while not any(t == T_STATE for t, v in sent) and _time.monotonic() - t0 < 1:

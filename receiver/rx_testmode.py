@@ -126,6 +126,16 @@ def shortcuts_on() -> bool:
     return not active
 
 
+def runs_shortcuts(i: int) -> bool:
+    """Whether pad i may run a shortcut right now: no Test view, its output not blocked, not driving the on-screen keyboard.
+
+    The hold timers (rx_hotkeys, rx_master) ask when they fire: the pad may have been taken since the press, and the slot's
+    shortcuts start afresh only with its next packet.
+    """
+    s = S.states[i]
+    return shortcuts_on() and not s.blocked and not s.osk
+
+
 def start_capture(i: int) -> bool:
     """Window thread: capture the touchpad of pad i for the test - the cursor stands, the fingers and the click are only drawn.
 

@@ -432,7 +432,10 @@ def set_scale(adapter: Any, source_id: int, percent: int) -> str:
 
 
 def apply_tv(w: int, h: int, scale: int, settle_s: float = SETTLE_S) -> str:
-    """Set the TV resolution, then the scaling (0 = no change), once the only active display is the TV (after /external)."""
+    """Set the TV resolution, then the scaling (0 = no change), once the only active display is the TV (after /external).
+
+    A resolution that cannot be set does not cost the scaling: both are tried, then what failed is raised.
+    """
     end = time.monotonic() + settle_s
     while True:
         try:
@@ -450,10 +453,19 @@ def apply_tv(w: int, h: int, scale: int, settle_s: float = SETTLE_S) -> str:
             raise RuntimeError(f"{len(src)} active displays after switching to TV - resolution not changed")
         time.sleep(0.25)
     adapter, sid, device = src[0]
-    done = []
+    done: list[str] = []
+    errors: list[str] = []
     if w and h:
-        done.append(set_resolution(device, w, h))
+        try:
+            done.append(set_resolution(device, w, h))
+        except (ValueError, OSError) as e:
+            errors.append(str(e))
         time.sleep(0.5)                  # the recommended scale depends on the resolution - read it after the mode change
     if scale:
-        done.append(set_scale(adapter, sid, scale))
+        try:
+            done.append(set_scale(adapter, sid, scale))
+        except (ValueError, OSError) as e:
+            errors.append(str(e))
+    if errors:
+        raise OSError("; ".join((*errors, *done)))
     return f"{device}: " + ", ".join(done)

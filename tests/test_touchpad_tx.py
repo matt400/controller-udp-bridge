@@ -42,6 +42,17 @@ c2, c1 = click_seq(True), click_seq(False)
 assert 2 in c2 and 1 not in c2 and c2[-1] == 0 and 1 in c1 and c1[-1] == 0, (c2, c1)
 assert not [m for m in mouse() if m[2] & 5], "a physical click must not give a tap"
 print("physical click: 2 fingers ->", sorted(set(c2)), " 1 finger ->", sorted(set(c1)))
+# the button goes down in the very report that places the finger, or was down before the stream started: no tap either
+evs = frame(0, *F(0, 8, 500, 500))
+run([*evs[:-1], (0, Ev(ec.EV_KEY, ec.BTN_LEFT, 1)), (0, SYN), (0.03, Ev(ec.EV_KEY, ec.BTN_LEFT, 0)), (0, SYN), *frame(0.01, *L(0))])
+assert clicks()[0] == 1 and not mouse(), ("click in the first report of a contact also tapped", clicks(), mouse())
+out.clear()
+async def held_at_start():
+    c = Ctrl(0, "aa", None, None, Dev(frame(0.01, *F(0, 9, 500, 500)) + frame(0.02, *L(0)), keys=[ec.BTN_LEFT]))
+    await st.stream_touch(c)
+asyncio.run(held_at_start())
+assert clicks() and clicks()[0] == 1 and not mouse(), ("button held at the start", clicks(), mouse())
+print("click in the first report of a contact, or already held: no tap")
 # two-finger scrolling
 run(frame(0, *F(0, 6, 500, 500), *F(1, 7, 700, 500)) + functools.reduce(operator.iadd, (frame(0.008, *M(0, 500, 500 + i*10), *M(1, 700, 500 + i*10)) for i in range(1, 8)), []) + frame(0.008, *L(0), *L(1)))
 assert mouse() and all(m[2] == 2 for m in mouse()), mouse()

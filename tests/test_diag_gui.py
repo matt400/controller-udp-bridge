@@ -41,7 +41,7 @@ assert win.diag_page.pad_cards[0].isVisible() and not win.diag_page.pad_cards[1]
 assert not win.diag_page.empty.isVisible()
 ok("the Diagnostics icon switches the view, cards only for connected pads")
 
-# ---------- kafelki ----------
+# ---------- tiles ----------
 now = time.monotonic()
 S.last_pkt = now
 S.info[0] = (6.0, 250.0, 0.0, now)

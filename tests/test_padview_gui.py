@@ -142,4 +142,24 @@ A.SKINS = real_skins
 A.load_skins.cache_clear()
 A.static_layer.cache_clear()
 
+# the pad's kind can come after its profile (the padkind packet): the badges move to the new drawing
+late = PadView()
+late.set_pad(0, A.DUALSENSE)
+tuned = {**profile(), "tuning": {"left": {"dz": 0.1}}}
+late.set_profile(tuned)
+late.set_pad(0, A.XBOX)
+check(late.badges == late._badges(tuned), "another drawing of the same pad: the badges sit at its controls")
+
+# crossed sticks: the inversion sits on the output but is edited on the stick that drives it
+view.set_editing_aids(True)
+view.set_profile({**profile(), "sticks": {"left": {"src": "right", "inv_x": False, "inv_y": False},
+                                          "right": {"src": "left", "inv_x": False, "inv_y": True}},
+                  "tuning": {"right": {"dz": 0.1}}})
+view.set_selected("left_stick")
+check([b[2] for b in view.shown_badges()] == ["⇅"], "editing the source stick keeps the inversion badge of its output")
+view.set_selected("right_stick")
+check([b[2] for b in view.shown_badges()] == ["⇅", "∿"], "the output stick shows it too, with its own tuning")
+view.set_selected("cross")
+check(view.shown_badges() == [], "another part hides them")
+
 sys.exit(1 if fails else 0)

@@ -59,6 +59,8 @@ check((0, 0) in win._flash and "grid" in win._glide, "the used key flashes, the 
 import rx_qt_osk_footer as footer
 S.batt_info[0] = (80, 0)
 check(footer.pad_text(0).endswith("80%"), "the footer names the pad with its battery")
+check(footer.fitting([134.0] * 2, 304.0, 20.0) == 2, "the footer: two pads fit before the tip")
+check(footer.fitting([134.0] * 4, 304.0, 20.0) == 2, "four pads: two pills and '+2', nothing under the tip")
 check([a[1] for a in footer.actions("dualsense")] == [""] * 6, "a PlayStation pad: icons")
 check([a[1] for a in footer.actions("xbox")] == ["X", "Y", "Menu", "B", "LB", "RB"], "an Xbox pad: its own letters")
 

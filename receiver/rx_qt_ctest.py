@@ -30,11 +30,10 @@ TEXT: Final = 13            # the scope's type [px at scale 1]
 class TestSide(QWidget):
     """Header with badges and two cards; ``refresh`` is called from the shell's tick while the Test screen is shown."""
 
-    def __init__(self, win: MainWindow, measured: Mapping[int, Mapping[str, float]]) -> None:
-        """``measured``: slot -> drift of the last measurement made in the Console layout."""
+    def __init__(self, win: MainWindow, measured: Mapping[str, Mapping[str, float]]) -> None:
+        """``measured``: pad key -> drift of the last measurement, made in either layout."""
         super().__init__()
         self.win, self.measured = win, measured
-        self.setFixedWidth(px(WIDTH))
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(px(8))
@@ -63,6 +62,12 @@ class TestSide(QWidget):
         box.addWidget(self.gyro)
         lay.addWidget(gyro)
         lay.addStretch(1)
+        self.rescale()
+
+    def rescale(self) -> None:
+        """Sizes for the current scale (TV mode)."""
+        self.setFixedWidth(px(WIDTH))
+        self.scope.rescale()
 
     def refresh(self, exit_keys: str) -> None:
         """Show the selected pad; ``exit_keys`` names the buttons held to leave (they depend on the pad type)."""
@@ -75,7 +80,7 @@ class TestSide(QWidget):
             live = P.live(slot)
             self.scope.set_pos(live["ls"], live["rs"])
         self.scope.set_marks(P.drift(slot), {})
-        self.scope.set_drift(self.measured.get(slot) or self.win.test_panel.scope.drift)
+        self.scope.set_drift(self.measured.get(S.profile_key(slot)) or self.win.test_panel.scope.drift)
         status, level, _tip = self.win.test_panel.calibration_status()
         if status != self.gyro.text():
             self.gyro.setText(status)

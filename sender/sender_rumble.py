@@ -4,7 +4,7 @@ The hid-playstation driver supports rumble only with the kernel option CONFIG_PL
 (e.g. postmarketOS) often lack it, and then the pad does not rumble at all. The "hidraw" mode sends the pad the same
 output report the driver would send (DS4 compatibility mode: two motors), with the rumble and lightbar-colour flags -
 the colour travels in the same report, because a separate driver report (changing the colour through sysfs) at the
-same moment made the pad accept only one of them. The player LEDs are left untouched.
+same moment made the pad accept only one of them. The player LEDs and the mute LED are left untouched until a game sets them.
 
   rumble = "auto"    both at once: evdev FF (if the pad has it) and the HID report (default)
            "evdev" / "hidraw" / "off"
@@ -14,7 +14,7 @@ The same report carries the trigger effects (adaptive triggers) from the profile
 a weapon trigger), trigger vibration - games through the virtual DS4 cannot set them, and the kernel driver has no such
 function. The pad keeps a trigger effect until the next change; reports without trigger flags (rumble, colour, the
 driver) do not touch it.
-Game rumble mapped onto the triggers (RFX_ON in trig2) is computed on the sender, from the same rumble packets - no extra
+Game rumble mapped onto the triggers (RFX_ON in trig3) is computed on the sender, from the same rumble packets - no extra
 network traffic. Effects set by a game on the virtual DualSense (HIDMaestro, trig3 packet) go to the pad raw (11 B, as the game
 sent them) - on a trigger for which the profile sets nothing (the profile wins). The effect state lives in
 ``sender_trigfx.TriggerFx``; this module only decides when a report carries it.
@@ -55,8 +55,8 @@ from sender_hidwrite import FATAL_ERRNO, KIND_AUDIO, KIND_HID, MAX_PENDING, HidW
 from sender_tick import OneShot
 from sender_trigfx import Effects, GameFx, TriggerFx
 from proto import (CAP_HAPTICS, CAP_SPEAKER, CAP_TRIGGERS, MUTE_OFF, MUTE_PULSE, PLAYER_LEDS_MASK, RFX_HOLD_S, RUMBLE_EVDEV,
-                   RUMBLE_HIDRAW, SRC_PC, SRC_REPEAT, SRC_WATCHDOG, TRIG2_OFF, WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF, WHY_OK,
-                   WHY_OPEN, printable)
+                   RUMBLE_HIDRAW, SRC_PC, SRC_REPEAT, SRC_WATCHDOG, TRIG2_OFF, WHY_ACCESS, WHY_NO_FF, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF,
+                   WHY_OK, WHY_OPEN, printable)
 
 # Rumble modes (sender.toml) and the ways a rumble can actually be delivered.
 MODE_AUTO: Final = "auto"
@@ -85,6 +85,7 @@ WHY_TEXT: Final = {
     WHY_ACCESS: "no permission for /dev/hidraw - run with doas or install the service (doas ./install-service.sh)",
     WHY_NO_HIDRAW: "kernel without CONFIG_HIDRAW",
     WHY_NOT_FOUND: "hidraw of this pad not found", WHY_OPEN: "cannot open hidraw",
+    WHY_NO_FF: "not a DualSense: only the kernel driver could rumble it",
 }
 
 
@@ -113,7 +114,7 @@ class Rumble(AudioMode):
 
     def __init__(self, idx: int, pad_dev: InputDevice[str], mode: str = MODE_AUTO,
                  hidraw: tuple[str, bool] | None = None, haptics_motors: str = MOTORS_HAPTICS,
-                 writer_loop: asyncio.AbstractEventLoop | None = None) -> None:
+                 writer_loop: asyncio.AbstractEventLoop | None = None, native: bool = True) -> None:
         """Open the available rumble ways of a pad.
 
         Args:
@@ -125,7 +126,12 @@ class Rumble(AudioMode):
                 ``"rumble"`` (the motors pause the haptics until they stop).
             writer_loop: The event loop the pad is served on: HID reports are then written by a thread of their own
                 (sender_hidwrite), so a slow hidraw write does not stall the loop. None = written directly (tests, --test).
+            native: The pad is a DualSense. The HID report speaks only its format, so any other pad rumbles through the kernel driver
+                whatever ``mode`` says (except off).
         """
+        foreign = not native and mode != MODE_OFF
+        if foreign:
+            mode = WAY_EVDEV
         self.idx, self.dev = idx, pad_dev
         self.setting = mode                   # the configured mode: the HID fallback in _send is for "auto" only
         self.methods: tuple[str, ...] = ()
@@ -139,7 +145,7 @@ class Rumble(AudioMode):
         self.v2: bool | None = None
         self.legacy = False                          # the game uses the legacy rumble emulation (feedback flags)
         self.fw: int | None = None
-        self.why = WHY_OFF if mode in (MODE_OFF, WAY_EVDEV) else WHY_OK
+        self.why = WHY_NO_FF if foreign else WHY_OFF if mode in (MODE_OFF, WAY_EVDEV) else WHY_OK
         self.fails: dict[str, int] = {}       # way -> number of consecutive write errors (FAIL_MAX)
         # ---- what the pad should have ----
         self.cur = (0, 0)
@@ -256,15 +262,15 @@ class Rumble(AudioMode):
             rgb: The lightbar colour; None keeps the last one.
             legacy: The game uses the legacy rumble emulation; None keeps the last mode (the watchdog's stop).
         """
-        if not self.methods:
-            return
+        if not self.methods and not self._opening:
+            return                                   # while the HID fallback opens, keep the state: _hidraw_opened sends it
         now = time.monotonic()
         rgb = rgb if rgb is not None else self.rgb
         switched = self._use_mode(legacy)
         changed = switched or (small, large) != self.cur or rgb != self.rgb
         if not changed and now - self.t_set < REFRESH_S:
             return                                   # no change and fresh - send nothing
-        if self.logged < LOGGED_COMMANDS and (small or large):
+        if self.methods and self.logged < LOGGED_COMMANDS and (small or large):
             self.logged += 1
             print(f"Controller {self.idx}: rumble {small}/{large} from PC {self.describe()}")
         self.rgb = rgb
@@ -301,7 +307,7 @@ class Rumble(AudioMode):
         every few seconds, so after a reconnect the pad returns to the effects from the profile and the game.
 
         Args:
-            vals: trig3 values (trig2 + game effects) or trig2 (12).
+            vals: trig3 values (profile + game effects) or the 12 profile values alone (TRIG2_OFF).
 
         Returns:
             True when the effects were sent to the pad (HID report).
@@ -317,6 +323,7 @@ class Rumble(AudioMode):
             return False
         trig = self._want_triggers(*self.cur)
         if not self._write_report(*self.cur, trig):
+            self._retry_hid()
             return False
         tfx.sent = trig
         return True
@@ -389,6 +396,15 @@ class Rumble(AudioMode):
                 self.set(0, 0)
             finally:
                 self._src = SRC_PC
+
+    def _retry_hid(self) -> None:
+        """A state report was not written: send the state once more later, unless a repeat is already on its way.
+
+        The PC may be gone (the watchdogs' reports that stop the motors and release the triggers), then no refresh follows. The delay
+        is REFRESH_S and doubles with every further error: at a fixed one a link clogged for 1.5 s used up FAIL_MAX.
+        """
+        if self.hid and not self._closed and not self._repeat.pending:
+            self._repeat.arm(REFRESH_S * 2 ** max(0, self.fails.get(WAY_HIDRAW, 0) - 1))
 
     # ---------- sending ----------
     def _send(self, small: int, large: int, only: str | None = None, src: int = SRC_PC) -> None:
@@ -510,6 +526,8 @@ class Rumble(AudioMode):
         self.path, self.bt = path, bt
         self.fw = firmware_version(self.fd)
         self.v2 = None if self.fw is None else self.fw >= VIBRATION_V2_FROM
+        if bt:
+            sender_opus.library()             # load it here, in the worker thread that opens the pad, not on the loop (``bits``)
         if self._loop is not None:            # after the firmware read: from here on the writer owns the descriptor
             self._writer = HidWriter(self.fd, f"hidraw-{self.idx}", self._write_failed, self._write_ok, self._loop)
         return True
@@ -621,7 +639,9 @@ class Rumble(AudioMode):
         if kind == KIND_AUDIO:
             self._haptics_failed(error)
         else:
+            self.tfx.lost()
             self._hid_failed(error)
+            self._retry_hid()
 
     def _write_ok(self, kind: str) -> None:
         """Loop callback of the writer thread: a write went out again after errors - the run of errors is over."""

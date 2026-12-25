@@ -8,6 +8,7 @@ from rxenv import *
 from chk import check, fails
 import gitupdate as G
 import rx_events as ev
+import rx_i18n
 import rx_update as U
 from proto import UPD_FAILED
 
@@ -63,6 +64,12 @@ check(git(work, "rev-parse", "HEAD") == old and st.get("state") == G.ROLLED_BACK
 # ---------- that restart reports it ----------
 ev.clear()
 U.startup_check({"net"}, stop, work)
+check(not warnings(), "nothing in the event log yet: the window's language is not set that early")
+rx_i18n.set_lang("en")
+U.announce_rollback()
+check(any("rolled back" in w for w in warnings()), f"the event log gets it in the window's language: {warnings()}")
+rx_i18n.set_lang("pl")
+U.announce_rollback()
 check(U.rolled_back.startswith(f"{new[:7]} -> {old[:7]}") and G.update_state(work) == {}
       and any("wycofana" in w and new[:7] in w for w in warnings()), f"the next start shows the rollback in the window: {warnings()}")
 
@@ -73,6 +80,21 @@ G.note_boot(work)
 restarts.clear()
 U.startup_check({"net"}, stop, work)
 check(git(work, "rev-parse", "HEAD") == old and restarts, "a second start of new code that never became healthy: rolled back at once")
+
+# ---------- a rollback that fails: the version runs on, and once it is up the note goes ----------
+work, old, new = repo()
+G.begin_probation(work, old, new)
+U._up.clear()
+restarts.clear()
+attempts = []
+real_rollback, G.rollback = G.rollback, lambda *a, **k: attempts.append(a) or "git reset failed"
+U.startup_check({"net"}, stop, work)
+time.sleep(1.6)
+check(len(attempts) == 1 and not restarts, f"one attempt, no restart ({len(attempts)})")
+U.mark_up("net")
+time.sleep(0.8)
+check(G.update_state(work) == {}, f"up late: the note is gone, so the next start does not undo a working version ({G.update_state(work)})")
+G.rollback = real_rollback
 
 # ---------- a quick stop after it came up is no failure ----------
 work, old, new = repo()

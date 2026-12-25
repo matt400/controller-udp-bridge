@@ -40,13 +40,18 @@ class SectionRail(QWidget):
         self.anim.setDuration(SLIDE_MS)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.anim.valueChanged.connect(self._slid)
-        self.setFixedWidth(px(RAIL_W))
+        self.rescale()
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setMouseTracking(True)
 
     def sizeHint(self) -> QSize:
         """As high as its rows."""
         return QSize(px(RAIL_W), len(self.names) * px(ROW_H))
+
+    def rescale(self) -> None:
+        """The width for the current scale (TV mode); the rows are painted at the scale of the moment."""
+        self.setFixedWidth(px(RAIL_W))
+        self.updateGeometry()
 
     def set_counts(self, counts: list[int]) -> None:
         """The number of changes per section (0 = no badge); repaints only when it changed."""

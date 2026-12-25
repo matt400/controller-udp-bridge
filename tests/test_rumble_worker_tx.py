@@ -60,4 +60,37 @@ async def t_rumble():
     check(r2.fd is None and not r2.methods, "rumble: closing during the open leaves no descriptor and no way")
 asyncio.run(t_rumble())
 
+
+async def t_state_while_opening():
+    """What the PC (or the watchdog) sets while the node is being opened is what the pad gets when it is open."""
+    path = os.path.join(TMP, "hidraw3")
+    real_watchdog = R.WATCHDOG_S
+    R.WATCHDOG_S = 0.15
+    try:
+        for how in ("stop", "watchdog", "change"):
+            open(path, "wb").close()
+            r = R.Rumble(2, FFBad(), "auto")
+            gate = threading.Event()
+            def slow_open(given=None, r=r, gate=gate):
+                gate.wait(5); r.fd = os.open(path, os.O_RDWR); r.bt = False; r.v2 = False
+                return True
+            r._open_hidraw = slow_open
+            r.methods = ("evdev",); r.fails["evdev"] = R.FAIL_MAX - 1
+            r.set(200, 210, (1, 2, 3))
+            if how == "stop":
+                r.set(0, 0, (4, 5, 6))
+            elif how == "change":
+                r.set(30, 40, (4, 5, 6))
+            else:
+                await asyncio.sleep(0.3)
+            gate.set()
+            await asyncio.sleep(0.1)
+            sent = open(path, "rb").read()[:63]
+            want = bytes([30, 40]) if how == "change" else bytes(2)
+            check(len(sent) == 63 and sent[3:5] == want and r.cur == tuple(want), f"rumble: {how} while opening -> motors {sent[3:5].hex()}, cur {r.cur}")
+            r.close()
+    finally:
+        R.WATCHDOG_S = real_watchdog
+asyncio.run(t_state_while_opening())
+
 sys.exit(1 if fails else 0)

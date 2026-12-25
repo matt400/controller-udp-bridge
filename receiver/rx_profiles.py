@@ -48,13 +48,18 @@ def apply(slot: int, key: str, profile: Any, save: bool = False) -> tuple[bool, 
 
 
 def delete(slot: int, key: str) -> tuple[bool, str]:
-    """Delete a game profile and return (ok, message); a slot that had it as a manual override drops the override."""
+    """Delete a game profile and return (ok, message); a slot that had it as a manual override drops the override.
+
+    A failed write keeps the profile (RemapStore.delete), so the manual choice stays too.
+    """
     if not B.is_game_key(key):
         return False, _("usuwać można tylko profile gier")
     with S.profile_lock:
         ok, msg = S.store.delete(key)
-        if S.override[slot] == key:
-            S.override[slot] = None
+        if ok:
+            S.auto_off.discard(key)             # a profile that is gone has no undo left to explain
+            if S.override[slot] == key:
+                S.override[slot] = None
         S.reload_profile(slot)
     return ok, msg
 
@@ -62,9 +67,12 @@ def delete(slot: int, key: str) -> tuple[bool, str]:
 def use(slot: int, key: str) -> bool:
     """Make a manually chosen profile take effect on the pad at once (until the next change of the active window).
 
+    A game profile picked in the window may also switch on by itself again (the end of its undo, S.auto_off).
+
     Returns:
         False when the profile does not exist.
     """
+    S.auto_off.discard(key)
     return S.use_profile(slot, key)
 
 
@@ -103,9 +111,9 @@ def test_live(i: int) -> dict[str, Any]:
 def block(slot: int, on: bool) -> bool:
     """Block (on) or unblock the slot's output.
 
-    While blocked, games get a neutral state and the touchpad / gyro mouse and the pad shortcuts do nothing; off
-    restores everything. Shortcuts and master start from a clean state - a PS button held from before the block will not
-    fire a combination after it.
+    While blocked, games get a neutral state and the gyro mouse and the pad shortcuts do nothing (the touchpad mouse goes on:
+    it operates the window); off restores everything. Shortcuts and master start from a clean state - a PS button held from
+    before the block will not fire a combination after it.
     """
     if not S.set_blocked(slot, on):
         return False

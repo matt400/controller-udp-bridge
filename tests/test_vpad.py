@@ -1,11 +1,11 @@
 """Receiver: virtual pads (HIDMaestro) - fixed player order (placeholder pad), the DualSense report, feedback from the output
 report, a DLL change in the settings, no pad (and a clear reason) when HIDMaestro does not work, the retry on the next connection.
     python3 tests/test_vpad.py receiver"""
-import os, sys, threading, time, types
+import os, sys, tempfile, threading, time, types
 from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_vpad, rx_events as ev, rx_feedback as F, rx_hm, rx_report as R, rx_settings, rx_hm_output
+import rx_vpad, rx_events as ev, rx_feedback as F, rx_hm, rx_hm_update, rx_report as R, rx_settings, rx_hm_output
 import rx_state as S
 from rx_padstate import PadState
 
@@ -199,15 +199,18 @@ check((f.large, f.small, f.r, f.g, f.b, f.has_rgb, f.seen) == (200, 40, 1, 2, 3,
 p.on_fb(None, (9, 9, 9))
 check((f.large, f.small, f.r) == (200, 40, 9), "the colour alone does not zero the rumble")
 
-# another DLL in the window: pads recreated with it (no restart)
-vpad(hm_dll="C:\\HM")
-check(wait_for(lambda: p.closed and S.plugged[0] and len(hm.pads) == 2), "DLL change: the DualSense removed and created again")
-vpad()
-check(wait_for(lambda: S.plugged[0] and len(hm.pads) == 3), "and back")
+# another DLL in the window: the loaded one stays until a restart, so the pad stays plugged and the user is told
+own = tempfile.mkdtemp()
+open(os.path.join(own, rx_hm.DLL), "wb").close()
+rx_hm._loaded = types.SimpleNamespace(path=os.path.join(TMP, "v2.4.1", rx_hm.DLL))
+seq = ev.since(0)[-1].seq if ev.since(0) else 0
+vpad(hm_dll=own)
 vpad(mirror=False)
 vpad()
 time.sleep(0.2)                                    # a re-plug would take a moment
-check(len(hm.pads) == 3 and S.plugged[0], "the mirror switch leaves a DualSense alone")
+check(len(hm.pads) == 1 and S.plugged[0] and not p.closed, "a DLL change and the mirror switch leave a working DualSense alone")
+check([e.text for e in ev.since(seq)] == [f"Uruchom ponownie, by użyć HIDMaestro {own}"], f"the log says a restart is needed: {ev.since(seq)}")
+rx_hm._loaded = None
 
 # a HIDMaestro create error: no pad, the reason in the log and on the pad card, the next connection tries again
 S.want[0].clear(); S.wake[0].set()
@@ -260,10 +263,17 @@ rx_hm.reset()
 real_find = rx_hm.find_dll
 rx_hm.find_dll = lambda cfg_path="": None
 check(rx_vpad.hm_backend() is None and rx_vpad.hm_note == "HIDMaestro jest jeszcze pobierany", f"auto-download: {rx_vpad.hm_note}")
+rx_hm_update.status = rx_hm_update.Status(error="HTTP 404")
+retried = rx_vpad.retry_gen
+rx_vpad.hm_download_failed()
+check(rx_vpad.retry_gen == retried + 1 and rx_vpad.hm_backend() is None and "HTTP 404" in rx_vpad.hm_note,
+      f"the download failed: the waiting slots get the reason: {rx_vpad.hm_note}")
+rx_vpad.hm_download_failed()
+check(rx_vpad.retry_gen == retried + 1, "the next failed check (hourly) does not repeat it")
+rx_hm_update.status = rx_hm_update.Status()
 rx_hm.find_dll = real_find
 
 # a folder in hm_dll = the DLL in that folder
-import tempfile
 d = tempfile.mkdtemp()
 open(os.path.join(d, rx_hm.DLL), "wb").close()
 check(rx_hm.find_dll(d) == os.path.join(d, rx_hm.DLL), "hm_dll may point to a folder")

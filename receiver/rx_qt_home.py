@@ -1,7 +1,7 @@
 """Receiver window: the pieces of the PC home screen - the pad strip, the remap chips, the bottom bar and the side panel.
 
-The home screen is a rail of icons, a strip with one tile per pad on top, the big pad stage, a bar under it (profile, remap
-chips, Result / Physical / Test) and a panel that slides in on the right (pad details, profile editor or the Test view).
+The home screen is a rail of icons, a strip with one tile per pad on top, the big pad stage, a bar under it (remap chips,
+Result / Physical / Test / Details) and a panel that slides in on the right (the profile editor or the Test view).
 Sizes come from ``rx_qt_tokens.PC``; every tile and chip paints itself and repaints only when its data changed, so the
 refresh that runs every 400 ms costs a comparison per pad.
 """
@@ -460,6 +460,7 @@ class HomeBar(QWidget):
         chips, view = self._parts
         for w in self._parts:
             self._grid.removeWidget(w)
+        self._grid.setSpacing(px(T.PC.gap))
         self._grid.setColumnStretch(0, 1)
         if compact:
             self._grid.addWidget(chips, 0, 0)
@@ -469,6 +470,11 @@ class HomeBar(QWidget):
             self._grid.addWidget(chips, 0, 0)
             self._grid.addWidget(view, 0, 1)
             self.setFixedHeight(px(T.PC.footer))
+
+    def rescale(self) -> None:
+        """Sizes for the current scale (TV mode): the row count is decided anew, the height follows it."""
+        self._compact = None
+        self._arrange(self.width() < self._need())
 
     def minimumSizeHint(self) -> QSize:
         """As narrow as the two-row form."""
@@ -482,7 +488,7 @@ class HomeBar(QWidget):
 
 
 class SidePanel(QFrame):
-    """The panel on the right: pad details, the profile editor or the Test view; closed = no width at all.
+    """The panel on the right: the profile editor or the Test view; closed = no width at all.
 
     Opening changes the width at once (the pad stage reflows once), then the content slides in over ``SLIDE_MS`` - sliding the
     frame itself would resize the pad drawing and rebuild its arrows on every frame. No slide while the window is hidden or
@@ -560,7 +566,7 @@ class SidePanel(QFrame):
         self.placed.emit()
 
     def changeEvent(self, e: QEvent) -> None:
-        """Hidden / disabled: a running slide stops."""
+        """Disabled: a running slide stops."""
         super().changeEvent(e)
         if e.type() == QEvent.Type.EnabledChange and not self.isEnabled():
             self._stop_slide()
@@ -604,7 +610,7 @@ class WorkArea(QWidget):
         """Put the panel on the right edge and set the stage's margin (once per open / close / resize)."""
         panel = self.panel
         gap = px(T.PC.gap)
-        w = panel.width() if panel.isVisible() else 0
+        w = 0 if panel.isHidden() else panel.width()       # isHidden: an open panel on a page that is not shown now still counts
         item = self.lay.itemAt(0)
         stage_min = max(px(self.pad_min), item.minimumSize().width() if item is not None else 0)
         reserve = w + gap if w and (self.solid or self.width() - w - gap >= stage_min) else 0
@@ -614,7 +620,7 @@ class WorkArea(QWidget):
         if self.anchors is not None and not self.solid:
             above, below = self.anchors
             top = max(0, above.geometry().bottom() + 1 + gap)
-            bottom = min(self.height(), below.geometry().top() - gap) if below.isVisible() else self.height()
+            bottom = min(self.height(), below.geometry().top() - gap) if not below.isHidden() else self.height()
         panel.setGeometry(self.width() - w, top, w, max(0, bottom - top))
         panel.raise_()
 

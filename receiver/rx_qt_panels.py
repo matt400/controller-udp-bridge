@@ -96,6 +96,7 @@ class ProfileBar(QWidget):
         """
         super().__init__()
         self._sig: tuple[tuple[str, str, bool], ...] | None = None
+        self._key = ""                              # the profile shown
         self.recent: list[str] = []
         self.existing: set[str] = set()
         self.form_host: QWidget | None = None       # the widget the form floats over (the window), set by the window
@@ -196,6 +197,9 @@ class ProfileBar(QWidget):
             for i in range(self.combo.count()):
                 self.combo.setItemData(i, "", Qt.ItemDataRole.ToolTipRole)      # the icons' own tips would mislead here
         self.combo.set_data(key)
+        if key != self._key:                        # the first click on Delete was for the other profile
+            self._key = key
+            self.remove.disarm()
         self.remove.setVisible(B.is_game_key(key))
         self.info = info
         self.combo.setToolTip(_("● = profil teraz w użyciu") + ("\n" + info if info else ""))
@@ -242,12 +246,13 @@ class ProfileBar(QWidget):
         """Show the new profile form, pre-filled with the most recent program that has no profile yet."""
         self.exe.setText(next((x for x in self.recent if x not in self.existing), ""))
         host = self.form_host
-        if host is not None:                        # a floating form over the stage, above the "+ Profile" button
+        if host is not None:                        # a floating form over the window, under the "+ Profile" button and inside the edges
             self.form.setParent(host)
             self.form.setFixedWidth(px(340))
             self.form.adjustSize()
-            at = self.add.mapTo(host, self.add.rect().topLeft())
-            self.form.move(max(px(8), at.x() - px(190)), at.y() - self.form.height() - px(8))
+            at, edge = self.add.mapTo(host, self.add.rect().bottomLeft()), px(8)
+            self.form.move(max(edge, min(at.x() - px(190), host.width() - self.form.width() - edge)),
+                           max(edge, min(at.y() + edge, host.height() - self.form.height() - edge)))
             self.form.raise_()
         self.form.show()
         self.exe.setFocus()
@@ -315,7 +320,7 @@ class PartPage(QWidget):
         return scrolled(w)
 
     def _trigger_block(self) -> QWidget:
-        """L2 / R2 only: the trigger effect and the (collapsed) response tuning (game rumble has its own tab: RumblePage)."""
+        """L2 / R2 only: the trigger effect and the (collapsible) response tuning (game rumble has its own tab: RumblePage)."""
         self.trig = QWidget()
         tl = _vbox(self.trig, px(10))
         tl.addSpacing(px(8))           # + the row spacing = the gap between sections
@@ -668,8 +673,9 @@ class GyroPage(QWidget):
         self.ed = ed
         w = QWidget()
         lay = _vbox(w)
-        _vbox(self).addWidget(scrolled(w))
-        aim = QWidget()                     # the first category: aiming with the gyro (a collapsed section, like the tilt ones)
+        outer = _vbox(self)
+        outer.addWidget(scrolled(w))
+        aim = QWidget()                     # the first category: aiming with the gyro (a collapsible section, like the tilt ones)
         al = _vbox(aim)
         al.setContentsMargins(0, 0, 0, 0)
         self.mode = Combo([(k, _(v)) for k, v in GYRO_MODES.items()])
@@ -700,6 +706,7 @@ class GyroPage(QWidget):
         self.tilt.changed.connect(lambda cfg: runner.set_config(self.ed.slot, cfg, save=False))   # live, no disk
         self.tilt.committed.connect(lambda slot, cfg: runner.set_config(slot, cfg))                # debounced write
         lay.addWidget(self.tilt)
+        outer.addWidget(self.tilt.save_note)      # under the scrolled part: in view wherever the panel is scrolled to
         # two columns (the panel is wide on this tab): aiming and the basics on the left, the rest of the tilt on the right
         cols = Columns()                    # stacked into one column when the panel is narrow
         left_col, right_col = cols.left, cols.right
@@ -752,7 +759,7 @@ class GyroPage(QWidget):
 
 
 class ChangesPage(QWidget):
-    """The list of changes against the defaults; × undoes one item, "Delete all" (2 clicks) - the whole profile."""
+    """The list of changes against the defaults; Reset undoes one item, "Delete all" (2 clicks) - the whole profile."""
 
     undone = Signal()      # an item was undone - the window must refresh all panels
 
@@ -761,6 +768,7 @@ class ChangesPage(QWidget):
         super().__init__()
         self.ed = ed
         self._sig: tuple[str, ...] | None = None
+        self._key = ed.key
         self.box = QWidget()
         self.lay = _vbox(self.box, 4)
         outer = _vbox(self, 8)
@@ -771,6 +779,9 @@ class ChangesPage(QWidget):
 
     def refresh(self) -> int:
         """-> the number of changes. Rows are rebuilt only when the list changed (a slider makes many changes a second)."""
+        if self.ed.key != self._key:                # the first click on Delete all was for the other profile
+            self._key = self.ed.key
+            self.reset.disarm()
         changes = self.ed.changes()
         sig = tuple(text for text, _ in changes)
         if sig != self._sig:
@@ -790,7 +801,7 @@ class ChangesPage(QWidget):
         return len(changes)
 
     def _row(self, text: str, undo: Callable[[], None]) -> QFrame:
-        """One change row: its text and a × button that undoes it."""
+        """One change row: its text and a Reset button that undoes it."""
         row = QFrame()
         row.setObjectName("row")
         hl = QHBoxLayout(row)

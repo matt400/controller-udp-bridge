@@ -136,7 +136,7 @@ def to_raw(cfg: Config) -> dict[str, Any]:
     return out
 
 
-# ---------------- geometria ----------------
+# ---------------- geometry ----------------
 def tilt_basis(center: tuple[float, ...] | None) -> tuple[float, float, float, float]:
     """Neutral center (gravity vector in g or None = detected at rest, see rest_up) -> (uy, uz, pitch0, roll0).
 
@@ -238,7 +238,7 @@ EV_NONE, EV_DEAD_OUT, EV_DEAD_IN, EV_OUTER_IN, EV_OUTER_OUT = range(5)   # cross
 HYST_DEG = 0.4            # leaving the deadzone only this far past its edge (sensor noise at the boundary)
 OUTER_LEAVE = 0.9         # the outer zone ends below 90 % of the range
 SPRINT_HYST = 0.05
-REARM_DEG = 2.0           # after zeroing (focus, profile, sleep) the stick moves again only when the pad is back below max(deadzone, 2°)
+REARM_DEG = 2.0           # after zeroing (focus, new pad, sleep) the stick moves again only when the pad is back below max(deadzone, 2°)
 STILL_DPS, STILL_G = 0.5, 0.004   # "still": rotation below 0.5 °/s and the accelerometer within 0.004 g (a pad on a table;
 #                                   held in a hand it shakes more, so it doesn't fall asleep with a held tilt)
 WAKE_DPS, WAKE_G = 2.0, 0.02      # a sleeping pad is woken only by clear movement
@@ -296,7 +296,7 @@ class Engine:
     def release(self, rearm: bool = True) -> None:
         """Hard clear: the gyro gives the input back, the filter and states are zeroed; rearm.
 
-        The stick moves again only after the pad returns near the center (no jump after a window / profile change).
+        The stick moves again only after the pad returns near the center (no jump after a window / pad change).
         """
         if rearm:
             self.armed = False

@@ -8,8 +8,8 @@ PS + touchpad click (mouse switching) uses RAW inputs, so it cannot be "remapped
 Sticks: profile["sticks"] = {output: {"src": "left"|"right"|"both"|"none", "inv_x": bool, "inv_y": bool}}, where the output
 is "left" / "right" (the stick as the game sees it), and src - which physical stick supplies the data ("none" = centre,
 "both" = both physical sticks, the one deflected further wins: one stick set to act as the other while that one keeps working).
-A profile = {"buttons", "sticks", "tuning", "gyro", "triggers"} (tuning, gyro and trigger resistance: rx_shape.py); the old format
-(a bare button map) is loaded as "buttons".
+A profile = {"buttons", "sticks", "tuning", "gyro", "triggers", "feedback"} (all but the first two: rx_shape.py) + "vpad" when it asks for
+a kind of virtual pad; the old format (a bare button map) is loaded as "buttons".
 
 Game profiles: the key "<pad>@<game.exe>" (e.g. "aa:bb:cc:dd:ee:ff@eldenring.exe") - used automatically when that game
 is in the foreground. A game profile exists even when empty (= "no changes in this game"), unlike a pad profile.
@@ -207,10 +207,29 @@ def normalize_profile(p: Any) -> Profile:
     return out
 
 
+def stick_targets(sm: Mapping[str, Any]) -> dict[str, str]:
+    """Where each PHYSICAL stick goes: {physical: output stick | "none"}.
+
+    A profile stores the mapping per output (which physical stick feeds it, "both" = both of them); the window works per physical
+    stick, like the buttons ("this stick acts as"), so this is the inverse view.
+    """
+    srcs = {out: sm[out]["src"] if out in sm else out for out in STICKS}
+    return {phys: next((out for out in STICKS if srcs[out] in (phys, "both")), "none") for phys in STICKS}
+
+
+def stick_changes(sm: Mapping[str, Any]) -> int:
+    """The number of changes in a profile's stick settings: the physical sticks sent elsewhere and the outputs with an inverted axis."""
+    return (sum(target != phys for phys, target in stick_targets(sm).items())
+            + sum(bool(e["inv_x"] or e["inv_y"]) for e in sm.values()))
+
+
 def profile_size(p: Profile) -> int:
-    """The number of changes in a profile (0 = everything default)."""
-    return (len(p["buttons"]) + len(p["sticks"]) + len(p["tuning"]) + (1 if p["gyro"] else 0) + len(p["triggers"])
-            + len(p.get("feedback", ())) + (1 if p.get("vpad") else 0))
+    """The number of changes in a profile, the same as the editor lists (rx_editor.Editor.changes).
+
+    0 does not mean an empty profile: settings of a gyro that is off are kept but change nothing.
+    """
+    return (len(p["buttons"]) + stick_changes(p["sticks"]) + len(p["tuning"]) + int(p["gyro"].get("mode", "off") != "off")
+            + len(p["triggers"]) + len(p.get("feedback", ())) + (1 if p.get("vpad") else 0))
 
 
 def is_game_key(key: str) -> bool:
@@ -252,8 +271,8 @@ def apply_sticks(sm: Mapping[str, Any], lx: int, ly: int, rx: int, ry: int) -> t
 class RemapStore:
     """Remap profiles: `saved` (from the file) and `live` (currently used, may be unsaved).
 
-    A profile key = the pad identifier (the MAC from the sender, lower case) or "slotN" when the sender
-    did not send it (an old version).
+    A profile key = the pad identifier (the MAC from the sender, lower case) or "slotN" for a pad
+    whose identifier has not arrived yet.
     """
 
     def __init__(self, path: str) -> None:
@@ -289,7 +308,7 @@ class RemapStore:
             for k, v in profiles.items():
                 k = str(k) if str(k).startswith("slot") else str(k).lower()
                 p = normalize_profile(v)
-                if profile_size(p) or is_game_key(k):
+                if any(p.values()) or is_game_key(k):
                     self.saved[k] = p
             self.live = {}
             self.version += 1
@@ -336,26 +355,46 @@ class RemapStore:
             self.live[key] = normalize_profile(p)
             self.version += 1
 
-    def save(self, key: str, p: Any) -> tuple[bool, str]:
-        """Save the profile to the file (atomically) and return (ok, message)."""
+    def save(self, key: str, p: Any, live: Any = None) -> tuple[bool, str]:
+        """Save the profile to the file (atomically) and return (ok, message).
+
+        live: the version to use meanwhile when it is not the saved one (it has unsaved edits); None = the saved one.
+        """
         p = normalize_profile(p)
         with self._lock:
             self.version += 1
-            self.live[key] = p
-            if profile_size(p) or is_game_key(key):
+            self.live[key] = p if live is None else normalize_profile(live)
+            before = self.saved.get(key)
+            if any(p.values()) or is_game_key(key):
                 self.saved[key] = p
             else:
                 self.saved.pop(key, None)
-        return self._write()
+        ok, msg = self._write()
+        if not ok:                       # the file still has the old one: the window must go on saying "not saved"
+            self._restore(self.saved, key, before)
+        return ok, msg
 
     def delete(self, key: str) -> tuple[bool, str]:
         """Delete a profile (from memory and from the file) and return (ok, message)."""
         with self._lock:
             self.version += 1
-            self.live.pop(key, None)
-            if self.saved.pop(key, None) is None:
+            live, before = self.live.pop(key, None), self.saved.pop(key, None)
+            if before is None:
                 return True, _("Usunięto")
-        return self._write("Usunięto - {file}")
+        ok, msg = self._write("Usunięto - {file}")
+        if not ok:
+            self._restore(self.saved, key, before)
+            self._restore(self.live, key, live)
+        return ok, msg
+
+    def _restore(self, table: dict[str, Profile], key: str, p: Profile | None) -> None:
+        """Put a profile back as it was before a write that failed (None = there was none)."""
+        with self._lock:
+            self.version += 1
+            if p is None:
+                table.pop(key, None)
+            else:
+                table[key] = p
 
     def _write(self, done: str = "Zapisano - {file}") -> tuple[bool, str]:
         """Write atomically (temporary file + replace) - an interruption does not corrupt remap.json.

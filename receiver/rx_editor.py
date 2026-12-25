@@ -1,7 +1,7 @@
 """Receiver: the profile editing model for the window (no Qt): choosing a profile, changes of buttons / sticks / gyro, saving.
 
 Changes take effect live (the window calls apply(save=False) after a short debounce), saving to remap.json is separate.
-A profile is {"buttons", "sticks", "tuning", "gyro", "triggers", "feedback"} - as in rx_buttons.normalize_profile.
+A profile is {"buttons", "sticks", "tuning", "gyro", "triggers", "feedback"} (+ "vpad" when set) - as in rx_buttons.normalize_profile.
 """
 import copy
 from collections.abc import Callable, Mapping
@@ -12,6 +12,7 @@ import rx_buttons as B
 import rx_profiles as P
 import rx_state as S
 import rx_i18n
+from rx_config import C
 from rx_i18n import _
 from rx_shape import FEEDBACK_LIMITS, GYRO_DEF, RUMBLE_DEF, STICK_DEF, TRIG_DEF, TRIG_FX_DEF, TRIG_PARAMS, Profile
 
@@ -96,6 +97,7 @@ class Editor:
         self.base: str = ""         # key of the pad profile the state was loaded for (changes when the pad id arrives)
         self.key: str = ""
         self.prof, self.saved, self.in_file = empty(), empty(), False
+        self._live_vpad: str | None = None      # the virtual pad kind of the live profile when last looked at (_follow_store)
         self._fx_mem: dict[str, dict[str, Any]] = {}   # last values of the trigger effect sliders (a mode change keeps them)
         self.select()
 
@@ -116,6 +118,7 @@ class Editor:
         key = key if key in keys else S.active[s] if S.active[s] in keys else self.base
         self.key = key
         self.prof, self.saved, self.in_file = S.store.get(key), S.store.get_saved(key), S.store.in_file(key)
+        self._live_vpad = self.vpad_kind()
         if key != S.active[s]:
             P.use(s, key)
 
@@ -129,12 +132,25 @@ class Editor:
         if S.profile_key(self.slot) != self.base or self.key not in S.store.keys_for(self.base):
             self.select()
             return True
+        return self._follow_store()
+
+    def _follow_store(self) -> bool:
+        """Take over what changed behind the window's back (the quick virtual pad switch). -> True when the edited profile changed.
+
+        An unedited profile follows the saved one as a whole. Otherwise only the virtual pad kind of the live profile is taken
+        over - unsaved edits stay, and the next apply() does not put the old kind back. The live one, as the saved one does not
+        change when the shortcut takes back an unsaved kind or when its write fails.
+        """
         clean, before = not self.modified(), self.saved
         self.saved, self.in_file = S.store.get_saved(self.key), S.store.in_file(self.key)
-        if clean and self.saved != before and self.saved != self.prof:   # our own save changes `saved` too: that is not external
-            self.prof = copy.deepcopy(self.saved)   # saved behind the window's back (the pad shortcut): an unedited profile follows
+        known, self._live_vpad = self._live_vpad, S.store.get(self.key).get("vpad")
+        if clean and self.saved not in (before, self.prof):     # our own save changes `saved` too: that is not external
+            self.prof = copy.deepcopy(self.saved)
             return True
-        return False
+        if self._live_vpad in (known, self.vpad_kind()):
+            return False
+        self.set_vpad_kind(self._live_vpad)
+        return True
 
     # ---------- changes ----------
     def target_of(self, src: str) -> str | None:
@@ -166,13 +182,8 @@ class Editor:
             self.prof["sticks"][out] = e
 
     def _stick_targets(self) -> dict[str, str]:
-        """Where each PHYSICAL stick goes: {physical: output stick | "none"}.
-
-        The profile stores the mapping per output (which physical stick feeds it, "both" = both of them); the window works
-        per physical stick, like the buttons ("this stick acts as"), so this is the inverse view of the profile.
-        """
-        srcs = {out: self.stick(out)["src"] for out in B.STICKS}
-        return {phys: next((out for out in B.STICKS if srcs[out] in (phys, "both")), "none") for phys in B.STICKS}
+        """Where each PHYSICAL stick goes (rx_buttons.stick_targets)."""
+        return B.stick_targets(self.prof["sticks"])
 
     def stick_target(self, phys: str) -> str:
         """What the physical stick `phys` acts as: an output stick ("left" / "right") or "none" (it drives nothing)."""
@@ -344,6 +355,10 @@ class Editor:
         """Description of the selected profile under the list."""
         if self.key == S.active[self.slot]:
             text = _("Używany teraz.")
+        elif B.is_game_key(self.key) and not C.GAME_PROFILES:
+            text = _("Używany tylko po wybraniu ręcznie (automatyczny wybór profilu gry jest wyłączony).")
+        elif self.key in S.auto_off:
+            text = _("Cofnięty: do restartu receivera nie włączy się sam.")
         elif B.is_game_key(self.key):
             text = _("Używany automatycznie, gdy aktywnym oknem jest {name}.").format(name=profile_name(self.key))
         else:
@@ -385,10 +400,9 @@ class Editor:
 
         The same entries as changes(), counted without building their texts (the window asks on every refresh).
         """
-        sticks = sum(1 for phys, target in self._stick_targets().items() if target != phys)
-        inverted = sum(1 for name in B.STICKS if (e := self.stick(name))["inv_x"] or e["inv_y"])
         game_rumble = int("rumble" in self.prof["triggers"])        # "Wibracja z gry na spustach": on the rumble page
-        return {"part": len(self.prof["buttons"]) + sticks + inverted + len(self.prof["tuning"]) + len(self.prof["triggers"]) - game_rumble,
+        return {"part": (len(self.prof["buttons"]) + B.stick_changes(self.prof["sticks"]) + len(self.prof["tuning"])
+                         + len(self.prof["triggers"]) - game_rumble),
                 "rumble": len(self.prof.get("feedback", {})) + game_rumble + (self.vpad_kind() is not None),
                 "gyro": int(self.gyro()["mode"] != "off")}
 
@@ -407,20 +421,25 @@ class Editor:
     # ---------- saving and game profiles ----------
     def apply(self, save: bool = False) -> tuple[bool, str]:
         """Send the profile to the pad (save=True: also to remap.json). -> (ok, message)."""
+        self._follow_store()            # the quick switch may have come after the last sync()
         ok, msg = P.apply(self.slot, self.key, self.prof, save)
+        self._live_vpad = self.vpad_kind()
         if ok and save:
             self.prof = S.store.get(self.key)
         self.saved, self.in_file = S.store.get_saved(self.key), S.store.in_file(self.key)
         return ok, msg
 
     def new_game(self, text: str, copy_current: bool = True) -> tuple[bool, str]:
-        """Create a game profile (in memory only, to be saved) and select it. -> (ok, message)."""
+        """Create a game profile (in memory only, to be saved) and select it; an existing one is only selected. -> (ok, message)."""
         key = P.game_key(self.slot, text)
         if key is None:
             return False, _(NEW_GAME_HINT)
-        if key not in S.store.keys_for(self.base):
+        exists = key in S.store.keys_for(self.base)
+        if not exists:
             P.apply(self.slot, key, copy.deepcopy(self.prof) if copy_current else empty(), save=False)
         self.select(key)
+        if exists:
+            return True, _("Profil dla {exe} już istnieje - otwarty do edycji").format(exe=key.split("@", 1)[1])
         return True, _("Utworzono profil dla {exe} - zapisz go, żeby go zachować").format(exe=key.split("@", 1)[1])
 
     def delete_current(self) -> tuple[bool, str]:

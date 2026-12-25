@@ -61,9 +61,17 @@ check(tile.data.src.kind == rx_profsrc.GAME and tile.data.src.exe == exe, "the t
 check(win.toast.isVisible() and win.toast.tag == f"switch:0:{exe}", "the switch toast is up")
 win.toast.buttons[0][1].click()
 pump()
-check(S.active[0] == S.profile_key(0) and not win.toast.isVisible(), "Undo: back on the pad profile, the toast closed")
+check(S.active[0] == S.profile_key(0) and win.toast.tag == "note" and exe in win.toast.text.text(),
+      "Undo: back on the pad profile, a message says what it did")
+FG[0] = "python.exe"                # on Windows the notice is read with the receiver's own window in front ...
+rx_games.poll_once()
+FG[0] = exe                         # ... and the undo has to hold when the game comes back
+rx_games.poll_once()
 win.slow_tick()
-check(tile.data.src.kind == rx_profsrc.PINNED, "the undo is a manual choice (until the window changes)")
+check(tile.data.src.kind == rx_profsrc.PAD and tile.data.src.undone and "cofnięty" in tile.toolTip(),
+      "back in the game: still the pad profile, the tooltip says why")
+S.auto_off.clear()
+win.toast.hide_note()
 
 # ---------- two things at once: the switch first, the offer after it ----------
 S.alive[1] = True
@@ -80,7 +88,7 @@ pump()
 check(win.toast.tag == f"switch:0:{exe}", "the switch toast comes first")
 win.slow_tick()
 check(win.toast.tag == f"switch:0:{exe}", "a notice that is up is not replaced")
-win.toast.buttons[0][1].click()
+win.toast.hide_note()
 win.slow_tick()
 pump()
 check(win.toast.tag == f"offer:1:{exe}", "then the offer for the pad that has no profile")
@@ -100,6 +108,14 @@ win.toast.buttons[0][1].click()
 pump(300)
 check(win.ed.key == S.game_key(S.profile_key(0), "newgame.exe"), "the new profile is the one in the editor")
 check(win.panel_page == "edit" and win.right_col.isVisible(), "creating a profile opens the editor at once")
+win.close_panel()
+win.diag_btn.setChecked(True)
+win.on_create("fromdiag.exe", True)
+pump(300)
+check(not win.diag_btn.isChecked() and win.right_col.isVisible(), "... also when the Diagnostics were open")
+win.on_delete()
+win.on_profile(S.game_key(S.profile_key(0), "newgame.exe"))
+win.open_editor()
 
 # ---------- the toast waits while the window is not in front ----------
 rx_autonote.reset()
@@ -111,6 +127,27 @@ check(not win.toast.isVisible() and len(rx_autonote._queue) == 1, "behind a game
 del win.isActiveWindow
 win.slow_tick()
 check(win.toast.isVisible() and win.toast.tag == f"switch:0:{exe}", "back in front: the kept note is shown")
+
+# ---------- the Console layout covers the notice: it waits for the PC layout ----------
+win.toast.hide_note()
+rx_autonote._queue.append(rx_autonote.Note(rx_autonote.SUGGEST, 0, "waits.exe", 0.0, S.profile_key(0)))
+win.set_ui_mode("console", animate=False)
+win.slow_tick()
+check(len(rx_autonote._queue) == 1 and not win.toast.tag, "Console layout: the offer is kept")
+win.set_ui_mode("pc", animate=False)
+win.slow_tick()
+check(win.toast.isVisible() and win.toast.tag == "offer:0:waits.exe", "back in the PC layout: the offer is shown")
+
+# ---------- a message while the editor (with the status line) is closed ----------
+win.close_panel()
+win.on_create("", True)
+check(win.toast.isVisible() and win.toast.text.text() == win.note_text[0], "the refusal is shown as a notice")
+check([n.exe for n in rx_autonote._queue] == ["waits.exe"], "the offer it covered goes back to the queue")
+win.toast.hide_note()
+rx_autonote.reset()
+win.open_panel("edit")
+win.note("x", "ok")
+check(not win.toast.isVisible() and win.status.text() == "x", "with the editor open the status line is enough")
 
 # ---------- the section rail counts the changes of each section ----------
 win.open_panel("edit")
@@ -128,6 +165,16 @@ check(win.tabs.currentWidget() is win.gyro_page and win.rail.current == 2, "a cl
 check(not win.tabs.tabBar().isVisible(), "the old tab pills are hidden")
 check(win.rail.grab().width() > 0, "the rail paints")
 
+# ---------- the new-profile form stays inside the window ----------
+bar = win.profile_bar
+for size in ((1180, 760), (1920, 1040), (1000, 700)):
+    win.resize(*size); pump()
+    bar._open_new(); pump()
+    inside = bar.form_host.rect().contains(bar.form.geometry())
+    under = bar.form.y() >= bar.add.mapTo(bar.form_host, bar.add.rect().bottomLeft()).y()
+    check(inside and under, f"{size}: the form is under its button, inside the window: {bar.form.geometry().getRect()}")
+    bar.close_new()
+
 # ---------- the pad details live in the Diagnostics ----------
 win.show_diag(False)
 win.diag_btn.setChecked(False)
@@ -140,4 +187,14 @@ win._tile_clicked(0)
 pump()
 check(not win.diag_btn.isChecked() and win.main_stack.currentIndex() == 0, "another click closes them")
 check(win.right_stack.count() == 2, "the side panel has only the editor and the Test view")
+
+# ---------- a countdown in the notice ----------
+win.toast.can_animate = lambda: True
+win.toast.show_note("note", "20 s", [], 6)
+win.toast.anim.stop()
+win.toast.fx.setOpacity(1.0)
+win.toast.show_note("note", "19 s", [], 6)
+check(win.toast.text.text() == "19 s" and win.toast.fx.opacity() == 1.0 and win.toast.anim.state().name == "Stopped",
+      "a new text of the notice on screen replaces the old one without blinking")
+win.toast.hide_note()
 print("PROFILE UX GUI OK")

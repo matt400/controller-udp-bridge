@@ -70,7 +70,7 @@ DEFAULTS: dict[str, Any] = {
     "speaker_opus_bytes": 80,      # Opus bytes per 10 ms frame (80 = 64 kbit/s); more = better sound, more Bluetooth traffic
     "speaker_opus_mode": "hybrid", # hybrid (clean on the pad) | celt (the old mode: a level dip at every frame edge, a robotic voice)
     "speaker_opus_complexity": -1, # Opus encoder effort 0-10, lower = less CPU on the phone; -1 = automatic (1 for hybrid, 5 for celt)
-    "haptics_motors": "haptics",   # a game's motor rumble while haptics play: haptics (haptics win, the motors wait) | rumble (rumble wins)
+    "haptics_motors": "haptics",   # a game's motor rumble while haptics / speaker play: haptics (they win, motors wait) | rumble (it wins)
     "idle_off_min": 15,            # switch the pad off (Bluetooth disconnect) after this many minutes of no use; 0 = never
     "rt_priority": 10,             # SCHED_FIFO with this priority (1-99); 0 = normal scheduler; needs doas
     "low_latency": True,           # CPU without deep sleep + the fastest cores (sender_rt); needs doas

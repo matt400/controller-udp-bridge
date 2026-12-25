@@ -26,7 +26,7 @@ again, and after a restart the previous version loads. Delete state.json to try 
   read_pin(path)    parse and validate a pin file
   newest_dll()      the DLL of the newest usable (not marked bad) downloaded version or None (rx_hm.candidates)
   mark_bad()        a version that failed to load: skipped from now on, the previous one takes over after a restart
-  restart_tag()     the version a receiver restart would load instead of the one in use (the window offers the restart)
+  restart_tag()     the HIDMaestro a receiver restart would load instead of the one in use (the window offers the restart)
   check()           make sure the pinned version is on disk (download it when it is not) -> Status
   check_newer()     the latest release on GitHub, for the notice under the window header only (never downloaded)
   thread()          the receiver thread: a check after startup and then hourly (a failed download is retried)
@@ -100,6 +100,7 @@ upstream = ""                                # the latest release tag GitHub rep
 failed_tag = ""                              # the version that failed to load in this process (set by rx_hm), "" = none
 # fn(version) after a new version is downloaded (rx_vpad: HIDMaestro from the next pad connection)
 on_installed: Callable[[str], None] | None = None
+on_failed: Callable[[], None] | None = None  # fn() after a check that ended with an error (status.error)
 
 
 def root() -> str:
@@ -252,19 +253,25 @@ def mark_bad(path: str, why: str) -> str | None:
 
 
 def restart_tag() -> str:
-    """Return the version a receiver restart would load instead of the one in this process, or "" when it would be the same.
+    """Return what a receiver restart would load instead of the HIDMaestro in this process, or "" when it would be the same.
 
-    A newer version downloaded while an older one is loaded, or the rollback after a version failed to load.
+    A newer version downloaded while an older one is loaded, the rollback after a version failed to load, or another own DLL
+    in the settings. -> the version of a downloaded one, the folder of an own DLL.
     """
-    found = usable()
-    if not found:
+    import rx_hm                              # rx_hm imports this module - import here
+    import rx_settings
+    held = rx_hm.held()
+    if not held and not failed_tag:
+        return ""                             # nothing is in the way: the next pad loads it without a restart
+    dll = rx_hm.find_dll(rx_settings.cur.vpad.hm_dll)
+    if dll is None or (held and _folder(dll) == _folder(held)):
         return ""
-    import rx_hm
-    b = rx_hm.loaded()
-    if b is None:
-        return found[0][0] if failed_tag else ""
-    here = in_use()
-    return found[0][0] if here and os.path.normcase(os.path.abspath(found[0][1])) != here else ""
+    return next((t for t, p in installed() if os.path.normcase(os.path.abspath(p)) == _folder(dll)), os.path.dirname(dll))
+
+
+def _folder(dll: str) -> str:
+    """Return the folder of a DLL in a form that can be compared."""
+    return os.path.normcase(os.path.dirname(os.path.abspath(dll)))
 
 
 def in_use() -> str | None:
@@ -276,7 +283,7 @@ def in_use() -> str | None:
     import rx_hm                              # rx_hm imports this module - import here
     b = rx_hm.loaded()
     path = getattr(b, "path", None)
-    return os.path.normcase(os.path.dirname(os.path.abspath(path))) if path else None
+    return _folder(path) if path else None
 
 
 def cleanup(keep: str) -> None:
@@ -519,6 +526,8 @@ def check() -> Status:
     finally:
         _set(busy=False)
         _lock.release()
+    if status.error and on_failed is not None:
+        on_failed()
     return status
 
 
