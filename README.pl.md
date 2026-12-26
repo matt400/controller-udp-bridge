@@ -55,7 +55,7 @@ mysz, parowanie padów i pada master.
 | Żyroskop i akcelerometr | ✅ | ✅ | — | ❌ | DSU dla emulatorów, celowanie, pochylenie jako gałka, kalibracja |
 | Touchpad (kliknięcie, 2 palce) | ✅ | ✅ | — | — | dotyk w grach albo mysz (kursor, scroll, prawy przycisk) |
 | Bateria i ładowanie | ✅ | ✅ | ✅ | ✅ | poziom i ostrzeżenie, jeśli sterownik w Linuksie podaje stan baterii |
-| Lightbar | ✅ | ⚠️ | — | — | kolor własny per pad, z gry lub od baterii; DualShock 4 wymaga sterownika `hid-playstation` |
+| Lightbar | ✅ | ❌ | — | — | kolor własny per pad, z gry lub od baterii |
 | Wibracje (2 silniki) | ✅ | ✅ | ✅ | ✅ | DualSense: przez sterownik i HID; pozostałe: przez sterownik w Linuksie |
 | Adaptacyjne triggery | ✅ | — | — | — | opór, klik, wibracja; z profilu lub z gry |
 | Haptyka HD | ✅ | — | — | ❌ | do włączenia, z dźwięku gry, per pad |

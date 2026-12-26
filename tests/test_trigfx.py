@@ -15,7 +15,7 @@ from rx_shape import normalize_triggers, trigger_values
 
 from chk import ok
 
-# ---------- normalizacja ----------
+# ---------- normalising ----------
 t = normalize_triggers({"l2": {"start": 3, "force": 6}, "r2": {"mode": "click", "pos": 9, "force": 0, "start": 4},
                         "rumble": {"on": True, "gain": 999, "freq": 0}, "x": {"mode": "res"}})
 assert t == {"l2": {"mode": "res", "start": 3, "force": 6}, "r2": {"mode": "click", "pos": 7, "force": 1},

@@ -7,7 +7,7 @@ sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
 import sender_config; sender_config.init(["127.0.0.1"])
 import sender_bt as SB, sender_control as ctl
-from proto import BT_SCAN_START, BTR_OK, BTS_OK
+from proto import BT_SCAN_START, BTR_FAILED, BTR_OK, BTS_OK
 
 from chk import ok
 DONGLE, PAD = "00:1A:7D:DA:71:13", "aa:bb:cc:dd:ee:01"
@@ -88,6 +88,43 @@ async def t_scan():
        "one controller - unchanged")
 
 asyncio.run(t_scan())
+
+
+# ---------- the "select" goes out as soon as the controller is printed, however many devices follow it ----------
+async def t_feed():
+    sent = []
+    class Stdin:
+        write = staticmethod(sent.append)
+        async def drain(self):
+            pass
+    class Proc:
+        stdin, stdout = Stdin(), asyncio.StreamReader()
+    listing = f"[NEW] Controller {DONGLE} dongle [default]\n" + "".join(
+        f"[NEW] Device 11:22:33:44:55:{n:02X} DualSense Wireless Controller\n" for n in range(8))
+    Proc.stdout.feed_data(listing.encode())
+    task = asyncio.create_task(SB.scan_feed(Proc, DONGLE, 30.0))
+    await settle(0.2)
+    assert sent == [f"select {DONGLE}\nscan on\n".encode()], f"8 known devices after the controller held the scan back: {sent}"
+    Proc.stdout.feed_eof()
+    await task
+    ok("scan: the controller is noticed also in one read with the list of known devices")
+
+asyncio.run(t_feed())
+
+
+# ---------- the Bluetooth service stopped: the adapter known from before does not make a scan "OK" ----------
+async def t_no_service():
+    bus = Bus(objects())
+    b = SB.Bluetooth(run=bus, emit=lambda *a: None)
+    await b.refresh()
+    async def gone(argv, timeout):
+        return 1, "", "Call failed: The name org.bluez was not provided by any .service files"
+    b.run = gone
+    await b.start_scan(5)
+    assert b.adapter and b.last[:2] == (BT_SCAN_START, BTR_FAILED) and not b.scanning(), (b.last, b.scanning())
+    ok("scan with bluetoothd stopped: a failure for the window")
+
+asyncio.run(t_no_service())
 
 
 # ---------- powering the pad off over D-Bus on the controller it is connected to ----------

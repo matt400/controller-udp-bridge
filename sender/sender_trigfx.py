@@ -1,6 +1,6 @@
 """Sender: the adaptive-trigger state of one pad - what the PC asked for and what the pad has - without I/O or timers.
 
-The receiver sends trigger settings (trig3 / trig2 packets): per trigger a profile effect, the effect a game set on the virtual
+The receiver sends trigger settings (trig3 packets): per trigger a profile effect, the effect a game set on the virtual
 DualSense (raw 11 B) and the "game rumble on the triggers" settings. ``TriggerFx`` turns them into the two 11-byte effects of the
 output report. ``sender_rumble.Rumble`` owns it: it builds the reports, arms the timers and decides when to write.
 
@@ -21,6 +21,7 @@ Effects: TypeAlias = tuple[bytes, bytes]               # the 11-byte effects of 
 GameFx: TypeAlias = tuple[bytes | None, bytes | None]   # the effects a game set on (L2, R2): raw 11 B, or None = not set
 
 NO_GAME_FX: Final[GameFx] = (None, None)
+UNKNOWN: Final[Effects] = (b"?", b"?")                  # ``sent`` after a failed write: equal to no real effect, and counts as hard
 HOLD_SLACK_S: Final = 0.005                             # timers can fire a little early: do not wait for another whole hold
 
 
@@ -28,9 +29,9 @@ class TriggerFx:
     """The trigger effects of one pad.
 
     Attributes:
-        fx: The 12 profile values from the PC (trig2 layout), or None before the PC sent any (the triggers are not touched).
+        fx: The 12 profile values from the PC (the start of trig3), or None before the PC sent any (the triggers are not touched).
         game_fx: The effects a game set on (L2, R2).
-        sent: The effects last written to the pad, or None = never touched (the pad has its default triggers).
+        sent: The effects last written to the pad, None = never touched (the pad has its default triggers), or UNKNOWN.
     """
 
     __slots__ = ("_base", "_rv", "_rv_off", "fx", "game_fx", "sent")
@@ -45,7 +46,7 @@ class TriggerFx:
         self._rv_off: list[float | None] = [None, None]   # since when that trigger's motor has been still
 
     def update(self, vals: Sequence[Any]) -> bool:
-        """Take trigger values from the PC: trig3 (profile + game effects) or trig2 (12 profile values).
+        """Take trigger values from the PC: a trig3 packet (profile + game effects) or the 12 profile values alone (TRIG2_OFF).
 
         Returns:
             True when the profile or the game effects changed.
@@ -79,9 +80,14 @@ class TriggerFx:
         """The pad's "reduce motor power" byte set on the PC, or None before the PC sent trigger settings."""
         return None if self.fx is None else self.fx[POWER_FX_AT]
 
+    def lost(self) -> None:
+        """A queued report failed: it may have carried the effects, so what the pad has is unknown until the next write."""
+        if self.sent is not None:
+            self.sent = UNKNOWN
+
     @property
     def hard(self) -> bool:
-        """Whether the pad was left with an effect on some trigger (it keeps one until told otherwise)."""
+        """Whether the pad was, or may have been, left with an effect on some trigger (it keeps one until told otherwise)."""
         return self.sent is not None and any(e[0] != TRIG_OFF for e in self.sent)
 
     def want(self, small: int, large: int, now: float) -> tuple[Effects | None, bool]:

@@ -21,6 +21,7 @@ from rx_qt_style import FG, OK
 HEIGHT: Final = 92
 ICON: Final = 22            # a button icon [logical px]
 BATT_UNKNOWN: Final = 255
+PILL_GAP: Final = 8
 SHORT: Final = 2             # letters of a button name drawn at the full size
 
 
@@ -44,6 +45,18 @@ def pad_text(i: int) -> str:
     return ev.pad_name(i) if percent == BATT_UNKNOWN else f"{ev.pad_name(i)} · {percent}%"
 
 
+def fitting(widths: list[float], room: float, more: float) -> int:
+    """How many pills (``widths``, gaps included) fit in ``room``; when not all do, ``more`` stays free for the "+n" after them."""
+    if sum(widths) <= room:
+        return len(widths)
+    n, used = 0, more
+    for w in widths:
+        if used + w > room:
+            break
+        n, used = n + 1, used + w
+    return n
+
+
 def paint(p: QPainter, area: QRectF, pads: list[int], base: QFont) -> None:
     """Draw the footer into `area`: a divider, the button row, then the pads on the left and the long-press tip on the right."""
     line = QLinearGradient(area.left(), 0, area.right(), 0)
@@ -58,19 +71,25 @@ def paint(p: QPainter, area: QRectF, pads: list[int], base: QFont) -> None:
     layout = rx_pairing.layout(pads[0]) if pads else pairing.DUALSENSE
     _buttons(p, QRectF(area.left(), area.top() + 17, area.width(), 30), actions(layout), metrics)
     row = QRectF(area.left(), area.top() + 56, area.width(), 28)
+    tip = _("{keys} wpisz z gałki · przytrzymaj: ą ę ś…").format(keys=triggers(layout))
+    widths = [38 + metrics.horizontalAdvance(pad_text(i)) + 12 for i in pads]
+    more = metrics.horizontalAdvance(f"+{len(pads)}")
+    fit = fitting([w + PILL_GAP for w in widths], row.width() - metrics.horizontalAdvance(tip) - PILL_GAP, more)
     x = row.left()
-    for i in pads:
+    for i, width in zip(pads[:fit], widths, strict=False):
         text = pad_text(i)
-        pill = QRectF(x, row.top(), 38 + metrics.horizontalAdvance(text) + 12, row.height())
+        pill = QRectF(x, row.top(), width, row.height())
         p.setPen(QPen(QColor(62, 207, 142, 150), 1))
         p.setBrush(QColor(62, 207, 142, 34))
         p.drawRoundedRect(pill, 14, 14)
         p.drawPixmap(QRectF(pill.left() + 10, pill.top() + 3, ICON, ICON), pixmap("gamepad", ICON * 2), QRectF(0, 0, ICON * 2, ICON * 2))
         p.setPen(QColor(OK))
         p.drawText(pill.adjusted(38, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter, text)
-        x = pill.right() + 8
+        x = pill.right() + PILL_GAP
+    if fit < len(pads):
+        p.setPen(QColor(OK))
+        p.drawText(QRectF(x, row.top(), more, row.height()), Qt.AlignmentFlag.AlignVCenter, f"+{len(pads) - fit}")
     p.setPen(QColor(FG))
-    tip = _("{keys} wpisz z gałki · przytrzymaj: ą ę ś…").format(keys=triggers(layout))
     p.drawText(row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, tip)
 
 

@@ -1,6 +1,6 @@
 """Receiver: the accessibility wizard of the Test view - measure drift at rest and how far a stick can be pushed.
 
-ReachRun, stepped by the window clock like rx_drift.DriftRun: for REACH_S seconds every state sample from rx_net is collected
+ReachRun, stepped by the window clock like rx_drift.DriftRun: for REACH_S seconds every state sample from rx_padin is collected
 (S.probe) while the player circles the stick as far as is comfortable; rx_access.analyze_reach turns the samples into the
 proposed range. No raw-stick mode is needed - only the rim of the travel matters, the sender's own deadzone does not touch it.
 

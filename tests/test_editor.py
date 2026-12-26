@@ -29,6 +29,14 @@ assert [t for t, _ in ed.changes()] == ["Gyro: mouse, always, sensitivity 1×"]
 ed.reset_all(); assert ed.changes() == []
 ok("editor: button / stick / trigger / gyro changes, defaults disappear, change list and undo")
 
+# ---------- the pad card counts what the editor lists ----------
+for edit in (lambda: ed.set_stick_target("left", "right"), lambda: ed.set_stick_target("right", "left"),
+             lambda: ed.set_stick("left", inv_x=True), lambda: ed.set_gyro(sens=2.0), lambda: ed.set_gyro(mode="mouse")):
+    edit(); ed.apply(False)
+    assert S.profile_changes(0) == len(ed.changes()) == sum(ed.change_counts().values()), (S.profile_changes(0), ed.changes())
+ed.reset_all(); ed.apply(False); assert S.profile_changes(0) == 0
+ok("the number of changes on the pad card = the editor's list (sticks per physical stick, a gyro that is off = none)")
+
 # ---------- status, live apply, save, revert ----------
 ed.set_button("cross", "circle")
 assert ed.modified() and ed.status()[0] == "warn" and "not saved" in ed.status()[1]
@@ -60,6 +68,7 @@ assert ed.status()[0] == "warn" and "not saved" in ed.status()[1]
 assert S.active[0] == key, "the chosen profile acts on the pad at once"
 ed.set_gyro(mode="stick"); ed.apply(True); assert store.in_file(key) and ed.status()[0] == "ok"
 ed.select(base); ed.new_game("eldenring")
+assert "already exists" in ed.new_game("eldenring")[1], "and the message does not claim it was created"
 assert ed.key == key and ed.gyro()["mode"] == "stick", "a game that has a profile: it is opened, not overwritten"
 okk, _ = ed.new_game("doom.exe", copy_current=False); assert okk and ed.prof["buttons"] == {}
 assert ed.status() == ("warn", "● Game profile not saved yet"), "an empty game profile has to be saved too"
@@ -72,7 +81,13 @@ assert S.active[0] == key and ed.info().startswith("Used when no game profile ma
 ed.select(key); assert ed.info().startswith("In use right now.")
 S.set_game(None); assert S.active[0] == base, "a window change clears the manual profile choice"
 assert ed.info().startswith("Used automatically while eldenring.exe is the active window"), ed.info()
+C.GAME_PROFILES = False
+assert ed.info().startswith("Used only when chosen by hand"), ed.info()
+C.GAME_PROFILES = True
 P.use(0, key)
+path_, store.path = store.path, os.path.join(store.path, "x", "remap.json")
+assert P.delete(0, key)[0] is False and store.has(key) and S.active[0] == key, "a failed delete keeps the profile and the manual choice"
+store.path = path_
 assert ed.delete_current() == (True, "Profile deleted") and not store.has(key) and ed.key == base
 assert S.override[0] != key and S.active[0] == base, "the deleted profile is not kept as the manual choice"
 assert ed.delete_current()[0] is False, "the pad profile is not removed"

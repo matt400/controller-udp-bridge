@@ -1,6 +1,6 @@
 """Sender: the read loop of the pad's main evdev device - buttons, sticks, triggers, D-pad -> state packets.
 
-The state of the loop lives in ``_PadStream``; ``stream_pad`` is only ``pump(device, handler.handle)``.
+The state of the loop lives in ``_PadStream``; ``stream_pad`` is only ``pump(device, handler.handle, handler.start)``.
 """
 from __future__ import annotations
 
@@ -52,6 +52,16 @@ class _PadStream:
         self.burst = False          # a button changed: send with repeats
         self.dropping = False       # skipping the events up to the next SYN_REPORT
         self.meter = c.meters.setdefault("pad", RateMeter()) if C.STATS else None
+
+    def start(self) -> None:
+        """Read the whole state from the device and send it.
+
+        Called once the read loop runs, and after a SYN_DROPPED gap. At the start: what changed while the pad was being set up (the
+        rumble backend takes a while to open) is no longer in the event queue, and a combination already held down (Wake-on-LAN,
+        pairing) brings no event at all.
+        """
+        self.c.resync()
+        _send_state_burst(self.c, self.loop)
 
     def handle(self, sec: int, usec: int, etype: int, code: int, value: int) -> None:
         """Process one evdev event of the pad (the raw fields, see ``pump``)."""
@@ -138,8 +148,7 @@ class _PadStream:
     def _recover_from_drop(self) -> None:
         """The incomplete report is over: read the whole state from the device and send it."""
         self.dropping = self.dirty = self.burst = False
-        self.c.resync()
-        _send_state_burst(self.c, self.loop)
+        self.start()
 
     def _on_report(self, event_us: int) -> None:
         """A complete report with changes: send the state (with repeats after a button change).
@@ -161,4 +170,4 @@ class _PadStream:
 async def stream_pad(c: Ctrl) -> None:
     """Read the pad's buttons, sticks, triggers and D-pad and turn them into state packets (see ``_PadStream``)."""
     stream = _PadStream(c)
-    await pump(c.pad_dev, stream.handle)
+    await pump(c.pad_dev, stream.handle, stream.start)

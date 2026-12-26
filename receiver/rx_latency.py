@@ -33,7 +33,7 @@ from typing import Final, TypeAlias
 
 from proto import LAT_NONE, nearest_rank
 
-Lat: TypeAlias = tuple[int, int, int, int]               # (receive ns, phone µs, bt µs, net µs) from rx_net
+Lat: TypeAlias = tuple[int, int, int, int]               # (receive ns, phone µs, bt µs, net µs) from rx_padin
 Row: TypeAlias = tuple[int | None, int, int, int]       # (bt | None, phone, net, pc) µs
 
 WINDOW_S: Final = 5.0
@@ -67,7 +67,7 @@ class Summary:
 
 
 def _row(lat: Lat, done_ns: int) -> Row | None:
-    """Turn lat = (receive ns, phone µs, bt µs, net µs) from rx_net into (bt | None, phone, net, pc), or None.
+    """Turn lat = (receive ns, phone µs, bt µs, net µs) from rx_padin into (bt | None, phone, net, pc), or None.
 
     The PC segment is the time from the packet receive to `done_ns`. A sample whose PC time is negative or above
     MAX_PC_US is dropped. bt is None when the sender sent no pad timestamp (LAT_NONE).

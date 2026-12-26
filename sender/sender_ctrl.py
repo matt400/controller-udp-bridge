@@ -146,7 +146,7 @@ class Ctrl:
         # while it was still held follow its release
         self.mute_down, self.mute_queued = False, 0
         self.leds: tuple[int | None, int | None] = (None, None)   # the game's (mute LED, player LEDs) from the PC; None = not set
-        self.triggers: tuple[Any, ...] = TRIG2_OFF     # trigger effects from the PC (trig2 values: L2, R2, rumble from the game)
+        self.triggers: tuple[Any, ...] = TRIG2_OFF     # trigger effects from the PC (trig3 values, or TRIG2_OFF before any)
         self.fb: tuple[int, int, int, int, int, int] | None = None   # the last feedback from the PC (small, large, r, g, b, FB_* flags)
         self.wol_timer: asyncio.TimerHandle | None = None       # countdown of holding the Wake-on-LAN combination (sender_wol)
         self._pulse_timer: asyncio.TimerHandle | None = None
@@ -696,9 +696,16 @@ class Ctrl:
                 self.request_send()
 
     def refresh_deadzone(self) -> None:
-        """Take a changed stick_deadzone (the receiver window); not while the drift measurement runs, it holds the deadzone at 0."""
+        """Take a changed stick_deadzone (the receiver window); not while the drift measurement runs, it holds the deadzone at 0.
+
+        The state is read again: a resting stick sends no event, so it would keep the value of the old deadzone. A pad still being
+        set up only takes the value: its state must not reach the PC before its identifier, and its read loop reads everything.
+        """
         if self._raw_timer is None:
             self.stick_dz = C.STICK_DZ
+            if not self.starting:
+                self.resync()
+                self.request_send()
 
     def cancel_timers(self) -> None:
         """Cancel every pending timer of this pad (state / touch flush, Wake-on-LAN hold, flash, raw-stick window)."""

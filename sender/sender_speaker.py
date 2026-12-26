@@ -1,6 +1,7 @@
 """Sender: the game's sound on the pad's speaker (spk packets -> jitter buffer -> Opus -> HID report 0x36).
 
-The receiver sends 10 ms frames of 48 kHz mono sound (see the spk packet in proto, ~100 per second). This module plays them to the pad:
+The receiver sends 10 ms frames of 48 kHz mono sound (see the spk packet in proto), one per report of the pad:
+93.75 per second. This module plays them to the pad:
 
     spk packet -> SpeakerStream.feed -> PcmRing (jitter buffer) -> Report3x.finish -> OpusEncoder -> Rumble.write_haptics
 
@@ -10,8 +11,8 @@ The receiver sends 10 ms frames of 48 kHz mono sound (see the spk packet in prot
   into the report. The haptics stream is unchanged apart from using this report.
 * Timing. The pad takes exactly one Opus frame per report and reports every 10.667 ms (93.75 per second); any other period dropped
   out in P3a. The receiver resamples the sound to that clock (93.75 frames per second, see rx_speaker), so the ring stays shallow. The PC's
-  clock still drifts against the pad's, so the ring is watched: deeper than ``high`` -> one 10 ms frame is removed (at a 100 per
-  second source that would be about one in 16, 6 times a second). It is not cut out: the frame that would play fades out into the one
+  clock still drifts against the pad's, so the ring is watched: deeper than ``high`` -> one 10 ms frame is removed (rare: only
+  the difference of the two clocks adds up). It is not cut out: the frame that would play fades out into the one
   after it (``crossfade``), so the waveform stays continuous at both ends of the report. A hard cut was inaudible on a sine tone
   but crackled on speech and music. An empty ring plays a silent frame (never a skipped report) and is refilled to the target
   depth before real audio continues.
@@ -42,7 +43,7 @@ from typing import Final
 
 from proto import HAPT_CHUNK, HAPT_FRAMES, HAPT_RATE, SPK_BYTES, SPK_END, SPK_FRAME, SPK_START, UINT32_MASK
 from sender_haptics import (BUFFER_AT, BUFFER_BYTES, COUNTER_AT, CRC_AT, DATA_AT, HEADER, PAD_BUFFER_DEFAULT, REPORT_LEN, SEQ_AT,
-                            LATE_S, RESYNC_S, RETRY_S, SEED_CRC, LogCounters, Playout, on_clock)
+                            HANDOVER_S, LATE_S, RESYNC_S, RETRY_S, SEED_CRC, WHY_TIMEOUT, LogCounters, Playout, on_clock)
 from sender_opus import COMPLEXITY_AUTO, DEFAULT_MODE, OpusEncoder
 from sender_report import BT_SEQ_MASK, BT_SEQ_SHIFT, BYTE_MASK, CRC_LEN
 from sender_rumble import Rumble
@@ -62,7 +63,7 @@ CRC36_AT: Final = REPORT36_LEN - CRC_LEN
 PERIOD_S: Final = HAPT_FRAMES / HAPT_RATE   # the pad's report clock: 10.667 ms
 FRAME_S: Final = 0.010                      # one speaker frame
 RING_FRAMES: Final = 64                     # capacity: 640 ms
-HIGH_OVER: Final = 2                        # deeper than target + this: one frame is dropped (the PC's 100/s against the pad's 93.75/s)
+HIGH_OVER: Final = 2                        # deeper than target + this: one frame is removed (the PC's clock is faster than the pad's)
 LIMIT_OVER: Final = 5                       # deeper than target + this: a burst after a stall, the oldest audio is dropped at once
 MAX_GAP_FRAMES: Final = 8                   # a gap up to this long (80 ms) is a loss and is filled with silence; a larger one restarts
 TIMEOUT_S: Final = 0.2                      # no packet for this long ends the stream
@@ -84,7 +85,7 @@ def crossfade(a: memoryview, b: memoryview) -> None:
     This is how the sender removes one 10 ms frame of drift: ``a`` plays, but its end already is the end of ``b``, so the next frame
     (the one after ``b``) continues the waveform without a jump. The first sample stays ``a``'s (it follows the previous report) and
     the last one is ``b``'s (the next report follows it). The blend is a convex combination, so it cannot overflow int16.
-    It allocates a few short lists, about 6 times a second (the drift correction), nothing in the normal path.
+    It allocates a few short lists, only when a frame is removed (rare), nothing in the normal path.
 
     Args:
         a: SPK_BYTES of s16 little endian samples, overwritten.
@@ -218,8 +219,8 @@ class Counters(LogCounters):
 
     Attributes:
         frames: Frames received.
-        played: Reports written with audio.
-        silent: Reports written with silence (underruns, refills, the tail).
+        played: Reports built with audio (one that could not be written also counts in ``unwritten``).
+        silent: Reports built with silence (underruns, refills, the tail).
         underruns: Times the ring ran dry in the middle of a stream.
         dropped: Frames removed (drift: crossfaded away; bursts: dropped).
         late: Ticks later than LATE_S.
@@ -293,6 +294,8 @@ class SpeakerStream(Playout):
         self._rx = 0.0                                          # when the last packet arrived
         self._due = 0.0                                         # when the next tick is due (absolute)
         self._prime_ticks = 0
+        self._prime_max = self._prime_limit(self.target)        # one frame per tick
+        self._play_at: float | None = None                      # when the playout delay ends; None once a report took a frame
         self._tail = 0                                          # silent reports still to send after the last frame
         self._following = False                                 # the haptics tick writes the reports, the timer only follows it
         self._follow_since = 0.0                                # when the following began
@@ -319,8 +322,10 @@ class SpeakerStream(Playout):
         if flags & SPK_START and st.frames > 1 and not self.ending:
             self._restart(frame)                                # the PC began a new stream without ending the old one
         else:
-            if flags & SPK_START and st.frames > 1:             # the old stream was ended (a pause in the sound) and sound is back:
-                self._resume()                                  # the numbering goes on, so keep what is buffered
+            # the old stream was ended (a pause in the sound) or timed out (a pause in the network) and sound is back: the
+            # numbering goes on, so keep what is buffered
+            if st.frames > 1 and self.ending and (flags & SPK_START or self._why == WHY_TIMEOUT):
+                self._resume()
             delta = self._gap(frame)
             if delta is None:
                 return
@@ -337,7 +342,8 @@ class SpeakerStream(Playout):
     def _resume(self) -> None:
         """Sound came back while the end of the old stream was still playing out: cancel the ending, keep the ring.
 
-        The receiver ends a stream after 150 ms of digital silence (a pause in a video) and starts a new one with the next frame number.
+        The receiver ends a stream after 150 ms of digital silence (a pause in a video) and starts a new one with the next frame number;
+        a stall of the network longer than TIMEOUT_S ends it here, and the receiver just goes on sending.
         Clearing the ring there would throw away the buffered words and then wait for the buffer to fill again - a gap and a click.
         If the ring ran dry meanwhile it is primed again, as after any other pause.
         """
@@ -353,9 +359,7 @@ class SpeakerStream(Playout):
             self._retry = now + RETRY_S
             print(f"Controller {self.idx}: speaker frame ignored - this pad cannot play audio (USB or no HID report)")
             return False
-        # a haptics stream that already writes takes our first frame with its next report, not after the playout delay below: prime the
-        # buffer then, as after an underrun (without it the first frame or two played and the empty buffer ran into an underrun)
-        self.active, self.ending, self.priming, self._prime_ticks, self._tail = True, False, self.drives(), 0, TAIL_TICKS
+        self.active, self.ending, self.priming, self._prime_ticks, self._tail = True, False, False, 0, TAIL_TICKS
         self._following = False
         self.ring.clear()
         self.stats = Counters()
@@ -364,6 +368,7 @@ class SpeakerStream(Playout):
         self.report.attach(self.fill, self.encoder.size, PAD_BUFFER)
         # the playout delay (the first tick finds `target` frames), on the haptics clock if a haptics stream already runs
         self._due = on_clock(now + self.target * FRAME_S, self.clock() if self.clock is not None else None, PERIOD_S)
+        self._play_at = self._due
         self._ticker = TickTimer(self._tick)
         self._arm()
         enc = self.encoder
@@ -382,7 +387,7 @@ class SpeakerStream(Playout):
             return
         now = time.monotonic()
         if not self.ending and now - self._rx > TIMEOUT_S:
-            self.ending, self._why = True, "timeout"
+            self.ending, self._why = True, WHY_TIMEOUT
         if self.ending and self.ring.depth == 0:
             if self._tail <= 0:
                 self._finish(self._why)
@@ -443,6 +448,10 @@ class SpeakerStream(Playout):
         """Called for every audio report while the stream runs: encode the next frame (or silence) into the report."""
         ring, st = self.ring, self.stats
         depth = ring.depth
+        if self._play_at is not None:
+            # the first report of the stream. The haptics tick may ask for it before the playout delay is over (it already runs, or
+            # starts meanwhile with a shorter buffer): prime then, or the buffer would never fill and run at a frame or two
+            self.priming, self._play_at = time.monotonic() < self._play_at - HANDOVER_S, None
         priming = self._still_priming(depth)
         pcm = self.encoder.pcm
         if priming or depth == 0:

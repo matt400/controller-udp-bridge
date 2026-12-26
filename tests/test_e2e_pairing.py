@@ -147,6 +147,24 @@ async def main():
     assert RP.status().code == P.PAIR_FIXED_KEY and before == C.KEY
     TC.KEY_FIXED = False
     print("OK   a sender with a configured key refuses, nothing changes")
+
+    # 5. the receiver's own sequence pressed wrong: the sender has already saved the new key, so the keys differ - pair again
+    SP._reveals.clear()                            # the attempts above must not use up the budget of this step
+    assert RP.start()
+    await arm(c)
+    for bit in RP.status().sequence:
+        await press(c, bit)
+    await wait(lambda: RP.status().phase == RP.CONFIRM, "the receiver's challenge shown")
+    await asyncio.sleep(RP.CONFIRM_GRACE_S + 0.05)
+    await tap(c, next(b for b in P.SAS_BITS if b != RP.status().sequence[0]))
+    assert RP.status().code == RP.CHALLENGE_WRONG and before == C.KEY and before != TC.KEY
+    await wait(lambda: not S.sender_online(), "the sender's packets do not count any more", S.SENDER_TIMEOUT + 2)
+    assert RP.notice() == RP.MISMATCH and RP.refusal() is None, (RP.notice(), RP.refusal())
+    await pair(c)
+    await wait(lambda: RP.status().phase == RP.DONE, "paired after the keys differed")
+    assert TC.KEY == C.KEY != before
+    await wait(S.sender_online, "the sender is online again")
+    print("OK   different keys on both sides: pairing from the window works and fixes them")
     pinger.cancel(); hb.cancel()
 
 asyncio.run(main())

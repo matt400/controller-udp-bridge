@@ -12,7 +12,7 @@ import sender_btadapter as A
 import sender_bt as SB
 import sender_state as state
 from proto import (BT_ADAPTER, BT_ADAPTER_USE, BTA_AUTO, BTA_MANUAL, BTA_PICK, BTC_ACTIVE, BTC_BLOCKED, BTC_FIXED,
-                   BTC_PICKED, BTC_USB, BTF_HAS_BUILTIN, BTF_HAS_USB, BTF_MODE_SHIFT, BTF_ON_USB, BTR_NOT_FOUND, BTR_OK,
+                   BTC_PICKED, BTC_USB, BTF_HAS_BUILTIN, BTF_HAS_USB, BTF_MODE_SHIFT, BTF_ON_USB, BTR_DENIED, BTR_NOT_FOUND, BTR_OK,
                    T_BTCTRL, T_BTSTATE, cstr)
 from chk import ok
 TMP = Path(tempfile.mkdtemp())
@@ -62,7 +62,7 @@ class Sys:
 sniffed = []
 sniff = lambda name: sniffed.append(name) or True
 
-# ---------- nazwy i rodzaje ----------
+# ---------- names and kinds ----------
 fs = Sys(); fs.add("hci0", "uart"); fs.add("hci1", "usb", **DONGLE)
 ctrls = A.scan(fs.cls)
 assert [(c.name, c.rank, c.label) for c in ctrls] == [("hci0", A.BUILTIN, "Qualcomm WCN3990"),
@@ -73,6 +73,10 @@ fs2.add("hci2", "usb", product="Bluetooth Radio", maker="Realtek", serial="00E04
 c = A.scan(fs2.cls)
 assert [x.label for x in c] == ["USB 0a12:0001", "Bluetooth", "Realtek Bluetooth Radio"], [x.label for x in c]
 assert c[2].key == "usb:0bda:8771:00E04C239987", "the serial number tells two identical dongles apart"
+fs3 = Sys(); fs3.add("hci0", "usb", **DONGLE); fs3.add("hci1", "usb", **DONGLE); fs3.add("hci2", "uart")
+twins = A.scan(fs3.cls)
+assert [x.key for x in twins] == ["usb:2357:0604@1-1", "usb:2357:0604@1-2", "builtin:qcom,wcn3990-bt"], [x.key for x in twins]
+assert A.choose(twins, BTA_PICK, twins[1].key).name == "hci1", "the second of two identical dongles can be chosen"
 ok("names: device tree (Qualcomm WCN3990), USB descriptor (manufacturer + product), no name - vid:pid / generic")
 
 # ---------- choice ----------
@@ -179,6 +183,23 @@ async def main():
         await b.busy
         assert b.last[1] == BTR_NOT_FOUND and b.pick.name == "hci0", "non-existent hci7"
         ok("Use: a specific controller, remembered by device id; unknown number = NOT_FOUND")
+
+        real_set = A.set_blocked                                 # a switch the sender has no permission for
+        def denied(*_a):
+            raise PermissionError(13, "Permission denied")
+        A.set_blocked = denied
+        b.dups.clear()
+        b.on_command(BT_ADAPTER_USE, 1, bytes(6))
+        await b.busy
+        A.set_blocked = real_set
+        assert b.last[1] == BTR_DENIED and b.pick.name == "hci0", (b.last, b.pick)
+        b.send(full=True)
+        assert ctrl_rows()[0][0] & BTC_ACTIVE and not ctrl_rows()[1][0] & BTC_ACTIVE, ctrl_rows()
+        b.dups.clear()
+        b.on_command(BT_ADAPTER_USE, 0, bytes(6))
+        await b.busy
+        assert b.last[1] == BTR_OK and not b.adapter_err
+        ok("a switch that failed is reported as failed, and the controller still in use stays the active one")
 
         fs.drop("hci0"); fs.drop("hci1")                         # phone restart: numbers swapped
         fs.add("hci0", "usb", **DONGLE); fs.add("hci1", "uart")

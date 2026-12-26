@@ -68,7 +68,9 @@ US_PER_S: Final = 1_000_000
 LATE_S: Final = 0.004                       # a tick later than this is counted as late
 RESYNC_S: Final = 0.05                      # a tick later than this (a stalled loop): no burst of catch-up reports, restart the timeline
 RETRY_S: Final = 1.0                        # a refused start (USB pad, no HID report) is retried after this
-PRIME_MAX_TICKS: Final = 8                  # after an underrun wait at most this many ticks (85 ms) for the buffer to refill
+PRIME_MAX_TICKS: Final = 8                  # after an underrun wait at most this many ticks (85 ms) for the buffer to refill ...
+PRIME_MARGIN_TICKS: Final = 4               # ... or this many more than the buffer needs, when a long buffer needs more than that
+WHY_TIMEOUT: Final = "timeout"              # why a stream ends: no packet for TIMEOUT_S (taken back when packets return in time)
 U32_HALF: Final = 1 << 31                  # a frame-counter step below this is "ahead", above it "behind" (modulo 2**32)
 HANDOVER_S: Final = 0.0005                  # float slack when the speaker asks whether this stream's first tick is due at its deadline
 _SILENCE: Final = memoryview(bytes(HAPT_CHUNK * 8))
@@ -228,7 +230,7 @@ class Counters(LogCounters):
 
     Attributes:
         chunks: Chunks received.
-        played: Reports written with audio.
+        played: Reports built with audio (one that could not be written also counts in ``unwritten``).
         underruns: Times the buffer ran dry (a silence chunk was played).
         overruns: Times the buffer was too deep and the oldest audio was dropped.
         dropped: Frames dropped (overruns and drift).
@@ -284,10 +286,17 @@ class Playout:
     priming: bool
     ending: bool
     _prime_ticks: int
+    _prime_max: int
+    _why: str
     _expected: int
     _due: float
     _ticker: TickTimer | None
     _timer: TickTimer | None
+
+    @staticmethod
+    def _prime_limit(ticks: int) -> int:
+        """How many ticks priming may take for a buffer that ``ticks`` reports empty: always long enough to fill it."""
+        return max(PRIME_MAX_TICKS, ticks + PRIME_MARGIN_TICKS)
 
     def _restart(self, frame: int) -> None:
         """Start the buffer over at ``frame``: the stream jumped (a restarted receiver, a long gap) or began again."""
@@ -315,9 +324,9 @@ class Playout:
         return delta
 
     def _still_priming(self, depth: int) -> bool:
-        """After a start or an underrun: wait until the buffer reaches the target (PRIME_MAX_TICKS at most, or the stream ends)."""
+        """After a start or an underrun: wait until the buffer reaches the target (_prime_max ticks at most, or the stream ends)."""
         if self.priming:
-            if depth >= self.target or self._prime_ticks >= PRIME_MAX_TICKS or self.ending:
+            if depth >= self.target or self._prime_ticks >= self._prime_max or self.ending:
                 self.priming = False
             else:
                 self._prime_ticks += 1
@@ -380,6 +389,7 @@ class HapticsStream(Playout):
         self._rx = 0.0                                          # when the last chunk arrived
         self._due = 0.0                                         # when the next tick is due (absolute)
         self._prime_ticks = 0
+        self._prime_max = self._prime_limit(math.ceil(self.target / self.frames))
         self._retry = 0.0                                       # a refused start (the pad cannot play haptics) is retried after this
         self._ticker: TickTimer | None = None                   # the tick timer of the running stream (one descriptor, closed at its end)
         self._timer: TickTimer | None = None                    # the same object while a tick is pending, None otherwise
@@ -403,6 +413,8 @@ class HapticsStream(Playout):
         if flags & HAPT_START and st.chunks > 1:
             self._restart(frame)                                # the PC began a new stream without ending the old one
         else:
+            if self.ending and self._why == WHY_TIMEOUT:        # only a pause in the network: the stream goes on
+                self.ending = False
             delta = self._gap(frame)
             if delta is None:
                 return
@@ -473,7 +485,7 @@ class HapticsStream(Playout):
         if lag > RESYNC_S:
             self._due = now
         if not self.ending and now - self._rx > TIMEOUT_S:
-            self.ending, self._why = True, "timeout"
+            self.ending, self._why = True, WHY_TIMEOUT
         if self.ending and self.ring.depth == 0:
             self._finish(self._why)
             return

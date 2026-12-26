@@ -46,15 +46,12 @@ QWidget {{ background: transparent; }}
 #root {{ background: {BG}; }}
 QToolTip {{ background: {CARD_HI}; color: {FG}; border: 1px solid {LINE}; border-radius: 6px; padding: {p(6)} {p(8)}; }}
 
-#header {{ background: {CARD}; border-bottom: 1px solid {BORDER}; }}
 #sidebar {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QLabel#modebadge {{ background: {ACCENT}; color: {T.WHITE}; border-radius: {p(T.PC.r_ctl)}; font-weight: 700; font-size: {p(14)}; }}
 QLabel#modebadge:focus {{ border: 2px solid {T.WHITE}; }}
 QFrame#sysgroup {{ background: {TRACK}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_row)}; }}
 QLabel#railcap {{ color: {FG}; font-size: {p(11)}; font-weight: 500; }}
 #banner {{ background: {T.WARN_BG}; border-bottom: 1px solid #5c4a12; }}
-#title {{ font-size: {p(16)}; font-weight: 700; letter-spacing: 0.3px; }}
-#hint, .dim {{ color: {DIM}; }}
 QLabel[role="dim"] {{ color: {DIM}; font-size: {p(12)}; }}
 QLabel[role="small"] {{ color: {MUTED}; font-size: {p(11)}; }}
 QLabel[role="h2"] {{ color: {DIM}; font-size: {p(11)}; font-weight: 700; letter-spacing: 0.8px; }}
@@ -87,7 +84,6 @@ QLabel#pill[battery="true"] {{ background: transparent; }}     /* BatteryPill pa
 
 QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QFrame#card:hover {{ border-color: {LINE}; }}
-QFrame#card[selected="true"] {{ border: 1px solid {ACCENT}; background: {CARD_HI}; }}
 QFrame#card[low="true"] {{ border: 1px solid {BAD}; }}
 QFrame#card[off="true"] {{ background: transparent; border: 1px dashed {BORDER}; }}
 QFrame#row {{ background: {TRACK}; border-radius: {p(T.PC.r_row)}; }}
@@ -105,7 +101,6 @@ QScrollArea#keys:focus {{ border-color: {ACCENT_HI}; }}
 QFrame#group {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QFrame#tile {{ background: {CARD_HI}; border: 1px solid {BORDER}; border-radius: {p(T.PC.r_card)}; }}
 QScrollArea#diag {{ background: transparent; border: none; }}
-QFrame#hsep {{ background: {BORDER}; min-width: 1px; max-width: 1px; }}
 QFrame#vsep {{ background: {BORDER}; min-height: 1px; max-height: 1px; }}
 
 QPushButton {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(T.PC.r_row)}; padding: {p(6)} {p(14)}; }}
@@ -198,10 +193,14 @@ QTabBar::tab:selected {{ background: {ACCENT}; color: {T.WHITE}; border-color: {
 
 QScrollArea {{ border: none; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: {p(8)}; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: {p(8)}; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {LINE}; border-radius: {p(4)}; min-height: {p(24)}; }}
-QScrollBar::handle:vertical:hover {{ background: {T.LINE_HI}; }}
+QScrollBar::handle:horizontal {{ background: {LINE}; border-radius: {p(4)}; min-width: {p(24)}; }}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{ background: {T.LINE_HI}; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
 QMenu {{ background: {CARD_HI}; border: 1px solid {LINE}; padding: {p(4)}; border-radius: {p(8)}; }}
 QMenu::item {{ padding: {p(6)} {p(18)}; border-radius: {p(6)}; }}
 QMenu::item:selected {{ background: {TRACK}; }}
@@ -233,7 +232,7 @@ def apply_theme(app: QApplication, k: float = 1.0) -> None:
 
 
 def set_prop(widget: QWidget, name: str, value: Any) -> None:
-    """Set a property used in the QSS ([level="ok"], [selected="true"]...) and repolish the style only when it changed."""
+    """Set a property used in the QSS ([level="ok"], [low="true"]...) and repolish the style only when it changed."""
     if widget.property(name) != value:
         widget.setProperty(name, value)
         widget.style().unpolish(widget)

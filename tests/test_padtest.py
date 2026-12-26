@@ -14,7 +14,7 @@ from rx_buttons import normalize_profile
 from chk import ok
 A = "aa:aa:aa:aa:aa:01"
 
-# ---------- propozycja strefy martwej ----------
+# ---------- the suggested deadzone ----------
 assert D.propose(0.0) == D.MIN_DZ and D.propose(0.04) == 0.05 and D.propose(0.048) == 0.06 and D.propose(0.9) == 0.5
 assert D.unit(0) == -1 and D.unit(255) == 1 and D.unit(128) == 0
 r = D.analyze([(128, 128, 128, 128), (133, 128, 128, 124), (131, 126, 128, 125)])

@@ -52,3 +52,21 @@ panel.tick()
 rows = panel.view.log_model.rows
 assert len(rows) == 50 and rows[-1].text == "wpis 69", (len(rows), rows[-1].text)
 ok("log: a burst over the limit keeps only the newest rows")
+
+# a save that fails: the controls go back to the settings in force
+real_save = rx_settings.save
+
+
+def refuse(*_a: object, **_k: object) -> None:
+    """A folder that cannot be written."""
+    raise OSError("read-only")
+
+
+rx_settings.save = refuse
+panel.limit.setValue(300)
+panel.sender_btn.setChecked(not rx_settings.cur.log.sender)
+QTest.qWait(20)
+assert rx_settings.cur.log.max_lines == 50 and panel.limit.value() == 50, (rx_settings.cur.log, panel.limit.value())
+assert panel.sender_btn.isChecked() == rx_settings.cur.log.sender
+rx_settings.save = real_save
+ok("log: refused settings do not stay in the toolbar")

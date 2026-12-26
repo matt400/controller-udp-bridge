@@ -23,7 +23,7 @@ def circle(r: float, n: int = 240, start: float = 0.0, span: float = 2 * math.pi
     return [(128, 128, byte(r * math.cos(start + span * k / n)), byte(r * math.sin(start + span * k / n))) for k in range(n)]
 
 
-# ---------- normalizacja ----------
+# ---------- normalising ----------
 assert A.normalize(None) == {} and A.normalize("x") == {} and A.normalize({"on": False}) == {}
 assert A.normalize({"on": True}) == {"on": True}, "on without sticks = mode on, default settings"
 n = A.normalize({"on": True, "right": {"outer": 0.1, "dz": 9, "curve": "zły", "steady": 0.05, "x": 1}, "left": {}, "junk": 1})

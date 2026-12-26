@@ -23,7 +23,7 @@ from rx_settings import (DEFAULT_PAD, LIGHT_MODES, LOW_PCT, WOL_BUTTONS, WOL_HOL
 from rx_qt_console_util import TabBase, wrap
 
 
-SCOPE_LIGHT = "scope_lightbar"       # receiver_ui.ini key: the entry the tab showed last
+SCOPE_LIGHT = "scope_lightbar"       # receiver_ui.ini key: the entry picked last on the tab
 LUMA_DARK_TEXT = 380      # R + G + B above this (of 765) is a light colour: the button text turns black
 
 
@@ -66,19 +66,19 @@ class LightWolTabs(TabBase):
         return [group("", self.light_scope), pad, low]
 
     def _light_scope_changed(self, key: str) -> None:
-        """The same for the Lightbar tab."""
+        """The user flipped "Default settings" or picked another pad on the Lightbar tab: remember it and show that entry."""
         self._remember_scope(SCOPE_LIGHT, key)
         self._pick_light_pad(key)
 
     def _load_light(self, cfg: LightbarConfig) -> None:
         """Fill the Lightbar tab from a LightbarConfig.
 
-        The pad list (connected pads, remembered ones) and the values of the entry that was shown last.
+        The pad list (connected pads, remembered ones) and the values of the entry that was picked last.
         """
         self.low_pct.setValue(cfg.low_pct)
         self._lights = dict(cfg.pads)
         # reopening the window keeps the entry that was picked last (it would look like its setting was lost otherwise)
-        self.light_scope.set_pads(self._scope_items(self._lights), self._light_key)
+        self.light_scope.set_pads(self._scope_items(self._lights), self._saved_scope(SCOPE_LIGHT, self._light_key))
         self._pick_light_pad(self.light_scope.key())
 
     def _pick_light_pad(self, key: str) -> None:
@@ -115,6 +115,7 @@ class LightWolTabs(TabBase):
         self.light_color.setStyleSheet(f"background: {rx_lightbar.rgb_hex(rgb)}; color: {fg};")
         if store:
             self._light_edited()
+            self.setProperty("cdirty", True)         # the Console layout warns about unsaved changes (rx_qt_cdlg)
 
     def _pick_color(self) -> None:
         """Open the colour dialog and apply the picked colour."""
@@ -142,7 +143,9 @@ class LightWolTabs(TabBase):
         combo = QHBoxLayout()
         combo.setSpacing(8)
         combo.addWidget(icon_label("ps"))
-        combo.addWidget(label("+"))
+        plus = label("+")
+        plus.setProperty("cskip", True)              # the Console layout: the row's caption is the field's, not the "+"
+        combo.addWidget(plus)
         combo.addWidget(self.wol_btn, 1)
         self.wol_mac, self.wol_bcast = QLineEdit(), QLineEdit()
         self.wol_mac.setPlaceholderText("auto")
@@ -172,7 +175,7 @@ class LightWolTabs(TabBase):
         self._wol_seen()
 
     def _wol_seen(self) -> None:
-        """What the sender detected by itself (the build2 packet) - a hint in the empty fields."""
+        """What the sender detected by itself (the build3 packet) - a hint in the empty fields."""
         seen = S.sender_wol
         mac, bcast = seen if seen else ("", "")
         self.wol_mac.setPlaceholderText(_("auto: {v}").format(v=mac) if mac else "auto")

@@ -32,4 +32,31 @@ state(1, mask=PS); state(1, mask=0)
 check(S.states[1].mask & PS, "the next short PS works normally (a pulse for the game)")
 time.sleep(0.15); state(1)
 
+# ---------- a write that fails: the profile does not look saved, a deleted one comes back ----------
+key = "slot0"
+store.save(key, {"buttons": {"cross": "circle"}})
+old, real_write = store.get_saved(key), B.write_json
+
+
+def locked(*_a, **_k):
+    raise PermissionError(13, "locked")
+
+
+B.write_json = locked
+good, _msg = store.save(key, {"buttons": {"cross": "square"}})
+check(not good and store.get_saved(key) == old and store.get(key)["buttons"] == {"cross": "square"},
+      "failed save: the saved profile is still the old one, the new one stays in use")
+good, _msg = store.save("slot1", {"buttons": {"l1": "r1"}})
+check(not good and not store.in_file("slot1"), "failed first save: the profile is not in the file")
+good, _msg = store.delete(key)
+check(not good and store.get_saved(key) == old and store.get(key)["buttons"] == {"cross": "square"}, "failed delete: nothing is gone")
+B.write_json = real_write
+check(store.delete(key)[0] and not store.has(key), "the next delete works")
+
+# ---------- the empty test for the file is not the number of changes ----------
+quiet = {"gyro": {"mode": "off", "sens": 2.0}}
+check(B.profile_size(B.normalize_profile(quiet)) == 0 and store.save(key, quiet)[0] and B.RemapStore(C.REMAP_PATH).in_file(key),
+      "a gyro that is off counts as no change, its settings are saved and loaded all the same")
+store.delete(key)
+
 sys.exit(1 if fails else 0)

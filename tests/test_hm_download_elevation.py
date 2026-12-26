@@ -156,10 +156,12 @@ def schtasks(xml_):
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")
     return run
 
+here, A.HERE = A.HERE, os.path.dirname(script)                  # only a task that starts this receiver is raised
 A._schtasks = schtasks(task_xml)                                  # autostart with --config, normal privileges
 check(A.elevate(r"C:\Py\pythonw.exe", f'"{script}"') and A.HIGHEST in written[-1]
       and A.task_action(written[-1]) == (r"C:\Py\pythonw.exe", task_args),
       "elevating the autostart keeps its command (--config), not the arguments of a manual start")
+A.HERE = here
 A._schtasks = schtasks(task_xml.replace(script, script + "x"))
 check(A.elevate(r"C:\Py\pythonw.exe", f'"{script}"') and f'"{script}"' in written[-1],
       "the task command cannot be read: as before - this process's command")

@@ -30,7 +30,9 @@ def feed2(**kw):
 
 # ---------- button -> game: buttons only, D-pad, triggers past the threshold ----------
 S.ignore_until[0] = 0
+S.pad_fw[0] = 0x0630
 PI.clear_slot(0, forget_id=True)
+assert S.pad_fw[0] == 0, "the firmware version left with the pad"
 S.want[0].set()
 feed2()
 assert S.states[0].blat is None and S.states[0].lat is not None, "the first state after connecting is not a press"

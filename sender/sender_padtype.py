@@ -42,7 +42,7 @@ BTN_TL2, BTN_TR2 = 0x138, 0x139
 L2, R2 = ec.ABS_Z, ec.ABS_RZ
 FEATURES: Final = {
     PK_DUALSENSE: PF_MOTION | PF_TOUCHPAD | PF_LIGHTBAR | PF_ADAPTIVE | PF_RUMBLE,
-    PK_DS4: PF_MOTION | PF_TOUCHPAD | PF_RUMBLE,        # the lightbar only through hid-playstation's RGB LED (sysfs)
+    PK_DS4: PF_MOTION | PF_TOUCHPAD | PF_RUMBLE,        # no lightbar: the kernel has separate colour LEDs for it (find_led)
     PK_XBOX: PF_RUMBLE,
     PK_OTHER: PF_RUMBLE,
 }

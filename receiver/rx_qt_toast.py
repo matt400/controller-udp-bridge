@@ -2,8 +2,7 @@
 
 It lies over the window like the drawers (it does not change the layout), at the bottom centre. It slides up and fades in when
 the window may animate (rx_qt.MainWindow._can_slide: shown, in front, no game), otherwise it simply appears. A notice replaces
-the previous one; it hides itself after its time, on a click of a button, or when ``hide_note`` is called (the offer for a game
-that has since left the front).
+the previous one; it hides itself after its time, on a click of a button, or when ``hide_note`` is called.
 """
 from __future__ import annotations
 
@@ -65,7 +64,11 @@ class Toast(QFrame):
         return False
 
     def show_note(self, tag: str, text: str, actions: list[tuple[str, str, bool]], seconds: float) -> None:
-        """Show a notice: ``actions`` = [(id, button text, primary)], hidden after ``seconds``."""
+        """Show a notice: ``actions`` = [(id, button text, primary)], hidden after ``seconds``.
+
+        A new text of the notice that is already up (a countdown) only replaces the old one: sliding in again would blink every second.
+        """
+        same = self.isVisible() and tag == self.tag and text != self.text.text()
         for _id, b in self.buttons:
             self.row.removeWidget(b)
             b.deleteLater()
@@ -84,6 +87,8 @@ class Toast(QFrame):
         self.show()
         self.raise_()
         self.place()
+        if same:
+            return
         if self.can_animate():
             self.anim.stop()
             self.anim.start()

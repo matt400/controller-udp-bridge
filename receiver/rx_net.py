@@ -55,10 +55,9 @@ HANDLE_ERR_LOG_S: Final = 5.0          # a handler error is reported at most thi
 
 
 class LinkStats:
-    """Packet loss (from gaps in the sequence numbers.
+    """Packet loss and state packets per second per slot; the results go every second to S.link_loss / S.pps (the window).
 
-    The sender numbers all packets with one counter) and state packets per second per slot. Results go every second to
-    S.link_loss / S.pps (the GUI window).
+    The loss comes from gaps in the sequence numbers: the sender numbers all packets with one counter.
 
     A jump in the number is a loss when it fits the silence: at most as many packets as the sender would send in that time (the measured
     rate with a margin). A bigger jump = a sender restart (a new random number). A fixed threshold would not do: at
@@ -134,7 +133,10 @@ class _LinkTimes:
     legacy_warned: float = float("-inf")    # the last "signed v2 packets" warning
     stale_warned: float = float("-inf")     # the last "stale packets (a replayed recording)" warning
     first_ping: float | None = None         # the sender's first ping seen by this process
-    peer: float = float("-inf")             # the last fresh, non-ping packet from S.peer (_adopt_peer)
+    peer: float = float("-inf")             # the last fresh packet from S.peer (_adopt_peer)
+    mismatch: float = float("-inf")         # the last packet from mismatch_addr rejected for another key setting (_note_mismatch)
+    mismatch_addr: tuple[str, int] | None = None
+    mismatch_since: float = 0.0             # since when mismatch_addr is the source of them
     # handler errors (_handle_error) by where they were raised: [the last report, how many were not reported since then]
     handle_errs: dict[tuple[type[Exception], str, int], list[float]] = field(default_factory=dict)
 
@@ -256,6 +258,24 @@ def _adopt_peer(addr: tuple[str, int], now: float) -> None:
         rx_pairing.repin(addr[0])           # a signed, fresh packet from a new address (DHCP): the pin follows it
     if addr != S.peer:
         S.peer, S.peer_since = addr, now
+
+
+def _note_mismatch(addr: tuple[str, int], now: float) -> None:
+    """Remember who sends packets with another key setting: while the keys differ, pairing again can only go there.
+
+    Anyone can send such a packet, so the first address stays while it keeps sending, as S.peer does without a key.
+    """
+    if addr != _times.mismatch_addr:
+        if now - _times.mismatch <= S.SENDER_TIMEOUT:
+            return
+        _times.mismatch_addr, _times.mismatch_since = addr, S.peer_since if addr == S.peer else now
+    _times.mismatch = now
+
+
+def mismatch_source(now: float) -> tuple[tuple[str, int], float] | None:
+    """The sender whose packets are rejected because the keys differ: (its address, since when), None when none arrive."""
+    addr = _times.mismatch_addr
+    return (addr, _times.mismatch_since) if addr is not None and now - _times.mismatch <= S.SENDER_TIMEOUT else None
 
 
 def send_peer(pkt: bytes | None) -> None:
@@ -386,13 +406,13 @@ def send_haptics(i: int, first_frame: int, flags: int, chunk: bytes) -> None:
 
 
 def send_speaker(i: int, frame: int, flags: int, pcm: bytes) -> None:
-    """Send 10 ms of the game's sound for the pad's speaker to the sender (not repeated, like haptics).
+    """Send one frame of the game's sound for the pad's speaker to the sender (not repeated, like haptics).
 
     Args:
         i: The pad's slot.
-        frame: Number of the 10 ms frame (u32, counted by the caller, wraps).
+        frame: Number of the frame (u32, counted by the caller, wraps).
         flags: SPK_START / SPK_END bits.
-        pcm: SPK_BYTES = 480 mono samples, 48 kHz, signed 16-bit little endian.
+        pcm: SPK_BYTES = 480 mono samples, signed 16-bit little endian: 10.667 ms, already resampled to 45 kHz (rx_speaker).
     """
     send_peer(codec.pack(T_SPK, i, frame & UINT32_MASK, flags, pcm))
 
@@ -697,7 +717,7 @@ def _handle_error(e: Exception, now: float) -> None:
     suffix = f" (+{more} more since the last report)" if more else ""
     print(f"handle error: {e!r}{suffix}")
     ev.error(_("Błąd obsługi pakietu: {err}").format(err=repr(e))
-             + (_(" (i {n} kolejnych od ostatniego zgłoszenia)").format(n=more) if more else ""))
+             + (_(" (od ostatniego zgłoszenia jeszcze: {n})").format(n=more) if more else ""))
 
 
 def _checks(now: float, link: LinkStats, watch: SenderWatch) -> None:
@@ -721,6 +741,8 @@ def _dispatch(data: bytes, addr: tuple[str, int], arr: int, now: float, link: Li
     p = codec.parse(data, addr)
     if p is None:
         debug.rejected += 1
+        if codec.mismatch_t >= now:          # this very packet
+            _note_mismatch(addr, now)
         return
     t, i, sq = p
     if _foreign(addr, now):              # no key, the sender alive elsewhere: a spoofing host (before any state or counter)

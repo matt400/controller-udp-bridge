@@ -103,6 +103,12 @@ notes_for(f"(SDK SHA-256 `{real[U.DLL]}`)", f"SHA-256 of `HIDMaestro-v5.0.0.zip`
 check(P.move_pin("v5.0.0", pin_file, verify_zip=True, no_notes=False) == 0, "--verify-zip: the whole zip matches the notes")
 notes_for(f"(SDK SHA-256 `{real[U.DLL]}`)", f"SHA-256 of `HIDMaestro-v5.0.0.zip`: `{'1' * 64}`")
 check(P.move_pin("v5.0.0", pin_file, verify_zip=True, no_notes=False) == 1, "--verify-zip: a zip that differs from the notes is refused")
+def cut_off(_tag):
+    raise ConnectionResetError("reset by peer")
+whole, before, P.zip_sha256 = P.zip_sha256, pin_file.read_text(encoding="utf-8"), cut_off
+check(P.move_pin("v5.0.0", pin_file, verify_zip=True, no_notes=False) == 1 and pin_file.read_text(encoding="utf-8") == before,
+      "--verify-zip: the download breaks off - a message and exit code 1, the pin stays")
+P.zip_sha256 = whole
 check(P.move_pin("latest", pin_file, verify_zip=False, no_notes=True) == 2, "not a version tag: refused before any download")
 download, before = P.download, pin_file.read_text(encoding="utf-8")
 def no_such_release(*_a):

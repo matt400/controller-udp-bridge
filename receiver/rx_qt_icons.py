@@ -18,15 +18,15 @@ from rx_qt_tokens import ui_font
 FG, DIM, BODY, GOLD = QColor(T.FG), QColor(T.DIM), QColor("#2c313e"), QColor("#ffb300")
 FACE = {"triangle": "#4cd08a", "circle": "#ff6b6b", "cross": "#5b9bff", "square": "#e58bd2"}
 BADGES = {"l1": "L1", "r1": "R1", "l2": "L2", "r2": "R2", "l3": "L3", "r3": "R3"}
-EXTRA_TIPS = {"crown": "Pad master", "mouse": "Touchpad jako mysz", "touchpad": "Touchpad jako dotyk DS4",
+EXTRA_TIPS = {"crown": "Pad master", "mouse": "Touchpad jako mysz", "touchpad": "Touchpad jako dotyk w grze",
               "tv": "Tryb konsoli", "power": "Wyłącz", "restart": "Uruchom ponownie", "window": "Ekran",
               "fullscreen": "Pełny ekran", "rumble": "Wibracja", "gear": "Ustawienia", "update": "Aktualizuj",
-              "backup": "Kopie ustawień", "stopwatch": "Opóźnienie", "plus": "Nowy profil gry",
+              "backup": "Kopie ustawień", "stopwatch": "Opóźnienie",
               "press": "Przycisk → gra", "reset": "Wyzeruj", "log": "Dziennik zdarzeń", "copy": "Kopiuj",
               "trash": "Wyczyść", "phone": "Nadajnik", "lightbar": "Lightbar", "wake": "Wake-on-LAN",
               "target": "Dryf gałek", "gyro": "Kalibracja żyroskopu", "shield": "Blokada wyjścia do gry",
-              "pulse": "Ruch pada", "bluetooth": "Bluetooth nadajnika", "keys": "Skróty pada",
-              "collapse": "Zwiń kolumnę padów", "expand": "Rozwiń kolumnę padów", "diag": "Diagnostyka",
+              "bluetooth": "Bluetooth nadajnika", "keys": "Skróty pada",
+              "diag": "Diagnostyka",
               "edit": "Edytuj profil"}
 SIZES = (16, 20, 24, 32, 48)
 GRID_MID = 12                         # the centre of the 24x24 icon grid
@@ -270,12 +270,6 @@ def _stopwatch(p: QPainter) -> None:
     p.drawLine(QPointF(12, 13.5), QPointF(15, 10.5))
 
 
-def _plus(p: QPainter) -> None:
-    p.setPen(_pen(FG, 2.0))
-    p.drawLine(QPointF(12, 5), QPointF(12, 19))
-    p.drawLine(QPointF(5, 12), QPointF(19, 12))
-
-
 def _pencil(p: QPainter) -> None:
     """A pencil: edit the profile."""
     p.setPen(_pen(FG, 1.6))
@@ -409,18 +403,6 @@ def _shield(p: QPainter) -> None:
     p.drawLine(QPointF(9, 11.5), QPointF(15, 11.5))
 
 
-def _pulse(p: QPainter) -> None:
-    """A chart with a wave - live pad motion (gyro and accelerometer)."""
-    p.setPen(_pen(DIM, 1.2))
-    p.drawLine(QPointF(3, 20), QPointF(21, 20))
-    path = QPainterPath(QPointF(3, 13))
-    for x, y in ((7, 13), (9.5, 6), (12.5, 18), (15, 10), (17, 13), (21, 13)):
-        path.lineTo(x, y)
-    p.setPen(_pen("#3ecf8e", 1.8))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawPath(path)
-
-
 def _bluetooth(p: QPainter) -> None:
     """The Bluetooth rune: a vertical line and two "beaks" to the right."""
     path = QPainterPath(QPointF(7, 8))
@@ -472,26 +454,6 @@ def _diag(p: QPainter) -> None:
         p.drawRoundedRect(QRectF(3.5 + k * 4.6, 20.5 - h, 3.2, h), 1.2, 1.2)
 
 
-def _fold(p: QPainter, toward_left: bool) -> None:
-    """A bar (the window's edge) and a chevron: the pad column folds towards it (points left) or unfolds from it (points right)."""
-    p.setPen(_pen(FG, 1.8))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawLine(QPointF(5, 5), QPointF(5, 19))
-    tip_x, arm_x = (10, 16) if toward_left else (16, 10)
-    chevron = QPainterPath(QPointF(arm_x, 6.5))
-    chevron.lineTo(tip_x, 12)
-    chevron.lineTo(arm_x, 17.5)
-    p.drawPath(chevron)
-
-
-def _collapse(p: QPainter) -> None:
-    _fold(p, True)
-
-
-def _expand(p: QPainter) -> None:
-    _fold(p, False)
-
-
 def _draw(p: QPainter, name: str) -> None:
     """Paint the icon `name` on the 24x24 grid by dispatching to its painter."""
     if name in FACE:
@@ -504,10 +466,10 @@ def _draw(p: QPainter, name: str) -> None:
         {"ps": _ps, "share": _share, "options": _options, "crown": _crown, "mouse": _mouse,
          "tv": _tv, "power": _power, "touchpad": _touchpad, "restart": _restart, "window": _window,
          "fullscreen": _fullscreen, "rumble": _rumble, "gear": _gear, "update": _update, "backup": _backup,
-         "stopwatch": _stopwatch, "plus": _plus, "press": _press, "reset": _reset, "log": _log, "copy": _copy,
+         "stopwatch": _stopwatch, "press": _press, "reset": _reset, "log": _log, "copy": _copy,
          "trash": _trash, "phone": _phone, "lightbar": _lightbar, "wake": _wake, "target": _target, "gyro": _gyro,
-         "shield": _shield, "pulse": _pulse, "bluetooth": _bluetooth, "keys": _keys, "usb": _usb,
-         "collapse": _collapse, "expand": _expand, "diag": _diag, "gamepad": _gamepad, "edit": _pencil}[name](p)
+         "shield": _shield, "bluetooth": _bluetooth, "keys": _keys, "usb": _usb,
+         "diag": _diag, "gamepad": _gamepad, "edit": _pencil}[name](p)
 
 
 def pixmap(name: str, size: int = 24, dim: bool = False) -> QPixmap:
@@ -537,5 +499,5 @@ def has_icon(name: str) -> bool:
     """Whether an icon with this name exists."""
     return name in FACE or name in BADGES or name.startswith("dpad_") or name in (
         "ps", "share", "options", "crown", "mouse", "touchpad", "tv", "power", "restart", "window", "fullscreen", "rumble", "gear",
-        "update", "backup", "stopwatch", "plus", "press", "reset", "log", "copy", "trash", "phone", "lightbar", "wake",
-        "target", "gyro", "shield", "pulse", "bluetooth", "keys", "usb", "collapse", "expand", "diag", "edit")
+        "update", "backup", "stopwatch", "press", "reset", "log", "copy", "trash", "phone", "lightbar", "wake",
+        "target", "gyro", "shield", "bluetooth", "keys", "usb", "diag", "gamepad", "edit")

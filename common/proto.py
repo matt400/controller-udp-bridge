@@ -64,12 +64,14 @@ Longer variants (the same type in the header, recognised by length - the type ha
                          effect (as in the pad's output report), TRG3_* flags (which game effect is valid). On every trigger the
                          profile wins (a mode other than TFX_OFF), otherwise the game's effect; when the game sets effects, the
                          receiver switches game rumble on the triggers off. Effects work only through the HID report (CAP_TRIGGERS)
+  padkind (type 12) "BBHHH" sender -> PC together with ident: which pad is in the slot - family PK_*, features PF_*, the USB vendor
+                         and product id (0 = unknown), the pad's firmware version (0 = unknown, only read through the HID report)
   hapt   (type 10) "IB64s" PC -> sender (idx = pad slot): a chunk of the game's HD haptics for a Bluetooth pad - the number of
                          the chunk's first frame (3 kHz frames, wraps at 2**32: loss / reorder / drift detection), HAPT_* flags,
                          HAPT_FRAMES = 32 stereo frames (10.667 ms) of signed 8-bit samples, the left grip first. Not repeated (audio
                          tolerates a loss, a repeat only adds latency). Only to a pad whose version packet has CAP_HAPTICS
   spk    (type 10) "IB960s" PC -> sender (idx = pad slot): 10 ms of the game's sound for the pad's speaker - the number of the
-                         frame (10 ms frames, wraps at 2**32), SPK_* flags, SPK_FRAME = 480 samples of 48 kHz mono, signed 16-bit
+                         frame (wraps at 2**32), SPK_* flags, SPK_FRAME = 480 samples, mono, signed 16-bit (see SPK_RATE)
                          little endian (the sender encodes them to Opus itself). Not repeated. Only to a pad whose version packet
                          has CAP_SPEAKER
   leds   (type 6) "3B"   PC -> sender (idx = pad slot): what the game set on the virtual DualSense besides motors and colour -
@@ -201,7 +203,7 @@ T_BTDEV, T_BTSTATE, T_BTCMD = 0x109, 0x10C, 0x20A                               
 T_BTCTRL = 0x209                                                    # the sender's Bluetooth controllers (the choice from the window)
 T_BTLINK = 0x30C                                                    # the radio link of a connected pad: RSSI, link quality
 T_HAPT = 0x30A                                                      # a chunk of HD haptics for the pad (PC -> sender)
-T_SPK = 0x40A                                                       # 10 ms of sound for the pad's speaker (PC -> sender)
+T_SPK = 0x40A                                                       # one frame of sound for the pad's speaker (PC -> sender)
 T_CFGSET = 0x50A                                                    # read / change / reset a sender setting (PC -> sender)
 T_CFGVAL = 0x10E                                                    # a sender setting: the value, the file's value, the result
 T_LEDS = 0x106                                                      # mute button LED + player LEDs from the game (PC -> sender)
@@ -234,8 +236,8 @@ HAPT_CHUNK: Final = 2 * HAPT_FRAMES                     # ... = 64 B of signed 8
 HAPT_DATA_AT: Final = 5                                 # offset of the samples in the hapt body (after the u32 counter and the flags)
 HAPT_START, HAPT_END = 1, 2                             # hapt flags: the first chunk of a stream / the last one
 CAP_SPEAKER: Final = 128
-SPK_RATE: Final = 48000                                 # speaker sound: 48 kHz mono, signed 16-bit little endian ...
-SPK_FRAME: Final = 480                                  # ... one frame = 480 samples = 10 ms (one Opus frame) ...
+SPK_RATE: Final = 48000                                 # speaker sound for Opus: 48 kHz mono, signed 16-bit little endian ...
+SPK_FRAME: Final = 480                                  # ... a frame = 480 samples; the pad takes 10.667 ms, so the PC resamples to 45 kHz
 SPK_BYTES: Final = 2 * SPK_FRAME                        # ... = 960 B
 SPK_DATA_AT: Final = 5                                  # offset of the samples in the spk body (after the u32 counter and the flags)
 SPK_START, SPK_END = 1, 2                               # spk flags: the first frame of a stream / the last one
@@ -295,8 +297,8 @@ MOUSE_TAP_RIGHT: Final = 0x04                           # ... two-finger tap = r
 MOUSE_TAP_ID_SHIFT: Final = 4                           # ... bits 4-7: the tap number 1..MOUSE_TAP_ID_MAX
 MOUSE_TAP_ID_MAX: Final = 15
 # why there is no rumble through the HID report (version packet): ok, rumble=off, no permission, a kernel without hidraw,
-# the pad's hidraw was not found, another open error
-WHY_OK, WHY_OFF, WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OPEN = range(6)
+# the pad's hidraw was not found, another open error, a pad other than the DualSense whose kernel driver has no rumble (FF)
+WHY_OK, WHY_OFF, WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OPEN, WHY_NO_FF = range(7)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Commands (PC -> sender), gyro calibration, update state, events.
@@ -421,7 +423,7 @@ BODY: Final[dict[int, struct.Struct]] = {
     T_BTCTRL: struct.Struct("!HBBBB40s"),       # round, number, how many, BTC_*, N of hciN, device name
     T_BTLINK: struct.Struct("!6sbBBB"),         # MAC, RSSI [dBm], link quality 0-255, BTL_*, N of hciN
     T_HAPT: struct.Struct(f"!IB{HAPT_CHUNK}s"),  # the first frame's number (3 kHz), HAPT_* flags, HAPT_FRAMES stereo frames (s8)
-    T_SPK: struct.Struct(f"!IB{SPK_BYTES}s"),    # the frame's number (10 ms), SPK_* flags, SPK_FRAME mono samples (s16 little endian)
+    T_SPK: struct.Struct(f"!IB{SPK_BYTES}s"),    # the frame's number, SPK_* flags, SPK_FRAME mono samples (s16 little endian)
     T_PADKIND: struct.Struct("!BBHHH"),         # family PK_*, features PF_*, USB vendor, USB product id (0 = not known), firmware (0 = ?)
     T_STCMD: struct.Struct("!BBHIH"),           # operation ST_*, argument, reference, a 32-bit value, a 16-bit value
     T_STRES: struct.Struct("!BBH6I"),           # kind SR_*, flags, reference, six values
@@ -670,7 +672,7 @@ class Codec:
 
     The other side with a different key setting (a key on one side only, or different keys) -> packets are rejected
     and ``mismatch_t`` is the time of the last such packet (the window shows a warning). Without a key the length alone is
-    not enough: state + 8 B of HMAC is as long as state2 (trig + HMAC = trig2, pong + HMAC = pong2), so a receiver without a
+    not enough: state + 8 B of HMAC is as long as state2 (cmd + HMAC = stcmd), so a receiver without a
     key took the state of a sender with a key for state2 with the HMAC bytes as the latency measurement - pads "half
     worked" (without an identifier, a profile, rumble) instead of a clear error. A sender with a key also sends packets
     whose length with the HMAC fits no type without it (ping, ident, info - several times a second); after such a packet

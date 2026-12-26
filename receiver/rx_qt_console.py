@@ -9,16 +9,17 @@ Twelve tabs, in a column on the left (horizontal text, one under another):
   Master        the master pad, features only for it, "PS + button" actions (rx_settings.MasterConfig, rx_master)
   Lightbar      the colour when a game set nothing (solid / by battery) and low battery blinking - per pad (MAC)
                 or the default for all; the low battery threshold (the same drives the warning on the pad card)
+  Haptics and speaker  intensities, game rumble on the triggers, game haptics, the pad's speaker and its equalizer - per pad or the default
   Wake-on-LAN   PS + button held on the pad when the receiver does not answer -> the sender wakes the PC; the MAC
                 and broadcast typed in or automatic (detected by the sender - shown here)
-  Pads          which pad cards the window shows (only connected / a fixed number, rx_settings.UiConfig); virtual pads:
+  Pads          which pad cards the window shows (connected and known / a fixed number, rx_settings.UiConfig); virtual pads:
                 HIDMaestro (download, the path to HIDMaestro.Core.dll, .NET 10, state), the kind of pad, the fixed order of players
                 (rx_settings.VpadConfig, rx_vpad); without administrator rights - a restart as administrator
   Sender        the sender's own settings, changed over the network (rx_qt_sendercfg), including its update channel
   General       the receiver.toml options: update channel, PS shortcuts, confirmations, game profiles, silence timeouts, scrolling,
                 the pad / DSU ports and addresses, window start options (rx_settings.GeneralConfig, rx_general)
   Window        the screen the window appears on (receiver_ui.ini, MainWindow.place_on_screen)
-  Backups       copies of settings.json / console.json / remap.json from updates (rx_backup): restore (two clicks,
+  Backups       copies of the settings files (settings.json, remap.json, pads.json, ...) from updates (rx_backup): restore (two clicks,
                 then a receiver restart) or make a copy now
   Security      the HMAC key and the hardening of the receiver folder (rx_security)
 
@@ -38,12 +39,13 @@ from typing import Any
 
 from rx_i18n import _
 from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QHideEvent, QPixmap
+from PySide6.QtGui import QHideEvent, QPixmap, QShowEvent
 from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QHBoxLayout, QLayout, QPlainTextEdit, QVBoxLayout, QWidget)
 from shiboken6 import isValid
 
 import rx_audio
 import rx_console
+import rx_i18n
 import rx_vpad
 import rx_hm
 import rx_pairing
@@ -214,6 +216,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         """The last part was built: the window form turns its descriptions into lines."""
         if not self.embedded:
             show_notes(self)        # a pad cannot hover: the window form keeps the descriptions as lines
+            self.hint.setText("")   # ... so nothing has to be hovered over
 
     def _console_tab(self) -> list[QWidget | QLayout]:
         """The Console mode tab.
@@ -279,6 +282,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.apps = QPlainTextEdit()
         self.apps.setFixedHeight(120)
         apps_reset = button(_("Przywróć domyślną listę"), small=True)
+        apps_reset.setProperty("cedits", True)             # the Console layout: pressing it leaves unsaved changes
         apps_reset.clicked.connect(lambda: self.apps.setPlainText("\n".join(DEFAULT_APPS)))
         games = group(_("BLOKADA W GRZE"),
                       note(_("Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
@@ -304,6 +308,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.rewind = SliderRow(_("Cofnij ruch sprzed kliknięcia (docisk palca przesuwa kursor)"), *lim["click_rewind_ms"], 5, "ms")
         self.drag = SliderRow(_("Przeciąganie z wciśniętym klikiem zaczyna się po (jednostki touchpada)"), *lim["drag_threshold"], 5)
         dflt = button(_("Domyślne"), small=True)
+        dflt.setProperty("cedits", True)
         dflt.clicked.connect(lambda: self._load_mouse(MouseConfig(sens=C.MOUSE_SENS)))
         self.tp_engine = Combo([(k, _(v)) for k, v in TOUCHPAD_ENGINES.items()])
         self.tp_engine.changed.connect(lambda _v: self._touchpad_state())
@@ -433,20 +438,22 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         for r, (k, (text, hold)) in enumerate(MASTER_ACTIONS.items()):
             combo = Combo([("", "—"), *input_items(COMBO_BUTTONS)])
             combo.setFixedWidth(96)
+            what = label(_(text) + (_("  (przytrzymaj)") if hold else ""), wrap=True)
+            combo.setProperty("ccaption", what.text())     # the Console layout's row: the action, without the texts around it
+            plus = label("+")
+            for lb in (plus, what):
+                lb.setProperty("cskip", True)
             self.actions[k] = combo
             grid.addWidget(icon_label("ps"), r, 0)
-            grid.addWidget(label("+"), r, 1)
+            grid.addWidget(plus, r, 1)
             grid.addWidget(combo, r, 2)
-            grid.addWidget(label(_(text) + (_("  (przytrzymaj)") if hold else ""), wrap=True), r, 3)
+            grid.addWidget(what, r, 3)
         grid.setColumnStretch(3, 1)
         actions = group(_("AKCJE: PS + PRZYCISK"), grid,
                         note(_("Przycisk z kombinacji nie trafia do gry. Akcje z dopiskiem \"przytrzymaj\" wymagają trzymania ok. 1 s "
                                 "(krótka wibracja = trzymaj dalej). Wyłączenie PC daje 10 s na \"shutdown /a\".")))
         return [who, rights, actions]
 
-    # ---------- haptics ----------
-    # ---------- lightbar ----------
-    # ---------- Wake-on-LAN ----------
     # ---------- data ----------
     def _cancel(self) -> None:
         """Cancel: close the window, or (embedded) ask the main window to go back to the pad view."""
@@ -498,7 +505,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
 
     def reload(self) -> None:
         """Reload every tab from the running configuration (used when the window opens)."""
-        self.save_btn.setEnabled(True)
+        self.save_btn.setEnabled(not self.restarting)
         self._load_screens()
         self._load_backups()
         self._load_mouse(rx_settings.cur.mouse)
@@ -510,6 +517,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self._load_vpad(rx_settings.cur.vpad)
         self._load_general(rx_settings.cur.general)
         self.sender_cfg.load(rx_settings.cur.sender)
+        self._safety_state()
+        self._safety_timer.start()
         cfg = rx_console.ctl.cfg if rx_console.ctl else ConsoleConfig()
         self.set_button(cfg.toggle_button)
         self.dbl.setValue(cfg.double_click_ms)
@@ -700,6 +709,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         if self._cap_timer.isActive():                       # a late signal after cancelling changes nothing
             self._cap_timer.stop()
             self.set_button(name)
+            self.setProperty("cdirty", True)                 # the Console layout warns about unsaved changes (rx_qt_cdlg)
 
     # ---------- actions ----------
     def _test(self) -> None:
@@ -717,8 +727,10 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         """Validate and save everything.
 
         Settings.json (in effect at once) and, when the console mode or the language changed, console.json plus a restart
-        request.
+        request. Nothing while a restored backup waits for its restart: it would be overwritten.
         """
+        if self.restarting:
+            return
         try:
             general = self._collect_general()
             if general.in_port == general.dsu_port:          # one of the two servers could not start
@@ -743,23 +755,13 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         except OSError as e:
             self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.SETTINGS_PATH, err=e), "bad")
             return
-        lang_changed = new.ui.lang != rx_settings.cur.ui.lang
+        lang_changed = new.ui.lang != rx_i18n.lang         # the running one: a restart that did not come is asked for again
         # a socket address / port, a window start option or the slot count
         restart_changed = self._restart_changed(new.general) or self._slots_changed(new.vpad)
         rx_settings.apply(new)
+        self._master_touched = False         # saved: a master claimed on the pad from now on is the current one again
         self.sender_cfg.send_dropped()
-        owner = self.owner()
-        if hasattr(owner, "set_screen_choice"):
-            # both setters re-place the window and raise it, so call them only for what actually changed
-            screen = self.screen_box.currentData() or ""
-            mode = self.win_mode.currentData()
-            full = mode == "full"
-            if screen != owner.screen_choice():
-                owner.set_screen_choice(screen)
-            if not full and (mode != owner.window_mode() or self._chosen_size() != owner.window_size()):
-                owner.set_window_mode(mode, self._chosen_size())
-            if full != owner.fullscreen():
-                owner.set_fullscreen(full)
+        self._apply_window(self.owner())
         self.applied.emit()
         cfg = self.collect()
         running = rx_console.ctl.cfg if rx_console.ctl else None
@@ -773,7 +775,22 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.CONSOLE_PATH, err=e), "bad")
             return
         self._stop_capture()
+        self._status("")                     # an earlier failed Save no longer holds
         self.saved.emit()
+
+    def _apply_window(self, owner: Any) -> None:
+        """Save: hand the screen, the size and full screen to the main window."""
+        if hasattr(owner, "set_screen_choice"):
+            # both setters re-place the window and raise it, so call them only for what actually changed
+            screen = self.screen_box.currentData() or ""
+            mode = self.win_mode.currentData()
+            full = mode == "full"
+            if screen != owner.screen_choice():
+                owner.set_screen_choice(screen)
+            if not full and (mode != owner.window_mode() or self._chosen_size() != owner.window_size()):
+                owner.set_window_mode(mode, self._chosen_size())
+            if full != owner.fullscreen():
+                owner.set_fullscreen(full)
 
     def owner(self) -> Any:
         """The main window: the parent of the dialog form, the window holding the page when embedded."""
@@ -785,8 +802,17 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.hint.setVisible(not text)
         set_prop(self.status, "level", level)
 
+    def showEvent(self, e: QShowEvent) -> None:
+        """Shown again without a reload (the window came back from the tray): the timers hideEvent stopped go on."""
+        super().showEvent(e)
+        if self.built():
+            self.sender_cfg.start()
+            self._vpad_state()                # restarts its timer while a download or an install runs
+            self._safety_state()
+            self._safety_timer.start()
+
     def hideEvent(self, e: QHideEvent) -> None:
-        """On hiding: stop a pad button capture, the HIDMaestro status timer, the Sender tab's refresh and a running pairing."""
+        """On hiding: stop a pad button capture, the refresh timers (HIDMaestro, Security, Sender) and a running pairing."""
         super().hideEvent(e)
         # nothing runs yet in a form still being built in the background (the main window was minimised right after startup), and
         # a page that hides while the window is being destroyed has no children left
@@ -795,6 +821,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         if self._cap_timer.isActive():
             self._stop_capture()
         self._hm_timer.stop()
+        self._safety_timer.stop()
         self.sender_cfg.stop()
         if rx_pairing.active():           # a pairing must not keep the pads blocked after the window is gone
             self._pair_stop()

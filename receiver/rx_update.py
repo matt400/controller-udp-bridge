@@ -32,7 +32,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
@@ -42,8 +42,9 @@ import rx_backup
 import rx_events as ev
 import rx_security
 from proto import UPD_DONE, UPD_FAILED, UPD_NO_CHANGE, UPD_NO_GIT, UPD_NONE, UPD_NOT_GIT, UPD_RUNNING
-from rx_config import C
-from rx_i18n import _
+from fileio import ConfigError, load_config
+from rx_config import DEFAULTS, HERE, C, default_config
+from rx_i18n import _, set_lang
 
 ROOT: Final = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQUIREMENTS: Final = "receiver/requirements.txt"
@@ -81,10 +82,14 @@ _version: tuple[Any, ...] | None = None
 
 
 def version() -> tuple[Any, ...]:
-    """Return the receiver code version (commit, time, title) - computed once, the code changes only with a restart."""
+    """Return the receiver code version (commit, time, title) - computed once, the code changes only with a restart.
+
+    Unknown without a git this process may run (_find_git): gitupdate would look for one in PATH itself.
+    """
     global _version
     if _version is None:
-        _version = gitupdate.git_version(ROOT)
+        git = _find_git()[0]
+        _version = gitupdate.git_version(ROOT, git) if git else gitupdate.GitVersion("", 0, "")
     return _version
 
 
@@ -153,6 +158,7 @@ class Available:
 
 
 available: Available | None = None               # the Available from the last successful check, or None (not checked / error)
+_checking = False                               # start_checker ran: a changed channel is checked at once
 # a background git fetch and a git pull from the button at the same time would fight over the same refs ("cannot lock ref ...") - the pull
 # could
 # fail. An update waits for a running check; a check skips its turn while an update is running.
@@ -240,24 +246,46 @@ def _check(root: str, git: str) -> Available | None:
 def _checker(stop: threading.Event) -> None:
     """Thread body: wait CHECK_FIRST_S, then check every CHECK_EVERY_S.
 
-    Store the result in `available` and log a newly found update once.
+    _check_once stores the result in `available` and logs a newly found update once.
     """
-    global available
     if stop.wait(CHECK_FIRST_S):
         return
     while True:
-        r = check_available()
-        if r is not None:
-            if r != available and r.behind:
-                print(f"Update available: {r.behind} change(s), latest {r.commit} {r.subject}")
-                ev.info(_("Dostępna aktualizacja - nowych zmian: {n}").format(n=r.behind) + (f" - {r.subject}" if r.subject else ""))
-            available = r
+        _check_once()
         if stop.wait(CHECK_EVERY_S):
             return
 
 
+def _check_once() -> None:
+    """One background check; a failed one (no network) keeps the last result, one of a channel left meanwhile is done again.
+
+    The check channel_changed() starts gives up at once while this one holds the git lock, so nobody else would ask for the new channel.
+    """
+    global available
+    asked = None
+    while asked != channel():
+        asked = channel()
+        r = check_available()
+    if r is None:
+        return
+    if r != available and r.behind:
+        print(f"Update available: {r.behind} change(s), latest {r.commit} {r.subject}")
+        ev.info(_("Dostępna aktualizacja - nowych zmian: {n}").format(n=r.behind) + (f" - {r.subject}" if r.subject else ""))
+    available = r
+
+
+def channel_changed() -> None:
+    """Another update channel in the settings: what was found on the old one is not offered any more, the new one is checked now."""
+    global available
+    available = None
+    if _checking:
+        threading.Thread(target=_check_once, name="update check", daemon=True).start()
+
+
 def start_checker(stop: threading.Event) -> None:
     """A background thread: checks GitHub every CHECK_EVERY_S, the result in rx_update.available (the window reads it every 400 ms)."""
+    global _checking
+    _checking = True
     threading.Thread(target=_checker, args=(stop,), name="update check", daemon=True).start()
 
 
@@ -292,18 +320,20 @@ def update(root: str = ROOT, git: str | None = None, pip: bool = True, progress:
     if state == UPD_FAILED:
         return Result(False, False, _("Aktualizacja nie powiodła się: {msg}").format(msg=msg), old, old)
     cur = running(root)
-    if state != UPD_DONE:
-        if not (cur and new and not new.startswith(cur)):
-            return Result(True, False, _("Masz najnowszą wersję"), old, new)
-        # the new code is already on disk but the old one is running (e.g. the previous restart failed) - start the new one
+    if state != UPD_DONE and not (cur and new and not new.startswith(cur)):
+        return Result(True, False, _("Masz najnowszą wersję"), old, new)
+    if cur and not old.startswith(cur):
+        # code on disk that never ran (the previous restart failed, a pull from the console), alone or under what came now: the
+        # changes (pip!) and the version to go back to count from the one that runs
+        ahead = old
         old = gitupdate.git(root, "rev-parse", cur, git_exe=git).stdout.strip() or cur
         files = gitupdate.git(root, "diff", "--name-only", old, new, git_exe=git).stdout.splitlines()
-        print(f"Update: code {new[:SHORT_HASH]} already downloaded, running {cur} - restart needed")
+        print(f"Update: code {ahead[:SHORT_HASH]} already downloaded, running {cur} - restart needed")
     try:
         count = gitupdate.git(root, "rev-list", "--count", f"{old}..{new}", git_exe=git).stdout.strip() or "?"
     except (OSError, subprocess.SubprocessError):       # only a number for the message: the backup, pip and the probation must follow
         count = "?"
-    text = _("Zaktualizowano ({n} zmian): {old} → {new}").format(n=count, old=old[:SHORT_HASH], new=new[:SHORT_HASH])
+    text = _("Zaktualizowano (zmian: {n}): {old} → {new}").format(n=count, old=old[:SHORT_HASH], new=new[:SHORT_HASH])
     text += " · " + _backup(old, new)
     report(PCT_BACKED_UP)
     if pip and REQUIREMENTS in files:
@@ -356,7 +386,6 @@ def startup_check(needed: Collection[str], stop: threading.Event, root: str = RO
         rolled_back = gitupdate.rollback_text(st)
         gitupdate.clear_update_state(root)
         print(f"Update rolled back: {rolled_back}")
-        ev.warn(_("Aktualizacja wycofana, powód: {reason}").format(reason=rolled_back))
     elif kind == gitupdate.PROBATION:
         # one that could not be undone runs on, watched like a first start: otherwise a later start would undo a healthy version
         if st.get("boots", 1) > 1 and _roll_back(root, "the new version stopped before it was healthy"):
@@ -365,18 +394,30 @@ def startup_check(needed: Collection[str], stop: threading.Event, root: str = RO
         threading.Thread(target=_watch, args=(root, frozenset(needed), stop), name="update probation", daemon=True).start()
 
 
+def announce_rollback() -> None:
+    """Put the rollback startup_check found into the event log (apart from it: the window's language is set only after it ran)."""
+    if rolled_back:
+        ev.warn(_("Aktualizacja wycofana, powód: {reason}").format(reason=rolled_back))
+
+
 def _watch(root: str, needed: frozenset[str], stop: threading.Event) -> None:
-    """The probation watchdog: healthy = every needed part up for HEALTHY_S; nothing by PROBATION_S = roll back."""
+    """The probation watchdog: healthy = every needed part up for HEALTHY_S; nothing by PROBATION_S = roll back.
+
+    A rollback that fails is not tried again, but the watch goes on: when the parts come up late, the note has to go, or the next
+    start would undo a version that works.
+    """
     start = time.monotonic()
+    tried = False
     while True:
         elapsed = time.monotonic() - start
         if needed <= _up and elapsed >= gitupdate.HEALTHY_S:
             gitupdate.clear_update_state(root)
             print("Update: the new version is healthy")
             return
-        if elapsed >= gitupdate.PROBATION_S:
-            _roll_back(root, f"not up within {gitupdate.PROBATION_S:g} s (missing: {', '.join(sorted(needed - _up))})")
-            return
+        if elapsed >= gitupdate.PROBATION_S and not tried:
+            tried = True
+            if _roll_back(root, f"not up within {gitupdate.PROBATION_S:g} s (missing: {', '.join(sorted(needed - _up))})"):
+                return
         if stop.wait(0.5):
             if needed <= _up:                   # stopped on purpose after it came up: not a failed update
                 gitupdate.clear_update_state(root)
@@ -385,7 +426,8 @@ def _watch(root: str, needed: frozenset[str], stop: threading.Event) -> None:
 
 def _roll_back(root: str, reason: str) -> bool:
     """Reset to the commit before the update and start that version (restart_after_rollback); False = it could not be undone."""
-    err = gitupdate.rollback(root, reason)
+    git, _blocked = _find_git()            # never one gitupdate would find in PATH: this process may be an administrator's
+    err = gitupdate.rollback(root, reason, git) if git else "no git this process may run"
     if err:
         print(f"Update: cannot roll back ({reason}): {err}")
         return False
@@ -450,10 +492,31 @@ def install_requirements(root: str = ROOT) -> str:
     return _("nowe biblioteki zainstalowane")
 
 
-if __name__ == "__main__":
+def load_options(folder: str = HERE) -> None:
+    """Take the update channel and the language from receiver.toml and settings.json: update.bat runs without rx_config.init."""
+    import rx_settings
+    try:
+        cfg = load_config(default_config(folder), DEFAULTS)
+    except ConfigError as e:
+        print(f"WARNING: {e} - using the defaults")
+        cfg = {}
+    wanted = cfg.get("update_channel")
+    general = replace(rx_settings.GeneralConfig(), **({"update_channel": wanted} if wanted in gitupdate.CHANNELS else {}))
+    saved = rx_settings.load(os.path.join(folder, "settings.json"), rx_settings.defaults(general=general))
+    C.UPDATE_CHANNEL = saved.general.update_channel
+    set_lang(saved.ui.lang)
+
+
+def main() -> int:
+    """update.bat: update by the channel of the settings, print the result; -> the exit code."""
     rx_security.protect_elevated()       # update.bat run as administrator: git and pip must not read the user's settings
+    load_options()
     r = update()
     print(r.text)
     if r.changed:
         print(_("Uruchom ponownie receiver (przycisk Restart w oknie), żeby działał nowy kod."))
-    sys.exit(0 if r.ok else 1)
+    return 0 if r.ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

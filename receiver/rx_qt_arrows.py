@@ -22,7 +22,6 @@ PALETTE: Final = ("#35d6ff", "#ffa53d", "#b48cff", "#4fe0a0", "#ff7ab6")
 MOVE_PALETTE: Final = ("#ffd84a", "#ff8a5c")      # stick movement: warm, so it never reads as the same arrow as the press
 RING_BUTTON, RING_MOVE = 31.0, 46.0               # the ring around a button / around a stick moved as a whole
 MOVE_LIFT: Final = 84.0                           # a movement arrow bows out this much further than a press arrow
-STICK_PARTS: Final = ("left_stick", "right_stick")
 SAMPLES: Final = 48                     # the points of the drawn track (a polyline of the curve, up to the growth)
 FLOW_SPEED: Final = 15.0                # the dots' speed in dash units per second (a unit = the pen width)
 FADE_S: Final = 0.35                    # a removed arrow fades out this long

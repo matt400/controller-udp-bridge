@@ -1,14 +1,14 @@
 """Receiver: the live preview of aiming with the gyro.
 
 It floats over the top-right corner of the pad drawing (the same place as the tilt preview, rx_qt_gstick) while the "Gyro
-aiming" section of the Gyro tab is expanded:
+aiming" section of the Gyro tab is expanded and the gyro is on:
 
   GyroView     drawing: the range circle (the edge = full deflection, GYRO_DPS_FULL / sensitivity deg/s), the anti-deadzone ring
                (stick mode), the rotation of the pad (blue dot) and, in stick mode, the right stick the game gets (crosshair)
   GyroPreview  the frame: the view, the numbers and the state; the window timer calls tick() at 30 Hz while it is shown
 
 The rotation is computed with the same function as the real output (rx_shape.gyro_rates), so the preview also shows what the
-game would get while the gyro is not active (a hold button not pressed) or the mode is off. It reads the pad state only; nothing
+game would get while the gyro is not active (a hold button not pressed). It reads the pad state only; nothing
 here changes the output.
 """
 from collections.abc import Sequence
@@ -93,7 +93,7 @@ class GyroPreview(PreviewFrame):
         """30 Hz from the window timer: show / hide, refresh the view and the texts.
 
         Args:
-            show: whether the section is expanded (and the Gyro tab visible).
+            show: whether the section is expanded (the Gyro tab visible, the mode not off).
             g: the gyro settings of the edited profile (mode, sens, inversion, anti).
             gyro: the pad's raw gyro (pitch, yaw, roll).
             active: the gyro steers now (the profile is in use and the "hold" condition is met).
@@ -114,6 +114,5 @@ class GyroPreview(PreviewFrame):
         elif g["mode"] == "mouse":
             vx, vy = gyro_mouse_velocity(rates, g)
             numbers += "\n" + _("Kursor: {x:+.0f} / {y:+.0f} px/s").format(x=vx, y=vy)
-        status = (_("Podgląd - gyro jest wyłączone") if g["mode"] == "off"
-                  else _("● Steruje") if active else _("Gyro nieaktywne"))
+        status = _("● Steruje") if active else _("Gyro nieaktywne")
         self.set_texts(numbers, status, fresh)

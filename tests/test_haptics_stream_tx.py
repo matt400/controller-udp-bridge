@@ -204,6 +204,35 @@ async def main():
     assert len(pad.out) == n_out, "nothing is written after the end"
     ok("timeout: tail played, stream ended once, pad returned to rumble, no more writes")
 
+    # -- a stall just over the timeout with audio still buffered, then packets go on: the stream goes on too
+    pad, s = mk(200)
+    quiet(feed, s, 0, HAPT_START)
+    for n in range(1, 20):
+        feed(s, n)
+    tick(s, 0.2)
+    Clock.t += 0.01
+    tick(s)
+    assert s.ending and s.active and s.ring.depth
+    feed(s, 20)
+    assert not s.ending, "packets are back in time: no end"
+    quiet(s.close)
+    ok("a timeout is taken back when chunks return while the buffer still plays")
+
+    # -- a long buffer is refilled completely after an underrun
+    pad, s = mk(200)
+    quiet(feed, s, 0, HAPT_START)
+    s._rx = Clock.t + 0.2                            # (packets kept coming: no timeout)
+    tick(s, 0.2)
+    tick(s)
+    n = 0
+    while s.priming:
+        n += 1
+        feed(s, n)
+        tick(s)
+    assert s.ring.depth + F >= s.target, (s.ring.depth, s.target)
+    quiet(s.close)
+    ok("underrun with a 200 ms buffer: refilled to its full depth")
+
     # -- HAPT_END: the tail is played and the stream ends without waiting for the timeout
     pad, s = mk(20)
     quiet(feed, s, 0, HAPT_START)

@@ -53,7 +53,25 @@ async def pad_gone(gone):
     return ticket, opened
 
 
+async def abandoned():
+    # the receiver was restarted while the sequence was on the screen: no cancel came, the old exchange still waits for presses
+    SP.reset()
+    c = Ctrl(0, "k", None, None, None)
+    s = SP.current = SP._Session(P.new_session(), b"", P.Party(), P.new_nonce(), b"", c)
+    s.status, s.derived = P.PAIR_ARMED, P.Derived("x" * 43, P.SAS_BITS)
+    SP.on_packet(P.pack(P.OP_HELLO, 0, P.new_session(), bytes(P.COMMIT_LEN)))
+    c.mask = SP.ARM_BITS
+    SP.on_mask(c)
+    await asyncio.sleep(0.15)
+    check(SP._ticket is not None, "a new window request next to an abandoned exchange: the gesture issues its ticket")
+    if SP._ticket is not None:
+        SP.on_packet(P.pack(P.OP_HELLO, 0, SP._ticket.ticket, bytes(P.COMMIT_LEN)))
+        check(SP.current is not None and SP.current is not s, "... and its hello replaces the old exchange")
+    SP.reset()
+
+
 asyncio.run(final_status(P.PAIR_WRONG))
+asyncio.run(abandoned())
 asyncio.run(final_status(P.PAIR_TIMEOUT))
 ticket, opened = asyncio.run(pad_gone(False))
 check(ticket and opened, "held on a connected pad: the ticket is issued and Bluetooth pairing opens")

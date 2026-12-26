@@ -78,8 +78,11 @@ wszystko poza grą jest wyłączone dokładnie jak bez klucza (mysz, skróty PS,
 Pierwszy zły przycisk, anulowanie albo 60 s bez sekwencji odrzucają oczekujący klucz (1 na 1296 przy zgadywaniu na ślepo,
 a każda kolejna próba wymaga ponownego kliknięcia **Sparuj teraz**). Receiver nie zaczyna też parowania, gdy adres
 nadajnika ma mniej niż 10 s albo żaden pad jeszcze nic przez niego nie wysłał, przyjmuje pakiety parowania tylko z adresu,
-z którym parowanie się zaczęło, i przypina adres IP sparowanego nadajnika: zmienia się on tylko po pakiecie podpisanym
-kluczem, nigdy po pingu ani po niepodpisanym pakiecie.
+z którym parowanie się zaczęło, i przypina adres IP sparowanego nadajnika: zmienia się on tylko po świeżym pakiecie
+podpisanym kluczem, nigdy po odtworzonym pingu ani po niepodpisanym pakiecie. Gdy obie strony mają różne klucze (jedną
+zainstalowano od nowa albo własną sekwencję receivera wciśnięto źle, gdy nadajnik zapisał już nowy klucz), pakiety
+nadajnika są odrzucane i wygląda on na odłączonego: **Sparuj teraz** rozmawia wtedy z adresem, z którego przychodzą, też
+dopiero gdy ma 10 s. Pada nie da się w tym stanie sprawdzić; nadal decyduje własna sekwencja receivera.
 
 Nadajnik bierze udział w wymianie dopiero po przytrzymaniu Create + Options na jednym z jego padów: wcześniej żądanie
 parowania jest tylko odnotowane. Ten gest sprawia, że nadajnik wysyła do PC losowy bilet i tylko żądanie z tym biletem
@@ -142,8 +145,10 @@ wersji nie jest już używany i można go usunąć.
   dysku „Użytkownicy uwierzytelnieni: Modyfikacja”, więc też jest narażony. Dopóki folder jest narażony, receiver w ogóle
   nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Nie
   zostawia też żadnego zadania, które uruchamia go jako administrator bez okna UAC: zadanie autostartu wraca do zwykłych
-  uprawnień, a zadanie startu na żądanie jest usuwane, więc każdy start pyta przez UAC; po **Zabezpiecz folder** zadania
-  odzyskują uprawnienia. Python zainstalowany „tylko dla tego użytkownika” i własny DLL HIDMaestro w folderze, w którym
+  uprawnień, a zadanie startu na żądanie jest usuwane, więc każdy start pyta przez UAC (zadanie autostartu, którego
+  receivera już nie ma, np. po przeniesieniu folderu, zaczyna wskazywać na ten uruchomiony); po **Zabezpiecz folder**
+  zadania odzyskują uprawnienia. Podnoszone jest tylko zadanie, które uruchamia własny skrypt tego receivera, i zawsze z jego
+  Pythonem: zadanie bez uprawnień o tej nazwie może zapisać każdy program. Python zainstalowany „tylko dla tego użytkownika” i własny DLL HIDMaestro w folderze, w którym
   możesz pisać, mają ten sam problem (i ten sam skutek) - zainstaluj Pythona dla wszystkich użytkowników.
 - **Co działa jako administrator.** Każdy Python uruchamiany przez receiver (restart, podniesienie uprawnień, zadania
   autostartu i DualSenseBridgeAdmin, pip) dostaje `-E -s`: bez zmiennych `PYTHON*` i bez pakietów z Twojego profilu

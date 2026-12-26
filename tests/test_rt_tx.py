@@ -1,5 +1,5 @@
 """Sender: low-latency mode (sender_rt) - PM QoS, the fastest cores, SCHED_FIFO; without privileges it breaks nothing."""
-import os, struct, sys, tempfile, types
+import os, struct, sys, tempfile, threading, types
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
 import sender_config; sender_config.init(["127.0.0.1"])
@@ -17,7 +17,7 @@ assert struct.unpack("i", open(qos, "rb").read())[0] == 50 and not R._qos.closed
 assert R.hold_cpu_latency(50, os.path.join(TMP, "nie-ma", "x")) is None, "no file / no permission -> None"
 ok("PM QoS: the wakeup limit written and held until the process ends")
 
-# ---------- najszybsze rdzenie ----------
+# ---------- the fastest cores ----------
 root = os.path.join(TMP, "sys")
 for cpu, cap in enumerate((396, 396, 396, 396, 1024, 1024, 1024, 1024)):     # Snapdragon 845: 4 LITTLE + 4 big
     d = os.path.join(root, f"devices/system/cpu/cpu{cpu}")
@@ -35,6 +35,15 @@ R.os.sched_getaffinity = lambda pid: set(range(8))
 R.os.sched_setaffinity = lambda pid, cpus: calls.append(("affinity", cpus))
 assert R.pin_fast_cpus(root) == "fast cores 4,5,6,7" and calls == [("affinity", {4, 5, 6, 7})]
 ok("pinning to the fastest cores (cpu_capacity), no change with equal cores")
+stop, pids = threading.Event(), []
+worker = threading.Thread(target=stop.wait, daemon=True)              # e.g. the state-file writer, started before the setting was changed
+worker.start()
+R.os.sched_setaffinity = lambda pid, cpus: pids.append((pid, cpus))
+assert R.unpin_cpus() == "all cores" and pids[0] == (0, set(range(8))) and (worker.native_id, set(range(8))) in pids, pids
+pids.clear()
+assert R.pin_fast_cpus(root) and (worker.native_id, {4, 5, 6, 7}) in pids, pids
+stop.set(); worker.join()
+ok("switching low_latency moves the threads that already run too, not only the event loop's")
 reads = []
 real_read = R._read_fast_cpus
 R._read_fast_cpus = lambda r: reads.append(r) or real_read(r)

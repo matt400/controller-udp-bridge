@@ -207,16 +207,16 @@ async def t_ops():
     assert not [c for c in bz.calls if c[0] == "set-property"], "trusted - no further calls on refresh"
     bz.devs[PAD]["Trusted"] = False; bz.fail["Trusted"] = "Call failed: Access denied"; bz.calls.clear()
     await b.refresh(); await b.refresh()
-    assert sum(c[0] == "set-property" for c in bz.calls) == 1, "failed Trusted not retried on every refresh"
+    assert sum(c[0] == "set-property" for c in bz.calls) == 2, "failed Trusted tried again on every refresh"
     del bz.fail["Trusted"]
     bz.devs[PHONE] = {"Name": "Telefon", "Paired": True, "Trusted": False}
     await b.refresh()
     assert not bz.devs[PHONE]["Trusted"], "non-pads without automatic trust"
-    b.untrusted = {PAD}; b.devices = [d for d in b.devices if d.mac != PAD]   # connect without trust_pads in refresh
+    b.trust_pads = lambda: asyncio.sleep(0)                  # connect without trust_pads in refresh
     bz.devs[PAD] |= {"Trusted": False, "Connected": False}; b.dups.clear()
     b.on_command(BT_CONNECT, 0, mac_bytes(PAD)); await b.busy
     assert bz.devs[PAD]["Trusted"] and bz.devs[PAD]["Connected"], "connecting sets trust too"
-    b.untrusted.clear()
+    del b.trust_pads
     bz.devs[PAD] |= {"Trusted": False, "Connected": False, "Icon": "phone", "Class": 0}; b.dups.clear()
     b.on_command(BT_CONNECT, 0, mac_bytes(PAD)); await b.busy
     assert not bz.devs[PAD]["Trusted"] and bz.devs[PAD]["Connected"], "non-pad: connect without trust"
@@ -372,7 +372,7 @@ rx(T_BTDEV, 5, 1, 2, mac_bytes(PHONE), BT_RSSI_NONE, 0, b"")
 assert [d.mac for d in RB.devices] == [PAD, PHONE] and RB.devices[0].pad and RB.devices[0].bars() == 3
 assert RB.devices[1].rssi is None and RB.devices[1].name == PHONE and RB.devices[1].bars() == 0
 rx(T_BTSTATE, BTS_OK, SB.BTF_LIST, 0, 1, 2, 6, 0, 0, bytes(6))
-rx(T_BTDEV, 6, 0, 2, mac_bytes(PAD), -40, BTD_PAD | BTD_PAIRED, b"DualSense")         # druga zgubiona
+rx(T_BTDEV, 6, 0, 2, mac_bytes(PAD), -40, BTD_PAD | BTD_PAIRED, b"DualSense")         # the second one is lost
 rx(T_BTSTATE, BTS_OK, SB.BTF_LIST, 0, 1, 2, 7, 0, 0, bytes(6))                            # next round
 rx(T_BTDEV, 6, 1, 2, mac_bytes(PHONE), -80, 0, b"Telefon")                               # late, from round 6
 assert len(RB.devices) == 2 and RB.devices[0].rssi == -60, "a lost round packet - the previous list stays"
@@ -414,6 +414,10 @@ logs = [e.text for e in ev.since(0) if "Bluetooth" in e.text]
 assert len(logs) == 1 and "sparowano" in logs[0] and RB.pending is None, logs
 RB.pair(PAD)
 rx(T_BTSTATE, BTS_OK, 0, 0, 1, 0, 9, BT_PAIR, BTR_OK, mac_bytes(PAD))
+assert len([e for e in ev.since(0) if "Bluetooth" in e.text]) == 1 and RB.busy_op(PAD) == BT_PAIR, (
+    "a state sent before the command arrived still carries the previous result: not the answer")
+rx(T_BTSTATE, BTS_OK, BTF_BUSY, 0, 0, 0, 9, BT_PAIR, BTR_RUNNING, mac_bytes(PAD))
+rx(T_BTSTATE, BTS_OK, 0, 0, 1, 0, 9, BT_PAIR, BTR_OK, mac_bytes(PAD))
 assert len([e for e in ev.since(0) if "Bluetooth" in e.text]) == 2, "the same operation a second time - a second entry"
 rx(T_BTSTATE, BTS_OK, 0, 0, 1, 0, 9, BT_CONNECT, BTR_AUTH, mac_bytes(PAD))
 assert "odrzucone" in ev.since(0)[-1].text and ev.since(0)[-1].level == "warn"
@@ -435,7 +439,7 @@ TC.PORT = port
 net.init()
 RB.reset()
 bz2 = FakeBlueZ()
-bt = SB.Bluetooth(run=bz2)                     # emit = sender_net.emit (prawdziwe gniazdo)
+bt = SB.Bluetooth(run=bz2)                     # emit = sender_net.emit (a real socket)
 net.handlers.bt = bt.on_command
 net.handlers.bt_pair_ok = bt.pair_allowed_keyless   # no key and a pad already paired (PAD2): pairing needs the gesture ...
 import sender_pairing

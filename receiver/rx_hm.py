@@ -87,6 +87,7 @@ _clr_ready = False
 _runtimes: tuple[float, list[Any]] | None = None   # (when, the runtimes) of the last probe - the window asks every ~0.5 s
 _loaded: "Backend | None" = None   # the loaded Backend: one HIDMaestro version per process (the CLR does not unload DLLs) - a newer
 # one downloaded while running takes effect after a receiver restart
+_referenced = ""               # the DLL the CLR took in this process (also when it could not be used afterwards), "" = none yet
 
 
 def candidates(cfg_path: str = "") -> list[str]:
@@ -111,6 +112,11 @@ def find_dll(cfg_path: str = "") -> str | None:
 def loaded() -> "Backend | None":
     """The backend loaded in this process, or None."""
     return _loaded
+
+
+def held() -> str:
+    """The DLL this process is tied to until a restart: the loaded one, or one the CLR took although it cannot be used ("" = none)."""
+    return getattr(_loaded, "path", "") or _referenced
 
 
 def reset() -> None:
@@ -145,13 +151,16 @@ def get(cfg_path: str = "") -> "Backend":
     if _loaded is not None:
         return _loaded
     import rx_hm_update
-    if rx_hm_update.failed_tag:
+    if rx_hm_update.failed_tag and not cfg_path:
         # a downloaded version failed to load and was rolled back: its assembly may already sit in this CLR, which cannot load a
         # second copy, so trying the previous version here would only fail with a confusing .NET error
         raise HMError(f"HIDMaestro {rx_hm_update.failed_tag} did not load - restart the receiver to use the previous version")
     path = find_dll(cfg_path)
     if path is None:
         raise HMError(f"{DLL} not found ({', '.join(candidates(cfg_path))})", missing=True)
+    if _referenced and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(_referenced)):
+        # the same for a second copy of the assembly here: it would fail whatever its version, and be marked bad for nothing
+        raise HMError(f"{_referenced} was tried first and stays in this process - restart the receiver to use {path}")
     with _lock:
         hit = _cache.get(path)
         if isinstance(hit, HMError):
@@ -383,8 +392,9 @@ def create_mouse(backend: "Backend", index: int, vid: int, pid: int,
     """A virtual relative HID mouse (HidDescriptorBuilder.Mouse: 3 buttons, wheel, horizontal pan).
 
     -> (controller, send(controller, dx, dy, wheel, pan, buttons)); wheel / pan in notches, buttons as an HMMouseButtons mask.
-    SubmitMouse takes a plain struct, so pythonnet calls it directly (no IL helper). It blocks until the driver acknowledged the
-    previous report (at least 1 ms apart, up to 200 ms when Windows stops reading): call it off the network thread.
+    SubmitMouse takes its struct by reference (`in`), so it goes through an IL helper (rx_hm_il.mouse_delegate). It blocks until the
+    driver acknowledged the previous report (at least 1 ms apart, up to 200 ms when Windows stops reading): call it off the network
+    thread.
     """
     from HIDMaestro import HMController, HMMouseButtons, HMMouseState
     submit = mouse_delegate(backend.clr, HMController, HMMouseState)
@@ -420,7 +430,9 @@ class Backend:
         """
         if not rx_winapi.is_admin():
             raise HMError("administrator rights required (Windows needs them to create a virtual device)")
+        global _referenced
         clr = _load_clr(path)
+        _referenced = path
         try:
             from HIDMaestro import HMContext, HMController
         except ImportError:

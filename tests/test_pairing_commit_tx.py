@@ -88,6 +88,10 @@ async def main():
     late = PC()
     reply = await late.open(c)
     check(reply is not None and reply[1] == P.PAIR_BUSY and SP.current is None, "one more within the window: refused with PAIR_BUSY")
+    await asyncio.sleep(SP.REPLY_GAP_S)
+    out.clear()
+    SP.on_packet(P.pack(P.OP_HELLO, 0, reply[0], bytes(32)))
+    check([v[1] for v in packets(P.OP_REPLY)] == [P.PAIR_BUSY], "the same hello again (the refusal was lost): PAIR_BUSY again, not PAIR_NEED_ARM")
     for i in range(len(SP._reveals)):
         SP._reveals[i] -= P.REVEAL_WINDOW_S
     fresh = PC(); await fresh.open(c); fresh.reveal()

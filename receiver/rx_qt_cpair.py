@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QWidget
 import rx_pairing
 import rx_qt_tokens as T
 from rx_i18n import _
-from rx_qt_console_safety import PAIR_ICONS, SafetyTabs
+from rx_qt_console_safety import PAIR_ICONS, PAIR_KIND_NAMES, SafetyTabs
 from rx_qt_style import px
 
 K = T.CONSOLE
@@ -35,11 +35,23 @@ class Screen:
     level: str
     steps: tuple[tuple[str, bool], ...]
     progress: float | None = None      # a progress bar under the text (calibrations), 0..1
+    cancel: str = ""                   # the pad button that cancels too ("" = the pad's buttons are the input)
 
 
-def step_label(bit: int, layout: str, names: dict[str, str]) -> str:
-    """The label of one sequence button: the pad kind's own label (Xbox A / B...), else the PlayStation name the pad's drawing uses."""
-    return rx_pairing.seq_label(layout, bit) or names.get(PAIR_ICONS[bit], PAIR_ICONS[bit])
+def step_label(bit: int, layouts: tuple[str, ...], names: dict[str, str]) -> str:
+    """The label of one sequence button: the pad kind's own (Xbox A / B...), or its PlayStation name from ``names``.
+
+    With pads of several kinds connected (the sequence may be pressed on any) a line for each kind: the same letter sits on
+    different buttons of an Xbox and a Switch pad, so those say whose it is.
+    """
+    lines: list[str] = []
+    for layout in layouts:
+        own = rx_pairing.seq_label(layout, bit)
+        kind = PAIR_KIND_NAMES.get(layout, "") if len(layouts) > 1 else ""
+        text = f"{kind} {own}".strip() if own else names.get(PAIR_ICONS[bit], PAIR_ICONS[bit])
+        if text not in lines:              # a DualSense and a DS4 have the same names
+            lines.append(text)
+    return "\n".join(lines)
 
 
 def message(st: rx_pairing.Status) -> tuple[str, str]:
@@ -48,10 +60,10 @@ def message(st: rx_pairing.Status) -> tuple[str, str]:
 
 
 def describe(st: rx_pairing.Status, layouts: tuple[str, ...], names: dict[str, str]) -> Screen:
-    """The card for a session state; ``names`` = the glyph names of the active pad type (rx_qt_cshell.glyphs)."""
+    """The card for a session state; ``names`` = the PlayStation button names (rx_qt_cpages.glyphs)."""
     text, level = message(st)
     shows = st.phase in (rx_pairing.ARMED, rx_pairing.CONFIRM)
-    steps = tuple((step_label(bit, layouts[0], names), k < st.presses) for k, bit in enumerate(st.sequence)) if shows else ()
+    steps = tuple((step_label(bit, layouts, names), k < st.presses) for k, bit in enumerate(st.sequence)) if shows else ()
     title = _("Ostatni krok") if st.phase == rx_pairing.CONFIRM else _("Parowanie z nadajnikiem")
     return Screen(title, text, level, steps)
 
@@ -111,6 +123,7 @@ class PairCard(QWidget):
         if s.steps:
             self._steps(p, s.steps, QRectF(inner.left(), top + px(160), inner.width(), px(STEP_PX)))
         self._write(p, QRectF(inner.left(), inner.bottom() - px(34), inner.width(), px(34)),
+                    _("Anuluj: {button} na padzie, kliknięcie myszą albo Esc").format(button=s.cancel) if s.cancel else
                     _("Anuluj: kliknięcie myszą albo Esc"), K.text - 5, T.DIM, False)
 
     @staticmethod
@@ -124,14 +137,16 @@ class PairCard(QWidget):
     @staticmethod
     def _steps(p: QPainter, steps: tuple[tuple[str, bool], ...], r: QRectF) -> None:
         """The sequence as pills in a row; a pressed one is dimmed and struck out by its dim colour."""
-        w, h = px(STEP_PX), px(STEP_PX)
-        left = r.left() + (r.width() - len(steps) * w - (len(steps) - 1) * px(GAP_PX)) / 2      # centred
-        for k, (text, done) in enumerate(steps):
-            box = QRectF(left + k * (w + px(GAP_PX)), r.top(), w, h)
+        k = min(1.0, r.width() / (len(steps) * px(STEP_PX) + (len(steps) - 1) * px(GAP_PX)))     # smaller in a narrow window
+        w, gap = px(STEP_PX) * k, px(GAP_PX) * k
+        left = r.left() + (r.width() - len(steps) * w - (len(steps) - 1) * gap) / 2      # centred
+        for i, (text, done) in enumerate(steps):
+            box = QRectF(left + i * (w + gap), r.top(), w, w)
             p.setPen(QColor(T.LINE_HI))
             p.setBrush(QColor(T.TRACK_OFF if done else T.BLUE))
             p.drawRoundedRect(box, px(16), px(16))
-            p.setFont(T.ui_font(px(K.text + 12), QFont.Weight.Bold))
+            size = px(K.text + 12) if "\n" not in text else px(K.text - 2) * k       # a line for each kind of pad
+            p.setFont(T.ui_font(size, QFont.Weight.Bold))
             p.setPen(QColor(T.DIM if done else T.WHITE))
             p.drawText(box, int(Qt.AlignmentFlag.AlignCenter), text)
 

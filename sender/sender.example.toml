@@ -1,8 +1,8 @@
 # Sender (a Raspberry Pi, a phone - any Linux device the pads connect to). Copy it as sender.toml, uncomment and change what you need.
 # Run:  doas python3 sender_controller.py --config sender.toml
-# The values below are the defaults.
+# The values below are the defaults, except host: it has none and must be set.
 
-# host = "192.168.1.4"
+# host = "192.168.1.4"     # required: the PC's address (example)
 # port = 5005
 # max_pads = 2
 # slots_file = "slots.json"   # pad (MAC) -> a fixed slot across restarts (player 1 / 2 in a game); "" = not remembered
@@ -46,7 +46,7 @@
 # speaker_opus_bytes = 80   # Opus bytes per 10 ms frame, 30-200 (80 = 64 kbit/s); more = better sound, more Bluetooth traffic
 # speaker_opus_mode = "hybrid"   # Opus mode: hybrid (clean voice on the pad) | celt (the old mode: a level dip at every frame edge, a robotic voice)
 # speaker_opus_complexity = -1   # Opus encoder effort 0-10: lower = less CPU on the phone; -1 = automatic (1 for hybrid, 5 for celt)
-# haptics_motors = "haptics"   # a game's motor rumble while haptics play: haptics (haptics win, the motors wait) | rumble (rumble wins, haptics pause)
+# haptics_motors = "haptics"   # a game's motor rumble while haptics or the speaker play: haptics (they win, the motors wait) | rumble (rumble wins, they pause)
 # idle_off_min = 15   # switch the pad off (disconnect Bluetooth) after this many idle minutes; 0 = never
 # rt_priority = 10   # SCHED_FIFO with this priority (1-99); 0 = the normal scheduler; needs doas
 # low_latency = true   # no deep CPU sleep + the fastest cores (sender_rt); needs doas

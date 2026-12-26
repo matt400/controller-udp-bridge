@@ -40,14 +40,33 @@ ed = rx_editor.Editor(0)
 check(ed.quick_vpad() == "auto", "the editor starts on the pad profile: like the pad")
 S.quick_vpad(0, "x360")
 check(ed.sync() and ed.quick_vpad() == "x360", "an unedited editor picks up the change of the shortcut")
-ed.set_button("cross", "circle")
+ed.set_button("cross", "circle"); ed.apply()
 S.quick_vpad(0, "auto")
-check(not ed.sync() and ed.quick_vpad() == "x360", "an editor with unsaved edits keeps its own state")
-ed.revert()
-check(ed.quick_vpad() == "auto", "reverting shows the stored kind")
+check(not store.get_saved(base)["buttons"] and store.get(base)["buttons"] == {"cross": "circle"},
+      "the switch saves the kind only: an unsaved remap stays live and unsaved")
+check(ed.sync() and ed.quick_vpad() == "auto" and ed.prof["buttons"] == {"cross": "circle"} and ed.modified(),
+      "an editor with unsaved edits takes over the kind and keeps the edits")
+S.quick_vpad(0, "x360")
+ed.apply()
+check(S.vpad_kind[0] == "x360" and store.get(base)["vpad"] == "x360", "an edit applied before the next refresh does not undo the switch")
+S.quick_vpad(0, "auto"); ed.sync()
+ed.revert(); ed.apply()
+check(ed.quick_vpad() == "auto" and not ed.prof["buttons"], "reverting goes back to the stored profile")
 S.quick_vpad(0, "x360")
 check(ed.sync() and ed.quick_vpad() == "x360", "and the editor follows the shortcut again")
 S.quick_vpad(0, "auto"); ed.sync()
+ed.set_vpad_kind("x360"); ed.apply()                # an unsaved kind: the saved profile has none, so the switch does not change it
+S.quick_vpad(0, "auto")
+check(ed.sync() and ed.quick_vpad() == "auto", "the shortcut takes back an unsaved kind: the editor follows")
+ed.set_button("cross", "circle"); ed.apply()
+check(S.vpad_kind[0] is None, "...and its next edit does not bring that kind back")
+ed.revert(); ed.apply()
+write, B.write_json = B.write_json, lambda *a, **k: (_ for _ in ()).throw(OSError("disk full"))
+saved_ok, _msg = S.quick_vpad(0, "x360")
+B.write_json = write
+check(not saved_ok and ed.sync() and ed.quick_vpad() == "x360" and ed.modified(), "a failed write: the editor shows the kind in use, as unsaved")
+ed.revert(); ed.apply()
+check(S.vpad_kind[0] is None, "reverting that goes back to the pad's kind")
 ed.set_vpad_kind("auto")
 check("vpad" not in ed.prof, "in a pad profile 'auto' is no entry")
 ed.new_game("h.exe", copy_current=False)
@@ -76,6 +95,12 @@ check(S.vpad_kind[0] == "x360", "touchpad mouse on: down is the sensitivity, the
 check(M.sens[0] < sens, "...and the sensitivity went down")
 state(0, mask=PS, hat=(0, 0)); state(0, mask=PS, hat=(0, -1)); clock.advance(0.05)
 check(M.sens[0] >= sens - 1e-6, "touchpad mouse on: up is the sensitivity too")
+kinds, real_pulse = [], F.pulse
+F.pulse = lambda i, kind, force=False: kinds.append(kind)
+M.sens[0] = H.SENS_MAX
+H._sens(0, H.SENS_STEP)
+M.sens[0], F.pulse = sens, real_pulse
+check(kinds == ["up"], f"up at the end of the range still feels like up: {kinds}")
 state(0, mask=0)
 
 # ---------- the master can reserve it ----------

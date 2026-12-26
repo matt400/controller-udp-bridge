@@ -50,7 +50,7 @@ check(panel.rows["tap_max_move"].control.value() == 77, "a change from another r
 check("40" in panel.rows["tap_max_move"].badge.text(), "under the row: the value from the sender file")
 check(not panel.rows["tap_max_move"].reset.isHidden(), "the back button visible while a change is in effect")
 
-# edycja
+# editing
 panel.rows["gestures"].control.setChecked(False)
 check(panel.collect().values.get("gestures") is False, "a field change goes into the choice")
 panel.rows["gestures"].control.setChecked(True)
@@ -72,7 +72,24 @@ check("speaker_volume" not in panel.collect().values and panel.rows["speaker_vol
 panel.reset()
 check(panel.collect().values == {}, "everything back clears the choice")
 
-# komunikaty
+# saved while the sender is away: the row says it waits, not "save to send"
+S.last_pkt = 0.0
+panel.edited("tap_click", False)
+check("zapisz, żeby wysłać" in panel.rows["tap_click"].badge.text(), "an edit asks to be saved")
+rx_settings.cur = rx_settings.Settings(sender=panel.collect()); panel.send_dropped()
+check("czeka na nadajnik" in panel.rows["tap_click"].badge.text() and "zapisz" not in panel.rows["tap_click"].badge.text().replace("zapisane", ""),
+      f"saved, waiting for the sender: {panel.rows['tap_click'].badge.text()}")
+S.sender_cfg["tap_click"] = SC.Row(False, True, True, 0, time.monotonic())
+panel.reset("tap_click")
+rx_settings.cur = rx_settings.Settings(); panel.send_dropped()
+check("czeka na nadajnik" in panel.rows["tap_click"].badge.text() and panel.rows["tap_click"].control.isChecked(),
+      "back to the file saved offline: waiting too, the field shows the file's value")
+panel.refresh()
+S.sender_cfg["tap_click"] = SC.Row(True, True, False, 0, time.monotonic())      # it came back without the change: nothing to reset
+SC.reconcile(); panel.refresh()
+check("czeka na nadajnik" not in panel.rows["tap_click"].badge.text(), f"nothing waits any more: {panel.rows['tap_click'].badge.text()}")
+
+# messages
 S.last_pkt = time.monotonic()
 N.codec = Codec()
 panel.refresh()

@@ -44,6 +44,7 @@ MOTION_NAME_MARK: Final = "Motion"
 UNKNOWN_KEY: Final = "unknown"
 LATE_KINDS: Final[tuple[Kind, ...]] = ("motion", "touch")   # devices that may appear later than the pad itself
 KIND_ATTR: Final = {"motion": "motion_dev", "touch": "touch_dev"}
+LOST_NOTE_S: Final = 1.0                # a motion / touchpad device missing this long, with its pad still there, is logged as lost
 NO_PAD_ORDER: Final = 1 << 30           # sort key of a group without a pad node: after every real one
 MIN_SCAN_WAIT_S: Final = 0.05           # shortest sleep between scans while a group settles
 SCAN_SLACK_S: Final = 0.02              # added to the settle deadline so the scan lands just after it
@@ -138,8 +139,10 @@ def _one_device_per_key(key: str, by_hid: dict[str | None, Group]) -> Group | No
     """Keep one HID device per pad id; the devices of any other one are closed and logged once.
 
     The pad already running under this id keeps it; otherwise the device whose pad node is the oldest (the lowest event
-    number) wins. Without this, a USB device reporting a connected pad's MAC was grouped with that pad and attached as its
-    motion or touchpad, or took its remembered slot.
+    number) wins. When the running pad's own node is gone from sysfs, the new one is most likely the same pad reconnected
+    before its old Ctrl is torn down: closed without a message, the scan after the teardown finds it again. Without this, a USB
+    device reporting a connected pad's MAC was grouped with that pad and attached as its motion or touchpad, or took its
+    remembered slot.
     """
     running = state.active.get(key)
     keep: str | None
@@ -151,7 +154,7 @@ def _one_device_per_key(key: str, by_hid: dict[str | None, Group]) -> Group | No
         if hid == keep:
             continue
         close_group(group)
-        if (key, hid) not in _dup_warned:
+        if keep is not None and (key, hid) not in _dup_warned:
             _dup_warned.add((key, hid))
             print(f"Ignored input device {hid or '?'}: it reports the id {printable(key)} of another pad")
     return by_hid.get(keep)
@@ -337,6 +340,12 @@ def _reset_lost_stream(c: Ctrl, kind: Kind) -> None:
         c.send_state(force=True)
 
 
+def _note_lost(c: Ctrl, kind: Kind) -> None:
+    """Log a lost motion / touchpad device, unless it is back or the whole pad went away (its nodes disappear one by one)."""
+    if state.active.get(c.key) is c and not c.closing and getattr(c, KIND_ATTR[kind]) is None:
+        print(f"Controller {c.idx}: {kind} device lost - waiting for it to come back")
+
+
 async def _run_extra(c: Ctrl, kind: Kind, dev: InputDevice[str], coro: Coroutine[Any, Any, None]) -> None:
     """Run a motion / touchpad stream; its end (the device disappeared) detaches only that device.
 
@@ -357,8 +366,8 @@ async def _run_extra(c: Ctrl, kind: Kind, dev: InputDevice[str], coro: Coroutine
         for release in (dev.ungrab, dev.close):
             with contextlib.suppress(OSError):
                 release()
-        if state.active.get(c.key) is c and not c.closing:
-            print(f"Controller {c.idx}: {kind} device lost - waiting for it to come back")
+        if not c.closing:
+            state.call_later_if_running(LOST_NOTE_S, _note_lost, c, kind)
 
 
 def _reject(key: str) -> None:
@@ -405,9 +414,8 @@ async def _open_rumble(c: Ctrl) -> Rumble:
     opening, the finished backend is closed when it arrives instead of leaking its hidraw descriptor.
     """
     loop = asyncio.get_running_loop()          # HID reports are written by a thread (sender_hidwrite) and report back to this loop
-    # the HID report path (hidraw) speaks the DualSense output report only: any other pad rumbles through the kernel driver (evdev FF)
-    mode = C.RUMBLE if c.kind.native or C.RUMBLE == "off" else "evdev"
-    fut = asyncio.ensure_future(asyncio.to_thread(Rumble, c.idx, c.pad_dev, mode, haptics_motors=C.HAPTICS_MOTORS, writer_loop=loop))
+    fut = asyncio.ensure_future(asyncio.to_thread(Rumble, c.idx, c.pad_dev, C.RUMBLE, haptics_motors=C.HAPTICS_MOTORS, writer_loop=loop,
+                                                  native=c.kind.native))
     try:
         return await asyncio.shield(fut)
     except asyncio.CancelledError:
@@ -719,15 +727,16 @@ async def _scan_once() -> None:
 async def _supervise(watch: DevWatch) -> None:
     """The scan loop: find pads, give each a slot, start its run_ctrl task, and attach late devices to running pads.
 
-    A scan runs when /dev/input changed, when a slot is still free, or when a running pad still misses a device.
+    A scan runs when /dev/input changed, when a slot is still free, or when a running or a new pad still misses a device.
     A newly appeared pad is held back for up to SETTLE_S until its motion and touchpad devices show up (they can
     appear a fraction of a second later), then gets a slot (or a rejection message if all are taken).
     """
     first = True
     changed = False
     while True:
-        # all slots full: scan only after a change in /dev/input - a new pad over max_pads gets a message (_reject)
-        if changed or len(state.active) < C.MAX_PADS or any(incomplete(c) for c in state.active.values()):
+        # all slots full: scan only after a change in /dev/input - a new pad over max_pads gets a message (_reject) - or while a
+        # new pad waits for its other devices: only a scan can reject or forget it, and until then next_scan_s keeps waking us
+        if changed or _first_seen or len(state.active) < C.MAX_PADS or any(incomplete(c) for c in state.active.values()):
             await _scan_once()
             if first and not state.active:
                 print("No DualSense found yet - connect controller (bluetoothctl), waiting...")

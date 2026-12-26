@@ -452,6 +452,7 @@ class PadCard(QFrame):
     def rescale(self) -> None:
         """Sizes for the current scale."""
         self.info.rescale()
+        self.info.setFixedWidth(px(INFO_W))
         self._kind = ""                         # the picture again at the new size
         for t in self.tiles:
             t.rescale()

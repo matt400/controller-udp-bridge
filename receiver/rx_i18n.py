@@ -50,10 +50,10 @@ EN: Final[dict[str, str]] = {
     "Brak połączonego pada": "No pad connected",
     "Pasek padów": "Pad strip",
     "Widok i okno": "View and window",
-    "Włącz pad przyciskiem PS  ·  ○ → Bluetooth: szukaj nowych": "Turn the pad on with PS  ·  ○ → Bluetooth: scan for new",
+    "Włącz pad przyciskiem PS  ·  {circle} → Bluetooth: szukaj nowych": "Turn the pad on with PS  ·  {circle} → Bluetooth: scan for new",
     "Zmiana działa po ponownym uruchomieniu receivera.": "Takes effect after the receiver restarts.",
     "stała liczba": "fixed count",
-    "tylko połączone": "connected only",
+    "połączone i znane": "connected and known",
     "Bateria {b}  ·  opóźnienie pad → gra {ms}": "Battery {b}  ·  pad → game latency {ms}",
     "Bez zmiany układu": "Do not change the layout",
     "Console (duże elementy, sterowanie padem)": "Console (big elements, pad control)",
@@ -65,7 +65,7 @@ EN: Final[dict[str, str]] = {
     "Każdy przycisk zostanie przypisany  ·  bez naciśnięcia anuluje się po 5 s":
         "Every button will be bound  ·  with no press it cancels after 5 s",
     "Krótka wibracja i mignięcie lightbara.": "A short rumble and a lightbar blink.",
-    "Na pewno? Naciśnij ✕ jeszcze raz": "Sure? Press ✕ again",
+    "Na pewno? Naciśnij {cross} jeszcze raz": "Sure? Press {cross} again",
     "Naciśnij przycisk, który ma zastąpić {x}": "Press the button that should replace {x}",
     "Opóźnienie sieci (ping)": "Network latency (ping)",
     "PC (mysz)": "PC (mouse)",
@@ -95,12 +95,11 @@ EN: Final[dict[str, str]] = {
         "Downloads the new version from GitHub for the receiver and the sender; both restart.",
     "Profil: {p}": "Profile: {p}",
     "Przełącz na układ Console (duże elementy, sterowanie padem)": "Switch to the Console layout (big elements, pad control)",
-    "Przełącza okno na układ myszy. Skrót: PS + Options przez 1,5 s.":
-        "Switches the window to the mouse layout. Shortcut: PS + Options held 1.5 s.",
+    "Przełącza okno na układ myszy. Skrót: PS + {options} przez 1,5 s.":
+        "Switches the window to the mouse layout. Shortcut: PS + {options} held 1.5 s.",
     "Przy włączeniu trybu konsoli": "When the console mode switches on",
     "Przyciski": "Buttons",
     "Przypisz naciśnięciem": "Bind by pressing",
-    "Resetuj": "Reset",
     "Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).":
         "A scan takes the radio from connected pads for a while (latency spikes).",
     "Szukaj nowych padów": "Scan for new pads",
@@ -109,25 +108,31 @@ EN: Final[dict[str, str]] = {
     "Test wejść": "Input test",
     "Test wejść  ·  pad pod testem nie steruje oknem  ·  wyjście: przytrzymaj {a} + {b}":
         "Input test  ·  the pad under test does not control the window  ·  exit: hold {a} + {b}",
-    "Test: przytrzymaj {a} + {b} przez 1,5 s, aby wyjść": "Test: hold {a} + {b} for 1.5 s to leave",
+    "Test: przytrzymaj {a} + {b} przez 1,5 s, aby wyjść (albo Esc / kliknięcie tutaj)":
+        "Test: hold {a} + {b} for 1.5 s to leave (or Esc / a click here)",
     "Tryb PC": "PC mode",
     "Uruchamia receiver od nowa; pady na chwilę znikną.": "Restarts the receiver; the pads disappear for a moment.",
     "Urządzenia": "Devices",
     "Kontroler": "Controller",
     "Anuluj: kliknięcie myszą albo Esc": "Cancel: click with the mouse or press Esc",
+    "Anuluj: {button} na padzie, kliknięcie myszą albo Esc": "Cancel: {button} on the pad, a mouse click or Esc",
     "Kalibracja nie powiodła się.": "Calibration failed.",
     "Kalibracja przerwana.": "Calibration cancelled.",
+    "Nadajnik kończy poprzednią kalibrację - spróbuj za chwilę.":
+        "The sender is finishing the previous calibration - try again in a moment.",
+    "Nie czekam na wynik - nadajnik może jeszcze dokończyć i zapisać kalibrację żyroskopu.":
+        "Not waiting for the result - the sender may still finish and store the gyro calibration.",
     "Nadajnik jeszcze nie opisał tego pada - spróbuj za chwilę.": "The sender has not described this pad yet - try again in a moment.",
     "Ostatni krok": "Last step",
     "Pad nie jest połączony.": "The pad is not connected.",
     "Pad się rozłączył - kalibracja przerwana.": "The pad disconnected - calibration cancelled.",
     "Parowanie z nadajnikiem": "Pairing with the sender",
     "Połóż pad nieruchomo na płaskiej powierzchni.": "Put the pad down, perfectly still, on a flat surface.",
-    "Połóż pad nieruchomo: nadajnik zmierzy i zapisze offset żyroskopu. ○ przerywa.": (
-        "Put the pad down still: the sender measures and stores the gyro offset. ○ cancels."),
+    "Połóż pad nieruchomo: nadajnik zmierzy i zapisze offset żyroskopu. {circle} przerywa.": (
+        "Put the pad down still: the sender measures and stores the gyro offset. {circle} cancels."),
     "Puść obie gałki i nie dotykaj pada przez chwilę.": "Let go of both sticks and leave the pad alone for a moment.",
-    "Puść obie gałki: receiver zmierzy ich dryf i ustawi strefę martwą. ○ przerywa.": (
-        "Let go of both sticks: the receiver measures their drift and sets the dead zone. ○ cancels."),
+    "Puść obie gałki: receiver zmierzy ich dryf i ustawi strefę martwą. {circle} przerywa.": (
+        "Let go of both sticks: the receiver measures their drift and sets the dead zone. {circle} cancels."),
     "Skalibruj żyroskop": "Calibrate the gyroscope",
     "Usuń korekcję dryfu": "Remove the drift correction",
     "Wraca do ustawień profilu, bez korekty zmierzonej dla tego pada.": (
@@ -152,10 +157,10 @@ EN: Final[dict[str, str]] = {
     "Zakładka": "Tab",
     "Zatrzymuje receiver; wirtualne pady znikają.": "Stops the receiver; the virtual pads disappear.",
     "działa jak": "works like",
-    "przytrzymaj Options 1,2 s, aby anulować": "hold Options for 1.2 s to cancel",
-    "P{n} z {total}": "P{n} of {total}",
-    "✕ paruje i łączy; włącz najpierw tryb parowania na padzie.": "✕ pairs and connects; put the pad in pairing mode first.",
-    "✕ rozłącza to urządzenie.": "✕ disconnects this device.",
+    "przytrzymaj {options} 1,2 s, aby anulować": "hold {options} for 1.2 s to cancel",
+    "{n} z {total}": "{n} of {total}",
+    "{cross} paruje i łączy; włącz najpierw tryb parowania na padzie.": "{cross} pairs and connects; put the pad in pairing mode first.",
+    "{cross} rozłącza to urządzenie.": "{cross} disconnects this device.",
     "Wybierz przycisk": "Choose a button",
     "Wskaż cel": "Point at the target",
     "Zatwierdź": "Confirm",
@@ -322,9 +327,9 @@ EN: Final[dict[str, str]] = {
     "⚠ Bez klucza: każdy w sieci może sterować padami w grach - sparuj nadajnik":
         "⚠ No key: anyone on the network can control the pads in games - pair the sender",
     "Receiver słucha na wszystkich kartach sieciowych (in_bind = 0.0.0.0), także w VPN i w publicznym Wi-Fi. Nadajnik "
-    "łączy się przez {ip}: ustaw in_bind = \"{ip}\" w receiver.toml, a pakiety z innych sieci nie dotrą do receivera.":
+    "łączy się przez {ip}: wpisz ten adres w Ustawienia → Ogólne → Sieć, a pakiety z innych sieci nie dotrą do receivera.":
         "The receiver listens on every network adapter (in_bind = 0.0.0.0), VPNs and public Wi-Fi included. The sender "
-        "comes in through {ip}: set in_bind = \"{ip}\" in receiver.toml and packets from other networks will not reach "
+        "comes in through {ip}: enter this address in Settings → General → Network and packets from other networks will not reach "
         "the receiver.",
     "Receiver i nadajnik mają różne klucze - pady nie działają. Sparuj je ponownie.":
         "The receiver and the sender have different keys - the pads do not work. Pair them again.",
@@ -423,6 +428,7 @@ EN: Final[dict[str, str]] = {
     "Aktywny": "Active",
     "Wyjście: Options + Create": "Exit: Options + Create",
     "Naciśnij Options + Create na padzie master, aby zakończyć test.": "Press Options + Create on the master pad to end the test.",
+    "Naciśnij Options + Create na dowolnym padzie, aby zakończyć test.": "Press Options + Create on any pad to end the test.",
     "Skróty padów są wyłączone.": "Pad shortcuts are off.",
     ("Ten efekt nie zadziała: nadajnik nie ma dostępu do pada przez HID, a efekty spustów tego wymagają."):
         ("This effect won't work: trigger effects need HID access to the pad, and the sender doesn't have it."),
@@ -472,7 +478,11 @@ EN: Final[dict[str, str]] = {
     "Wybrany ręcznie: {x}": "Chosen by hand: {x}",
     "Do zmiany okna: potem wraca wybór automatyczny": "Until the window changes, then the automatic choice returns",
     "Reguła: profil gry {x}": "Rule: the profile of {x}",
-    "Po zamknięciu gry: profil domyślny pada": "When the game closes: the pad's default profile",
+    "Gdy na wierzchu będzie inne okno: profil domyślny pada": "When another window is in front: the pad's default profile",
+    "Reguła: profil tej gry cofnięty do restartu receivera, profil domyślny pada":
+        "Rule: this game's profile was undone until the receiver restarts, the pad's default profile",
+    "Profil gry {exe} nie włączy się sam do restartu receivera.":
+        "The profile of {exe} will not switch on by itself until the receiver restarts.",
     "Reguła: brak profilu dla tego okna, profil domyślny pada": "Rule: no profile for this window, the pad's default profile",
     "Pad niepodłączony: profil zadziała po połączeniu": "Pad not connected: the profile takes effect when it connects",
     "Czekam na nadajnik: remap działa, efekty spustów i lightbar dojdą po jego odpowiedzi":
@@ -482,7 +492,7 @@ EN: Final[dict[str, str]] = {
     "Kliknij: wybierz pad. Kliknij wybrany pad: szczegóły w Diagnostyce.":
         "Click: select the pad. Click the selected pad: details in Diagnostics.",
     "{pad}: {exe} nie ma jeszcze profilu.": "{pad}: {exe} has no profile yet.",
-    "{pad} → {exe}. Po zamknięciu gry wróci profil domyślny.": "{pad} → {exe}. The default profile returns when the game closes.",
+    "{pad} → {exe}. W innym oknie wraca profil domyślny.": "{pad} → {exe}. In another window the default profile returns.",
     "Utwórz profil": "Create profile",
     "Nie teraz": "Not now",
     "Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian":
@@ -509,7 +519,7 @@ EN: Final[dict[str, str]] = {
         "New HIDMaestro version: {v} (the receiver uses the pinned {p}) - it arrives with a receiver update",
     "Haptyka i głośnik z gry wymagają HIDMaestro (pad USB composite) - {why}. Testy działają.":
         "Game haptics and speaker need HIDMaestro (USB composite pad) - {why}. The tests work.",
-    "Touchpad jako dotyk DS4": "Touchpad as DS4 touch",
+    "Touchpad jako dotyk w grze": "Touchpad as touch in the game",
     "Ustawienia": "Settings",
     "Tryb konsoli, mysz touchpada, pad master, okno, język": "Console mode, touchpad mouse, master pad, window, language",
     "Uruchamia receiver od nowa (pady na chwilę znikną, niezapisane zmiany profilu przepadną)":
@@ -559,8 +569,8 @@ EN: Final[dict[str, str]] = {
     "Informacje o padzie": "Pad information",
     "Jakość łącza": "Link quality",
     "Odczytane podczas ostatniego samotestu pada.": "Read during the last pad self-test.",
-    "Pad master może sterować oknem i skrótami tylko dla siebie.":
-        "The master pad can control the window and the shortcuts for itself only.",
+    "Funkcje zastrzeżone w Ustawienia → Master działają tylko na padzie master.":
+        "Features reserved in Settings → Master work on the master pad only.",
     "PlayStation": "PlayStation",
     "Pad nie jest teraz połączony - poniżej to, co o nim wiadomo.": "The pad is not connected now - below is what is known about it.",
     "Pad → gra (średnia z ostatnich sekund)": "Pad → game (mean of the last seconds)",
@@ -689,6 +699,12 @@ EN: Final[dict[str, str]] = {
     "anty-strefa martwa": "anti-deadzone",
     "{stick} - reakcja: {parts}": "{stick} response: {parts}",
     "Utworzono profil dla {exe} - zapisz go, żeby go zachować": "Profile for {exe} created - save it to keep it",
+    "Profil dla {exe} już istnieje - otwarty do edycji": "A profile for {exe} already exists - opened for editing",
+    "Cofnięty: do restartu receivera nie włączy się sam.": "Undone: does not switch on by itself until the receiver restarts.",
+    "Używany tylko po wybraniu ręcznie (automatyczny wybór profilu gry jest wyłączony).":
+        "Used only when chosen by hand (choosing the profile by the game is switched off).",
+    "Reguła: automatyczny wybór profilu gry jest wyłączony, profil domyślny pada":
+        "Rule: choosing the profile by the game is switched off, the pad's default profile",
     "Profil usunięty": "Profile deleted",
     "Zastosowano (niezapisane)": "Applied (not saved)",
     "usuwać można tylko profile gier": "only game profiles can be deleted",
@@ -708,7 +724,6 @@ EN: Final[dict[str, str]] = {
     "tylko master": "master only",
     "Okno": "Window",
     "Przetestuj": "Test",
-    "Ekran trybu konsoli": "Console mode screen",
     "Tekst": "Text",
     "Edytuj": "Edit",
     "Klawiatura": "Keyboard",
@@ -874,6 +889,8 @@ EN: Final[dict[str, str]] = {
         "Console mode: the picked screen is unavailable - switching to the second screen",
     "Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV":
         "Console mode: Windows restored its screen layout - switching to the TV again",
+    "Tryb konsoli: obraz nie jest na wybranym ekranie - ponowne przełączenie":
+        "Console mode: the picture is not on the picked screen - switching again",
     "BLOKADA W GRZE": "IN-GAME LOCK",
     "KURSOR": "CURSOR",
     "KLIKNIĘCIE": "CLICK",
@@ -892,7 +909,11 @@ EN: Final[dict[str, str]] = {
     "wibracja: niedostępna": "rumble: unavailable",
     "Na nadajniku: doas python3 sender_rumble.py --test": "On the sender: doas python3 sender_rumble.py --test",
     "wibracja: wyłączona": "rumble: off",
-    "W sender.toml ustaw rumble = \"auto\".": "Set rumble = \"auto\" in sender.toml.",
+    "Ustaw wibracje na „automatycznie” (Ustawienia → Nadajnik → Wibracje) albo rumble = \"auto\" w sender.toml.":
+        "Set rumble to \"automatic\" (Settings → Sender → Rumble) or rumble = \"auto\" in sender.toml.",
+    "wibracja: brak w sterowniku": "rumble: missing in the driver",
+    "Ten pad (nie DualSense) wibruje tylko przez sterownik jądra nadajnika, a ten nie obsługuje dla niego wibracji.":
+        "This pad (not a DualSense) rumbles only through the sender's kernel driver, which has no rumble support for it.",
     "wibracja: brak uprawnień": "rumble: no permission",
     "Nadajnik nie może otworzyć /dev/hidraw - uruchom go przez doas albo zainstaluj usługę: doas ./install-service.sh":
         "The sender cannot open /dev/hidraw - run it with doas or install the service: doas ./install-service.sh",
@@ -953,7 +974,7 @@ EN: Final[dict[str, str]] = {
         "Git for Windows is installed in a folder an ordinary user can change ({dir}): the receiver running as administrator "
         "will not run it. Install Git in C:\\Program Files or leave write access to that folder to administrators only.",
     "Masz najnowszą wersję": "You have the latest version",
-    "Zaktualizowano ({n} zmian): {old} → {new}": "Updated ({n} changes): {old} → {new}",
+    "Zaktualizowano (zmian: {n}): {old} → {new}": "Updated (changes: {n}): {old} → {new}",
     "pip nie zadziałał ({msg}) - uruchom jako administrator: {cmd}": "pip failed ({msg}) - run as administrator: {cmd}",
     "pip: {msg}": "pip: {msg}",
     "nowe biblioteki zainstalowane": "new libraries installed",
@@ -964,7 +985,6 @@ EN: Final[dict[str, str]] = {
     "Uruchom ponownie": "Restart",
     "Kopie ustawień": "Settings backups",
     "Opóźnienie": "Latency",
-    "Nowy profil gry": "New game profile",
     # ---------- latency pad -> game ----------
     "Opóźnienie pad → gra": "Latency pad → game",
     "średnia · {stats} ms · {n} próbek z 5 s": "average · {stats} ms · {n} samples from 5 s",
@@ -1043,11 +1063,11 @@ EN: Final[dict[str, str]] = {
     # ---------- settings backups ----------
     "Kopie": "Backups",
     "KOPIE USTAWIEŃ": "SETTINGS BACKUPS",
-    "Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json "
-    "i gyrostick.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
+    "Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json, "
+    "gyrostick.json i pads.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
     "też da się je cofnąć - a potem uruchamia receiver od nowa.":
-        "Before every update the receiver copies settings.json, console.json, remap.json, padcal.json and gyrostick.json "
-        "(the last {n} are kept). Restoring first backs up the current files - so it can be undone too - and then restarts "
+        "Before every update the receiver copies settings.json, console.json, remap.json, padcal.json, gyrostick.json "
+        "and pads.json (the last {n} are kept). Restoring first backs up the current files - so it can be undone too - and then restarts "
         "the receiver.",
     "Zrób kopię teraz": "Back up now",
     "{pad}: {exe} ustawia efekty spustów - pominięte (efekty spustów tylko dla pada master)":
@@ -1101,6 +1121,10 @@ EN: Final[dict[str, str]] = {
     "{pad}: niska bateria ({pct}%)": "{pad}: low battery ({pct}%)",
     "{pad}: akcja mastera {action} nieudana: {err}": "{pad}: master action {action} failed: {err}",
     "Autostart ustawiony na uprawnienia administratora (HIDMaestro)": "Autostart set to administrator rights (HIDMaestro)",
+    "Autostart wskazywał na receiver, którego nie ma pod zapisaną ścieżką (np. folder przeniesiono) - teraz uruchamia ten":
+        "Autostart pointed to a receiver that is not at the stored path (e.g. the folder was moved) - it starts this one now",
+    "Autostart nadal ma uprawnienia administratora - nie udało się ich odebrać: {err}":
+        "Autostart still has administrator rights - taking them away failed: {err}",
     "Pady": "Pads",
     "Uruchom ponownie jako administrator": "Restart as administrator",
     "Stała kolejność graczy": "Fixed player order",
@@ -1115,7 +1139,7 @@ EN: Final[dict[str, str]] = {
     "Pobieranie HIDMaestro: {err}": "HIDMaestro download: {err}",
     "automatycznie": "automatic",
     "Kopiuj polecenie instalacji .NET 10": "Copy the .NET 10 install command",
-    " (i {n} kolejnych od ostatniego zgłoszenia)": " (and {n} more since the last report)",
+    " (od ostatniego zgłoszenia jeszcze: {n})": " (and {n} more since the last report)",
     "Receiver działa jako administrator, ale bez -E -s: Python wczytał pakiety z profilu użytkownika i zmienne PYTHON*, "
     "które może zmienić każdy program. Uruchom go ponownie przyciskiem w oknie albo z autostartu (te dodają -E -s same).":
         "The receiver runs as administrator but without -E -s: Python loaded packages from the user profile and PYTHON* "
@@ -1289,7 +1313,6 @@ EN: Final[dict[str, str]] = {
         "The cursor stands - touch the touchpad, the fingers and the click show on the pad drawing. To finish: the PS "
         "button on the pad, {s} s without a touch, or this button (with a mouse).",
     "BLOKADA": "OUTPUT LOCK",
-    "Ruch pada": "Pad motion",
     "Akcelerometr": "Accelerometer",
     "Dryf gałek": "Stick drift",
     "Skala pierwiastkowa: małe odchyłki są powiększone. Kropkowane okręgi: 5% i 25% wychylenia; niebieski: strefa "
@@ -1468,7 +1491,7 @@ EN: Final[dict[str, str]] = {
     "Zamknij panel (Esc, ○ na padzie)": "Close the panel (Esc, ○ on the pad)",
     "Zapomnij": "Forget",
     "Zapomnieć?": "Forget?",
-    "✕ przełącza nadajnik na ten kontroler.": "✕ switches the sender to this controller.",
+    "{cross} przełącza nadajnik na ten kontroler.": "{cross} switches the sender to this controller.",
     "nowy": "new",
     "połączony": "connected",
     "sparowany": "paired",
@@ -1480,8 +1503,8 @@ EN: Final[dict[str, str]] = {
     'Obudź komputer (gdy jest wyłączony i receiver nie odpowiada)': 'Wake the PC (when it is off and the receiver does not answer)',
     'Czułość myszy touchpada +15 %': 'Touchpad mouse sensitivity +15 %',
     'Czułość myszy touchpada −15 %': 'Touchpad mouse sensitivity −15 %',
-    'Działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze.':
-        'Works only on the desktop, in Steam and launchers (list in Settings), not in a game.',
+    'Przełączanie trybu działa tylko na pulpicie, w Steam i launcherach (lista w Ustawieniach), nie w grze.':
+        'Switching the mode works only on the desktop, in Steam and launchers (list in Settings), not in a game.',
     'Korona = tylko pad master (Ustawienia → Master).': 'Crown = master pad only (Settings → Master).',
     'Krótko: PS dla gry i Steam (po puszczeniu)': 'Short: PS for the game and Steam (on release)',
     'Mysz: lewy przycisk': 'Mouse: left button',
@@ -1573,25 +1596,22 @@ EN: Final[dict[str, str]] = {
     "● Steruje": "● Driving",
     "Wibracja i kolor": "Rumble and colour",
     "Sygnał przy skraju zakresu i powrocie do środka": "Signal at full tilt and when back in the center",
-    "Podgląd - funkcja jest wyłączona": "Preview - the feature is off",
     "Środek ustawiony.": "Center set.",
     "Kalibracja nie wyszła - trzymaj pada nieruchomo przez chwilę.": "Calibration failed - hold the pad still for a moment.",
-    "Zwiń kolumnę padów": "Collapse the pad column",
-    "Rozwiń kolumnę padów": "Expand the pad column",
     "CELOWANIE - PODGLĄD": "AIMING - PREVIEW",
     "Obrót: poziomo {x:+.0f}°/s  pionowo {y:+.0f}°/s": "Rotation: horizontal {x:+.0f}°/s  vertical {y:+.0f}°/s",
     "Prawa gałka (wyjście): X {x:+.0f}%  Y {y:+.0f}%": "Right stick (output): X {x:+.0f}%  Y {y:+.0f}%",
     "Kursor: {x:+.0f} / {y:+.0f} px/s": "Cursor: {x:+.0f} / {y:+.0f} px/s",
-    "Podgląd - gyro jest wyłączone": "Preview - the gyro is off",
     "PADY W OKNIE": "PADS IN THE WINDOW",
     "Liczba padów": "Number of pads",
-    "Dynamiczna: tylko podłączone pady": "Dynamic: only connected pads",
+    "Dynamiczna: podłączone i znane pady": "Dynamic: connected and known pads",
     "Stała: zawsze te same sloty": "Fixed: always the same slots",
     "Liczba padów, które są zawsze widoczne": "Number of pads that are always shown",
-    "Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady z listy (także "
-    "rozłączone); podłączony pad spoza tej liczby też się pojawia. Działa od razu po zapisaniu.":
-        "Dynamic: the left column shows only connected pads. Fixed: the first pads of the list are always shown (also "
-        "disconnected ones); a connected pad beyond that number appears too. Takes effect right after saving.",
+    "Dynamiczna: pasek u góry okna pokazuje podłączone pady, a przygaszone - znane, które nie są teraz podłączone. Stała: "
+    "zawsze widać też pierwsze sloty, nawet puste; podłączony pad spoza tej liczby też się pojawia. Działa od razu po zapisaniu.":
+        "Dynamic: the strip at the top of the window shows the connected pads and, dimmed, the known ones that are not connected "
+        "now. Fixed: the first slots are always shown as well, even empty ones; a connected pad beyond that number appears too. "
+        "Takes effect right after saving.",
     "Liczba slotów (najwięcej padów naraz)": "Slot count (most pads at once)",
     "Ustawione przez {source} - tutaj nie da się tego zmienić.": "Set by {source} - it cannot be changed here.",
     "Działa po restarcie receivera. Nadajnik ma własny limit (zakładka Nadajnik). Serwer DSU obsługuje tylko pady 1-4, "
@@ -1645,6 +1665,7 @@ EN: Final[dict[str, str]] = {
     "teraz": "now",
     "Nadajnik online": "Sender online",
     "Nadajnik offline": "Sender offline",
+    "Różne klucze - sparuj ponownie": "Keys differ - pair again",
     "Pakiety stanu": "State packets",
     "utracone {lost} · spóźnione {late} · zdublowane {dup}": "lost {lost} · late {late} · duplicated {dup}",
     "połączony od {t}": "connected for {t}",
@@ -1697,11 +1718,11 @@ EN: Final[dict[str, str]] = {
         ("How long the sender measures the resting gyro reading when a pad connects (the pad must lie still). "
          "A pad calibrated from the receiver window skips this step. 0 = no calibration. Applies to the next "
          "pad connection."),
-    "Największy odczyt uznany za spoczynek": "Largest reading taken as rest",
-    ("Jeśli podczas kalibracji odczyt żyroskopu jest większy, pad uznany jest za ruszany i kalibracja jest"
-     " powtarzana. Dotyczy kolejnego połączenia pada."):
-        ("If the gyro reading during calibration is larger, the pad is considered moved and the calibration is"
-         " repeated. Applies to the next pad connection."),
+    "Największa zmiana odczytu uznana za spoczynek": "Largest change of the reading taken as rest",
+    ("Jeśli podczas kalibracji odczyt żyroskopu waha się bardziej, pad uznany jest za ruszany i kalibracja "
+     "przepada (zostaje poprzednia korekta). Dotyczy następnej kalibracji."):
+        ("If the gyro reading varies more than this during calibration, the pad is considered moved and the calibration is"
+         " discarded (the previous correction stays). Applies to the next calibration."),
     "Automatyczna korekta dryfu żyroskopu": "Automatic gyro drift correction",
     ("Gdy pad leży nieruchomo, nadajnik na bieżąco poprawia zerowy odczyt żyroskopu, żeby kamera w grze "
      "nie uciekała."):
@@ -1828,7 +1849,6 @@ EN: Final[dict[str, str]] = {
     "main: gałąź main, bez weryfikacji podpisu": "main: the main branch, signature not checked",
     "nic": "nothing",
     "Zrzut ekranu (Win + PrtScr)": "Screenshot (Win + PrtScr)",
-    "Nagrywanie Game Bar": "Game Bar capture",
     "Profil wybierany automatycznie według gry na pierwszym planie": "Pick the profile automatically by the game in the foreground",
     "Potwierdzenia na padzie (krótka wibracja i błysk lightbara przy skrótach)":
         "Confirmations on the pad (a short rumble and lightbar flash on shortcuts)",
@@ -1890,6 +1910,7 @@ EN: Final[dict[str, str]] = {
     "w pliku nadajnika: {v}": "in the sender's file: {v}",
     "zmienione tutaj": "changed here",
     "zmienione tutaj - zapisz, żeby wysłać": "changed here - save to send",
+    "zapisane - czeka na nadajnik": "saved - waiting for the sender",
     "zadziała od razu": "applies at once",
     "zadziała od następnego strumienia dźwięku": "applies from the next sound stream",
     "zadziała po ponownym połączeniu pada": "applies after the pad reconnects",

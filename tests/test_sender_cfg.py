@@ -10,7 +10,7 @@ from proto import (BODY, HEADER_LEN, CFG_ALL, CFG_GET, CFG_RESET, CFG_SET, CFGF_
                    Codec)
 from chk import check, fails
 
-# ---------- settings.json: sekcja "sender" ----------
+# ---------- settings.json: the "sender" section ----------
 path = os.path.join(TMP, "sender_settings.json")
 good = rx_settings.Settings(sender=rx_settings.SenderConfig(values={"max_pads": 4, "rumble": "off", "pad_min_dt": 0.002}))
 rx_settings.save(good, path)
@@ -132,6 +132,32 @@ S.sender_cfg_result = CFGR_NO_KEY
 watch.tick(1100.0)
 check(not wire and not watch.pending, "after the sender refuses no retry")
 
+# ---------- back to the file while the sender is away: goes out when it comes back ----------
+rx_settings.apply(rx_settings.Settings(sender=rx_settings.SenderConfig(values={"tap_click": False})))
+S.last_pkt = 0.0
+rx_settings.apply(rx_settings.Settings())
+wire.clear()
+
+def returns(remote):
+    """The sender comes online holding tap_click = off (``remote``: set from a window); -> the requests after its answer."""
+    S.last_pkt = time.monotonic()
+    S.sender_cfg.clear(); S.sender_cfg_result = None
+    w = SC.Watch(); w.online(); w.tick(500.0); requests()
+    for spec in cfgspec.SPECS:
+        v = spec.choices[0] if spec.kind == cfgspec.KIND_CHOICE else spec.lo if spec.kind != cfgspec.KIND_BOOL else True
+        cfgval(spec.key, False if spec.key == "tap_click" else v, v, remote=spec.key == "tap_click" and remote)
+    w.tick(500.1)
+    return [r[:2] for r in requests()[::3]]
+
+check(returns(True) == [(CFG_RESET, cfgspec.BY_KEY["tap_click"])], "a reset saved offline goes out after the read")
+check(returns(True) == [], "only once: a later change from another computer is left alone")
+S.last_pkt = 0.0
+SC.reset("tap_click")
+rx_settings.apply(rx_settings.Settings(sender=rx_settings.SenderConfig(values={"tap_click": False})))
+wire.clear()
+check(returns(True) == [], "chosen again before the sender came back: no reset")
+S.last_pkt = time.monotonic()
+
 # ---------- a change in the settings goes to the sender (rx_settings listener) ----------
 rx_settings.apply(rx_settings.Settings())
 wire.clear()
@@ -144,6 +170,59 @@ rx_settings.apply(rx_settings.Settings())
 check(requests()[0][:2] == (CFG_RESET, cfgspec.BY_KEY["gestures"]), "a removed entry = RESET of that setting")
 rx_settings.apply(rx_settings.Settings(mouse=rx_settings.MouseConfig(sens=0.7)))
 check(not wire, "a change in another section does not touch the sender")
+
+# ---------- a change whose copies were all lost (a short network gap) goes out again ----------
+S.sender_cfg.clear(); S.sender_cfg_result = None; SC._unanswered.clear()
+watch = SC.Watch()
+
+
+def sender_holds(value, remote):
+    """The answer to a read: tap_max_move as given, everything else at its lowest value."""
+    for spec in cfgspec.SPECS:
+        v = spec.choices[0] if spec.kind == cfgspec.KIND_CHOICE else spec.lo if spec.kind != cfgspec.KIND_BOOL else True
+        cfgval(spec.key, value if spec.key == "tap_max_move" else v, 40 if spec.key == "tap_max_move" else v, remote=remote and spec.key == "tap_max_move")
+
+
+def after_gap(value, remote):
+    """The requests after a change nobody answered: until RETRY_S, after it, and once the sender answered the read."""
+    wire.clear()                                             # the gap: every copy lost
+    t0 = S.last_pkt = time.monotonic()                       # the times follow last_pkt: the watch checks sender_online(now)
+    watch.tick(t0); watch.tick(t0 + 0.5)
+    early = requests()
+    watch.tick(t0 + SC.RETRY_S + 0.1)
+    read = [r[:2] for r in requests()[::3]]
+    sender_holds(value, remote)
+    watch.tick(t0 + SC.RETRY_S + 0.2)
+    return early, read, [r[:2] for r in requests()[::3]]
+
+
+def tick_past_retry():
+    """The watch runs on, longer than RETRY_S, with the sender online."""
+    t0 = S.last_pkt = time.monotonic()
+    watch.tick(t0); watch.tick(t0 + SC.RETRY_S + 0.1)
+
+
+MOVE = cfgspec.BY_KEY["tap_max_move"]
+sender_holds(40, False)
+rx_settings.apply(rx_settings.Settings(sender=rx_settings.SenderConfig(values={"tap_max_move": 99})))
+check(after_gap(40, False) == ([], [(CFG_GET, CFG_ALL)], [(CFG_SET, MOVE)]), "a change without an answer: read again, sent again")
+cfgval("tap_max_move", 99, 40, remote=True)
+wire.clear(); tick_past_retry()
+check(not wire, "answered: nothing more goes out")
+rx_settings.apply(rx_settings.Settings())
+check(after_gap(99, True) == ([], [(CFG_GET, CFG_ALL)], [(CFG_RESET, MOVE)]), "the same for a return to the file's value")
+cfgval("tap_max_move", 40, 40)
+wire.clear(); tick_past_retry()
+check(not wire and not SC.unsent_resets, "and it ends with the answer")
+# the sender had just gone silent, still counted as online: the return to the file's value waits for it
+rx_settings.apply(rx_settings.Settings(sender=rx_settings.SenderConfig(values={"tap_max_move": 99})))
+cfgval("tap_max_move", 99, 40, remote=True)
+rx_settings.apply(rx_settings.Settings())
+watch.tick(S.last_pkt); watch.offline()
+S.last_pkt = time.monotonic(); watch.online(); watch.tick(1800.0)
+wire.clear(); sender_holds(99, True); watch.tick(1800.1)
+check([r[:2] for r in requests()[::3]] == [(CFG_RESET, MOVE)], "a return to the file's value lost as the sender left goes out when it is back")
+cfgval("tap_max_move", 40, 40); wire.clear()
 
 # ---------- version compatibility: a newer sender (more settings) and an older one (does not know a setting) ----------
 def raw_cfgval(key, result, value=1.0):

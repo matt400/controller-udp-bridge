@@ -3,7 +3,7 @@
 The text is always English, whatever language the window speaks: it is read by a person pasting it into a chat, not shown in the window.
 The layout is fixed (``REPORT_VERSION``): a change that renames or moves a field bumps the version, so an old report is still readable.
 
-    # Pad self-test report (version 1)
+    # Pad self-test report (version 2)
     summary line, the limits of the measurement, a table of the steps, a few small tables with the numbers that matter,
     then ```json with everything (the same numbers, every series with n / percentiles).
 
@@ -43,7 +43,7 @@ def reports_dir() -> str:
 
 def build(run: T.SelfTest) -> dict[str, Any]:
     """The report data of a finished (or aborted) run: plain numbers, strings, lists and dicts - it goes straight into the JSON block."""
-    steps = {r.id: {"status": r.status, "seconds": r.seconds, **({"note": r.note} if r.note else {}), **r.data} for r in run.results}
+    steps = {r.id: {"status": r.status, "seconds": r.seconds, **r.data, **({"note": r.note} if r.note else {})} for r in run.results}
     outcome = "aborted" if run.error == "aborted" else "error" if run.error else "complete"
     return {
         "schema": SCHEMA,

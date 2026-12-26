@@ -10,8 +10,8 @@ sender/     Linux:   sender_controller.py (entry), sender_*.py (modules)
 tests/      tests on Linux with Windows and evdev device stubs
 ```
 
-`proto.py` (packet format) and `gitupdate.py` (the git update both sides run) live in `common/` and are shared by `receiver/` and
-`sender/`; there is only one copy.
+The modules in `common/` - `proto.py` (packet format), `gitupdate.py` (the git update both sides run), `fileio.py`, `cfgspec.py` and
+`pairing.py` - are shared by `receiver/` and `sender/`; there is only one copy.
 
 ## Screenshots
 
@@ -21,7 +21,7 @@ python3 tools/screenshots.py          # -> docs/img/*.png (or: python3 tools/scr
 ```
 
 Renders the receiver window offscreen (Qt, no display, no Windows) with the test stubs and mock data: two pads,
-battery, latency, a remapped profile, the Test view, the Bluetooth drawer and two settings tabs. English UI. Run it
+battery, latency, a remapped profile, the Test view, the Bluetooth drawer, settings tabs, Diagnostics, pad details and the on-screen keyboard. English UI. Run it
 after UI changes and commit the updated PNGs.
 
 ## Tests

@@ -76,18 +76,18 @@ class VpadTab(TabBase):
                         field(_("Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)"), self.vpad_dll),
                         self.vpad_limits, self.vpad_now,
                         row_of(self.vpad_check, self.vpad_deps, self.vpad_net, self.vpad_admin, self.vpad_restart))
-        self.pads_mode = Combo([("dynamic", _("Dynamiczna: tylko podłączone pady")), ("fixed", _("Stała: zawsze te same sloty"))])
+        self.pads_mode = Combo([("dynamic", _("Dynamiczna: podłączone i znane pady")), ("fixed", _("Stała: zawsze te same sloty"))])
         self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
-        self.pads_count = NumberInput(PADS_COUNT[0], min(PADS_COUNT[1], C.NUM_PADS))
+        self.pads_count = NumberInput(*PADS_COUNT)       # not capped by the running slots: Save would lower the stored number
         self.pads_count_row = field(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
         self.slot_count = NumberInput(1, MAX_PADS)
         self.slot_note = label("", "dim", wrap=True)
         shown = group(_("PADY W OKNIE"),
                       field(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
                       self.slot_note,
-                      note(_("Dynamiczna: kolumna po lewej pokazuje tylko podłączone pady. Stała: zawsze widać pierwsze pady "
-                              "z listy (także rozłączone); podłączony pad spoza tej liczby też się pojawia. Działa od razu po "
-                              "zapisaniu.")),
+                      note(_("Dynamiczna: pasek u góry okna pokazuje podłączone pady, a przygaszone - znane, które nie są teraz "
+                              "podłączone. Stała: zawsze widać też pierwsze sloty, nawet puste; podłączony pad spoza tej liczby "
+                              "też się pojawia. Działa od razu po zapisaniu.")),
                       field(_("Liczba padów"), self.pads_mode),
                       self.pads_count_row)
         kind = group(_("RODZAJ PADA W GRZE"),
@@ -224,6 +224,8 @@ class VpadTab(TabBase):
         busy = busy or self._deps_busy
         if not busy:
             self._hm_timer.stop()
+        elif not self._hm_timer.isActive():
+            self._hm_timer.start()
         self.vpad_check.setEnabled(not busy)
         self._vpad_limits()
         self._haptics_hm_state()

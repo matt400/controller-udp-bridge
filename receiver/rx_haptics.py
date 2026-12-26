@@ -247,10 +247,11 @@ class PacedStream:
         self._counter = 0                           # the number of the next unit (wraps at 2**32)
         self._active = False                        # units are being produced (a stream is on)
         self._sent_started = False                  # a START went out and no END since
-        self._from_pcm = False                      # the running stream comes from the game's audio (not from test())
+        self._from_pcm = False                      # the last sound came from the game's audio (not from test() / inject())
         self._quiet = 0                             # consecutive silent units while active
         self._noted: set[str] = set()               # event log notes written since the pad was created
         self._thread: threading.Thread | None = None
+        self._logged = (0, 0, 0)                    # the totals below at the end of the last stream: the log line is per stream
         self._start_lock = threading.Lock()         # ensure_thread runs on the slot thread and on the window's (test buttons)
         self.sent = self.dropped = self.overruns = 0
 
@@ -309,8 +310,7 @@ class PacedStream:
                 self._end()
                 return
         else:
-            if not self._active:
-                self._active, self._from_pcm = True, from_pcm
+            self._active, self._from_pcm = True, from_pcm       # per unit: a stream a test opened can go on as the game's
             self._quiet = 0
         self._enqueue(unit)
 
@@ -325,12 +325,22 @@ class PacedStream:
                     break
         self._queue.append(item)
 
+    def _stalled(self, now: float, pcm_at: float) -> bool:
+        """The game stopped rendering (Windows parks the endpoint: no more callbacks since pcm_at) and no test plays its own stream."""
+        return now - pcm_at > STALL_S and (self._from_pcm or not self._active)
+
     def _end(self) -> None:
         """Close the running stream: the END goes out after the units still waiting."""
         if self._active:
             self._active = False
             self._quiet = 0
             self._enqueue(None)
+
+    def _cut(self) -> None:
+        """End a stream that is not the game's now, without the units still waiting. Called with the lock held."""
+        if self._active and not self._from_pcm:
+            self._queue.clear()
+            self._end()
 
     def _pace(self, now: float) -> float:
         """Send one unit when it is due. -> how long to sleep."""
@@ -348,9 +358,11 @@ class PacedStream:
             if not self._sent_started:
                 return
             flags, item, self._sent_started = self.END, self.ZERO, False
-            if self.dropped or self.overruns:
-                print(f"Controller {rx_swap.route(self.idx)}: {self.KIND} stream ended ({self.sent} {self.UNITS}, "
-                      f"{self.dropped} dropped, {self.overruns} ring overruns)")
+            sent, dropped, overruns = (a - b for a, b in zip((self.sent, self.dropped, self.overruns), self._logged, strict=True))
+            if dropped or overruns:
+                print(f"Controller {rx_swap.route(self.idx)}: {self.KIND} stream ended ({sent} {self.UNITS}, "
+                      f"{dropped} dropped, {overruns} ring overruns)")
+            self._logged = (self.sent + 1, self.dropped, self.overruns)     # + 1: the END unit, sent below
         else:
             flags, self._sent_started = (0 if self._sent_started else self.START), True
         send = self._send or self._default_send()
@@ -475,20 +487,34 @@ class Link(PacedStream):
 
     # ----- the link's thread -----
     def step(self, now: float) -> float:
-        """One pass: take new audio, make chunks, send what is due. -> how long the thread may sleep (a write wakes it)."""
+        """One pass: take new audio, make chunks, send what is due. -> how long the thread may sleep (a write wakes it).
+
+        While a test plays, the game's audio is dropped: a game keeps its endpoint open with silence, and those chunks between the
+        test's would chop the tone.
+        """
         with self._lock:
             gain = self._gain()
             data = self._read() if self._dec is not None else None
             if gain is None:                        # off, master only, no capable sender: the audio is dropped, any stream ends
                 self._inject.clear()                # a test tone must not wait for the pad to be allowed later and play then
+                self._forget_audio()
                 self._end()
-            else:
-                if data:
-                    self._feed(data, gain)
+            elif self._inject:
+                self._forget_audio()
                 self._take_injected()
-                if self._active and self._from_pcm and now - self._pcm_at > STALL_S:
-                    self._end()                     # the game stopped rendering: Windows parks the endpoint, no more callbacks
+            elif data:
+                self._feed(data, gain)
+            elif self._stalled(now, self._pcm_at):
+                self._forget_audio()                # what is left of it must not play when the game renders again, minutes later
+                self._end()
             return self._pace(now)
+
+    def _forget_audio(self) -> None:
+        """Drop the game's audio that has not become a chunk yet: the filter's history and the unfinished chunk."""
+        if self._dec is not None:
+            self._dec.reset()
+        self._pend[0].clear()
+        self._pend[1].clear()
 
     def _gain(self) -> float | None:
         """The strength (1.0 = 100 %) when this link may play, None when it must stay quiet."""
@@ -515,9 +541,7 @@ class Link(PacedStream):
         if w - r > RING_SAFE:
             r = w - RING_BYTES // 2 // frame * frame    # whole frames: a cut inside one would swap the channels for good
             self.overruns += 1
-            self._dec.reset()
-            self._pend[0].clear()
-            self._pend[1].clear()
+            self._forget_audio()
         n = (w - r) // frame * frame
         if n <= 0:
             self._r = r
@@ -537,7 +561,7 @@ class Link(PacedStream):
             chunk = make_chunk(self._pend[0][:HAPT_FRAMES], self._pend[1][:HAPT_FRAMES])
             del self._pend[0][:HAPT_FRAMES], self._pend[1][:HAPT_FRAMES]
             self._push(chunk, from_pcm=True)
-        if self._active and "used" not in self._noted:      # tells which way the game vibrates (rumble has its own line)
+        if self._active and self._from_pcm and "used" not in self._noted:      # tells which way the game vibrates (rumble has its own line)
             self._noted.add("used")
             t = rx_swap.route(self.idx)
             print(f"Controller {t}: game HD haptics playing at {gain:.0%}")
@@ -564,14 +588,18 @@ class Link(PacedStream):
         self.ensure_thread()
         self.wake()
 
+    def clear_injected(self) -> None:
+        """Drop the injected chunks not played yet and end their stream (the pad self-test was stopped)."""
+        with self._lock:
+            self._inject.clear()
+            self._cut()
+        self.wake()
+
     def detach(self) -> None:
         """The virtual pad is gone: drop the audio, forget the state and send the HAPT_END at once (the sender releases the pad)."""
         with self._lock:
             self._r = self._w
-            if self._dec is not None:
-                self._dec.reset()
-            self._pend[0].clear()
-            self._pend[1].clear()
+            self._forget_audio()
             self._inject.clear()
             self._drop_stream()
 
@@ -625,7 +653,7 @@ def _wanted_somewhere() -> bool:
 
 def _await_identity(t: int) -> None:
     """A pad that has just connected: wait (a moment) for its ident and version packets - the setting is by MAC, the CAP by version."""
-    # rx_net touches the slots when the ident / version packet arrives or the pad leaves (S.wait_slots, no polling)
+    # rx_padin touches the slots when the ident / version packet arrives or the pad leaves (S.wait_slots, no polling)
     S.wait_slots(lambda: not S.alive[t] or S.stop.is_set() or (S.pad_id[t] is not None and S.sender_info[t] is not None),
                  SENDER_WAIT_S)
 

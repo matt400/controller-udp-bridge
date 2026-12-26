@@ -62,6 +62,18 @@ async def main():
     assert open(os.path.join(work, "sender/sender_x.py")).read() == "a = 2\n"
     ok("update command: state 'in progress' -> result; new code -> restart (main cancelled, then execv)")
 
+    # ---------- the code on disk is newer than the running one (git pull by hand, a failed restart) ----------
+    assert U.version[0] == h and gitupdate.git_version(work)[0] != h
+    state.restart, state.main_task, U._last = False, asyncio.get_running_loop().create_future(), 0.0
+    sent.clear()
+    await U.run()
+    note = gitupdate.update_state(work)
+    assert [v[4] for v in sent if v[0] == T_BUILD3][-1] == UPD_DONE and state.restart, sent
+    assert note["previous"].startswith(h) and note["new"] == git(work, "rev-parse", "HEAD").strip(), note
+    gitupdate.clear_update_state(work)
+    ok("newer code already on disk: restarted into it, on probation, with a rollback to the version that ran")
+    U.version = gitupdate.git_version(work)
+
     # ---------- command repeats (UDP 3x) are ignored ----------
     state.restart = False
     calls = []

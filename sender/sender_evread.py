@@ -11,6 +11,7 @@ import fcntl
 import os
 import struct
 import time
+from collections.abc import Callable
 from typing import Final, Protocol
 
 from evdev import InputDevice
@@ -87,7 +88,7 @@ def _use_monotonic_clock(dev: InputDevice[str]) -> bool:
     return True
 
 
-async def pump(dev: InputDevice[str], handler: Handler) -> None:
+async def pump(dev: InputDevice[str], handler: Handler, ready: Callable[[], None] = lambda: None) -> None:
     """Feed every event of ``dev`` to ``handler`` until the device goes away.
 
     python-evdev's ``async_read_loop()`` is convenient, but on this path it is expensive: it creates a Future for every
@@ -106,8 +107,11 @@ async def pump(dev: InputDevice[str], handler: Handler) -> None:
         dev: The evdev device. Anything that is not an ``InputDevice`` (a stand-in in the tests) is read with its own
             ``async_read_loop()``; its events carry no timestamp (0, 0).
         handler: Called with ``(sec, usec, type, code, value)`` of every event, in the order the kernel delivered them.
+        ready: Called once when the loop is set up. Switching the clock threw away the events queued since the device was
+            opened, so a stream whose state was read earlier has to read it again here.
     """
     if not isinstance(dev, InputDevice):
+        ready()
         async for e in dev.async_read_loop():
             handler(getattr(e, "sec", 0), getattr(e, "usec", 0), e.type, e.code, e.value)
         return
@@ -135,6 +139,7 @@ async def pump(dev: InputDevice[str], handler: Handler) -> None:
 
     loop.add_reader(fd, on_readable)
     try:
+        ready()
         await ended
     finally:
         loop.remove_reader(fd)

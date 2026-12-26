@@ -12,6 +12,7 @@ import rx_config
 rx_config.init(["--pads", "2", "--remap-file", os.path.join(TMP, "remap.json")])      # tests run with two slots
 from rx_config import C
 C.REMAP_PATH = os.path.join(TMP, "remap.json")
+C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 C.PAIR_FILE = os.path.join(TMP, "paired.json")      # never the developer's receiver/paired.json
 # Receiver tests run "paired": without a key the mouse, master actions, the console mode and the pad audio are off
 # (fail-closed, rx_master.KEY_FEATURES). The test codec (N.codec below) stays unkeyed, so packets are simple v2; a test of

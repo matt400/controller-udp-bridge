@@ -75,6 +75,10 @@ win.keys_btn.click(); settle_drawers(win)
 assert any(r.shortcut.keys == ("r2", "×2") for r in d.rows), "the list built again on opening"
 QTest.keyClick(d.scroll, Qt.Key.Key_Escape); settle_drawers(win)
 assert not d.is_open()
+win.keys_btn.click(); settle_drawers(win)
+QTest.mouseClick(d.legend, Qt.MouseButton.LeftButton); pump()
+QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Escape); settle_drawers(win)
+assert not d.is_open(), "Esc closes also after a click inside the panel"
 ok("panel: the icon opens, a crown next to master features, one panel at a time, content refreshed, Esc closes")
 
 # ---------- TV mode ----------
@@ -105,6 +109,11 @@ press("dpad_up")
 assert QApplication.focusWidget() is d.close_btn, "at the top of the list ↑ moves to Close"
 press("circle"); settle_drawers(win)
 assert not d.is_open() and win.fullscreen() and QApplication.focusWidget() is win.keys_btn, "○ zamyka, fokus na ikonie"
+win.bt_btn.click(); settle_drawers(win)
+win.keys_btn.click(); settle_drawers(win)
+assert d.is_open() and not win.bt_drawer.is_open() and d.isAncestorOf(QApplication.focusWidget()), \
+    "one panel replaces the other: the focus is in the new one, not on the icon of the closed one"
+d.close_drawer(); settle_drawers(win)
 ok("TV mode: ✕ opens, D-pad scrolls the list, at the top to Close, ○ closes, focus goes back to the icon")
 rx_settings.cur = cur
 print("KEYS GUI OK")

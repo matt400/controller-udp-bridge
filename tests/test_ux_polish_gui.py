@@ -84,7 +84,7 @@ shell.open_home("test")
 QTest.qWait(120)
 side = shell.test_side
 check(not side.isHidden() and shell.changes.isHidden(), "Test: the side column replaces the changes")
-shell.cal.measured[win.ed.slot] = {"left": 0.02, "right": 0.01}
+shell.cal.measured[S.profile_key(win.ed.slot)] = {"left": 0.02, "right": 0.01}
 side.refresh("L1 + R1")
 check("L1 + R1" in side.exit.text() and side.scope.drift == {"left": 0.02, "right": 0.01}, "exit keys and the measured drift are shown")
 shell.open_home("remap")

@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 C.cfg["tray"] = False
 import rx_console, rx_qt
 from proto import T_IDENT
-from chk import check
+from chk import check, fails
 pump = lambda ms=40: QTest.qWait(ms)
 
 rx_console.ctl = rx_console.Console(rx_console.ConsoleConfig())
@@ -33,4 +33,14 @@ check(win.cshell.home_mode == "remap", "the Console shell leaves its Test screen
 enter_test()
 win._test_escaped()
 check(win.view != "test" and win.cshell.home_mode == "remap", "Options + Create leaves the Console shell's Test screen too")
-print("OK")
+
+from PySide6.QtCore import Qt
+
+S.alive[0] = False
+enter_test()
+QTest.keyClick(win.cshell, Qt.Key.Key_Escape)
+check(win.view != "test" and win.cshell.home_mode == "remap", "no pad to hold the buttons: Escape leaves the Test screen")
+enter_test()
+QTest.mouseClick(win.cshell.bar, Qt.MouseButton.LeftButton)
+check(win.view != "test" and win.cshell.home_mode == "remap", "... and so does a click on the bar")
+sys.exit(1 if fails else 0)

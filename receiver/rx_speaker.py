@@ -21,7 +21,7 @@ the sender's buffer neither fills nor needs to drop anything (the two clocks onl
 A stream: the first frame with sound is sent with SPK_START; digital silence sends nothing once SILENCE_END_S has passed (the frames
 of that short tail go out as zeros, so the sender's stream stays continuous) and the last packet carries SPK_END. The sender wants
 no packet at all while nothing plays: a running stream makes the pad send fewer input reports. Frames go out at the audio clock
-(one per 10 ms), not in the bursts HIDMaestro delivers; the sender's jitter buffer and its stream timeout do the rest. No packet
+(one per 10.667 ms), not in the bursts HIDMaestro delivers; the sender's jitter buffer and its stream timeout do the rest. No packet
 is repeated. All ring and frame index math is in whole frames (the channel count of the endpoint is not always 4).
 
 The virtual pad of slot i is fed by the physical pad rx_swap.route(i): the setting, the sender's capability and the packets
@@ -53,7 +53,7 @@ SRC_FRAME: Final = 512                      # source samples one frame stands fo
 FRAME_S: Final = SRC_FRAME / SPK_RATE       # ... = the pad's report period: one packet (SPK_FRAME = 480 samples at 45 kHz) per this time
 BLOCK_IN, BLOCK_OUT = 16, 15                # the resampler's unit: 16 source samples -> 15 output samples (48 -> 45 kHz)
 VOLUME_LOG_QUIET_S: Final = 0.5            # the Windows volume is logged once the slider has rested this long (a drag = one line)
-SRC_NEED: Final = SRC_FRAME + 2             # a frame needs the previous sample (history) and 2 after its last one for the 4-tap cubic
+SRC_NEED: Final = SRC_FRAME + 2             # a frame needs one sample before it (history) and one after it for the 4-tap cubic
 HOST_MIN_DB: Final = -100.0                 # the endpoint's volume range (profile dualsense-composite) is -100 .. 0 dB
 HOST_RANGE_DB: Final = 40.0                 # the span the slider really covers: its quietest audible step plays 40 dB down (host_factor)
 HOST_MUTE_POS: Final = 0.005                # a slider position this low or lower (the minimum, 0 %) is silence
@@ -281,24 +281,36 @@ class SpeakerLink(H.PacedStream):
 
     # ----- the link's thread -----
     def step(self, now: float) -> float:
-        """One pass: take new audio, make frames, send what is due. -> how long the thread may sleep (a write wakes it)."""
+        """One pass: take new audio, make frames, send what is due. -> how long the thread may sleep (a write wakes it).
+
+        While the jingle plays, the game's audio is dropped (see rx_haptics.Link.step).
+        """
         with self._lock:
             cfg = self._settings()
             data = self._read() if self.link is not None else None
             if cfg is None:                         # off, master only, no capable sender: the audio is dropped, any stream ends
                 self._inject.clear()                # a test tone must not wait for the pad to be allowed later and play then
-                self._rs.clear()
+                self._forget_audio()
                 self._end()
             else:
                 self._eq.set_gains(cfg.eq)          # a change from the window applies at once (equal gains: nothing happens)
-                if data:
+                if self._inject:
+                    if self._from_pcm:              # the game was playing until now; later passes keep the jingle's own samples
+                        self._forget_audio()
+                    self._take_injected()
+                elif data:
                     self._feed(data, cfg.gain / 100 * self.host_gain)
-                self._take_injected()
-                if self._active and self._from_pcm and self.link is not None and now - self.link.pcm_at > H.STALL_S:
-                    self._end()                     # the game stopped rendering: Windows parks the endpoint, no more callbacks
+                elif self.link is not None and self._stalled(now, self.link.pcm_at):
+                    self._forget_audio()            # what is left of it must not play when the game renders again, minutes later
+                    self._end()
             wait = self._pace(now)
         log_in = self._log_volume(now)
         return wait if log_in is None else min(wait, log_in)
+
+    def _forget_audio(self) -> None:
+        """Drop the sound that has not become a frame yet: the resampler's samples and the equalizer's history."""
+        self._rs.clear()
+        self._eq.reset()
 
     def _settings(self) -> rx_settings.PadSpeaker | None:
         """The pad's speaker settings (volume, equalizer) when this link may play, None when it must stay quiet."""
@@ -323,7 +335,7 @@ class SpeakerLink(H.PacedStream):
         data, r = self.link.read_from(self._r)
         if r - self._r != (len(data) if data else 0):   # the writer lapped us: what was pending belongs to a past that is gone
             self.overruns += 1
-            self._rs.clear()
+            self._forget_audio()
         self._r = r
         return data
 
@@ -375,6 +387,15 @@ class SpeakerLink(H.PacedStream):
         self._inject.extend(frames)
         self._inject.extend(tail)
         self.ensure_thread()
+        self.wake()
+
+    def clear_injected(self) -> None:
+        """Drop the injected frames not played yet and end their stream (the pad self-test was stopped)."""
+        with self._lock:
+            self._inject.clear()
+            if self._active and not self._from_pcm:
+                self._rs.clear()
+            self._cut()
         self.wake()
 
     def detach(self) -> None:

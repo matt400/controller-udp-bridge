@@ -133,7 +133,9 @@ check(all(w.isVisible() for w in (win.profile_bar.combo, win.profile_bar.add, wi
 win.profile_bar.add.click()
 pump()
 check(win.profile_bar.form.isVisible() and win.profile_bar.form.parent() is win.root, "the new-profile form floats over the window")
-check(win.profile_bar.form.geometry().bottom() <= win.profile_bar.add.mapTo(win.root, win.profile_bar.add.rect().topLeft()).y(), "... above the bar")
+form = win.profile_bar.form.geometry()
+check(form.top() > win.profile_bar.add.mapTo(win.root, win.profile_bar.add.rect().bottomLeft()).y() and win.root.rect().contains(form),
+      "... under its button, inside the window")
 win.profile_bar.close_new()
 
 # ---------- the sender state and the version moved to the stage ----------

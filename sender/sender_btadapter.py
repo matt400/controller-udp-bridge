@@ -6,10 +6,10 @@ to a dozen ms in the "Bluetooth (above the minimum)" segment on the pad card; a 
 
   auto     the best controller: USB dongle > internal USB (laptop: a port marked as fixed by the firmware) >
            built-in on UART / SDIO; on a tie the lower hciN number wins. The others are blocked with rfkill.
-  pick     a specific controller chosen in the window (remembered by device identifier: USB vid:pid[:serial],
-           built-in - compatible / path; not by hciN, which changes with the detection order). When it is missing
-           (dongle unplugged) - behaves like auto, and when it returns it is used again. In sender.toml: "builtin" =
-           the built-in one before USB.
+  pick     a specific controller chosen in the window (remembered by device identifier: USB vid:pid[:serial], with
+           @port added for identical dongles; built-in - compatible / path; not by hciN, which changes with the
+           detection order). When it is missing (dongle unplugged) - behaves like auto, and when it returns it is used
+           again. In sender.toml: "builtin" = the built-in one before USB.
   manual   changes nothing (you manage Bluetooth yourself: rfkill, bluetoothctl)
 
 The chosen one gets a link policy without SNIFF (the pad does not put the link to sleep: the first press after a
@@ -27,8 +27,9 @@ import re
 import socket
 import struct
 import subprocess
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -92,6 +93,11 @@ def _read(path: Path) -> str:
     return ""
 
 
+def _usb_node(dev: Path) -> Path | None:
+    """The USB device node (the one with idVendor) a Bluetooth device hangs off; its directory name is the port, like 1-2."""
+    return next((p for p in dev.parents if (p / "idVendor").is_file()), None)
+
+
 def _usb_info(dev: Path) -> tuple[int, str, str]:
     """Return (rank, name, key) of a USB controller.
 
@@ -100,7 +106,7 @@ def _usb_info(dev: Path) -> tuple[int, str, str]:
     product name unless it is already part of it or is a placeholder like "Generic". A port the firmware marks as
     "fixed" (not removable) ranks as an internal USB controller.
     """
-    usb = next((p for p in dev.parents if (p / "idVendor").is_file()), None)
+    usb = _usb_node(dev)
     if usb is None:
         return USB, "USB Bluetooth", "usb:?"
     vid, pid, serial = _read(usb / "idVendor"), _read(usb / "idProduct"), _read(usb / "serial")
@@ -153,8 +159,15 @@ def _ctrl(link: Path) -> Ctrl:
 
 
 def scan(sysfs: Path = SYSFS) -> tuple[Ctrl, ...]:
-    """Controllers from /sys/class/bluetooth (without the hciN:handle connection entries), ordered by number."""
+    """Controllers from /sys/class/bluetooth (without the hciN:handle connection entries), ordered by number.
+
+    Dongles of one model without a serial number (or with the same one) would share a key, and choosing the second would use the
+    first: only then the USB port is part of the key.
+    """
     found = [_ctrl(p) for p in sysfs.glob("hci*") if p.name[HCI_PREFIX_LEN:].isdigit()]
+    count = Counter(c.key for c in found)
+    found = [replace(c, key=f"{c.key}@{usb.name}") if count[c.key] > 1 and (usb := _usb_node((sysfs / c.name).resolve())) else c
+             for c in found]
     return tuple(sorted(found, key=lambda c: c.index))
 
 

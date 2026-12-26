@@ -276,6 +276,8 @@ elif [ -n "$EXPOSED" ]; then
 fi
 if live; then
 	systemctl daemon-reload
+	# a service that crashed into its start limit refuses every start until the counter is cleared
+	systemctl reset-failed "$NAME" 2>/dev/null || true
 	systemctl enable --now "$NAME"
 	systemctl restart "$NAME"
 fi

@@ -109,6 +109,15 @@ C.KEY_FIXED = True
 check(RP.refusal() == "fixed" and not RP.start(), "a key from the configuration: pairing does not start")
 C.KEY_FIXED, S.last_pkt = False, 0.0
 check(RP.refusal() == "offline", "the sender offline: refused")
+known, other, t = S.peer, ("192.0.2.7", 5005), time.monotonic()
+N._note_mismatch(other, t)
+check(RP.refusal(t) == "recent", "the keys differ: that sender can be paired with, but not in its first seconds")
+N._note_mismatch(("192.0.2.8", 5005), t + 1)
+for k in range(1, 12):
+    N._note_mismatch(other, t + k)
+check(RP.refusal(t + 11) is None and N.mismatch_source(t + 11)[0] == other, "another host's packets do not take its place")
+check(RP.refusal(t + 20) == "offline", "no packets at all any more: offline")
+N._times.mismatch_addr, N._times.mismatch = None, float("-inf")
 S.last_pkt = time.monotonic()
 S.peer_since = time.monotonic()
 check(RP.refusal() == "recent" and not RP.start(), "the sender's address taken over just now: refused for PEER_SETTLE_S")

@@ -83,6 +83,13 @@ del devs["/dev/input/event3"]
 got, _ = scan()
 check(MAC not in got, f"nothing for the running pad from another HID device {got}")
 
+# the running pad's own node is gone (it reconnected before its Ctrl was torn down): the new node waits without a message
+os.remove(os.path.join(SYS, "class", "input", "event1"))
+devs.clear()
+plug(Dev(7, "Wireless Controller", "0005:054C:0CE6.0003"))
+got, log = scan()
+check(MAC not in got and closed == ["/dev/input/event7"] and "reports the id" not in log, f"a quick reconnect is not called another pad {log!r}")
+
 # a device without a sysfs HID parent keeps the old behaviour (one group per serial)
 state.active.clear(); devs.clear(); sup._dup_warned.clear()
 for n, name in ((20, "Wireless Controller"), (21, "Wireless Controller Motion Sensors")):

@@ -21,6 +21,7 @@ from rx_qt_cpair import Screen
 
 GYRO_S: Final = 3                 # the gyro calibration time asked of the sender [s]
 GYRO_WAIT_S: Final = 3.0          # on top of that: how long the sender's answer is awaited
+LATE_S: Final = 0.3               # the repeats of an answer come within this time after it
 DRIFT, GYRO = "drift", "gyro"
 
 
@@ -38,7 +39,8 @@ class CalFlow:
         self.slot = 0
         self.t0 = 0.0
         self.run: D.DriftRun | None = None
-        self.measured: dict[int, dict[str, float]] = {}     # slot -> the drift of the last valid measurement, for the Test screen
+        self.measured: dict[str, dict[str, float]] = {}     # pad key -> the last measured drift (also from the Test view)
+        self.dropped: dict[str, float] = {}                 # pad key -> when the cancelled gyro run that may still answer began
 
     def active(self) -> bool:
         """Whether a calibration is running (the card is shown)."""
@@ -55,13 +57,36 @@ class CalFlow:
         now = time.monotonic() if now is None else now
         if kind == DRIFT:
             self.run = D.DriftRun(slot, now, P.raw_sticks if P.sender_calib(slot) else None)
+        elif self._unanswered(slot, now):
+            return _("Nadajnik kończy poprzednią kalibrację - spróbuj za chwilę.")
         elif not P.calibrate_gyro(slot, GYRO_S):
             return _("Nadajnik jeszcze nie opisał tego pada - spróbuj za chwilę.")
         self.kind, self.slot, self.t0 = kind, slot, now
         return ""
 
+    def _unanswered(self, slot: int, now: float) -> bool:
+        """Whether the sender may still answer a cancelled gyro run of this pad: a new run would take that answer for its own."""
+        key = S.profile_key(slot)
+        if (t0 := self.dropped.get(key)) is None:
+            return False
+        end = t0 + GYRO_S + GYRO_WAIT_S
+        if self._answered(slot, t0) and (r := S.gyro_cal[slot]) is not None:
+            end = r[5] + LATE_S
+        if now <= end:
+            return True
+        del self.dropped[key]
+        return False
+
+    @staticmethod
+    def _answered(slot: int, since: float) -> bool:
+        """Whether a calibration result (not a progress or status report) of the pad came at or after ``since``."""
+        r = S.gyro_cal[slot]
+        return r is not None and r[5] >= since and r[0] not in (CAL_RUNNING, CAL_STATUS)
+
     def cancel(self) -> None:
-        """Abort the run (no result)."""
+        """Abort the run (no result); the protocol cannot stop a gyro calibration, so the sender may still finish and store it."""
+        if self.kind == GYRO:
+            self.dropped[S.profile_key(self.slot)] = self.t0
         if self.run is not None:
             self.run.cancel()
         self.kind, self.run = "", None
@@ -93,7 +118,7 @@ class CalFlow:
             return _("Brak próbek - pad niepodłączony?"), "bad"
         if res.moved:
             return _("Gałka się ruszała - puść obie gałki i zmierz jeszcze raz."), "bad"
-        self.measured[self.slot] = {n: res.stick(n).peak for n in ("left", "right")}
+        self.measured[S.profile_key(self.slot)] = {n: res.stick(n).peak for n in ("left", "right")}
         vals = {n: res.stick(n).dz for n in ("left", "right")}
         ok, msg = P.set_drift(self.slot, vals)
         if not ok:
@@ -103,7 +128,7 @@ class CalFlow:
     def _gyro(self, now: float) -> tuple[Screen | None, tuple[str, str] | None]:
         """Follow the gyro calibration: a progress bar, then the sender's answer (or its absence)."""
         r = S.gyro_cal[self.slot]
-        done = r is not None and r[5] >= self.t0 and r[0] not in (CAL_RUNNING, CAL_STATUS)
+        done = self._answered(self.slot, self.t0)
         if not done and now - self.t0 <= GYRO_S + GYRO_WAIT_S:
             return Screen(_("Żyroskop"), _("Połóż pad nieruchomo na płaskiej powierzchni."), "", (),
                           min(1.0, (now - self.t0) / GYRO_S)), None

@@ -375,6 +375,18 @@ async def fake_clock_scenarios():
         assert not s.priming and 2 in played(pad), "does not wait forever"
         ok("underrun: a silent frame in the report, re-priming to the buffer depth, gives up after a few ticks")
 
+        pad, report, s = mk(200)                    # a long buffer: priming lasts until it is full, not PRIME_MAX_TICKS
+        quiet(feed, s, 0, SPK_START)
+        s._rx = Clock.t + 0.2                       # (packets kept coming: no timeout)
+        tick(s, 0.2)
+        tick(s)                                     # underrun, priming
+        for n in range(1, s.target + 1):
+            assert s.priming
+            feed(s, n)
+            tick(s)
+        assert not s.priming and s.ring.depth == s.target - 1, (s.target, s.ring.depth)
+        ok("underrun with a 200 ms buffer: refilled to its full depth")
+
         # -- loss, late and repeated frames, a jump, and the wrap of the frame counter
         pad, report, s = mk(50)
         quiet(feed, s, 0, SPK_START)
@@ -467,6 +479,30 @@ async def fake_clock_scenarios():
             assert f"speaker end ({'timeout' if how == 'timeout' else 'end of stream'})" in buf.getvalue(), buf.getvalue()
             assert s.stats.underruns == 0, "the end is not an underrun"
         ok("end of stream (SPK_END or 200 ms timeout): buffered audio, ~100 ms of silence, then speaker_end once")
+
+        # -- a network stall just over the timeout, then the packets go on (no START): the stream goes on, also through later dry spells
+        pad, report, s = mk(200)
+        quiet(feed, s, 0, SPK_START)
+        for n in range(1, 21):
+            feed(s, n)
+        tick(s, 0.2)
+        Clock.t += 0.01
+        tick(s)
+        assert s.ending and s.active and s.ring.depth, "timed out with frames still buffered"
+        feed(s, 21)
+        assert not s.ending and s.stats.resyncs == 0, "packets are back: no end"
+        while s.ring.depth:
+            s._rx = Clock.t
+            tick(s)
+        for _ in range(S.TAIL_TICKS + 2):           # dry, but packets keep the stream alive: an underrun, not the end
+            s._rx = Clock.t
+            tick(s)
+        assert s.active and s.stats.underruns == 1, s.stats.text()
+        feed(s, 22, SPK_END)
+        feed(s, 23)
+        assert s.ending, "a real end is not taken back by a stray frame"
+        quiet(s.close)
+        ok("a timeout is taken back when packets return in time; SPK_END is not")
 
         # -- a pad that cannot play, a second stream, an encoder error, closing
         pad, report, s = mk(30, can=False)
@@ -600,6 +636,21 @@ async def rumble_scenarios():
     r.haptics_end()
     assert common(reports(path)[-1])[0] & 0x03 == 0x03 and not r.audio
     r.close()
+
+    # the volume is set once per stream: it goes out a second time with the setup report, also for a speaker that joins haptics
+    for haptics in (False, True):
+        path = new_hidraw()
+        r = R.Rumble(0, Dev(), "hidraw", hidraw=(path, True))
+        if haptics:
+            r.haptics_begin()
+            await asyncio.sleep(A.HAPTICS_RESEND_S * 2)
+        r.speaker_begin(90)
+        n = len(reports(path))
+        await asyncio.sleep(A.HAPTICS_RESEND_S * 2)
+        again = reports(path)[n:]
+        assert len(again) == 2 and again[1] == vol_report(again[1][1] >> 4, 90), f"haptics {haptics}: {[common(x)[:6].hex() for x in again]}"
+        r.close()
+    ok("speaker volume: sent again with the second setup report, so one lost report does not leave the stream silent")
 
     # close() and write errors with a speaker stream
     path = new_hidraw()
@@ -757,7 +808,8 @@ async def ctrl_scenarios():
     assert out[k] == vol_report(out[k][1] >> 4, 0) and k > 2 and all(x[0] == 0x36 for x in out[k - 1:k]), "volume 0 right after the last frame"
     assert out[k + 1:] and all(x[0] == 0x31 and common(x)[0] & 0x03 == 0x03 for x in out[k + 1:]), "then only normal reports (and their repeat)"
     mid = [x for x in out[2:k] if x[0] == 0x31]
-    assert all(common(x)[:2] == bytes([0, 0x62]) for x in mid) and len(mid) <= 1, "the only other 0x31 in the stream is the repeated setup"
+    assert len(mid) <= 2 and all(common(x)[:2] == bytes([0, 0x62]) for x in mid[:1]) and all(
+        x == vol_report(x[1] >> 4, sender_config.C.SPEAKER_VOLUME) for x in mid[1:]), "the only other 0x31 reports: the setup and the volume again"
     assert all(crc_ok(x) for x in out) and all(x[77:79] == bytes([0x93, 80]) and not any(x[13:77]) for x in r36)
     assert all((b[1] >> 4) - (a[1] >> 4) in (1, -15) for a, b in itertools.pairwise(out)), "one sequence for every report"
     assert not c.rumble.speaker and not c.speaker.active and c.speaker._timer is None and c.speaker._ticker is None, "timer released"

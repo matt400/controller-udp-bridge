@@ -54,7 +54,7 @@ class ShortcutRow(QFrame):
 
 
 class KeysDrawer(SideDrawer):
-    """Right-hand drawer listing all pad shortcuts."""
+    """The drawer next to the side menu, listing all pad shortcuts."""
 
     width_px = 460
 

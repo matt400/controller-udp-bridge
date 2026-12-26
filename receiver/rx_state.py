@@ -11,7 +11,7 @@ import rx_access
 import rx_events as ev
 import rx_padcal
 from proto import EpochClock, SeqFilter
-from rx_buttons import VPAD_AUTO, apply_remap, apply_sticks, input_pressed, is_game_key, normalize_profile, profile_size
+from rx_buttons import VPAD_AUTO, apply_remap, apply_sticks, input_pressed, is_game_key, profile_size
 from rx_padstate import PadState
 from rx_config import C, keyless
 from rx_i18n import _
@@ -81,19 +81,19 @@ restart: bool | Literal["admin"] = False    # True = after a clean shutdown star
 # "admin" = the same as administrator (UAC - HIDMaestro)
 seen = SeqFilter(1.0)                      # dropping late / duplicated packets
 MACS: Final = [bytes([0, 2, 3, 4, 5, 6 + s]) for s in range(5)]
-SENDER_TIMEOUT: Final = 3.0                       # silence longer than this (3 pings) = the sender is offline
+SENDER_TIMEOUT: Final = 3.0                       # silence longer than this (12 pings) = the sender is offline
 
 peer: tuple[str, int] | None = None   # address of the last sender (for feedback / pong)
 peer_since = 0.0                       # monotonic time S.peer last changed (rx_pairing refuses to pair with a brand new one)
 clock = EpochClock()     # the PC clock in pong2, in v3 tokens and in latency samples (a random offset per process)
 sender_build: tuple[str, int, int, float] | None = None   # (commit, commit time, update state UPD_*, receive time) from build
 sender_update_msg = ""  # the reason for the last sender update failure (the updmsg packet)
-sender_batt: tuple[int, bool] | None = None   # (percent, charging) of the sender device's battery (build3); None = none / old sender
+sender_batt: tuple[int, bool] | None = None   # (percent, charging) of the sender device's battery (build3); None = it has none
 sender_cfg: dict[str, Any] = {}  # name -> rx_sender_cfg.Row: the sender's settings as it last reported them (cfgval)
 sender_cfg_result: int | None = None  # None = no answer yet, CFGR_OK, or why the sender refuses (no key / not v3 / switched off)
 sender_cfg_gen = 0                    # grows with every cfgval - the Sender tab refreshes when it changes
-sender_cfg_count: int | None = None   # how many settings the sender knows (CFGF_LAST, or a read that stopped growing); None = not known
-sender_wol: tuple[str, str] | None = None   # (the PC's MAC, broadcast) the sender's Wake-on-LAN will use (build2); None = unknown
+sender_cfg_count: int | None = None   # how many settings the sender knows (from CFGF_LAST); None = not known
+sender_wol: tuple[str, str] | None = None   # (the PC's MAC, broadcast) the sender's Wake-on-LAN will use (build3); None = unknown
 last_pkt = 0.0     # when the last valid packet arrived - for the online indicator
 store: RemapStore              # the remap profiles (set by init; reading it earlier is a bug, so there is no placeholder)
 dsu_wake = threading.Event()
@@ -122,11 +122,12 @@ batt_info: list[tuple[int, int]] = []   # (percent, flags) for the window
 pad_id: list[str | None] = []           # the pad identifier from the ident packet
 remap_maps: list[Profile] = []          # the normalised button map in use
 override: list[str | None] = []         # a profile chosen by hand, None = automatic
+auto_off: set[str] = set()              # game profile keys that do not switch on by themselves any more in this run (Undo in the notice)
 ghost: list[str | None] = []            # the offline pad (its MAC) shown in a slot nobody uses; rx_known.refresh_ghosts hands them out
 active: list[str] = []                  # the profile key in use
 info: list[tuple[Any, ...] | None] = []           # (ping ms | None, pad Hz, motion Hz, time)
 pps: list[float] = []                   # state packets per second
-sender_info: list[tuple[Any, ...] | None] = []    # (sender version, rumble ways, reason); None = old sender
+sender_info: list[tuple[Any, ...] | None] = []    # (sender version, rumble ways, reason); None = not received yet
 probe: list[list[tuple[int, ...]] | None] = []           # drift measurement samples (lx, ly, rx, ry) or None
 gyro_cal: list[tuple[Any, ...] | None] = []       # the last calres packet
 pad_kind: list[tuple[int, int] | None] = []   # (family PK_*, features PF_*) from the padkind packet; None = not known yet (a DualSense)
@@ -178,10 +179,11 @@ def init(store_: RemapStore) -> None:
     active = [store.key_for(None, i) for i in range(n)]   # the profile key in use
     remap_maps = [store.get(k) for k in active]
     override = [None] * n                            # a profile chosen manually (PS + d-pad), None = automatic
+    auto_off.clear()
     ghost = [None] * n                               # no offline pads until rx_known.refresh_ghosts
     info = [None] * n                                # (ping ms | None, pad Hz, motion Hz, time) from the info packet
     pps = [0.0] * n                                  # state packets per second
-    sender_info = [None] * n                         # (sender version, rumble ways, reason) from the version packet; None = old
+    sender_info = [None] * n                         # (sender version, rumble ways, reason) from the version packet; None = not yet
     probe = [None] * n                               # drift measurement (rx_drift): a list of samples (lx, ly, rx, ry) or None
     gyro_cal = [None] * n                            # the last calres packet: (state, flags, saved, current, time, received)
     pad_kind = [None] * n                            # the padkind packet: (family, features); None = not known yet - a DualSense
@@ -325,13 +327,13 @@ def profile_label(key: str) -> str:
 
 
 def active_key(i: int) -> str:
-    """The profile to use: manually chosen > the profile of the foreground game > the pad profile."""
+    """The profile to use: manually chosen > the profile of the foreground game (unless undone, auto_off) > the pad profile."""
     base = profile_key(i)
     chosen = override[i]
     if chosen and chosen in store.keys_for(base):
         return chosen
-    if game and C.GAME_PROFILES and store.has(game_key(base, game)):
-        return game_key(base, game)
+    if game and C.GAME_PROFILES and store.has(key := game_key(base, game)) and key not in auto_off:
+        return key
     return base
 
 
@@ -444,7 +446,7 @@ def reload_profile(i: int) -> bool:
         changed, active[i] = key != active[i], key
         prof = effective_profile(i, key)
         set_remap(i, prof)
-        sync_vpad(i, prof, game if "@" in key else None)
+        sync_vpad(i, prof, profile_label(key) if is_game_key(key) else None)
         return changed
 
 
@@ -486,10 +488,14 @@ def sync_vpad(i: int, prof: Profile, from_game: str | None) -> None:
 
 
 def release_vpad(running: Callable[[str], bool]) -> None:
-    """Let slots whose virtual pad kind belonged to a game that has exited follow their pad again (rx_games, every poll)."""
+    """Let slots whose virtual pad kind belonged to a game that has exited follow their pad again (rx_games, every poll).
+
+    A profile chosen by hand may be that of a game that does not run: its kind stays while the profile is in use.
+    """
     with profile_lock:
         for i, exe in enumerate(vpad_game):
-            if exe is not None and vpad_kind[i] and exe != game and not running(exe):
+            if (exe is not None and vpad_kind[i] and exe != game and remap_maps[i].get("vpad") != vpad_kind[i]
+                    and not running(exe)):
                 vpad_kind[i], vpad_game[i] = None, None
                 print(f"Controller {i}: {exe} exited - the virtual pad follows the pad again")
                 slots_touched()
@@ -515,20 +521,29 @@ def use_profile(i: int, key: str) -> bool:
         return True
 
 
+def undo_auto(i: int, exe: str) -> None:
+    """Stop the profile of ``exe`` from switching on by itself on this pad until the receiver restarts or it is chosen in the window."""
+    with profile_lock:
+        auto_off.add(game_key(profile_key(i), exe))
+        reload_profile(i)
+
+
 def quick_vpad(i: int, choice: str) -> tuple[bool, str]:
     """The quick switch of the virtual pad kind: save it into the profile in use and apply it; -> (ok, message).
 
     choice: "auto" (follow the physical pad), "ds5" or "x360" - any kind of VPAD_KINDS. The pad shortcut and the window use it, so
     it works on the stored profile; a pad that is not connected is no obstacle. A game profile in use gets its own entry (an
-    explicit "auto" overrides a kind the pad profile fixes), a pad profile simply gets or loses it.
+    explicit "auto" overrides a kind the pad profile fixes), a pad profile simply gets or loses it. Only the kind is saved: edits
+    the window has not saved yet stay live and unsaved.
     """
     key = active[i]
-    prof = normalize_profile(store.get(key))
-    if choice == VPAD_AUTO and not is_game_key(key):
-        prof.pop("vpad", None)
-    else:
-        prof["vpad"] = choice
-    ok, msg = store.save(key, prof)           # the fsync stays outside profile_lock: the network thread takes it on every ident
+    saved, live = store.get_saved(key), store.get(key)
+    for prof in (saved, live):
+        if choice == VPAD_AUTO and not is_game_key(key):
+            prof.pop("vpad", None)
+        else:
+            prof["vpad"] = choice
+    ok, msg = store.save(key, saved, live)    # the fsync stays outside profile_lock: the network thread takes it on every ident
     reload_profile(i)
     return ok, msg
 

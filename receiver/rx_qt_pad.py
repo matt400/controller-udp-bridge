@@ -108,6 +108,7 @@ class PadView(QWidget):
         self.live: dict[str, Any] = {"on": frozenset(), "ls": (128, 128), "rs": (128, 128), "l2": 0, "r2": 0}
         self.badges: list[Badge] = []
         self.links: tuple[arrows.Link, ...] = ()
+        self._prof: Profile | None = None                 # the profile shown (another drawing places its badges anew)
         self.born: dict[tuple[str, str | None], float] = {}     # when each arrow appeared (it grows from there)
         self.dying: dict[arrows.Link, float] = {}               # removed arrows: when each went (it fades out)
         self._flow: dict[tuple[str, str | None], float] = {}    # the running phase of each arrow's dots
@@ -122,7 +123,7 @@ class PadView(QWidget):
         self.show_all.setToolTip(_("Podczas edycji pad pokazuje tylko zmiany wybranego elementu. Włącz, aby zobaczyć cały profil."))
         self.show_all.toggled.connect(lambda _on: self.update())
         self.show_all.hide()
-        self.badge_owners: list[str] = []
+        self.badge_owners: list[frozenset[str]] = []      # per badge: the parts whose editing keeps it on the pad
         self.test = False                                 # the Test view: no badges and no clicking, touch on the drawing
         self.touch_live: tuple[tuple[tuple[int, int], ...], int] = ((), 0)   # (fingers (x, y) in the DS4 scale, touchpad click 0/1/2)
         self.t = 0.0                                      # the animation clock of the last tick
@@ -150,6 +151,8 @@ class PadView(QWidget):
             self.kind = kind
             self.parts = _build_parts(kind)
             self.by_name = {p.name: p for p in self.parts}
+            if self._prof is not None:
+                self.badges = self._badges(self._prof)
         self.update()
 
     def replay_entry(self) -> None:
@@ -197,7 +200,7 @@ class PadView(QWidget):
         """The badges drawn on the pad (the edited part's, or all)."""
         if self._only() is None:
             return self.badges
-        return [b for b, owner in zip(self.badges, self.badge_owners, strict=True) if owner == self.selected]
+        return [b for b, owners in zip(self.badges, self.badge_owners, strict=True) if self.selected in owners]
 
     def _place_show_all(self) -> None:
         """The "show all changes" switch: bottom right of the stage, only while a part is edited and there is something to show."""
@@ -236,6 +239,7 @@ class PadView(QWidget):
 
     def set_profile(self, prof: Profile) -> None:
         """Arrows for the remapped buttons and badges for the stick, trigger and gyro changes."""
+        self._prof = prof
         links = arrows.links(prof["buttons"], arrows.stick_moves(prof["sticks"]))
         badges = self._badges(prof)
         if links == self.links and badges == self.badges:
@@ -266,13 +270,16 @@ class PadView(QWidget):
         """
         sticks, gyro = self._stick_badges(prof), self._gyro_badges(prof)
         trig = self._trigger_badges(prof)
-        self.badge_owners = [*(("left_stick" if b[0] < VIEW_CX else "right_stick") for b in sticks),
-                             *(("l2" if b[0] < VIEW_CX else "r2") for b in trig), *("right_stick" for _b in gyro)]
-        return [*sticks, *trig, *gyro]
+        self.badge_owners = [*(owners for _b, owners in sticks), *(frozenset({"l2" if b[0] < VIEW_CX else "r2"}) for b in trig),
+                             *(frozenset({"right_stick"}) for _b in gyro)]
+        return [*(b for b, _owners in sticks), *trig, *gyro]
 
-    def _stick_badges(self, prof: Profile) -> list[Badge]:
-        """Stick source / inversion above each stick, and a "∿" beside a stick that has tuning."""
-        out: list[Badge] = []
+    def _stick_badges(self, prof: Profile) -> list[tuple[Badge, frozenset[str]]]:
+        """Stick source / inversion above each stick, and a "∿" beside a stick that has tuning, each with its owners.
+
+        The inversion belongs to the output but is edited on the physical stick that drives it, so it has both as owners.
+        """
+        out: list[tuple[Badge, frozenset[str]]] = []
         for out_name, e in prof["sticks"].items():
             r = self.by_name[out_name + "_stick"].path.boundingRect()
             src = e["src"]
@@ -280,11 +287,13 @@ class PadView(QWidget):
             if e["inv_x"] or e["inv_y"]:
                 tag += " " + ("⇄" if e["inv_x"] else "") + ("⇅" if e["inv_y"] else "")
             if tag.strip():
-                out.append((r.center().x(), r.top() - 12, tag.strip(), e["src"] == "none"))
+                owners = {out_name, *(("left", "right") if src == "both" else () if src == "none" else (src,))}
+                out.append(((r.center().x(), r.top() - 12, tag.strip(), src == "none"), frozenset(n + "_stick" for n in owners)))
         for out_name in ("left", "right"):
             if out_name in prof["tuning"]:
                 r = self.by_name[out_name + "_stick"].path.boundingRect()
-                out.append((r.left() - 20 if out_name == "left" else r.right() + 20, r.center().y(), "∿", False))
+                x = r.left() - 20 if out_name == "left" else r.right() + 20
+                out.append(((x, r.center().y(), "∿", False), frozenset({out_name + "_stick"})))
         return out
 
     def _trigger_badges(self, prof: Profile) -> list[Badge]:

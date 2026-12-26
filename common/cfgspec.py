@@ -60,7 +60,7 @@ SPECS: Final[tuple[Spec, ...]] = (
     Spec("rescan_s", KIND_FLOAT, 0.1, 60.0),
     Spec("stick_deadzone", KIND_INT, 0, 40),
     Spec("calibrate_s", KIND_FLOAT, 0.0, 10.0, when=WHEN_PAD),
-    Spec("calibrate_max_range", KIND_INT, 0, 65535, when=WHEN_PAD),
+    Spec("calibrate_max_range", KIND_INT, 0, 65535),
     Spec("autobias", KIND_BOOL),
     Spec("autobias_s", KIND_FLOAT, 0.1, 30.0),
     Spec("autobias_range", KIND_INT, 0, 8192),

@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
 from PySide6.QtTest import QTest
-import rx_audio, rx_console, rx_general, rx_qt, rx_settings, rx_update
+import rx_audio, rx_console, rx_general, rx_qt, rx_settings, rx_shortcuts, rx_update
 from rx_console import Console, ConsoleConfig
 from chk import check
 
@@ -35,6 +35,9 @@ check(dlg.g_channel.currentData() == g.update_channel == "stable" and dlg.g_in_p
       and dlg.g_in_bind.text() == g.in_bind and dlg.g_ps_hold_s.value() == g.ps_hold_s and dlg.g_confirm.isChecked() == g.confirm,
       "the fields show the running options")
 check(dlg._collect_general() == g, "reading the untouched tab gives back the same section")
+share = dlg.g_ps_share
+check(share.itemText(share.findData("capture")) == rx_shortcuts.SHARE_ACTION["capture"],
+      "PS + Share through Game Bar takes a screenshot (Win+Alt+PrtScr): named the same as in the shortcut list, not a recording")
 
 # ---------- live options: no restart ----------
 dlg.tabs.setCurrentIndex(dlg.tabs.indexOf(dlg.general_page)); pump()

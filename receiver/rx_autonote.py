@@ -3,13 +3,15 @@
 Two kinds of note, produced by the foreground watcher thread (rx_games) and picked up by the window's slow timer:
 a pad switched to a game profile by itself (with an undo) and a game that has no profile yet on a connected pad (a one-click
 offer to create it). The queue is a bounded deque, so the watcher never blocks and a window that is hidden for hours keeps
-only the latest few notes; ``take`` drops the ones that are too old to be worth showing.
+only the latest few notes; ``take`` drops the switches that are too old to be worth showing. An offer is made once per game,
+so it waits for as long as it takes the user to come back to the window, and it follows its pad: by then the pad may be off
+(an offline pad in some slot, rx_known) or in another slot.
 """
 from __future__ import annotations
 
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 import rx_state as S
@@ -17,7 +19,7 @@ from rx_config import C
 
 SWITCHED: Final = "switched"    # a pad took the profile of the program that came to the front
 SUGGEST: Final = "suggest"      # a game without a profile came to the front
-MAX_AGE_S: Final = 20.0         # a note older than this is not shown any more (the user was away from the window)
+MAX_AGE_S: Final = 20.0         # a switch older than this is not shown any more (the user was away from the window)
 QUEUE_MAX: Final = 8
 
 
@@ -29,6 +31,7 @@ class Note:
     slot: int
     exe: str
     at: float
+    pad: str = ""            # an offer: the profile key of the pad it is about (rx_state.profile_key)
 
 
 _queue: deque[Note] = deque(maxlen=QUEUE_MAX)
@@ -66,18 +69,34 @@ def after_change(exe: str, changed: list[int], is_game: bool, now: float | None 
             _queue.append(Note(SWITCHED, i, exe, now))
     if is_game and exe not in _asked and (slot := missing_slot(exe)) is not None:
         _asked.add(exe)
-        _queue.append(Note(SUGGEST, slot, exe, now))
+        _queue.append(Note(SUGGEST, slot, exe, now, S.profile_key(slot)))
 
 
 def take(now: float | None = None) -> list[Note]:
-    """Hand over the queued notes, oldest first; the stale ones are dropped."""
+    """Hand over the queued notes, oldest first, without the old switches and the offers that no longer apply (_current_offer)."""
     now = time.monotonic() if now is None else now
     out: list[Note] = []
     while _queue:
         n = _queue.popleft()
-        if now - n.at <= MAX_AGE_S:
+        if n.kind == SUGGEST:
+            if (offer := _current_offer(n)) is not None:
+                out.append(offer)
+        elif now - n.at <= MAX_AGE_S:
             out.append(n)
     return out
+
+
+def _current_offer(n: Note) -> Note | None:
+    """The offer with the slot its pad has now; None when the profile was made meanwhile or no slot stands for that pad.
+
+    Without the check the profile would be created for whatever the old slot holds now ("slotN" for an empty one), which the pad
+    never uses. An offer lost that way may be made again when the game comes to the front.
+    """
+    slot = next((i for i in range(len(S.alive)) if S.profile_key(i) == n.pad), None)
+    if slot is None:
+        _asked.discard(n.exe)
+        return None
+    return None if S.store.has(S.game_key(n.pad, n.exe)) else replace(n, slot=slot)
 
 
 def requeue(notes: list[Note]) -> None:
@@ -85,6 +104,10 @@ def requeue(notes: list[Note]) -> None:
     _queue.extendleft(reversed(notes))
 
 
-def undo(slot: int) -> bool:
-    """Take back an automatic switch: the pad uses its own profile until the foreground program changes again."""
-    return S.use_profile(slot, S.profile_key(slot))
+def undo(slot: int, exe: str) -> None:
+    """Take back an automatic switch: the profile of ``exe`` no longer switches on by itself on this pad in this run.
+
+    The notice is read with the receiver's window in front, where the pad is already back on its own profile, so the undo has to
+    hold when the game comes to the front again.
+    """
+    S.undo_auto(slot, exe)

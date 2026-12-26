@@ -36,14 +36,14 @@ Najczęściej zmieniane:
 | `speaker_opus_bytes` | sender | 80 | bajtów Opus na ramkę 10 ms dla głośnika (30-200; 80 = 64 kbit/s); więcej = lepszy dźwięk, więcej ruchu Bluetooth |
 | `speaker_opus_mode` | sender | hybrid | tryb Opus dla głośnika: `hybrid` (czysty dźwięk na padzie) albo `celt` (stary tryb: pad obniża poziom na brzegu każdej ramki, co brzmi robotycznie); hybrid kosztuje ok. 1 ms CPU więcej na ramkę |
 | `speaker_opus_complexity` | sender | -1 | wysiłek enkodera Opus, 0-10: mniej = mniej CPU na urządzeniu nadajnika, możliwe że trochę mniej czysty dźwięk; `-1` = automatycznie (1 dla hybrid, 5 dla celt) |
-| `haptics_motors` | sender | haptics | gdy gra wibruje podczas haptyki: `haptics` (silniki ignorowane, log raz) lub `rumble` (silniki wstrzymują haptykę) |
+| `haptics_motors` | sender | haptics | gdy gra wibruje, a gra haptyka lub głośnik pada (także sam głośnik): `haptics` (silniki ignorowane, log raz) lub `rumble` (silniki wstrzymują haptykę i głośnik) |
 | `key` | oba | "" | wspólny klucz HMAC: podpisane pakiety i ochrona przed replay ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md)) |
 | `pair_file` | oba | `paired.json` | klucz z parowania w oknie (używany tylko, gdy `key` jest puste); "" = bez parowania |
 | `update_channel` | oba | stable | przycisk **Aktualizuj**: `stable` = tylko tagi wydań `v*` podpisane kluczem z `common/allowed_signers`; `main` = gałąź main, bez weryfikacji ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)) |
 | `stale_s` | receiver | 1.0 | cisza od pada dłuższa niż tyle [s] zeruje jego stan (przyciski, gałki, spusty puszczone); pad zostaje podłączony do `unplug_s`. Nadajnik wysyła heartbeat co 50 ms, więc nawet 1 s to 20 zgubionych pakietów: niższa wartość szybciej puszcza trzymane przyciski po prawdziwym zerwaniu, ale krótka czkawka Wi-Fi puszcza wtedy gaz albo hamulec w trakcie gry |
 | `in_bind` | receiver | 0.0.0.0 | adres, na którym słucha gniazdo padów; adres PC w sieci nadajnika = pakiety z innych sieci do niego nie docierają (gdy przy starcie jeszcze go nie ma, receiver na niego czeka) |
 | `dsu_bind` | receiver | 127.0.0.1 | adres serwera DSU; `0.0.0.0` = emulator na innym urządzeniu |
-| `dsu_allow` | receiver | [] | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów (np. `["192.168.1.30"]`); `[]` = dowolny |
+| `dsu_allow` | receiver | [] | przy `dsu_bind` otwartym na sieć: tylko te adresy IP klientów (np. `["192.168.1.30"]`; wpis, który nie jest adresem IPv4, jest pomijany, a lista bez żadnego adresu nie wpuszcza nikogo); `[]` = dowolny |
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | czułość myszy i przewijania touchpadem |
 | `ps_modifier` | receiver | true | PS jako klawisz skrótów (PS idzie do gry po puszczeniu) |
 | `ps_hold_action` | receiver | gamebar | długie PS: `gamebar`, `bigpicture`, `none` |
@@ -80,8 +80,8 @@ Mysz touchpada, pad master, lightbar, haptyka gry, Wake-on-LAN, ustawienia dzien
 (okno → Ustawienia, działa od razu). Wirtualne pady (`vpad`, zawsze HIDMaestro; klucz `backend` ze starszej wersji jest pomijany),
 `fixed_slots` = stała kolejność graczy, `slot_mode` = sposób: `placeholder` (domyślnie; pad 2 czeka ~1 s na pad 1, potem neutralny pad zajmuje pusty niższy slot) | `hold` (czeka do 6 s, bez pada zastępczego), `slot_grace_ms` = czekanie przed padem zastępczym w ms (0-5000, domyślnie 1000), `mirror` = wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox / inny → Xbox 360; `false` = zawsze DualSense), `hm_auto` = pobieranie wersji HIDMaestro
 przypiętej w `receiver/hm_pin.json` z GitHuba (do `receiver/hidmaestro/vX.Y.Z/`; nowa wersja działa po restarcie, gdy starsza jest
-już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania). Preferencje okna (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (domyślnie) | `pc` | `keep` (układ okna po włączeniu trybu konsoli; `console` = duży układ sterowany padem, `pc` = układ myszy, `keep` = bez zmiany), `pads_mode` = `dynamic` (pasek padów pokazuje
-tylko podłączone pady) | `fixed`, `pads_count` = ile padów zawsze pokazuje `fixed` (1-8). Liczbę slotów ustawia `slot_count` w `vpad` (1-8, domyślnie 4,
+już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania; gdy HIDMaestro jest już w użyciu, działa po restarcie). Preferencje okna (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (domyślnie) | `pc` | `keep` (układ okna po włączeniu trybu konsoli; `console` = duży układ sterowany padem, `pc` = układ myszy, `keep` = bez zmiany), `pads_mode` = `dynamic` (pasek padów pokazuje
+podłączone pady i, przygaszone, znane, które nie są podłączone) | `fixed`, `pads_count` = ile padów zawsze pokazuje `fixed` (1-8). Liczbę slotów ustawia `slot_count` w `vpad` (1-8, domyślnie 4,
 czytane przy starcie); `pads` w `receiver.toml` albo `--pads` mają pierwszeństwo. Nadajnik zapisuje ustawienia Wake-on-LAN z okna w `sender/wol.json`.
 Nadajnik zapisuje stały przydział pad → slot w `sender/slots.json` (`slots_file = ""` wyłącza).
 Kalibracja żyroskopu z okna (widok Test) jest w `sender/gyro_cal.json` (`gyro_cal_file = ""` - bez zapisu),
@@ -95,7 +95,7 @@ Ustawienia → Nadajnik zmienia większość kluczy `sender.toml` bez ruszania p
 nadajnik sprawdza wartość (typ i zakres, `common/cfgspec.py`), stosuje ją od razu i zapisuje w `remote_cfg_file`
 (domyślnie `remote_cfg.json`; `""` wyłącza zmiany z odbiornika). Gdy klucz jest w obu plikach, wygrywa `remote_cfg.json`;
 „Z pliku konfiguracji” (albo usunięcie wpisu) przywraca wartość z `sender.toml`. Część wartości jest czytana przy starcie
-czegoś: bufory haptyki i głośnika, głośność i Opus - przy następnym strumieniu dźwięku; `grab_*`, `calibrate_*`, `rumble`
+czegoś: bufory haptyki i głośnika, głośność i Opus - przy następnym strumieniu dźwięku; `grab_*`, `calibrate_s`, `rumble`
 i `haptics_motors` - przy następnym połączeniu pada. `rt_priority`, `low_latency` i `cpu_latency_us` wymagają roota na nadajniku.
 Nie da się zmienić z okna: `host`, `port`, `key`, ścieżek `*_file`, `bt_adapter`, `stats`. Odbiornik trzyma wybór w
 `settings.json` (`sender.values`: tylko to, co różni się od `sender.toml`) i wysyła go ponownie, gdy nadajnik wraca online.

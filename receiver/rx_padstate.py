@@ -38,16 +38,16 @@ class PadState:
         touch: The two touchpad fingers.
         tp: The touchpad click for the game (not in the mouse mode).
         rtp: The live touchpad click (0 / 1 / 2), also in the mouse mode - the Test view.
-        blocked: Test view: the game gets a neutral state, the mouse and shortcuts do not work.
-        osk: The on-screen keyboard drives with this pad (rx_osk): the game gets a neutral state, shortcuts, the touchpad
-            and gyro mouse do not work. Separate from blocked, which the Test view and pairing own.
+        blocked: Test view: the game gets a neutral state, the gyro mouse and shortcuts do not work; the touchpad mouse does.
+        osk: The on-screen keyboard drives with this pad (rx_osk): the game gets a neutral state, shortcuts and the
+            gyro mouse do not work; the touchpad mouse does. Separate from blocked, which the Test view and pairing own.
         batt_dsu: The battery code of the DSU protocol; batt_ds4 / batt_ds5 the battery byte of the DS4 / DualSense report.
         ver: Grows with every change: the DSU thread and the slot thread send when it moved.
         ts: When (us, monotonic) the last state change arrived.
         gyro_on: The gyro is active (stick or mouse mode and its "hold" condition is met).
         gyro_vel: The cursor velocity from the gyro [px/s] in the mouse mode, None = off.
         gs: The stick driven by pad tilt (rx_gstick_io), None = off.
-        lat: The latency measurement of the oldest change waiting for a report (rx_net -> rx_vpad -> rx_latency).
+        lat: The latency measurement of the oldest change waiting for a report (rx_padin -> rx_vpad -> rx_latency).
         blat: The same, only for a button / D-pad / trigger change (button -> game).
     """
 

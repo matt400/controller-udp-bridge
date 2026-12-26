@@ -17,7 +17,6 @@ If this libopus does not give hybrid packets the encoder says so once and falls 
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import threading
 from typing import Final
 
@@ -47,8 +46,7 @@ _tried = False
 
 def _load() -> ctypes.CDLL | None:
     """Find libopus and declare the few functions used; None when it is not installed."""
-    names = [*LIB_NAMES, ctypes.util.find_library("opus") or ""]
-    for name in filter(None, names):
+    for name in LIB_NAMES:          # never ctypes.util.find_library: it starts gcc / ld / ldconfig from PATH, and the sender is root
         try:
             lib = ctypes.CDLL(name)
         except OSError:
@@ -162,9 +160,10 @@ class OpusEncoder:
         """Encode the frame in ``pcm`` into the bound buffer.
 
         Returns:
-            True when the packet has exactly ``size`` bytes (always, with CBR); False on an encoder error or another length -
-            the caller then sends silence rather than a packet of the wrong size. Also False after ``close`` or before ``bind``:
-            libopus does not check for a freed state or a null output, either would crash the whole sender instead of raising.
+            True when the packet has exactly ``size`` bytes (always, with CBR); False on an encoder error or another length.
+            The buffer then holds no valid new packet: SpeakerStream counts it and the report goes out with what is there.
+            Also False after ``close`` or before ``bind``: libopus does not check for a freed state or a null output,
+            either would crash the whole sender instead of raising.
         """
         if not self._state or not self._out_addr:
             return False

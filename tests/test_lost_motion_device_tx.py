@@ -30,6 +30,8 @@ class LostDev:
         self.events = events
     def absinfo(self, c):
         raise OSError
+    def active_keys(self):
+        return []
     async def async_read_loop(self):
         for e in self.events:
             yield e

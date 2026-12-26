@@ -14,11 +14,13 @@ CPU's power saving:
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import glob
 import os
 import sys
 import struct
+import threading
 from typing import BinaryIO, Final
 
 SWITCH_INTERVAL_S: Final = 0.0005     # default is 0.005
@@ -101,6 +103,23 @@ def _read_fast_cpus(sys_root: str) -> set[int]:
     return {cpu for cpu, c in cap.items() if c == top}
 
 
+def _set_cpus(cpus: set[int]) -> None:
+    """Set the CPUs of every thread of this process.
+
+    The kernel keeps the set per thread, and a new thread takes it from the one that started it: changed for the calling thread
+    alone, the worker and writer threads already running would stay on the previous set.
+
+    Raises:
+        OSError: The set of the calling thread could not be changed.
+    """
+    os.sched_setaffinity(0, cpus)
+    with contextlib.suppress(OSError):              # no /proc
+        for tid in map(int, os.listdir("/proc/self/task")):
+            if tid != threading.get_native_id():
+                with contextlib.suppress(OSError):  # the thread has just ended
+                    os.sched_setaffinity(tid, cpus)
+
+
 def pin_fast_cpus(sys_root: str = "/sys") -> str | None:
     """Restrict this process to the fast cores that it is allowed to use; returns a description or None.
 
@@ -113,7 +132,7 @@ def pin_fast_cpus(sys_root: str = "/sys") -> str | None:
     if not cpus:
         return None
     try:
-        os.sched_setaffinity(0, cpus)
+        _set_cpus(cpus)
     except OSError as e:
         print(f"Low latency: cannot pin to fast cores ({e.strerror})")
         return None
@@ -128,7 +147,7 @@ def unpin_cpus() -> str | None:
     if _affinity is None:
         return None
     try:
-        os.sched_setaffinity(0, _affinity)
+        _set_cpus(_affinity)
     except OSError as e:
         print(f"Low latency: cannot release the fast cores ({e.strerror})")
         return None
@@ -162,11 +181,11 @@ def _sched_syscall(policy: int, priority: int) -> None:
 
 
 def realtime(priority: int) -> str | None:
-    """Switch this process to the SCHED_FIFO real-time policy with the given priority; returns a description or None.
+    """Switch the calling thread to the SCHED_FIFO real-time policy with the given priority; returns a description or None.
 
     Priority 0 means "disabled". The standard library call is tried first; if libc answers ENOSYS (musl), the raw
     syscall is used instead. SCHED_RESET_ON_FORK makes child processes (bluetoothctl) fall back to a normal
-    priority. Failures (typically a missing root privilege) are logged and are not fatal.
+    priority. The other threads keep the normal scheduler. Failures (typically a missing root privilege) are logged and are not fatal.
     """
     global _realtime_on
     if not priority:
@@ -234,7 +253,7 @@ def setup(low_latency: bool, cpu_latency_us: int, rt_priority: int) -> None:
 
 
 def before_exec() -> None:
-    """Undo what os.execv would pass on to the restarted sender: the CPU set and the real-time policy of the calling thread.
+    """Undo what os.execv would pass on to the restarted sender: the CPU set and the calling thread's real-time policy.
 
     The new process does not know that this one set them: it would take the fast cores for all it may use (switching
     low_latency off would release nothing) and stay real-time with rt_priority = 0. Its own setup() sets them again.
@@ -262,7 +281,7 @@ def apply(low_latency: bool, cpu_latency_us: int, rt_priority: int) -> list[str]
     goes back to the normal scheduler, the PM QoS request is closed, the process may use every CPU again and the GIL switch
     interval returns to the default. Real-time scheduling and the CPU latency request need root, as at the start; a step that
     is refused is logged and does not stop the others. It runs in the thread that handles the packet (the event loop - the
-    thread ``setup`` ran in; the scheduling policy and the CPU set belong to a thread).
+    thread ``setup`` ran in; the scheduling policy belongs to a thread).
 
     Args:
         low_latency: Hold the CPU awake, pin to the fast cores, short GIL switch interval.

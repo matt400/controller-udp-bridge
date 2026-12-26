@@ -67,6 +67,21 @@ pump(250)
 check(cols is not None and cols.side_by_side, "a wide window: the checks and the self-test are side by side")
 check(right_edge(win.right_col) <= win.width(), "the wide Test panel is inside the window")
 
+# ---------- a narrow window: the panel keeps its place, its right part can be scrolled to ----------
+win.resize(800, 640)
+win.set_view("test")
+pump(400)
+switch, area = win.test_panel.block, win.split.widget(0)
+check(right_edge(switch) > win.width(), "the Test panel does not fit an 800 px window")
+bar = area.horizontalScrollBar()
+check(bar.isVisible(), "so the user gets a horizontal scroll bar")
+bar.setValue(bar.maximum())
+pump()
+check(right_edge(switch) <= win.width(), "the output lock's switch can be scrolled into view")
+win.set_view("out")
+pump()
+check(not area.horizontalScrollBar().isVisible(), "the pad view fits: no horizontal scroll bar")
+
 # ---------- the Gyro tab in a small window ----------
 win.resize(1180, 720)
 win.seg.buttons["out"].click()

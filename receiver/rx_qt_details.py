@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollA
 import rx_bt as BT
 import rx_diag
 import rx_feedback as F
+import rx_known as known
 import rx_latency
 import rx_master
 import rx_profiles as P
@@ -37,6 +38,7 @@ from rx_qt_widgets import ConfirmButton, SegmentBar, icon_button, label, plain_t
 
 LATENCY = rx_diag.Norm(ST.LAT_WARN_MS, ST.LAT_BAD_MS)       # the pad -> game latency graded like the card's number
 PICTURE = (46, 32)                                          # the pad's picture in the header [px at scale 1]
+PILLS_W = 240                                               # the connection pills beside it [px at scale 1]
 KEEPALIVE_S = BT.KEEPALIVE_S
 FACT_SLOTS = 14
 SEGMENTS = (("bt", "Bluetooth (ponad minimum)"), ("phone", "Nadajnik (jądro → wysłanie)"), ("net", "Sieć"),
@@ -128,7 +130,7 @@ class DetailsPage(QWidget):
         self.slot = slot
         self._kind = ""
         self._keep = 0.0                                     # when the sender was last asked for the radio readings
-        self._parts: tuple[tuple[str, float], ...] = ()
+        self._parts: tuple[tuple[str, float], ...] | None = None      # None: not drawn yet (no measurement hides the legend)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, px(4), 0)
         lay.setSpacing(px(12))
@@ -150,7 +152,7 @@ class DetailsPage(QWidget):
         head.insertWidget(0, self.picture)
         head.insertLayout(1, names)
         self.pills = Pills(right=True)
-        self.pills.setFixedWidth(px(240))
+        self.pills.setFixedWidth(px(PILLS_W))
         self.rumble = icon_button("rumble", _("Test wibracji") + " - "
                                   + _("Krótka wibracja i mignięcie lightbara - sprawdza, czy wibracja dochodzi do pada"), 18)
         self.rumble.clicked.connect(lambda: F.pulse(self.slot, "test", force=True))
@@ -219,7 +221,7 @@ class DetailsPage(QWidget):
             pm.setDevicePixelRatio(2)
             self.picture.setPixmap(pm)
         self.name.setText(_("Pad {n}").format(n=i + 1) + "  ·  " + art.MODELS[kind].title)
-        pid = S.pad_id[i] if S.pad_id and i < len(S.pad_id) else None
+        pid = known.identity(i)
         self.mac.setText(pid.upper() if pid else "")
         self.mac.setVisible(bool(pid))
         alive = bool(S.alive[i])
@@ -239,7 +241,7 @@ class DetailsPage(QWidget):
         i = self.slot
         alive = bool(S.alive[i])
         kind = drawing_kind(i)
-        pid = S.pad_id[i] if S.pad_id and i < len(S.pad_id) else None
+        pid = known.identity(i)                      # also of an offline pad shown in the slot
         d = rx_diag.pads[i]
         facts = [
             Fact(_("Typ pada"), art.MODELS[kind].title),
@@ -247,7 +249,7 @@ class DetailsPage(QWidget):
             Fact(_("Firmware"), *self._firmware(i, pid)),
             Fact(_("Bateria"), *self._battery(i)),
             Fact(_("Rola"), _("pad master") if rx_master.is_master(i) else _("zwykły pad"),
-                 tip=_("Pad master może sterować oknem i skrótami tylko dla siebie.")),
+                 tip=_("Funkcje zastrzeżone w Ustawienia → Master działają tylko na padzie master.")),
             Fact(_("Wirtualny pad"), *self._virtual(i, alive)),
             Fact(_("Profil"), *self._profile(i)),
             Fact(_("Touchpad"), _("mysz") if S.mouse_mode[i] else _("dotyk w grze")),
@@ -370,6 +372,7 @@ class DetailsPage(QWidget):
         self._kind = ""
         self.tile.rescale()
         self.pills.rescale()
+        self.pills.setFixedWidth(px(PILLS_W))
         self.bar.setFixedHeight(px(8))
 
 

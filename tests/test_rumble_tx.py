@@ -178,7 +178,7 @@ async def main():
     assert r.methods == ("hidraw",) and frames(path3)[-1][5:7] == bytes([10, 20]), "driver error - the HID report stays"
     r.close()
     ok("auto: driver and HID report at the same time; an error of one path turns off only that one")
-    from proto import WHY_ACCESS, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF, WHY_OK, WHY_OPEN
+    from proto import WHY_ACCESS, WHY_NO_FF, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF, WHY_OK, WHY_OPEN
     find, has = R.find_hidraw, R.kernel_has_hidraw
     R.find_hidraw = lambda dev, root="/sys": (None, False)
     R.kernel_has_hidraw = lambda root="/sys": False
@@ -195,7 +195,12 @@ async def main():
     R.os.open = real_open
     assert R.Rumble(6, FFDev(ff=False), "auto", hidraw=(path3, True)).why == WHY_OK
     assert R.Rumble(3, FFDev(ff=False), "off").why == WHY_OFF
-    ok("reason for no rumble: kernel without hidraw, not found, no permission, open error, off")
+    for mode in ("auto", "hidraw", "evdev"):        # a DS4 / Xbox pad: the driver only, and its own reason when that has no rumble
+        r = R.Rumble(3, FFDev(ff=False), mode, native=False)
+        assert r.bits == 0 and r.why == WHY_NO_FF, (mode, r.why)
+    assert R.Rumble(3, FFDev(), "auto", native=False).methods == ("evdev",)
+    assert R.Rumble(3, FFDev(ff=False), "off", native=False).why == WHY_OFF
+    ok("reason for no rumble: kernel without hidraw, not found, no permission, open error, off, no driver rumble for another pad")
     assert R.Rumble(3, FFDev(ff=False), "off").mode is None
     assert R.Rumble(4, FFDev(ff=False), "evdev").mode is None
     ok("evdev FF error switches to hidraw; off / evdev without FF = no rumble")

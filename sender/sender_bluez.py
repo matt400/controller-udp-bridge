@@ -160,8 +160,10 @@ async def scan_feed(proc: asyncio.subprocess.Process, address: str, wait_s: floa
             except TimeoutError:
                 chunk = None
             if not sent:
-                seen = (seen + (chunk or b"").decode(errors="replace").upper())[-256:]
-                if chunk is None or address in seen:
+                seen += (chunk or b"").decode(errors="replace").upper()
+                found = address in seen
+                seen = seen[-len(address):]              # enough for an address cut in half between two reads
+                if chunk is None or found:
                     inp.write(f"select {address}\nscan on\n".encode())
                     await inp.drain()
                     sent = True

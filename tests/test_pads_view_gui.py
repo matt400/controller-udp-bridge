@@ -135,6 +135,13 @@ assert tp.isVisible() and tp.y_offset == gp.height() + gp.gap and tp.pos().y() >
     "both previews open: tilt below aim, they do not overlap"
 win.gyro_page.aim_cat.set_open(False); win.live_tick(); pump()
 assert not gp.isVisible() and tp.isVisible() and tp.y_offset == 0 and tp.pos().y() == tp.gap
+win.close_panel(); win.live_tick(); pump()
+assert not tp.isVisible() and tp._slot is None, "the editor closed: no preview left over the pad, the tilt engine is let go"
+win.open_panel("edit"); win.live_tick(); pump()
+assert tp.isVisible(), "the editor opened again on the Gyro tab: the preview is back"
+win.set_ui_mode("console", animate=False); win.live_tick(); pump()
+assert not tp.isVisible() and not gp.isVisible(), "the Console layout borrows the pad drawing without the previews"
+win.set_ui_mode("pc", animate=False); win.live_tick(); pump()
 win.tabs.setCurrentIndex(0); win.live_tick(); pump()
 assert not tp.isVisible() and not gp.isVisible(), "another tab - no previews"
 ok("gyro preview: only with the section unfolded, stick / mouse / off modes, the two previews do not overlap")

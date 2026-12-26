@@ -53,6 +53,7 @@ def relaunch(env=None, admin=False):
     state_at_relaunch["plugged"] = list(S.plugged)
 rx_winapi.relaunch = relaunch
 import receiver_controller
+rx_config.record_interpreter = lambda path="": True      # main() runs "elevated" here: never write the developer's receiver/interpreter.txt
 t = threading.Thread(target=receiver_controller.main, name="main", daemon=True); t.start()
 from chk import wait_for
 assert wait_for(lambda: any(th.name == "game watch" for th in threading.enumerate()) and rx_net.in_sock is not None, 20), "main() did not start"

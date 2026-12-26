@@ -1,5 +1,6 @@
 """Receiver window: the battery glyphs - the sender pill, the pad tiles and the stage badge while a pad charges (moving light)."""
 import os, sys, time
+from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
@@ -12,6 +13,7 @@ import rx_qt
 import rx_qt_style as ST
 rx_games.in_game = lambda exe=None: False    # the desktop: the charging light may move
 import rx_qt_battery as B
+import rx_settings
 from chk import ok
 pump = lambda ms=40: QTest.qWait(ms)
 
@@ -67,6 +69,12 @@ refresh((10, False))
 assert pill._color == QColor(ST.LEVEL["bad"])
 refresh((25, False))
 assert pill._color == QColor(ST.LEVEL["warn"])
+old = rx_settings.cur
+rx_settings.apply(replace(old, lightbar=replace(old.lightbar, low_pct=40)))       # nothing new came from the sender
+S.last_pkt = time.monotonic()
+win.slow_tick()
+assert pill._color == QColor(ST.LEVEL["bad"]), "a new low battery threshold colours the pill at once"
+rx_settings.apply(old)
 refresh((100, True))
 assert pill.text().startswith("●  Nadajnik online") and not pill.animating(), "full on the cable: the bolt stays, nothing moves"
 pill.grab()                                                       # a full charging pill paints without a painter error

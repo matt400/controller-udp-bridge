@@ -38,7 +38,7 @@ ok("no changes: 'Masz najnowszą wersję', no restart")
 commit(origin, "receiver/rx_x.py", "a = 2\n", "fix")
 commit(origin, "receiver/rx_y.py", "b = 1\n", "feat")
 r = U.update(work, pip=False)
-assert r.ok and r.changed and "(2 " in r.text and r.old[:7] in r.text and r.new[:7] in r.text, r
+assert r.ok and r.changed and "zmian: 2)" in r.text and r.old[:7] in r.text and r.new[:7] in r.text, r
 assert open(os.path.join(work, "receiver/rx_x.py")).read() == "a = 2\n"
 ok("new commits: fetched, the change count and versions in the message, restart needed")
 
@@ -116,14 +116,20 @@ git(pre, "pull", "-q", "--ff-only")                       # new code on disk, th
 U.running, real_running = (lambda root=None: start[:7]), U.running
 called.clear()
 r = U.update(pre)
-assert r.ok and r.changed and r.old == start and "(2 " in r.text, r
+assert r.ok and r.changed and r.old == start and "zmian: 2)" in r.text, r
 assert called == [pre], "requirements.txt changed since the RUNNING version -> pip"
+commit(origin, "receiver/rx_x.py", "a = 7\n", "one more on GitHub")
+called.clear()
+r = U.update(pre)
+assert r.changed and r.old == start and "zmian: 3)" in r.text and called == [pre], ("more came on top: still counted from the RUNNING version", r, called)
+note = U.gitupdate.update_state(pre)
+assert note["previous"] == start, "the rollback goes back to the version that ran, not to the one never started"
 U.running = lambda root=None: git(pre, "rev-parse", "HEAD").strip()[:7]
 r = U.update(pre, pip=False)
 assert r.ok and not r.changed and "najnowszą" in r.text, r
 U.running = lambda root=None: start[:7]
 a = U.check_available(pre)
-assert a.behind == 2, ("available update counted from the running version", a)
+assert a.behind == 3, ("available update counted from the running version", a)
 U.running = real_running
 ok("code already fetched, an older one runs: restart instead of 'Masz najnowszą wersję'; the badge counts from the running version")
 

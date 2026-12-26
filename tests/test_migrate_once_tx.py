@@ -26,4 +26,12 @@ MIG.migrate(toml2, log=lambda m: None)
 open(toml2, "w").write("host = \"1.2.3.4\"\npad_min_dt = 0.004\n")
 check(MIG.migrate(toml2, log=lambda m: None) == [], "a file with no old defaults on the first run is also marked as done")
 
+# ---------- CRLF line endings (a file edited on Windows) stay in the config and in its backup ----------
+toml3 = os.path.join(TMP, "crlf.toml")
+crlf = b'host = "1.2.3.4"\r\npad_min_dt = 0.004\r\n'
+open(toml3, "wb").write(crlf)
+MIG.migrate(toml3, log=lambda m: None)
+new, bak = open(toml3, "rb").read(), open(toml3 + ".bak", "rb").read()
+check(new == b'host = "1.2.3.4"\r\npad_min_dt = 0.001\r\n' and bak == crlf, f"CRLF kept in the file and the backup ({new!r}, {bak!r})")
+
 sys.exit(1 if fails else 0)

@@ -135,7 +135,7 @@ def build_data_packet(slot: int, s: PadState, counter: int) -> bytes:
     gx, gy, gz = s.gyro
     payload = DSU_DATA.pack(
         slot, STATE_CONNECTED if S.alive[slot] else STATE_DISCONNECTED, MODEL_FULL_GYRO, CONNECTION_BLUETOOTH,
-        S.MACS[slot], s.batt_dsu, 1, counter,
+        S.MACS[slot], s.batt_dsu, 1 if S.alive[slot] else 0, counter,
         b1, b2, 1 if mask & PS_BIT else 0, 1 if (s.tp and not mm) else 0,
         s.lx, STICK_MAX - s.ly, s.rx, STICK_MAX - s.ry, analog, touch,
         s.ts or time.monotonic_ns() // 1000,

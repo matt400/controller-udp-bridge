@@ -39,6 +39,7 @@ def fake_schtasks(*a):
 
 
 A._schtasks = fake_schtasks
+A.HERE = os.path.dirname(script)      # an elevated task is rewritten only when it starts this receiver
 out["xml"] = f"<Task>{A.HIGHEST}<Exec><Command>C:\\Py\\pythonw.exe</Command><Arguments>&quot;{script}&quot; --pads 2</Arguments></Exec></Task>"
 check(A.harden() and len(written) == 1 and f'-E -s "{script}" --pads 2' in written[0] and A.HIGHEST in written[0],
       "an older elevated task: rewritten with -E -s, the same command and privilege level")

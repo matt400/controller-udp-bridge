@@ -143,6 +143,7 @@ def clear_slot(i: int, forget_id: bool = False) -> None:
         rx_minimize.reset(i)
         S.pad_kind[i] = None           # the next pad in this slot may be another kind: its padkind packet comes with its ident
         S.pad_vendor[i] = 0
+        S.pad_fw[i] = 0
         S.gyro_cal[i] = None           # the gyro calibration belonged to that pad
         with S.profile_lock:
             S.pad_id[i] = None

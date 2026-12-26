@@ -1,8 +1,8 @@
 """Receiver window: the Console layout - a pad-driven screen for the couch, drawn on 1280 x 720 reference pixels.
 
 Two screens in a stack. *Home* is the pad on almost the whole screen with one big row under it ("Cross works like ‹ ○ ›"), the
-remap by pressing and the Test view. *Tabs* is the pad strip, the tab bar (L1 / R1: Pad, Settings, Diagnostics, Bluetooth,
-Shortcuts, Log, System), a 296 px category list and one column of big rows with the description of the selected one under it
+remap by pressing and the Test view. *Tabs* is the pad strip, the tab bar (L1 / R1: Pad, Pads, Settings, Diagnostics,
+Bluetooth, Shortcuts, Log, System), a 296 px category list and one column of big rows with the description of the selected one under it
 (L2 / R2 switch the pad); a footer of 54 px shows the hints with the button names of the active pad type.
 Every widget paints itself and repaints only when its data changed (a 400 ms comparison of the rows). Sizes come from
 ``rx_qt_tokens.CONSOLE``. The focus is a thick white outline, drawn only after a pad press (``source`` is "pad"); the mouse hides
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Final
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer, Signal
@@ -39,7 +40,7 @@ import rx_update
 import rx_qt_tokens as T
 import rx_state as S
 from rx_i18n import _
-from rx_qt_cpages import Cat, Row
+from rx_qt_cpages import Cat, Row, glyphs
 from rx_qt_ctext import TextEditor
 from rx_qt_home import PadStrip, animated, tile_data
 from rx_editor import L3_OF, QUICK_VPAD_NAMES, STICK_OF
@@ -53,6 +54,9 @@ K: Final = T.CONSOLE
 ROW_H, STEP, PILL_H = 54, 62, 32           # a row, the distance between rows, a hint pill [px at scale 1]
 BAR_LANE: Final = 16                       # the lane at the right of a long list for its scroll bar
 CRUMB_H, DESC_H = 30, 66                   # the path line above the rows, the description card under them
+DESC_SIZES: Final = (K.text - 3, K.text - 5, K.text - 7)        # the type of the description card: smaller for a long text
+TABS_H, HEADER_H, BAR_H = 40, 44, 62       # the tab bar; the line above the pad and the big row under it (the home screen)
+CHANGES_W: Final = 364                     # the list of changes next to the pad
 WARM_MS: Final = 1500                      # after the Console layout shows, the settings form is built in an idle moment (see ``_warm``)
 CONFIRM_S: Final = 3.0                     # a "Quit?" row stays armed this long
 FLASH_S: Final = 4.0                       # the result of Save stays in the footer this long
@@ -65,12 +69,6 @@ DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right":
 STEP_NAMES: Final = ("Wybierz przycisk", "Wskaż cel", "Zatwierdź")
 ABBREVIATIONS: Final = frozenset({"DSU", "LAN", "PS", "TV", "PC", "HD", "HID", "UAC", "HMAC", "USB"})     # capitals kept by _sentence
 PICK, TARGET = 1, 2                         # the remap steps: choose the button, point at what it acts as
-
-
-def glyphs(kind: str) -> dict[str, str]:
-    """The names of the buttons the hints use, as printed on the pad of this drawing kind (X / O on Xbox, ✕ / ○ on PlayStation)."""
-    names = art.MODELS[kind].names
-    return {k: names.get(k, k.upper()) for k in ("cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "options")}
 
 
 def _sentence(heading: str) -> str:
@@ -103,6 +101,7 @@ class RowList(QWidget):
     """A column of rows; ``categories`` styles it as the left list (names, not buttons). Scrolls to keep the selection in view."""
 
     clicked = Signal(int)
+    hovered = Signal()                 # the pointer selected another row
 
     def __init__(self, categories: bool = False) -> None:
         """An empty list; the shell fills it."""
@@ -113,7 +112,7 @@ class RowList(QWidget):
         self.top = 0
         self.browse = False            # no focusable row (a log, shortcuts): up / down scroll
         self.ring = False              # the pad focus is on this list and the pad was the last input
-        self.armed: str | None = None  # the text of the row that waits for its confirming second press
+        self.armed: str | None = None  # the identity of the row that waits for its confirming second press
         self.dim = False               # the pad drives the other column: no row of this list looks selected
         self.setMouseTracking(True)
 
@@ -130,8 +129,17 @@ class RowList(QWidget):
         return max(1, self.height() // px(STEP))
 
     def set_rows(self, rows: list[Row]) -> bool:
-        """Replace the rows; True when something visible changed (the selection stays on its index, clamped)."""
+        """Replace the rows; True when something visible changed.
+
+        The selection stays on the same row when others come or go above it; a row that is gone hands it to the row it names
+        (``Row.near``), else leaves it on its index, clamped.
+        """
         same = [r.sig() for r in rows] == [r.sig() for r in self.rows]
+        if (cur := self.current()) is not None and not self.browse:
+            ids = [r.ident() for r in rows]
+            heir = next((k for k in (cur.ident(), *cur.near) if k in ids), None)
+            places = [i for i, k in enumerate(ids) if k == heir]
+            self.sel = min(places, key=lambda i: abs(i - self.sel), default=self.sel)
         self.rows = rows
         if not rows:
             self.sel = self.top = 0
@@ -165,13 +173,29 @@ class RowList(QWidget):
         self._scroll()
         self.update()
 
+    def select(self, i: int) -> None:
+        """Select row ``i`` from outside (another tab, another pad) and scroll to it."""
+        self.sel = i
+        self._scroll()
+        self.update()
+
     def _scroll(self) -> None:
-        """Keep the selected row inside the visible window of rows."""
+        """Keep the selected row inside the visible window of rows.
+
+        The first and the last control bring the text before / after them into view too: no selection ever goes there.
+        """
         vis = self.visible_rows()
-        if self.sel < self.top:
-            self.top = self.sel
-        elif self.sel >= self.top + vis:
-            self.top = self.sel - vis + 1
+        first = last = self.sel
+        if not self.browse:
+            stops = [i for i, r in enumerate(self.rows) if r.focusable()]
+            if stops and self.sel == stops[0]:
+                first = max(0, self.sel - vis + 1)
+            if stops and self.sel == stops[-1]:
+                last = min(len(self.rows) - 1, self.sel + vis - 1)
+        if first < self.top:
+            self.top = first
+        elif last >= self.top + vis:
+            self.top = last - vis + 1
         self.top = max(0, min(self.top, max(0, len(self.rows) - vis)))
 
     def resizeEvent(self, e: QResizeEvent) -> None:
@@ -192,17 +216,18 @@ class RowList(QWidget):
         return i if 0 <= i < len(self.rows) and shown and y % px(STEP) < px(ROW_H) else None
 
     def mouseMoveEvent(self, e: QMouseEvent) -> None:
-        """Hovering selects a row (the pointer is the input then; the pad ring is hidden by the shell)."""
+        """Hovering selects a row (the pointer is the input then; the pad ring is hidden by the shell); a category needs a click."""
         i = self._index_at(e.position().y())
-        if i is not None and i != self.sel and (self.browse or self.rows[i].focusable() or self.categories):
+        if i is not None and i != self.sel and not self.categories and (self.browse or self.rows[i].focusable()):
             self.sel = i
             self.armed = None
             self.update()
+            self.hovered.emit()
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
-        """A click on a row: select and activate it."""
+        """A click on a row: select and activate it (a heading or a line of text between the controls is no selection)."""
         i = self._index_at(e.position().y())
-        if e.button() == Qt.MouseButton.LeftButton and i is not None:
+        if e.button() == Qt.MouseButton.LeftButton and i is not None and (self.browse or self.rows[i].focusable()):
             self.sel = i
             self.update()
             self.clicked.emit(i)
@@ -248,7 +273,7 @@ class RowList(QWidget):
                 p.setBrush(QColor(tone))
                 p.setPen(Qt.PenStyle.NoPen)
                 p.drawEllipse(QRectF(r.left() + px(14), r.center().y() - px(5), px(10), px(10)))
-            _text(p, r.adjusted(px(34) if tone else px(14), 0, -px(6), 0), row.text, K.text, tone or T.FG)
+            self._caption(p, r.adjusted(px(34) if tone else px(14), 0, -px(6), 0), row.text, tone or T.FG, False)
             if row.value:              # the statistics of a metric, at the right end of its line
                 _text(p, r.adjusted(0, 0, -px(14), 0), row.value, K.text - 4, T.DIM, False, Qt.AlignmentFlag.AlignRight)
             if on and self.browse:
@@ -291,7 +316,7 @@ class RowList(QWidget):
             else:                      # the "+" between keys, a hold time, a repeat count
                 _text(p, QRectF(x, r.top(), w + px(6), r.height()), name, K.text - 2, T.CYAN if token != "+" else T.DIM, True)
                 x += w + px(12)
-        left = max(x + px(16), r.left() + px(400))
+        left = max(x + px(16), r.left() + min(float(px(400)), r.width() * 0.45))      # a narrow window: the description starts sooner
         right = r.right() - px(14)
         if row.value:
             cw = QFontMetricsF(font(K.text - 5, True)).horizontalAdvance(row.value) + px(24)
@@ -354,7 +379,7 @@ class RowList(QWidget):
             self._plain(p, row, on, r)
             return
         on = on and not self.dim
-        armed = self.armed == row.text and bool(row.confirm)
+        armed = self.armed == row.ident() and bool(row.confirm)
         off = not self.categories and self._off(row)
         if self.categories:
             fill = T.SELECTED if on else None
@@ -379,7 +404,7 @@ class RowList(QWidget):
             chip = self._chip(p, r, row, on)
             self._caption(p, r.adjusted(px(22), 0, -(r.right() - chip.left()) - px(12), 0), text, colour, True)
         else:
-            _text(p, r.adjusted(px(22), 0, -px(14), 0), text, K.text, colour, on or not self.categories)
+            self._caption(p, r.adjusted(px(22), 0, -px(14), 0), text, colour, on or not self.categories)
         p.setOpacity(1.0)
 
     @staticmethod
@@ -497,10 +522,20 @@ class DescCard(QWidget):
         mark = QRectF(px(14), (self.height() - px(26)) / 2, px(26), px(26))
         _box(p, mark, None, T.CYAN, 13, 1.5)
         _text(p, mark, "i", K.text - 3, T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
-        p.setFont(font(K.text - 3))
-        p.setPen(QColor(T.FG))
         area = QRectF(px(54), px(4), self.width() - px(70), self.height() - px(8))
-        p.drawText(area, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self._text)
+        size, fits = self.fitting(area)
+        p.setFont(font(size))
+        p.setPen(QColor(T.FG))
+        p.drawText(area, Qt.AlignmentFlag.AlignLeft | (Qt.AlignmentFlag.AlignVCenter if fits else Qt.AlignmentFlag.AlignTop)
+                   | Qt.TextFlag.TextWordWrap, self._text)
+
+    def fitting(self, area: QRectF) -> tuple[float, bool]:
+        """The largest type size in which the text fits ``area``, and whether any does (else its beginning is shown)."""
+        for size in DESC_SIZES:
+            box = QFontMetricsF(font(size)).boundingRect(QRectF(0, 0, area.width(), 1e4), Qt.TextFlag.TextWordWrap, self._text)
+            if box.height() <= area.height() + px(2):
+                return size, True
+        return DESC_SIZES[-1], False
 
 
 class PadGrid(QWidget):
@@ -519,6 +554,8 @@ class PadGrid(QWidget):
 
     def set_slots(self, slots: list[int], now: float) -> None:
         """The shown pads; repaints only when the visible data changed."""
+        if self.sel < len(self.slots) and self.slots[self.sel] in slots:
+            self.sel = slots.index(self.slots[self.sel])       # a pad that joined before it does not move the selection to another pad
         self.slots = slots
         self.sel = min(self.sel, max(0, len(slots) - 1))
         tiles = [tile_data(s, now, True) for s in slots]
@@ -576,7 +613,7 @@ class PadGrid(QWidget):
 
 
 class ConsoleTabs(QWidget):
-    """The tab bar: an L1 pill, the seven tabs on a strip of their own, an R1 pill."""
+    """The tab bar: an L1 pill, the tabs on a strip of their own, an R1 pill."""
 
     picked = Signal(int)
 
@@ -586,7 +623,7 @@ class ConsoleTabs(QWidget):
         self.names = pages.tab_names()
         self.current = 0
         self.g = glyphs(art.DUALSENSE)
-        self.setFixedHeight(px(40))
+        self.setFixedHeight(px(TABS_H))
         self._spans: list[tuple[float, float]] = []
         self._l1_end, self._r1_start = 0.0, 1e9           # the extent of the L1 / R1 pills (set by the paint)
 
@@ -600,13 +637,14 @@ class ConsoleTabs(QWidget):
     def mousePressEvent(self, e: QMouseEvent) -> None:
         """A click on a tab picks it; a click on the L1 / R1 pill goes to the previous / next tab."""
         x = e.position().x()
-        if x <= self._l1_end and self.current > 0:
-            self.picked.emit(self.current - 1)
-        elif x >= self._r1_start and self.current < len(self.names) - 1:
-            self.picked.emit(self.current + 1)
-        for i, (x0, x1) in enumerate(self._spans):
-            if x0 <= x <= x1:
-                self.picked.emit(i)
+        if x <= self._l1_end:
+            i = self.current - 1
+        elif x >= self._r1_start:
+            i = self.current + 1
+        else:
+            i = next((k for k, (x0, x1) in enumerate(self._spans) if x0 <= x <= x1), -1)
+        if 0 <= i < len(self.names):           # one pick per click: a second one would confirm leaving unsaved settings
+            self.picked.emit(i)
 
     def _shoulder(self, p: QPainter, x: float, glyph: str, usable: bool) -> float:
         """A pill with the name of a shoulder button, faint when there is no tab that way; returns its width."""
@@ -632,16 +670,32 @@ class ConsoleTabs(QWidget):
         strip = QRectF(self._l1_end + gap, 0, self._r1_start - self._l1_end - 2 * gap, h)
         _box(p, strip, T.CARD, T.LINE, h / 2)
         fm = QFontMetricsF(font(K.text - 1, True))
-        widths = [fm.horizontalAdvance(name) + px(34) for name in self.names]
-        total = sum(widths) + px(8) * last
-        x = strip.left() + max(float(px(4)), (strip.width() - total) / 2)
-        self._spans = []
-        for i, (name, w) in enumerate(zip(self.names, widths, strict=True)):
+        self._spans = self._places([fm.horizontalAdvance(name) for name in self.names], strip.left() + px(4), strip.width() - px(8))
+        inside = QPainterPath()
+        inside.addRoundedRect(strip, h / 2, h / 2)
+        p.setClipPath(inside)
+        for i, (name, (x0, x1)) in enumerate(zip(self.names, self._spans, strict=True)):
             if i == self.current:
-                _box(p, QRectF(x, px(4), w, h - px(8)), T.BLUE, None, (h - px(8)) / 2)
-            _text(p, QRectF(x, 0, w, h), name, K.text - 1, T.FG if i == self.current else T.DIM, True, Qt.AlignmentFlag.AlignHCenter)
-            self._spans.append((x, x + w))
-            x += w + px(8)
+                _box(p, QRectF(x0, px(4), x1 - x0, h - px(8)), T.BLUE, None, (h - px(8)) / 2)
+            _text(p, QRectF(x0, 0, x1 - x0, h), name, K.text - 1, T.FG if i == self.current else T.DIM, True,
+                  Qt.AlignmentFlag.AlignHCenter)
+
+    def _places(self, texts: list[float], left: float, room: float) -> list[tuple[float, float]]:
+        """Where each tab is (left, right edge) for its text width: centred in ``room`` when they fit.
+
+        In a narrow window they move closer together first; when that is not enough, the strip scrolls to the current tab.
+        """
+        pad, gap = px(34), px(8)
+        if sum(texts) + pad * len(texts) + gap * (len(texts) - 1) > room:
+            pad, gap = px(18), px(4)
+        spans, x = [], 0.0
+        for w in texts:
+            spans.append((x, x + w + pad))
+            x += w + pad + gap
+        total = x - gap
+        x0, x1 = spans[self.current]
+        shift = (room - total) / 2 if total <= room else -max(0.0, min(total - room, (x0 + x1 - room) / 2))
+        return [(left + shift + a, left + shift + b) for a, b in spans]
 
 
 class Footer(QWidget):
@@ -745,7 +799,7 @@ class HomeBar(QWidget):
         super().__init__()
         self.shell = shell
         self._sig: tuple[object, ...] = ()
-        self.setFixedHeight(px(62))
+        self.setFixedHeight(px(BAR_H))
 
     def refresh(self, now: float) -> None:
         """Repaint when what the bar says changed (the ring moves every tick while it is held)."""
@@ -753,6 +807,10 @@ class HomeBar(QWidget):
         if sig != self._sig:
             self._sig = sig
             self.update()
+
+    def mousePressEvent(self, _e: QMouseEvent) -> None:
+        """A click on the bar of the Test view leaves it (the way out when no pad is connected to hold the buttons)."""
+        self.shell.leave_test()
 
     def paintEvent(self, _e: QPaintEvent) -> None:
         """Paint the bar in its state."""
@@ -762,27 +820,39 @@ class HomeBar(QWidget):
         r = QRectF(self.rect())
         if mode == "listen":
             _box(p, r, "#10283a", T.CYAN, 14, 3)
-            _text(p, r.adjusted(px(20), 0, -px(300), 0), str(a), K.text + 4, T.FG, True)
-            _text(p, r.adjusted(px(20), 0, -px(70), 0), str(b), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            self._ask(p, r.adjusted(px(20), 0, -px(70), 0), str(a), K.text + 4, T.FG, str(b))
             _ring(p, QRectF(r.right() - px(60), r.y() + px(10), px(42), px(42)), float(str(ring) or 0), T.WARN)
         elif mode == "empty":
             _box(p, r, T.CARD, T.WARN, 14, 2)
-            _text(p, r.adjusted(px(22), 0, 0, 0), str(a), K.text + 4, T.WARN, True)
-            _text(p, r.adjusted(0, 0, -px(22), 0), str(b), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            self._ask(p, r.adjusted(px(22), 0, -px(22), 0), str(a), K.text + 4, T.WARN, str(b))
         elif mode == "test":
             _box(p, r, T.CARD, T.LINE, 14)
-            _text(p, r.adjusted(px(22), 0, -px(80), 0), str(a), K.text + 2, T.FG, True)
+            self._ask(p, r.adjusted(px(22), 0, -px(80), 0), str(a), K.text + 2, T.FG)
             _ring(p, QRectF(r.right() - px(60), r.y() + px(10), px(42), px(42)), float(str(ring) or 0), T.CYAN)
         elif mode == "pick":
             _box(p, r, T.FOCUS, T.WHITE if self.shell.source == "pad" else T.LINE, 14, K.focus_ring if self.shell.source == "pad" else 1)
-            _text(p, r.adjusted(px(22), 0, -px(560), 0), str(a), K.text + 6, T.FG, True)
-            _text(p, r.adjusted(0, 0, -px(22), 0), str(b), K.text - 1, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            self._ask(p, r.adjusted(px(22), 0, -px(22), 0), str(a), K.text + 6, T.FG, str(b), K.text - 1)
         else:
             _box(p, r, T.FOCUS, T.CYAN, 14, K.focus_ring)
+            k = min(1.0, r.width() / px(1100))         # a narrow window: the columns move closer together
+            target = QRectF(r.x() + px(540) * k, r.y(), r.width() - px(540) * k - px(22), r.height())
             _text(p, r.adjusted(px(22), 0, 0, 0), str(a), K.text + 7, T.FG, True)
-            _text(p, QRectF(r.x() + px(380), r.y(), px(160), r.height()), _("działa jak"), K.text, T.DIM)
-            _text(p, QRectF(r.x() + px(540), r.y(), px(320), r.height()), f"‹   {b}   ›", K.text + 9, T.CYAN, True)
-            _text(p, r.adjusted(0, 0, -px(22), 0), _("gałka lub d-pad: inny cel"), K.text - 2, T.DIM, False, Qt.AlignmentFlag.AlignRight)
+            _text(p, QRectF(r.x() + px(380) * k, r.y(), px(160), r.height()), _("działa jak"), K.text, T.DIM)
+            self._ask(p, target, f"‹   {b}   ›", K.text + 9, T.CYAN, _("gałka lub d-pad: inny cel"))
+
+    @staticmethod
+    def _ask(p: QPainter, r: QRectF, text: str, size: float, colour: str, hint: str = "", hint_size: float = K.text - 2) -> None:
+        """The bar's text at the left and its hint at the right; in a narrow window either goes on two lines instead of being cut."""
+        taken = min(QFontMetricsF(font(size, True)).horizontalAdvance(text), r.width() * (0.66 if hint else 1.0)) + px(2)
+        if taken < r.width() * (0.66 if hint else 1.0):
+            _text(p, r, text, size, colour, True)
+        else:
+            RowList._caption(p, QRectF(r.x(), r.y(), taken, r.height()), text, colour, True)
+        if hint:
+            p.setFont(font(hint_size))
+            p.setPen(QColor(T.DIM))
+            p.drawText(r.adjusted(taken + px(16), 0, 0, 0),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, hint)
 
 
 class HomeHeader(QWidget):
@@ -793,7 +863,7 @@ class HomeHeader(QWidget):
         super().__init__()
         self.title = self.right = ""
         self.step = 0                                   # 1..3 = the active remap step, 0 = no steps (the Test view)
-        self.setFixedHeight(px(44))
+        self.setFixedHeight(px(HEADER_H))
 
     def set_texts(self, title: str, right: str) -> None:
         """New texts; repaints only on a change."""
@@ -812,15 +882,31 @@ class HomeHeader(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         _text(p, QRectF(px(4), 0, px(260), self.height()), self.title, K.text + 1, T.DIM, True)
-        _text(p, QRectF(self.width() - px(340), 0, px(336), self.height()), self.right, K.text - 3, T.DIM, True,
-              Qt.AlignmentFlag.AlignRight)
-        if not self.step:
-            return
+        fm = QFontMetricsF(font(K.text - 3, True))
+        need = fm.horizontalAdvance(self.right) + px(4)
+        left = self._steps(p, need) if self.step else 0.0
+        room = self.width() - px(4) - left
+        _text(p, QRectF(left, 0, room, self.height()), fm.elidedText(self.right, Qt.TextElideMode.ElideRight, round(room)), K.text - 3,
+              T.DIM, True, Qt.AlignmentFlag.AlignRight)
+
+    def _steps(self, p: QPainter, need: float) -> float:
+        """Paint the step pills; returns where they end.
+
+        When ``need`` px for the pad's name would not be left after them, they move left; when that is not enough either, only the
+        active one keeps its caption. Every step is measured as the active (bold) one, so the pills stay put from step to step.
+        """
+        def width(i: int, name: str) -> float:
+            return QFontMetricsF(font(K.text, i == self.step)).horizontalAdvance(_(name)) + px(76)
         x, h = float(px(280)), self.height() - px(8)
+        bold = QFontMetricsF(font(K.text, True))
+        room = self.width() - need - sum(bold.horizontalAdvance(_(name)) + px(76 + 22) for name in STEP_NAMES)
+        left = QFontMetricsF(font(K.text + 1, True)).horizontalAdvance(self.title) + px(24)
+        short = left > room
+        if x > room:
+            x = left if short else room
         for i, name in enumerate(STEP_NAMES, 1):
-            caption = _(name)
-            p.setFont(font(K.text, i == self.step))
-            w = QFontMetricsF(p.font()).horizontalAdvance(caption) + px(76)
+            caption = _(name) if not short or i == self.step else ""
+            w = width(i, name) if caption else float(px(48))
             r = QRectF(x, px(4), w, h)
             done, active = i < self.step, i == self.step
             _box(p, r, T.BLUE if active else ("#1c3a30" if done else T.CARD), None if active else T.LINE, h / 2, 1.5)
@@ -831,6 +917,7 @@ class HomeHeader(QWidget):
             x += w + px(22)
             if i < len(STEP_NAMES):
                 _text(p, QRectF(x - px(20), 0, px(18), self.height()), "›", K.text + 3, T.DIM, False, Qt.AlignmentFlag.AlignHCenter)
+        return x
 
 
 class ChangesPanel(QWidget):
@@ -841,7 +928,7 @@ class ChangesPanel(QWidget):
         super().__init__()
         self.shell = shell
         self._sig: tuple[object, ...] = ()
-        self.setFixedWidth(px(364))
+        self.setFixedWidth(px(CHANGES_W))
 
     def rows(self) -> list[tuple[str, str, bool]]:
         """(colour, "✕ ⇄ ○", is the source in focus) per link of the pad's profile."""
@@ -853,6 +940,16 @@ class ChangesPanel(QWidget):
             dst = _("wył.") if link.dst is None else pad.name_of(link.dst)
             out.append((link.colour, f"{pad.name_of(link.src)}  {sym}  {dst}", src in (link.src, link.dst)))
         return out
+
+    @staticmethod
+    def fitting(rows: list[tuple[str, str, bool]], room: int) -> tuple[list[tuple[str, str, bool]], int]:
+        """The rows to draw in ``room`` places and how many are left out ("+n" takes the last place); the one in focus always stays."""
+        if len(rows) <= room:
+            return rows, 0
+        shown, rest = rows[:max(1, room - 1)], rows[max(1, room - 1):]
+        if focus := [r for r in rest if r[2]]:
+            shown[-1] = focus[0]
+        return shown, len(rows) - len(shown)
 
     def refresh(self) -> None:
         """Repaint when the list, the focus or the pending preview changed."""
@@ -873,11 +970,16 @@ class ChangesPanel(QWidget):
         title = _("Zmiany ({n})").format(n=len(rows))
         _text(p, QRectF(px(18), px(8), r.width() - px(36), px(40)), title, K.text + 1, T.FG, True)
         y = float(px(54))
+        room = int((r.bottom() - px(92) - y) // px(62)) - (sh.step == TARGET)      # above the two hints, less the pending preview
+        rows, hidden = self.fitting(rows, room)
         for colour, caption, focus in rows:
             rr = QRectF(px(10), y, r.width() - px(20), px(54))
             _box(p, rr, T.FOCUS if focus else T.ROW, T.WHITE if focus and sh.source == "pad" else None, 11, K.focus_ring - 1)
             _box(p, QRectF(rr.x() + px(10), rr.y() + px(12), px(8), px(30)), colour, None, 4)
             _text(p, rr.adjusted(px(28), 0, -px(8), 0), caption, K.text + 2, T.FG, True)
+            y += px(62)
+        if hidden:
+            _text(p, QRectF(px(38), y, r.width() - px(56), px(54)), f"+{hidden}", K.text + 2, T.DIM, True)
             y += px(62)
         if sh.step == TARGET:
             rr = QRectF(px(10), y, r.width() - px(20), px(54))
@@ -906,8 +1008,9 @@ class ConsoleShell(QWidget):
         self.pane = "home"                       # "home" | "tabs"
         self.home_mode = "remap"                   # "remap" | "test"
         self.tab = pages.TABS.index("settings")      # the tab the tabs screen opens on (the Pad tab is the home screen itself)
-        self.cat_sel: dict[str, int] = {}          # the remembered category of each tab
+        self.cat_sel: dict[str, str | None] = {}   # the remembered category of each tab (``Cat.key``: None = that of the selected pad)
         self.focus = "cats"                        # "cats" | "rows" (the tabs screen)
+        self._rows_of: tuple[str, str | None] = ("", None)     # the tab and the category (``Cat.key``) the row list shows
         self.cats: list[Cat] = []
         self.listen: rx_cnav.Listen | None = None
         self.step = PICK                           # the remap step (PICK / TARGET)
@@ -943,11 +1046,23 @@ class ConsoleShell(QWidget):
         super().resizeEvent(e)
         self.pair_card.setGeometry(self.rect())
 
+    def rescale(self) -> None:
+        """The fixed sizes for the current scale (full screen on / off); everything inside them is painted at that scale."""
+        for w, h in ((self.footer, K.footer), (self.header, HEADER_H), (self.bar, BAR_H), (self.strip, T.PC.pad_strip),
+                     (self.tabbar, TABS_H), (self.crumb, CRUMB_H), (self.desc, DESC_H)):
+            w.setFixedHeight(px(h))
+        self.changes.setFixedWidth(px(CHANGES_W))
+        self.cat_list.setFixedWidth(px(K.side))
+        self.strip.relayout()
+        self.test_side.rescale()
+
     def _cancel_card(self) -> None:
         """A click, Escape or circle on the card: end the calibration, else the pairing."""
         if self.cal.active():
+            gyro = self.cal.kind == rx_qt_ccal.GYRO
             self.cal.cancel()
-            self._flash(_("Kalibracja przerwana."), "warn")
+            self._flash(_("Nie czekam na wynik - nadajnik może jeszcze dokończyć i zapisać kalibrację żyroskopu.") if gyro else
+                        _("Kalibracja przerwana."), "warn")
         else:
             rx_pairing.cancel()
 
@@ -960,8 +1075,10 @@ class ConsoleShell(QWidget):
         """Start a calibration of a pad (the rows of the pad category); why it could not start goes to the footer."""
         if why := self.cal.start(kind, slot):
             self._flash(why, "warn")
-        else:
-            self.pair_poll()
+            return
+        if kind == rx_qt_ccal.GYRO:
+            self.win.test_panel.forget_cal_note(slot)
+        self.pair_poll()
 
     def pair_poll(self) -> None:
         """Follow the pairing session and a calibration (the window's 33 ms tick): the card while one runs, the outcome after."""
@@ -970,8 +1087,10 @@ class ConsoleShell(QWidget):
         screen, outcome = self.cal.poll(now)
         if outcome is not None:
             self._flash(*outcome)
+        if screen is not None:
+            screen = replace(screen, cancel=glyphs(self.kind())["circle"])
         if st.phase in rx_pairing.RUNNING:
-            screen = rx_qt_cpair.describe(st, rx_pairing.pad_layouts(), glyphs(self.kind()))
+            screen = rx_qt_cpair.describe(st, rx_pairing.pad_layouts(), glyphs(art.DUALSENSE))
         if screen is not None:
             self.pair_card.show_screen(screen)
         elif self.pair_card.isVisible():
@@ -979,7 +1098,11 @@ class ConsoleShell(QWidget):
         if st.phase != self._pair_phase:
             if rx_qt_cpair.done_phase(st.phase) and self._pair_phase in rx_pairing.RUNNING:
                 self._flash(*rx_qt_cpair.message(st))
+            ended = self._pair_phase in rx_pairing.RUNNING and st.phase not in rx_pairing.RUNNING
             self._pair_phase = st.phase
+            if ended:
+                cdlg.pairing_ended(self.win)
+                self.refresh(now)
 
     # ---------- building ----------
     def _build_home(self) -> QWidget:
@@ -1031,6 +1154,7 @@ class ConsoleShell(QWidget):
         self.right_stack = QStackedWidget()
         self.row_list = RowList()
         self.row_list.clicked.connect(self._row_clicked)
+        self.row_list.hovered.connect(self._desc)
         self.text_edit = TextEditor(self.row_list, self._text_done)
         self.grid = PadGrid()
         self.grid.clicked.connect(self._grid_clicked)
@@ -1089,7 +1213,7 @@ class ConsoleShell(QWidget):
         self.row_list.ring = pad and self.focus == "rows"
         self.grid.ring = pad and self.focus == "rows"
         self._sync_dim()
-        for w in (self.cat_list, self.row_list, self.grid, self.bar):
+        for w in (self.cat_list, self.row_list, self.grid, self.bar, self.changes):
             w.update()
         if self.pane == "tabs":
             self._desc()
@@ -1139,6 +1263,7 @@ class ConsoleShell(QWidget):
             self.win.part = "cross"
         self.win.pad.set_selected(self.win.part if mode == "remap" else None)
         self.stack.setCurrentIndex(0)
+        self._head(time.monotonic())
         self._footer()
 
     def open_tabs(self) -> None:
@@ -1150,6 +1275,11 @@ class ConsoleShell(QWidget):
         self.win.pad.set_selected(None)
         self.stack.setCurrentIndex(1)
         self.set_tab(self.tab)
+
+    def leave_test(self) -> None:
+        """Escape, a click on the bar or circle on a pad that is not the tested one: back from the Test view to the remap."""
+        if self.home_mode == "test":
+            self.open_home("remap")
 
     def _settings_scope(self, on: bool) -> None:
         """Entering the Settings tab loads the options from the running configuration (once); leaving it drops what was not saved."""
@@ -1163,8 +1293,7 @@ class ConsoleShell(QWidget):
     def save_settings(self) -> None:
         """Options on the Settings tab: the settings window's own Save; its message shows in the footer for a few seconds."""
         text, level = cdlg.save(self.win)
-        if text:
-            self.flash = (text, level, time.monotonic() + FLASH_S)
+        self.flash = (text, level, time.monotonic() + FLASH_S) if text else None     # no text: it restarts, an old error is void
         self._footer()
 
     def set_tab(self, i: int) -> None:
@@ -1173,20 +1302,23 @@ class ConsoleShell(QWidget):
         self._settings_scope(pages.TABS[self.tab] == "settings")
         self.cats = pages.categories(self.win, pages.TABS[self.tab])
         self.cat_list.rows = [Row("button", c.name) for c in self.cats]
-        self.cat_list.sel = min(self.cat_sel.get(pages.TABS[self.tab], 0), max(0, len(self.cats) - 1))
+        self.cat_list.select(self._cat_index(self.cat_sel.get(pages.TABS[self.tab], "")) or 0)
         self.focus = "cats"
         self._show_cat()
         self.tabbar.set_current(self.tab, self.kind())
-        self.cat_list.update()
         self._footer()
 
     def _show_cat(self) -> None:
         """Fill the right side from the selected category (rows, the pad overview, or nothing for an action)."""
         cat = self.cat()
-        self.cat_sel[pages.TABS[self.tab]] = self.cat_list.sel
         if cat is None:
             self.row_list.set_rows([])
             return
+        tab = pages.TABS[self.tab]
+        self.cat_sel[tab] = cat.key
+        if (tab, cat.key) != self._rows_of:    # other rows: they start at the first one, not at the place left in the old list
+            self._rows_of = (tab, cat.key)
+            self.row_list.rows, self.row_list.sel, self.row_list.top = [], 0, 0
         if cat.slot is not None and cat.slot != self.win.ed.slot:
             self.win.select_pad(cat.slot)
         self.right_stack.setCurrentIndex(1 if cat.grid else 0)
@@ -1200,11 +1332,35 @@ class ConsoleShell(QWidget):
         """The selected category."""
         return self.cats[self.cat_list.sel] if 0 <= self.cat_list.sel < len(self.cats) else None
 
+    def _cat_index(self, key: str | None) -> int | None:
+        """The place of the category ``key`` (``Cat.key``; None = the selected pad's own category), None when it is not listed."""
+        slot = self.win.ed.slot
+        return next((i for i, c in enumerate(self.cats) if c.key == key and (key is not None or c.slot == slot)), None)
+
+    def _follow_cats(self) -> None:
+        """Pads that join or leave shift the categories: stay on the same one; a pad's category follows the selected pad."""
+        old = self.cat()
+        cats = pages.categories(self.win, pages.TABS[self.tab])
+        renamed = [c.name for c in cats] != [c.name for c in self.cats]
+        self.cats = cats
+        if renamed:
+            self.cat_list.rows = [Row("button", c.name) for c in cats]
+        at = self._cat_index(old.key) if old is not None else 0
+        if at is None and not renamed:
+            return
+        if at is None:                         # its pad is gone
+            at, self.focus = 0, "cats"
+        if renamed or at != self.cat_list.sel:
+            self.cat_list.select(at)
+        if old is None or (cats[at].key, cats[at].slot) != (old.key, old.slot):
+            self._show_cat()
+            self._apply_ring()
+
     def _desc(self) -> None:
         """The description of the selected row under the list (or what the row does by its kind), and the path line over the list."""
         cat, row = self.cat(), self.row_list.current()
         g = glyphs(self.kind())
-        if self.focus == "rows" and row is not None:
+        if (self.focus == "rows" or self.source == "mouse") and row is not None:      # the mouse selects rows without entering
             text = row.desc or self._kind_hint(row, g)
         elif cat is not None and cat.rows is not None and not cat.browse:
             text = _("Naciśnij {cross} lub ▶, aby wejść do: {name}").format(cross=g["cross"], name=cat.name)
@@ -1261,19 +1417,24 @@ class ConsoleShell(QWidget):
         for slot in self.strip.shown:
             self.strip.tiles[slot].set_data(tile_data(slot, now, True))
             self.strip.tiles[slot].set_selected(slot == win.ed.slot)
-        if self.pane == "tabs":
-            if pages.TABS[self.tab] == "bt" and now - self._bt_ping >= rx_bt.KEEPALIVE_S:
-                self._bt_ping = now                # like the side panel: the sender lists devices only while someone asks
+        # behind the card of a pairing the rows stay as they were: the Pair row is gone meanwhile, and the selection would leave it
+        pairing = rx_pairing.active() or self._pair_phase in rx_pairing.RUNNING
+        if self.pane == "tabs" and not pairing:
+            if pages.TABS[self.tab] in ("bt", "diag") and now - self._bt_ping >= rx_bt.KEEPALIVE_S:
+                self._bt_ping = now                # like the PC layout: the sender lists devices and measures their signal only while asked
                 rx_bt.keepalive()
-            names = [c.name for c in pages.categories(win, pages.TABS[self.tab])]
-            if names != [c.name for c in self.cats]:
-                self.set_tab(self.tab)
+            self._follow_cats()
+            self.tabbar.set_current(self.tab, self.kind())
             cat = self.cat()
             if cat is not None:
                 if cat.grid:
                     self.grid.set_slots(list(win.strip.shown), now)
                 elif cat.rows is not None and self.row_list.set_rows(cat.rows()):
                     self._desc()
+            if self.settings_loaded:
+                text, level = cdlg.late(win)
+                if text:
+                    self._flash(text, level)
         self._head(now)
         self._footer()
 
@@ -1302,11 +1463,14 @@ class ConsoleShell(QWidget):
 
     def _head(self, now: float) -> None:
         """The header of the home screen: the path and the pad that L2 / R2 move on to."""
-        slot, shown = self.win.ed.slot, list(self.win.strip.shown)
+        slot, pads = self.win.ed.slot, self.win.nav.pads()
         self._head_slot = slot
         title = _("Pad  ›  Przyciski") if self.home_mode == "remap" else _("Pad  ›  Test wejść")
         g = glyphs(self.kind())
-        pos = _("P{n} z {total}").format(n=slot + 1, total=len(shown) or 1) + f"  ·  {pages.drawing_title(slot)}"
+        pos = f"P{slot + 1}"
+        if len(pads) > 1 and slot in pads:         # the slot's number is the pad's name: its place among the pads is separate
+            pos += "  ·  " + _("{n} z {total}").format(n=pads.index(slot) + 1, total=len(pads))
+        pos += f"  ·  {pages.drawing_title(slot)}"
         batt = pages.pad_battery(slot)
         self.header.set_texts(title, f"{g['l2']}   {pos}{'  ·  ' + batt if batt else ''}   {g['r2']}")
 
@@ -1315,13 +1479,15 @@ class ConsoleShell(QWidget):
         win = self.win
         if self.home_mode == "test":
             held = 0.0 if win.exit_hold is None else min(1.0, (now - win.exit_hold) / rx_cnav.TEST_EXIT_S)
-            return "test", _("Test: przytrzymaj {a} + {b} przez 1,5 s, aby wyjść").format(
+            return "test", _("Test: przytrzymaj {a} + {b} przez 1,5 s, aby wyjść (albo Esc / kliknięcie tutaj)").format(
                 a=glyphs(self.kind())["l1"], b=glyphs(self.kind())["r1"]), "", f"{held:.2f}"
         if self.listen is not None:
             return ("listen", _("Naciśnij przycisk, który ma zastąpić {x}").format(x=self._name(self.listen.src)),
-                    _("przytrzymaj Options 1,2 s, aby anulować"), f"{self.listen.ring(now):.2f}")
+                    _("przytrzymaj {options} 1,2 s, aby anulować").format(options=glyphs(self.kind())["options"]),
+                    f"{self.listen.ring(now):.2f}")
         if not known.identity(win.ed.slot):        # no pad here, not even an offline one whose profile could be edited
-            return "empty", _("Brak połączonego pada"), _("Włącz pad przyciskiem PS  ·  ○ → Bluetooth: szukaj nowych"), "0"
+            return ("empty", _("Brak połączonego pada"), _("Włącz pad przyciskiem PS  ·  {circle} → Bluetooth: szukaj nowych").format(
+                circle=glyphs(self.kind())["circle"]), "0")
         g = glyphs(self.kind())
         if self.step == PICK:
             hint = _("gałka lub d-pad: wskaż na padzie  ·  {x} wybierz").format(x=g["cross"])
@@ -1331,7 +1497,6 @@ class ConsoleShell(QWidget):
     def _src(self) -> str:
         """The input that the selected pad part stands for (a stick part is its click)."""
         part = self.win.part or "cross"
-        from rx_editor import L3_OF
         return L3_OF.get(part, part)
 
     def _name(self, name: str) -> str:
@@ -1380,7 +1545,9 @@ class ConsoleShell(QWidget):
         self.footer.set_state(hints, self._note(), badge=badge)
 
     def _sender_state(self) -> tuple[str, str, int | None, bool]:
-        """What the footer's pill says: online (with the sender device's battery, when it has one), a different build, or offline."""
+        """What the footer's pill says: online (with its battery, when it has one), a different build, other keys, or offline."""
+        if rx_pairing.notice() == rx_pairing.MISMATCH:       # it does send, but nothing it sends is accepted (the PC layout's bar)
+            return _("Różne klucze - sparuj ponownie"), "bad", None, False
         if not S.sender_online():
             return _("Nadajnik offline"), "bad", None, False
         batt = S.sender_batt
@@ -1394,7 +1561,7 @@ class ConsoleShell(QWidget):
 
     def _tab_hints(self, g: dict[str, str]) -> list[tuple[str, str]]:
         """The hints of the tabs screen: only what the selected row (or category) answers to, then the tab and pad buttons."""
-        cat, row = self.cat(), self.row_list.current()
+        row = self.row_list.current()
         if self.text_edit.is_open:
             return [(g["cross"], _("Klawiatura")), (g["circle"], _("Gotowe"))]
         if self.focus == "cats":
@@ -1411,10 +1578,8 @@ class ConsoleShell(QWidget):
                 elif row.kind == "text":
                     hints.append((g["cross"], _("Edytuj")))
             hints.append((g["circle"], _("Do listy")))
-            if cat is not None and cat.reset is not None:
-                hints.append((g["square"], _("Resetuj")))
         hints.append((f"{g['l1']} {g['r1']}", _("Zakładka")))
-        if len(self.win.strip.shown) > 1:
+        if len(self.win.nav.pads()) > 1:
             hints.append((f"{g['l2']} {g['r2']}", _("Pad")))
         return hints
 
@@ -1427,11 +1592,17 @@ class ConsoleShell(QWidget):
             return True
         now = time.monotonic()
         if now <= self.leave_until:
+            self.leave_until = 0.0
             return True
         self.leave_until = now + CONFIRM_S + 1
         self.flash = (_("Niezapisane zmiany przepadną: {options} zapisuje, to samo jeszcze raz odrzuca").format(
             options=glyphs(self.kind())["options"]), "warn", self.leave_until)
         return False
+
+    def _stay(self) -> None:
+        """Something else was done on the Settings tab: the next try to leave it asks again."""
+        if self.leave_until:
+            self.leave_until, self.flash = 0.0, None
 
     def _pick_tab(self, i: int) -> None:
         """A tab chosen with the mouse (the pad goes through ``_tabs_input``): the same guard for unsaved changes."""
@@ -1478,23 +1649,32 @@ class ConsoleShell(QWidget):
             if name == "circle":
                 self._cancel_card()        # Escape, or the pad's circle during a calibration (while pairing the pad never gets here)
             return
+        if self.listen is not None:        # only the keyboard gets here: the pads are being read for the button to bind
+            if name == "circle":
+                self.finish_listen(None)
+            return
         self.set_source("pad")
         if self.text_edit.is_open and self.text_edit.pad_input(name):
             self._footer()
             return                         # cross: the keyboard again; circle: the editing ended
         if name in ("l2", "r2"):
+            self.end_assign()              # the target was being chosen for the pad left now
             self.win.nav.step_pad(-1 if name == "l2" else 1)
             self.refresh(time.monotonic())
             return
         if self.pane == "home":
             self._home_input(name)
         else:
+            if name not in ("l1", "r1", "circle"):
+                self._stay()
             self._tabs_input(name)
         self._apply_ring()
 
     def _home_input(self, name: str) -> None:
         """The home screen, in two steps (see ``_pick_input`` and ``_target_input``)."""
         if self.home_mode == "test":
+            if name == "circle":           # Escape, or a pad that is not under test
+                self.leave_test()
             return
         if self.step == TARGET:
             self._target_input(name)
@@ -1527,8 +1707,8 @@ class ConsoleShell(QWidget):
         elif name == "options":
             self.win.save()
         elif name == "r1":
-            self.win.cycle_vpad(1)
-            self.win.note(_("Gra widzi pada jako: {kind}").format(kind=_(rx_editor.QUICK_VPAD_NAMES[self.win.ed.quick_vpad()])), "ok")
+            if self.win.cycle_vpad(1):     # a failed save has its own message
+                self.win.note(_("Gra widzi pada jako: {kind}").format(kind=_(rx_editor.QUICK_VPAD_NAMES[self.win.ed.quick_vpad()])), "ok")
         elif name == "circle":
             self.open_tabs()
 
@@ -1558,6 +1738,16 @@ class ConsoleShell(QWidget):
         if (nxt := rx_cnav.nearest(points, cur, dx, dy)) is not None:
             self.win.part = nxt
             self.win.pad.set_selected(nxt)
+
+    def part_clicked(self, name: str) -> None:
+        """A mouse click on the pad drawing: step 1 selects that part, step 2 points at what the chosen button should act as."""
+        if self.listen is not None:                # the answer is a press on the pad
+            return
+        if self.step == TARGET:
+            self._set_cand(L3_OF.get(name, name))
+        else:
+            self.win.show_part(name)
+        self.bar.refresh(time.monotonic())
 
     def begin_assign(self) -> None:
         """Step 2: start from what the selected button acts as now (an offline pad's profile can be edited too)."""
@@ -1620,10 +1810,6 @@ class ConsoleShell(QWidget):
                 self._desc()
             elif self._leave_ok():
                 self.open_home("remap")
-        elif name == "square":
-            cat = self.cat()
-            if cat is not None and cat.reset is not None:
-                cat.reset()
         elif name == "options" and pages.TABS[self.tab] == "settings":
             self.save_settings()
 
@@ -1655,6 +1841,7 @@ class ConsoleShell(QWidget):
         row = self.row_list.current()
         if row is not None and row.kind == "value" and row.adj is not None:
             row.adj(step)
+            self.refresh(time.monotonic())     # the row is made from the value: the next press must start from the new one
         elif step < 0:
             self.focus = "cats"
             self._desc()
@@ -1688,12 +1875,17 @@ class ConsoleShell(QWidget):
             self._edit_text(row)
             return
         now = time.monotonic()
-        if row.confirm and not (self.row_list.armed == row.text and now <= self.armed_until):
-            self.row_list.armed, self.armed_until = row.text, now + CONFIRM_S
+        if row.confirm and not (self.row_list.armed == row.ident() and now <= self.armed_until):
+            self.row_list.armed, self.armed_until = row.ident(), now + CONFIRM_S
             self.row_list.update()
             return
         self.row_list.armed = None
-        row.act()
+        if pages.TABS[self.tab] == "settings":
+            text, level = cdlg.run(self.win, row.act)
+            if text:
+                self._flash(text, level)
+        else:
+            row.act()
         self.refresh(now)
 
     def _edit_text(self, row: Row) -> None:
@@ -1710,6 +1902,7 @@ class ConsoleShell(QWidget):
 
     def _row_clicked(self, _i: int) -> None:
         """A mouse click on a row acts at once, also when the category list had the focus (after a change of the tab)."""
+        self._stay()
         if self.row_list.can_focus():
             self.focus = "rows"
             self._desc()
@@ -1728,7 +1921,7 @@ class ConsoleShell(QWidget):
         self.win.select_pad(slot)
         for i, c in enumerate(self.cats):
             if c.slot == slot:
-                self.cat_list.sel = i
+                self.cat_list.select(i)
                 self.focus = "rows"
                 self._show_cat()
                 break

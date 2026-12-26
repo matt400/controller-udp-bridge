@@ -36,14 +36,14 @@ Most often changed:
 | `speaker_opus_bytes` | sender | 80 | the speaker's Opus bytes per 10 ms frame (30-200; 80 = 64 kbit/s); bigger = better sound, more Bluetooth traffic |
 | `speaker_opus_mode` | sender | hybrid | the speaker's Opus mode: `hybrid` (clean on the pad) or `celt` (the old mode: the pad dips the level at every frame edge, which sounds robotic); hybrid costs about 1 ms more CPU per frame |
 | `speaker_opus_complexity` | sender | -1 | the Opus encoder's effort, 0-10: lower = less CPU on the sender device, possibly a little less clean sound; `-1` = automatic (1 for hybrid, 5 for celt) |
-| `haptics_motors` | sender | haptics | when a game rumbles during haptics: `haptics` (motors ignored, logged once) or `rumble` (motors pause the haptics) |
+| `haptics_motors` | sender | haptics | when a game rumbles while haptics or the pad's speaker play (also the speaker alone): `haptics` (motors ignored, logged once) or `rumble` (motors pause the haptics and the speaker) |
 | `key` | both | "" | shared HMAC key: signed packets and replay protection ([SECURITY.md](SECURITY.md)) |
 | `pair_file` | both | `paired.json` | the key from pairing in the window (used only when `key` is empty); "" = no pairing |
 | `update_channel` | both | stable | the **Update** button: `stable` = only release tags `v*` signed with a key from `common/allowed_signers`; `main` = the main branch, unverified ([SECURITY.md](SECURITY.md#updates)) |
 | `stale_s` | receiver | 1.0 | silence from a pad longer than this [s] resets its state (buttons, sticks, triggers released); the pad stays plugged in until `unplug_s`. The sender sends a heartbeat every 50 ms, so even 1 s is 20 missed packets: lower values let go of held buttons sooner after a real drop, but a short Wi-Fi hiccup then releases the throttle or brake in the middle of a game |
 | `in_bind` | receiver | 0.0.0.0 | address the pad socket listens on; the PC's address on the sender's network = packets from other networks never reach it (not there yet at startup: the receiver waits for it) |
 | `dsu_bind` | receiver | 127.0.0.1 | DSU server address; `0.0.0.0` = emulator on another device |
-| `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`); `[]` = any |
+| `dsu_allow` | receiver | [] | with `dsu_bind` open to the network: only these client IPs (e.g. `["192.168.1.30"]`; an entry that is not an IPv4 address is skipped, a list with none lets nobody in); `[]` = any |
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | touchpad mouse and scroll sensitivity |
 | `ps_modifier` | receiver | true | PS as the shortcut key (PS goes to the game on release) |
 | `ps_hold_action` | receiver | gamebar | long PS: `gamebar`, `bigpicture`, `none` |
@@ -80,8 +80,8 @@ Touchpad mouse, master pad, lightbar, game haptics, Wake-on-LAN, event log setti
 (window → Settings, takes effect immediately). Virtual pads (`vpad`, always HIDMaestro; a `backend` key from an older version is ignored),
 `fixed_slots` = fixed player order, `slot_mode` = how it is kept: `placeholder` (default; pad 2 waits ~1 s for pad 1, then a neutral pad holds the empty lower slot) | `hold` (waits up to 6 s, never a placeholder), `slot_grace_ms` = the placeholder wait in ms (0-5000, default 1000), `mirror` = the virtual pad follows the physical one (DualShock 4 → DS4, Xbox / other → Xbox 360; `false` = always a DualSense), `hm_auto` = download the
 HIDMaestro version pinned in `receiver/hm_pin.json` from GitHub (to `receiver/hidmaestro/vX.Y.Z/`; a new version takes effect after a restart when
-an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download). Window preferences (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (default) | `pc` | `keep` (the layout the window takes when the console mode turns on; `console` = big pad-driven layout, `pc` = mouse layout, `keep` = never changes it), `pads_mode` = `dynamic` (the pad strip shows
-only connected pads) | `fixed`, `pads_count` = how many pads `fixed` always shows (1-8). The number of slots is `slot_count` in `vpad` (1-8, 4 by default,
+an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download; with a HIDMaestro already in use it counts after a restart). Window preferences (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (default) | `pc` | `keep` (the layout the window takes when the console mode turns on; `console` = big pad-driven layout, `pc` = mouse layout, `keep` = never changes it), `pads_mode` = `dynamic` (the pad strip shows
+the connected pads and, dimmed, the known ones that are not connected) | `fixed`, `pads_count` = how many pads `fixed` always shows (1-8). The number of slots is `slot_count` in `vpad` (1-8, 4 by default,
 read at the start); `pads` in `receiver.toml` or `--pads` override it. The
 sender stores the Wake-on-LAN settings from the window in `sender/wol.json`.
 The sender stores the fixed pad → slot assignment in `sender/slots.json` (`slots_file = ""` disables it).
@@ -96,7 +96,7 @@ Settings → Sender changes most `sender.toml` keys without touching the file: t
 sender checks the value (type and range, `common/cfgspec.py`), applies it at once and saves it in `remote_cfg_file`
 (`remote_cfg.json` by default; `""` switches remote changes off). Where both have a key, `remote_cfg.json` wins over
 `sender.toml`; "Back to the config file" (or deleting the entry) restores the value from `sender.toml`. Some values are read when
-something starts: haptics and speaker buffers, volume and Opus settings at the next sound stream, `grab_*`, `calibrate_*`, `rumble`
+something starts: haptics and speaker buffers, volume and Opus settings at the next sound stream, `grab_*`, `calibrate_s`, `rumble`
 and `haptics_motors` when a pad connects next. `rt_priority`, `low_latency` and `cpu_latency_us` need root on the sender. Not
 changeable from the window: `host`, `port`, `key`, the `*_file` paths, `bt_adapter`, `stats`. The receiver stores the choice
 in `settings.json` (`sender.values`: only what differs from `sender.toml`) and sends it again when the sender comes online.

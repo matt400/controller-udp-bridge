@@ -9,8 +9,8 @@
   copies the install command). It downloads itself from GitHub - the version pinned in `receiver/hm_pin.json` (a fixed link, the
   SHA-256 of every file checked), so a release the author publishes later is never installed on its own; the pin moves with
   a receiver update (only the DLL and its dependencies from the release zip, via HTTP Range), and the receiver starts as
-  administrator (UAC; autostart task with highest privileges). An own `HIDMaestro.Core.dll` (Settings → Pads) takes effect
-  immediately (pads are recreated); keep it in a folder only administrators can change (the receiver folder), otherwise
+  administrator (UAC; autostart task with highest privileges). An own `HIDMaestro.Core.dll` (Settings → Pads) is used
+  at once when no HIDMaestro is loaded yet, otherwise after a receiver restart (the Pads tab has a button for it); keep it in a folder only administrators can change (the receiver folder), otherwise
   Settings → Security warns: the DLL is loaded as administrator and has no pinned hash. The pad card (touchpad icon) shows what kind of pad the slot is.
 
   When HIDMaestro cannot work (still downloading, no .NET 10, no administrator rights, a driver error) or refuses to create a
@@ -30,13 +30,13 @@
   **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
   is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
   The same option can also fix a DualSense or a DualShock 4 whatever pad is held, and it works in a pad profile too (then it is the
-  pad's own kind in every program). It is also a **quick switch** that needs no digging: a button (Auto →
-  PlayStation → Xbox, shown by the pad icon or the coloured face-button symbols; one click moves to the next) in the profile bar of the window, a "The game sees the pad as" row on the pad's page in the Console layout
+  pad's own kind in every program). It is also a **quick switch** that needs no digging: a **Physical / PS / Xbox**
+  switch in the profile bar of the window, a "The game sees the pad as" row on the pad's page in the Console layout
   (R1 on the remap screen cycles it), and **PS + D-pad up** (Xbox 360) / **down** (like the pad) on the pad itself while the
   touchpad is not the mouse (with the mouse on, those two stay the mouse sensitivity). It changes the profile in use and saves
   it at once; the master can reserve it ("Virtual pad kind").
   What a pad does not have simply does not exist: Xbox and other pads have no gyro, touchpad, lightbar, adaptive triggers, haptics or speaker;
-  a DualShock 4 has gyro, touchpad and rumble (its lightbar follows only with the hid-playstation driver, which exposes it as an RGB LED). Rumble of these pads goes through the kernel driver (evdev),
+  a DualShock 4 has gyro, touchpad and rumble (its lightbar keeps the driver's colour: the kernel exposes it as separate red / green / blue LEDs, not as the one RGB LED the sender sets). Rumble of these pads goes through the kernel driver (evdev),
   never through the DualSense HID report.
 - **DSU server (Cemuhook)** with motion and touch for emulators (Cemu, Yuzu/Ryujinx, Dolphin) on this PC; an emulator
   on another device needs `dsu_bind = "0.0.0.0"`.
@@ -54,21 +54,22 @@
 - **One window for everything** (PySide6, tray icon):
   - on top, a strip with one tile per pad: its picture, battery and pad → game latency; up to four pads get full tiles,
     more get compact ones (and the strip scrolls when they do not fit). Which tiles show is a setting (Settings →
-    Pads): **dynamic** - only connected pads, or **fixed** - the first N slots always (a connected pad beyond them shows
+    Pads): **dynamic** - the connected pads and, dimmed, the known ones that are not connected, or **fixed** - the first N slots always (a connected pad beyond them shows
     too). Every tile has a line with the profile in use and how it was chosen (**auto** = the foreground game's profile, **manual** = chosen by
     hand until the window changes) and a status dot: green = it works on the pad, amber (pulsing) = the sender has not answered yet, so the
     remap works but trigger and lightbar effects wait, grey = the pad is not connected; the tooltip explains the choice (foreground window,
-    rule, what happens when the game closes). A click picks the pad, a second click on the chosen one opens its **details** in the
+    rule, what happens in another window). A click picks the pad, a second click on the chosen one opens its **details** in the
     Diagnostics tab (a click on another tile there switches the pad, a click on the shown one closes it): the pad card with
     **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and max over 5 s, with a segment bar:
     Bluetooth / sender / network / PC), **button → game** (the same for presses only - last 100, with reset), active
     profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
-  - under the big pad: the profile, "+ Profile for a game", the remaps as colour chips (each has the colour of its
-    arrow) and the Result / Physical / Test switch. **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
+  - above the big pad: the profile (whether it is in force now), what pad the game sees and the edit / new game profile icons; under it the remaps as colour chips (each has the colour of its
+    arrow) and the Result / Physical / Test / Details switch (**Details** = everything known about the pad on one page: address, firmware, battery, virtual pad, link and latency). **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
     a panel on the right (creating a game profile opens it there at once); Test opens its panel there too. A notice floats over the
-    window when a pad switches to a game profile by itself (**Undo** puts the pad profile back until the window changes) and when a
-    game comes to the front that has no profile on a connected pad (**Create profile** makes it and opens the editor; offered once per
-    game and run). Notices wait while the window is behind a game and show one at a time;
+    window when a pad switches to a game profile by itself (**Undo**: this game's profile no longer switches on by itself on that pad,
+    until the receiver restarts or you pick the profile in the window) and when a game comes to the front that has no profile
+    on a connected pad (**Create profile** makes it and opens the editor; offered once per game and run). Notices show one at a
+    time, only in the PC layout with the window in front: an offer waits for that, a notice about a switch is dropped after 20 s;
   - **event log** at the bottom of the window (list icon in the side menu): pad connections and disconnections, sender
     online / offline, master change, console mode, errors, updates, low battery; level filter (everything / warnings
     and errors / errors only), line limit, copy, clear (two clicks). The sender icon turns on **sender events**
@@ -76,11 +77,11 @@
     sender keeps them while the receiver doesn't answer, so e.g. Wake-on-LAN appears after the PC starts with the real
     time. The log is in memory only (a restart clears it); the panel height can be dragged;
   - the **sender pill** in the corner of the pad stage ("● Sender online"): when the sender device has a battery (a phone, a laptop), the
-    percentage is shown in brackets and the pill is filled to the charge level (green, amber up to 30 %, red when low);
-    a wave runs along its top edge while the device charges. A Raspberry Pi or another device without a battery shows
+    pill has a battery symbol filled to the charge level (green, amber up to 30 %, red when low) with the percentage;
+    a light runs through the symbol while the device charges. A Raspberry Pi or another device without a battery shows
     no percentage;
   - in the middle, a live drawing of the connected pad (DualSense, DualShock 4, Xbox or Switch Pro) with remaps shown as arrows: click a button, trigger or stick to remap or tune it;
-  - on the right, the profile (default / per game), the **Selected**, **Rumble**, **Gyro**, **Accessibility**, **Changes**
+  - on the right, the profile (default / per game), the **Buttons**, **Rumble**, **Gyro**, **Accessibility**, **Changes**
     sections (a vertical list on the left edge, each with the number of changes made in it; the name of the edited profile and when it is used on top) and the **Save** button (Ctrl+S);
   - remapping buttons and sticks, gyro aiming (right stick / mouse); deadzones, curves and anti-deadzone in the
     "Advanced" section (every section is expanded by default and the panel scrolls; a header folds it). While the
@@ -93,8 +94,8 @@
     curve (linear / cubic / aggressive), invert pitch / roll, clutch button (tilt works only while it is held), auto-sleep
     after the pad lies still, a button pressed at full tilt (e.g. L3 to sprint), center calibration and a live 2D
     preview with raw and filtered values. Returning to the deadzone zeroes the stick at once (no filter lag), small
-    changes are not sent, and the stick is released when the foreground window changes, the pad drops out, the
-    profile changes or the feature is switched off. Optionally the pad signals reaching full tilt (firm rumble tick /
+    changes are not sent, and the stick is released when the foreground window changes, the pad drops out
+    or the feature is switched off. Optionally the pad signals reaching full tilt (firm rumble tick /
     orange flash) and coming back to the deadzone (light tick / cyan flash) - rumble, lightbar colour or both;
   - **trigger effects** (adaptive triggers) L2 / R2 in the profile: **resistance** (strength 1-8, from which point of
     travel), a **click** like a gun trigger (point at 20-70 % of travel and strength) or **vibration** (from which
@@ -144,28 +145,29 @@
     while the window is active: D-pad - navigation, ✕ - select, ○ - back / leave full screen, L1 / R1 - previous / next
     pad, PS held - regular shortcuts;
   - **Console layout** (the PC / Console badge in the side menu, **Settings → Console mode → Window view**, or
-    **PS + Options held 1.5 s** to go back; System → "Turn off console mode (TV)" ends the TV mode): big elements for the couch, driven only by the pad. Home = the pad almost
-    full screen with one big row ("✕ works like ‹ ○ ›": D-pad left / right change the target, the left stick picks another pad button); ✕ binds the next pressed button (Options held 1.2 s or 5 s of
-    silence cancels), ○ opens the tabs (Pad = back to this screen, Pads, Settings, Diagnostics, Bluetooth, Shortcuts, Log, System: **L1 / R1**; the sender's state sits in the footer),
+    **PS + Options held 1.5 s** to go back; System → "Turn off console mode (TV)" ends the TV mode): big elements for the couch, made for the pad (the mouse and the keyboard work too). Home = the pad almost
+    full screen. A remap takes two steps: the D-pad or the left stick walks the pad's buttons and ✕ picks one, then the same walk points at
+    what it should act as, with a preview on the pad: ✕ confirms, ○ cancels, □ = no change, △ = disabled, L1 = press the button that
+    should replace it (Options held 1.2 s, Esc or 5 s of silence cancels). In the first step □ takes a remap back, △ all of them, Options saves and ○ opens the tabs (Pad = back to this screen, Pads, Settings, Diagnostics, Bluetooth, Shortcuts, Log, System: **L1 / R1**; the sender's state sits in the footer),
     **L2 / R2** switch the pad. Every option of the settings window is a big row on the Settings tab (‹ value › with the
-    D-pad, the explanation under the list; text boxes show their text and are typed in PC mode); **Options** saves. Long
+    D-pad, the explanation under the list; ✕ on a text box opens the on-screen keyboard, a physical one types too); **Options** saves. Long
     pages show the path (category › section, row n / N) and a scroll bar; the footer lists only the buttons the selected row answers
     to, and while a change is unsaved it says so and asks to repeat the tab key before dropping it.
-    Pairing with the sender (Settings → Security → Pair) and the calibrations on a pad's rows (Pad tab: measure stick drift,
+    Pairing with the sender (Settings → Security → Pair) and the calibrations on a pad's rows (Pads tab: measure stick drift,
     calibrate the gyroscope; the dead zones are applied at once) take the whole screen as a card with the instruction, the
-    sequence to press or a progress bar; ○ (or Esc / a click) cancels a calibration, a pairing is cancelled with the mouse or
+    sequence to press or a progress bar; ○ (or Esc / a click) cancels a calibration (the sender may still finish and store a gyro calibration it has begun), a pairing is cancelled with the mouse or
     Esc because the pad's buttons are its answer.
     "Back to PC mode" is the first row of System. In the Test view hold **L1 + R1 for
-    1.5 s** to leave. The layout follows the console mode (TV) by default; `console_view` chooses what the window does
+    1.5 s** to leave (or press Esc / click the bar under the pad). The layout follows the console mode (TV) by default; `console_view` chooses what the window does
     when it turns on: `console`, `pc` or `keep`. The mouse and the pad never fight: the focus ring appears only after a
     pad press;
   - pad buttons shown as icons (with the full name in the tooltip);
-  - **Pad shortcuts** (pad icon in the side menu): a panel sliding in from the right with all pad shortcuts, built from
+  - **Pad shortcuts** (pad icon in the side menu): a panel sliding out from the side menu with all pad shortcuts, built from
     the current settings (console mode button, master actions, long PS); crown = master pad only. In TV mode:
     D-pad to the icon, ✕ opens, D-pad scrolls, ○ closes;
   - **sender Bluetooth from the window** (a sender behind the TV doesn't need a screen): the Bluetooth icon in the
     side menu with a status dot (green - working, blue - scanning, yellow - off, red - error, grey - no data) opens a
-    panel sliding in from the right: **scanning** (with a countdown, stops by itself after 30 s - scanning takes radio
+    panel sliding out from the side menu: **scanning** (with a countdown, stops by itself after 30 s - scanning takes radio
     time from connected pads), a device list (pads on top, signal strength during the scan, state) and the buttons
     **Pair** (pairing, trust and connection), **Connect**, **Disconnect**, **Forget**, and with the adapter off
     **Turn Bluetooth on**. In TV mode: D-pad to the icon, ✕ opens, D-pad moves only within the panel, ✕ clicks,
@@ -187,9 +189,9 @@
     can reach 100 %. The result goes into the sliders (still editable, "Restore recommended"); all controls can be
     driven from another pad through TV mode. The green ring in the Test view's stick scope shows the range. While the
     wizard runs, the game gets a neutral pad;
-  - **Test view** (the third switch under the pad: Result / Physical / Test) for the selected pad:
+  - **Test view** (the third switch under the pad) for the selected pad:
     - on the drawing, live buttons, trigger travel in % (raw 0-255 in the tooltip), sticks, fingers and the touchpad click (also in mouse mode);
-    - on the right, gyro [°/s] and accelerometer [g] charts (3 axes, last 5 s, auto-scaling) and the position of both
+    - under the drawing, gyro [°/s] and accelerometer [g] charts (3 axes, last 5 s, auto-scaling); on the right, the position of both
       sticks on a square-root scale (drift around 1-2 % is clearly visible);
     - **stick drift:** "Measure Drift" - sticks released for 3 s (the sender disables its deadzone for that time,
       otherwise it would clip deviations to ~2 %), result: the largest deflection at rest and a suggested deadzone
@@ -333,7 +335,7 @@
   - **Lightbar:** colour per pad / default, mode, blinking, low battery threshold (immediately). The pad list sits at the top of the tab with a **Default settings** checkbox: on = you edit what pads without their own setting get, off = you edit the chosen pad (its first change makes a copy of the defaults; the reset button next to the list drops the pad's own setting);
   - **Haptics and speaker:** game HD haptics and the pad's speaker per pad (same pad bar at the top) - enable, strength / volume, speaker equalizer, test (strength, volume and equalizer immediately, enable on the pad's reconnect);
   - **Wake-on-LAN:** enable, the button paired with PS, hold time, MAC and broadcast (empty = automatic);
-  - **Pads:** which pad cards the window shows - dynamic (only connected) or a fixed number of slots (1-8, takes effect
+  - **Pads:** which pad cards the window shows - dynamic (connected and known) or a fixed number of slots (1-8, takes effect
     immediately); the slot count (1-8, 4 by default, after a restart; `pads` in `receiver.toml` / `--pads` override it; DSU serves
     pads 1-4 and XInput games see at most 4 Xbox pads) - plus HIDMaestro (download,
     own DLL, .NET 10, what works now and why not), the kind of pad in the game and the fixed player order;
@@ -342,7 +344,7 @@
     After switching screens (console mode, TV resolution / scaling) the window returns to the centre and fits the
     screen (shrunk on the TV, back to its own size on the monitor). A pad connecting brings the window to the front -
     but not during a game (the same program list as in Console mode);
-  - **Backups:** backups of `settings.json`, `console.json` and `remap.json` made on update (last 5, in
+  - **Backups:** backups of the settings files (`settings.json`, `console.json`, `remap.json`, `padcal.json`, `gyrostick.json`, `pads.json`) made on update (last 5, in
     `receiver/backups/`) or manually. "Restore" (two clicks) first saves a backup of the current files - so it can be
     undone too - and then restarts the receiver;
   - **Security:** what to fix (no HMAC key, DSU reachable from the network, receiver or Python folder writable
@@ -365,7 +367,7 @@
   effects) lowers the power in the pad itself; 100 % down to 12.5 % in 8 steps, or off. These and the haptics strength, the speaker volume and game rumble on the triggers are the main
   values: the **Rumble** tab of a pad or game profile can give any of them its own value ("own value"), which applies while
   that profile is in use (a game profile inherits from the pad profile first). Leaving the game restores the main values.
-- **Game haptics (HD haptics)** (Settings → Haptics), opt-in, separately for each pad (MAC) or as the default; needs
+- **Game haptics (HD haptics)** (Settings → Haptics and speaker), opt-in, separately for each pad (MAC) or as the default; needs
   a virtual DualSense and sender v13+:
   - a game that drives the DualSense voice coils renders the waveform as audio on channels 3-4 of a USB audio device. With
     this option the virtual pad is created from HIDMaestro's `dualsense-composite` profile (it has that device); the
@@ -384,7 +386,7 @@
     and plays it on the pad's speaker through Bluetooth, sharing the clock with haptics.
     In silence nothing is sent (the stream ends with an end mark after ~150 ms, then the pad's volume goes to 0);
   - **Volume** 0-200 % (applies at once), **Test speaker** plays a short jingle (a few notes, about 1.3 s) on the chosen pad and says why when it
-    cannot (old sender, not the master pad, setting off);
+    cannot (no pad connected, old sender, not the master pad);
   - **Equalizer** with five bands (100 Hz and 8 kHz shelves, 300 Hz, 1 kHz and 3 kHz peaks), -12 .. +12 dB each, and the presets Flat /
     Voice / Bass (moving a slider switches the list to Custom). It shapes the mono sound before the soft clip, applies at once and is
     saved in `settings.json` like the volume: one default for all pads, or an own setting per pad (MAC). Flat costs nothing; five active
@@ -430,7 +432,7 @@
 - **Rumble:** simultaneously through the driver (evdev FF) and directly with a HID report via `/dev/hidrawN`
   (sender as root), with flags depending on the pad's firmware, the lightbar colour in the same report; the `rumble`
   setting in `sender.toml`. The pad card shows "rumble: driver + HID" or the reason it's missing (no permission /
-  missing in kernel / pad not found / old sender). The rumble button on the pad card checks whether rumble reaches
+  missing in kernel / pad not found / different sender version). The rumble button on the pad card checks whether rumble reaches
   the pad.
 - **Fixed player order:** the sender remembers which pad (MAC) was in which slot (`slots.json`), and the receiver
   plugs in virtual pads in slot order. When pad 2 connects first, it waits for pad 1 (1 s by default, Settings → Pads): pads switched on together are

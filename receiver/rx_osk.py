@@ -12,7 +12,8 @@
            inputs are up (the circle that closed it must not reach the game), at the latest after RELEASE_S
 
 The pad is never trapped: the hold is renewed on every tick (WATCHDOG_S ahead) and the network thread lifts a hold that was not
-renewed (a hung window thread - rx_padin); a focus thread silent for STALE_FOCUS_S hides the keyboard; a pad leaving drops it.
+renewed (a hung window thread - rx_padin); a focus thread silent for STALE_FOCUS_S hides the keyboard until it runs again; a pad
+leaving drops it.
 """
 from __future__ import annotations
 
@@ -26,11 +27,10 @@ import rx_state as S
 import rx_winapi as W
 from rx_buttons import TRIG_ON
 from rx_osk_input import Action, OskInput
-from rx_osk_rules import Target
+from rx_osk_rules import STALE_FOCUS_S, Target
 
 WATCHDOG_S: Final = 1.0         # a hold the window thread did not renew this long is lifted by the network thread
 RELEASE_S: Final = 1.0          # after hiding: a pad goes back when its inputs are up, at the latest after this
-STALE_FOCUS_S: Final = 3.0      # the focus thread silent this long while shown (hung in a UIA call) = hide
 HIDDEN: Final[Target] = (False, 0, None, False)
 KEYS: Final = {"backspace": W.VK_BACK, "enter": W.VK_RETURN, "space": W.VK_SPACE}
 

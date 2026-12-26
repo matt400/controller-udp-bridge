@@ -4,11 +4,13 @@ The section at the bottom of the "Gyro" tab (per-pad settings, a live 2D preview
 on purpose: while the tilt drives a stick, the drawing shows the stick that the game gets.
 
   TiltView         drawing: deadzone and range circles, raw tilt (grey), filtered (blue), output (crosshair)
-  TiltSection      settings (sliders, lists, switches), center calibration, raw / filtered output numbers
+  TiltSection      settings (sliders, lists, switches) and center calibration
+  TiltPreview      the frame over the pad drawing: the view, raw / filtered output numbers, the engine state
 
 Setting changes go through the `changed(Config)` signal to rx_gstick_io.runner (a slot in the window); the 250 Hz thread never
 touches Qt, and the preview is refreshed by the window timer (tick) from an engine snapshot.
 """
+import os
 import time
 from collections.abc import Callable
 from dataclasses import replace
@@ -20,9 +22,9 @@ from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
 import rx_buttons as B
 import rx_gstick as G
-from rx_gstick_io import runner
+from rx_gstick_io import path, runner
 from rx_i18n import _
-from rx_qt_style import ACCENT, BAD, CARD, LINE
+from rx_qt_style import ACCENT, BAD, CARD, LINE, set_prop
 from rx_qt_widgets import (PREVIEW_IDLE, PREVIEW_VIEW_PX, Collapsible, Combo, PreviewFrame, SliderRow, ToggleRow, button,
                            draw_output_marker, input_items, label, setting_row)
 
@@ -94,8 +96,10 @@ class TiltSection(QWidget):
         """Build the collapsible categories for slot 0 and load its settings."""
         super().__init__()
         self.slot = 0
+        self.key = runner.key(0)                               # the pad ``cfg`` belongs to (a slot can get another pad)
         self._msg_until = 0.0
-        self._pending: tuple[int, G.Config] | None = None      # the last edit that was not committed yet
+        self._pending: tuple[str, G.Config] | None = None      # (pad key, settings): the last edit that was not committed yet
+        self._center_edited = False                            # the pending edit changed the center itself ("Zeruj środek")
         self._save_timer = QTimer(self)                        # restarted by every edit: a drag becomes one write, not dozens
         self._save_timer.setSingleShot(True)
         self._save_timer.setInterval(SAVE_DELAY_MS)
@@ -104,7 +108,7 @@ class TiltSection(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
-        # every category is a collapsed section; the live preview is its own one, so it only runs while it is open
+        # every category is a collapsible section; the live preview over the pad runs while any of them is open
         self.on = ToggleRow(_("Włącz (dla tego pada)"), _("Przechyl pada: przód w dół = gałka w górę, na bok = gałka w bok. Gałka na "
                                                            "rysunku pada porusza się razem z nim."))
         self.on.toggled.connect(lambda v: self._set(enabled=v))
@@ -143,6 +147,9 @@ class TiltSection(QWidget):
         ]
         for c in self.cats:
             lay.addWidget(c)
+        self.save_note = label("", wrap=True)                  # the settings could not be written; stays until a write succeeds
+        set_prop(self.save_note, "level", "bad")
+        lay.addWidget(self.save_note)
         self.refresh()
 
     def _slider(self, name: str) -> SliderRow:
@@ -173,19 +180,44 @@ class TiltSection(QWidget):
         self.refresh()
 
     def _set(self, **patch: Any) -> None:
+        if runner.key(self.slot) != self.key:                # another pad took the slot: its settings first, not the old pad's over them
+            self.flush()
+            self.refresh()
+            return
         cfg = G.normalize(G.to_raw(replace(self.cfg, **patch)))      # the same limits as when the file is loaded (outer > deadzone)
         self.cfg = cfg
         self.changed.emit(cfg)
-        self._pending = (self.slot, cfg)
+        self._pending = (self.key, cfg)
+        self._center_edited = self._center_edited or "center" in patch
         self._save_timer.start()
         self.refresh(cfg, reload=False)
 
     def flush(self) -> None:
-        """Commit the pending edit now (timer, pad switch, window hidden)."""
+        """Commit the pending edit now (timer, pad switch, window hidden).
+
+        The center is the runner's unless the edit was about it: a calibration may have saved a new one since the edit.
+        """
         self._save_timer.stop()
         pending, self._pending = self._pending, None
-        if pending is not None:
-            self.committed.emit(*pending)
+        own_center, self._center_edited = self._center_edited, False
+        if pending is None:
+            return
+        key, cfg = pending
+        if not own_center and (center := runner.store.get(key).center) != cfg.center:
+            cfg = replace(cfg, center=center)
+        if key == runner.key(self.slot):
+            self.committed.emit(self.slot, cfg)
+        else:
+            runner.store.set(key, cfg)                       # the edited pad is no longer in the slot
+        self._show_save_error()
+
+    def _show_save_error(self) -> None:
+        """The line about a failed write (also one made by the thread after a calibration), hidden while there is none."""
+        err = runner.store.error
+        text = _("Nie udało się zapisać {path}: {err}").format(path=os.path.basename(path()), err=err) if err else ""
+        if text != self.save_note.text():
+            self.save_note.setText(text)
+        self.save_note.setVisible(bool(text))
 
     def hideEvent(self, event: QHideEvent) -> None:
         """Do not leave an edit unsaved when the tab or the window goes away."""
@@ -198,7 +230,8 @@ class TiltSection(QWidget):
     def refresh(self, cfg: G.Config | None = None, reload: bool = True) -> None:
         """Pad settings from the file (pad / tab change) or after an edit in this window (reload=False)."""
         if reload:
-            self.cfg = cfg = runner.config(self.slot)
+            self.key = runner.key(self.slot)
+            self.cfg = cfg = runner.store.get(self.key)
         cfg = cfg or self.cfg
         for cb, checked in ((self.on, cfg.enabled), (self.inv_p, cfg.invert_pitch), (self.inv_r, cfg.invert_roll),
                             (self.focus, cfg.focus_release)):
@@ -212,18 +245,24 @@ class TiltSection(QWidget):
             row.set(getattr(cfg, name))
         self.sl["sprint_at"].setEnabled(cfg.sprint != "none")
         self.cal_reset.setEnabled(cfg.center is not None)
+        self._show_save_error()
 
     def any_open(self) -> bool:
         """Whether any tilt category is expanded - the window then shows the live preview over the pad."""
         return any(c.is_open() for c in self.cats)
 
     def tick(self) -> None:
-        """Calibration outcome (30 Hz from the window timer while the Gyro tab is visible): shown under the button for a moment."""
+        """Calibration outcome (30 Hz from the window timer while the Gyro tab is visible): shown under the button for a moment.
+
+        A failed write is shown too, for as long as it lasts.
+        """
+        self._show_save_error()
         msg, now = runner.cal_result(self.slot), time.monotonic()
         if msg is None:                                      # nothing to show, or the next calibration has just started
             self._msg_until = 0.0
         elif not self._msg_until:
             self._msg_until = now + MSG_S
+            self.flush()                                     # an edit made during the calibration, with the new center
             self.refresh()                                   # the new center was saved by the thread
             self.cal_note.setText(_(CAL_TEXT[msg]))
         elif now > self._msg_until:
@@ -235,9 +274,8 @@ class TiltSection(QWidget):
 class TiltPreview(PreviewFrame):
     """The live preview.
 
-    Floating over the top-right corner of the pad drawing while a tilt category is expanded: the 2D view, raw / filtered
-    numbers and the engine state. While it is shown the engine follows the pad even if the feature is off, so the tilt
-    can be seen before it is switched on.
+    Floating over the top-right corner of the pad drawing while a tilt category is expanded and the tilt is switched on (the
+    window decides, rx_qt.live_tick): the 2D view, raw / filtered numbers and the engine state.
     """
 
     def __init__(self, pad: QWidget) -> None:
@@ -261,11 +299,10 @@ class TiltPreview(PreviewFrame):
         state, _zone, raw, _filt, xy, _mag, sprint, _driving = snap
         numbers = _("Raw: pitch {p:+.1f}°  roll {r:+.1f}°\nFiltered output: X {x:+.0f}%  Y {y:+.0f}%{s}").format(
             p=raw[1], r=raw[0], x=xy[0] * 100, y=xy[1] * 100, s="  [sprint]" if sprint else "")
-        status = _("Podgląd - funkcja jest wyłączona") if not cfg.enabled and state != G.ST_OFF else _(STATE_TEXT[state])
-        self.set_texts(numbers, status, fresh)
+        self.set_texts(numbers, _(STATE_TEXT[state]), fresh)
 
     def idle(self) -> None:
-        """Hide the preview and let the engine go back to idle when the feature is off."""
+        """Hide the preview and stop asking the engine to follow the pad for it."""
         if self._slot is not None:
             runner.set_preview(self._slot, False)
             self._slot = None

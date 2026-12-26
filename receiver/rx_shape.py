@@ -24,7 +24,7 @@ from typing import Any, Final, TypeAlias
 
 Profile: TypeAlias = dict[str, Any]       # one remap profile (see rx_buttons): buttons, sticks, tuning, gyro, triggers...
 Triggers: TypeAlias = dict[str, dict[str, Any]]
-Trig2: TypeAlias = tuple[int, ...]         # the 12 values of a trig2 packet
+Trig2: TypeAlias = tuple[int, ...]         # the 12 profile values of the trig3 packet
 
 STICK_DEF = {"dz": 0.0, "outer": 1.0, "curve": 1.0, "anti": 0.0}
 STICK_LIMITS = {"dz": (0.0, 0.5), "outer": (0.5, 1.0), "curve": (0.3, 3.0), "anti": (0.0, 0.5)}
@@ -128,7 +128,7 @@ def merge_triggers(pad: Triggers, game: Triggers) -> Triggers:
 
 
 def trigger_values(t: Triggers) -> Trig2:
-    """Convert normalised trigger effects to trig2 packet values (L2: mode, a, b, c; R2: ...; flags, %, Hz, 0)."""
+    """Convert normalised trigger effects to the profile values of the trig3 packet (L2: mode, a, b, c; R2: ...; flags, %, Hz, 0)."""
     from proto import RFX_ON, TFX_CLICK, TFX_OFF, TFX_RES, TFX_VIB
 
     def side(entry: dict[str, Any] | None) -> tuple[int, int, int, int]:

@@ -112,13 +112,25 @@ panel._drift_tick(t0 + D.SETTLE_S + D.MEASURE_S); panel.refresh(); pump()
 assert panel.run is None and panel.result is not None and cmds(CMD_RAW_STICKS)[-1] == (CMD_RAW_STICKS, 0)
 assert "3.9%" in panel.drift_res.text() and "→" in panel.drift_res.text() and panel.apply.isEnabled(), panel.drift_res.text()
 assert panel.scope.peak["left"] == panel.result.left.peak
+real_write = rx_padcal.write_json
+def disk_full(*_a, **_k): raise OSError("disk full")
+rx_padcal.write_json = disk_full
+QTest.mouseClick(panel.apply, Qt.MouseButton.LeftButton); pump()
+assert "disk full" in panel.drift_res.text() and panel.apply.isEnabled(), "a failed write can be tried again without a new measurement"
+rx_padcal.write_json = real_write
 QTest.mouseClick(panel.apply, Qt.MouseButton.LeftButton); pump()
 assert P.drift(0) == {"left": 0.05, "right": D.MIN_DZ} and "✓" in panel.drift_res.text() and not panel.apply.isEnabled()
 assert "5%" in panel.corr.text() and panel.clear_btn.isVisible() and panel.scope.dz == {"left": 0.05, "right": 0.03}
 win.grab().save(os.path.join(SHOTS, "test_view_drift.png"))
+rx_padcal.write_json = disk_full
+panel.clear_btn.click(); panel.clear_btn.click(); pump()
+assert "disk full" in panel.drift_res.text() and panel.clear_btn.isVisible(), "a failed clear can be tried again"
+rx_padcal.write_json = real_write
 panel.clear_btn.click(); panel.clear_btn.click(); pump()
 assert P.drift(0) == {} and not panel.clear_btn.isVisible()
-panel.start_drift(); panel._drift_tick(panel.run.t0 + D.SETTLE_S)
+panel.start_drift()
+assert panel.drift_res.text() == "", "the previous outcome is not shown during a new measurement"
+panel._drift_tick(panel.run.t0 + D.SETTLE_S)
 state(0, sticks=(250, 128, 128, 128))
 panel._drift_tick(panel.run.t0 + D.SETTLE_S + D.MEASURE_S); panel.refresh()
 assert panel.result.moved and not panel.apply.isEnabled() and "ruszała" in panel.drift_res.text()

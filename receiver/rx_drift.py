@@ -1,7 +1,7 @@
 """Receiver: measure stick drift at rest and propose a deadzone (the Test view in the window).
 
 Flow (DriftRun, stepped by the window clock): the sender gets CMD_RAW_STICKS (sticks without its own deadzone, otherwise
-deviations of up to ~2 % would be clipped to the centre), after SETTLE_S every state sample from rx_net is collected
+deviations of up to ~2 % would be clipped to the centre), after SETTLE_S every state sample from rx_padin is collected
 (S.probe) for MEASURE_S, then the sender's deadzone comes back. Result per stick: the largest deflection at rest r (0..1)
 and a proposal dz = r * MARGIN rounded up to 0.01, at least MIN_DZ. A deflection above MOVE_R means somebody moved
 the stick - the measurement has to be repeated.

@@ -68,6 +68,11 @@ check(rx_vpad.virtual_family(0) == PK_XBOX, "mirror on (the default): the virtua
 vpad(mirror=False)
 check(rx_vpad.virtual_family(0) == PK_DUALSENSE, "mirror off: always a DualSense")
 vpad()
+S.pad_kind[0] = (PK_OTHER, PF_RUMBLE)
+mirrored = rx_vpad.virtual_family(0)
+S.vpad_kind[0] = "x360"
+check(mirrored == rx_vpad.virtual_family(0) == PK_XBOX, "another pad and a profile asking for x360: the same virtual pad, so no re-plug")
+S.vpad_kind[0] = None
 
 # ---------- which virtual pad ----------
 def kind_for(kind):

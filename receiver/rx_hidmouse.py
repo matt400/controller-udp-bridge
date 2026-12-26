@@ -37,7 +37,7 @@ FAILURES_MAX: Final = 5                # refused reports in a row (a single one 
 MERGE_AT: Final = 16                   # a longer queue (the driver is slow to acknowledge) merges consecutive moves
 WHEEL_DELTA: Final = 120               # SendInput wheel units per notch; a HID wheel counts notches
 
-# SendInput MOUSEEVENTF_* flags (the same values as rx_mouse's)
+# SendInput MOUSEEVENTF_* flags (rx_mouse and rx_gyro import them from here)
 MOVE, LDOWN, LUP, RDOWN, RUP, WHEEL, HWHEEL = 0x0001, 0x0002, 0x0004, 0x0008, 0x0010, 0x0800, 0x1000
 LEFT, RIGHT = 1, 2                     # HMMouseButtons bits
 PRESS: Final = {LDOWN: LEFT, RDOWN: RIGHT}

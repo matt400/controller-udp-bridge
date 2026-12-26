@@ -10,8 +10,8 @@ sender/     Linux:   sender_controller.py (start), sender_*.py (moduły)
 tests/      testy na Linuksie z zaślepkami Windows i urządzeń evdev
 ```
 
-`proto.py` (format pakietów) i `gitupdate.py` (aktualizacja przez git po obu stronach) leżą w `common/` i są wspólne dla
-`receiver/` i `sender/`; jest tylko jedna kopia.
+Moduły z `common/` - `proto.py` (format pakietów), `gitupdate.py` (aktualizacja przez git po obu stronach), `fileio.py`, `cfgspec.py`
+i `pairing.py` - są wspólne dla `receiver/` i `sender/`; jest tylko jedna kopia.
 
 ## Zrzuty ekranu
 
@@ -21,7 +21,7 @@ python3 tools/screenshots.py          # -> docs/img/*.png (albo: python3 tools/s
 ```
 
 Rysuje okno receivera bez ekranu (Qt offscreen, bez Windowsa) na zaślepkach z testów i danych-atrapie: dwa pady,
-bateria, opóźnienie, profil z remapem, widok Test, panel Bluetooth i dwie zakładki ustawień. UI po angielsku.
+bateria, opóźnienie, profil z remapem, widok Test, panel Bluetooth, zakładki ustawień, Diagnostyka, szczegóły pada i klawiatura ekranowa. UI po angielsku.
 Uruchom po zmianach w oknie i dodaj nowe PNG do commita.
 
 ## Testy

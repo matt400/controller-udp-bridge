@@ -328,6 +328,8 @@ class LogPanel(QFrame):
         ok, msg = rx_settings.update(C.SETTINGS_PATH, log=cfg)
         if not ok:
             ev.error(msg)
+            self.load(rx_settings.cur.log)       # the refused values must not stay in the controls
+            return
         self._sender_tip(cfg.sender)
         self.rebuild()
 

@@ -112,6 +112,7 @@ _bt_hold: tuple[Ctrl, asyncio.TimerHandle] | None = None  # the pad holding Crea
 _bt_open_until = float("-inf")      # monotonic end of that window
 # whether the window's Bluetooth panel is open now (sender_bt.Bluetooth.active, wired by sender_controller); None = never
 bt_panel_open: Callable[[float], bool] | None = None
+_refused: bytes | None = None       # the ticket whose hello got PAIR_BUSY: its repeats get the same answer (the first may be lost)
 _other_replied = float("-inf")      # monotonic time of the last answer to any other hello without the ticket
 _reveals: deque[float] = deque()    # monotonic times of the completed exchanges (sequences derived), for MAX_REVEALS
 
@@ -227,10 +228,11 @@ def _start(t: _Ticket, commit: bytes, now: float) -> None:
 
     Our nonce and public value go out now, before the PC reveals its own. The ticket is single-use.
     """
-    global current, _request
+    global current, _request, _refused
     _drop_ticket()
     _request = None
     if not _budget_left(now):
+        _refused = t.ticket
         _send(OP_REPLY, t.ticket, PAIR_BUSY, NO_NONCE, NO_PUBLIC)
         t.pad.local_pulse("fail")
         return
@@ -253,6 +255,8 @@ def _on_hello(session: bytes, commit: bytes) -> None:
         _answer(session, refused, now)
     elif _ticket is not None and session == _ticket.ticket:
         _start(_ticket, commit, now)
+    elif session == _refused:
+        _answer(session, PAIR_BUSY, now)
     else:
         _on_request(session, now)
 
@@ -342,7 +346,11 @@ def _issue(c: Ctrl) -> None:
     _hold = None
     now = time.monotonic()
     r = _request
-    if r is None or not request_alive(now) or not _still_held(c):
+    if r is None or not _still_held(c):
+        return
+    if not request_alive(now):          # its hellos stopped (a network gap): the hold goes on and counts once they are back
+        if (h := state.call_later_if_running(OPEN_EVERY_S, _issue, c)) is not None:
+            _hold = (c, h)
         return
     _drop_ticket()
     t = _ticket = _Ticket(r.session, pairing.new_session(), c, now + OPEN_S)
@@ -454,7 +462,9 @@ def on_mask(c: Ctrl) -> None:
     s = current
     if s is not None and s.status == PAIR_ARMED:
         _armed(s, c)
-    elif _request is not None and _ticket is None and request_alive(time.monotonic()):
+    # also next to a running exchange: the window that started it may be gone (a receiver restart), and its new request must not
+    # wait for PAIR_TIMEOUT_S - the ticket's hello ends the old one (_start)
+    if _request is not None and _ticket is None and request_alive(time.monotonic()):
         _watch_hold(c)
     if not net.link.keyed() and (_bt_hold is not None or ((p := bt_panel_open) is not None and p(time.monotonic()))):
         _watch_bt_hold(c)             # after the receiver pairing's own timer: one pulse when both fire together
@@ -462,7 +472,7 @@ def on_mask(c: Ctrl) -> None:
 
 def reset() -> None:
     """Forget any request, ticket and session, the budget and the Bluetooth pairing window (tests, shutdown)."""
-    global current, _request, _other_replied, _bt_hold, _bt_open_until
+    global current, _request, _refused, _other_replied, _bt_hold, _bt_open_until
     if current is not None:
         _cancel_timers(current)
     _drop_ticket()
@@ -470,5 +480,5 @@ def reset() -> None:
     if _bt_hold is not None:
         _bt_hold[1].cancel()
     _bt_hold, _bt_open_until = None, float("-inf")
-    current, _request, _other_replied = None, None, float("-inf")
+    current, _request, _refused, _other_replied = None, None, None, float("-inf")
     _reveals.clear()

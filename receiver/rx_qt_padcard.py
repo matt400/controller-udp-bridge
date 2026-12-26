@@ -1,4 +1,4 @@
-"""Receiver window: the pad card in the left column (latency, profile, touchpad mode, warnings) - part of rx_qt.
+"""Receiver window: the pad card on top of the Diagnostics tab (latency, profile, touchpad mode, warnings) - part of rx_qt.
 
 Split out of rx_qt (the main window) to keep that module readable; rx_qt builds one card per slot and refreshes them on its
 slow timer. ``n_changes`` (the Polish plural of "N changes") lives here too and is shared with the main window.
@@ -7,7 +7,6 @@ import time
 from typing import Any
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QToolButton, QVBoxLayout, QWidget
 
 import rx_vpad
@@ -43,16 +42,16 @@ STATS_HELP = ("zwykle = 95 na 100 pomiarów było tak szybkich albo szybszych (o
 
 
 class PadCard(QFrame):
-    """The pad card on the left - only what matters at first glance.
+    """The pad card on top of the Diagnostics tab - only what matters at first glance.
 
     The pad -> game and the button -> game latency (the first with a bar of segments), the profile and the touchpad
     mode; the battery is on the pad's tile, not repeated here. Details (the latency breakdown, ping, loss, Hz) are in a
     tooltip. A problem (no signal, rumble unavailable) shows as one warning line. A disconnected pad = the name only.
-    A click = edit this pad; a click on the crown = this pad becomes the master (a second click - no master).
+    A click on the crown = this pad becomes the master (a second click - no master).
     """
 
-    clicked = Signal(int)
     master_changed = Signal()
+    refused = Signal(str)              # why the master could not be changed (the pad's id has not come yet, a failed save)
 
     def __init__(self, slot: int) -> None:
         """Build the card: the header (state dot, crown, rumble test, power off).
@@ -64,7 +63,6 @@ class PadCard(QFrame):
         self._key: tuple[Any, ...] | None = None          # what the card shows (refresh skips an unchanged state)
         self._lat: tuple[tuple[Any, ...], tuple[Any, ...] | None] | None = None   # the latency labels on screen
         self.setObjectName("card")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(px(14), px(12), px(10), px(12))
         lay.setSpacing(px(7))
@@ -184,11 +182,6 @@ class PadCard(QFrame):
         self.btn_row = box
         return box
 
-    def mousePressEvent(self, e: QMouseEvent) -> None:
-        """A left click selects this pad for editing."""
-        if e.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit(self.slot)
-
     def test_rumble(self) -> None:
         """Send a short rumble and lightbar blink to this pad, even with confirmations off."""
         print(f"Controller {self.slot}: rumble test from the window (feedback -> sender)")
@@ -199,12 +192,9 @@ class PadCard(QFrame):
         ok, msg = rx_master.set_master(None if rx_master.is_master(self.slot) else self.slot)
         if not ok:
             print(f"Master: {msg}")
+            self.refused.emit(msg)
         self._key = None
         self.master_changed.emit()
-
-    def set_selected(self, on: bool) -> None:
-        """Mark the card as the selected pad."""
-        set_prop(self, "selected", on)
 
     def reset_buttons(self) -> None:
         """Clear the button -> game latency measurement of this pad."""
@@ -365,7 +355,7 @@ class PadCard(QFrame):
         pm = pixmap("mouse" if S.mouse_mode[i] else "touchpad", px(18) * 2)
         pm.setDevicePixelRatio(2)
         self.mode_icon.setPixmap(pm)
-        self.mode_icon.setToolTip((_("Touchpad jako mysz") if S.mouse_mode[i] else _("Touchpad jako dotyk DS4")) + "\n"
+        self.mode_icon.setToolTip((_("Touchpad jako mysz") if S.mouse_mode[i] else _("Touchpad jako dotyk w grze")) + "\n"
                                   + _("Wirtualny pad: {pad}  ·  touchpad: {tp}").format(
                                       pad=rx_vpad.LABELS[kind] if S.plugged[i] and kind else _("wył."),
                                       tp=_("mysz") if S.mouse_mode[i] else _("dotyk w grze")))

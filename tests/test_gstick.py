@@ -88,7 +88,7 @@ check(t.sent[-1] == (0.0, 0.0, False), "the return to zero goes, however small t
 t.run(acc(pitch=29.5), 3); t.run(acc(pitch=40), 1)
 check(math.hypot(*t.sent[-1][:2]) > 0.999, "so does reaching the full deflection")
 
-# --- krzywe ---
+# --- curves ---
 check([G.curve(0.25, c) for c in ("cubic", "linear", "aggressive")] == [0.015625, 0.25, 0.5], "curves: x^3, x, square root")
 
 # --- clutch: released = the gyro does not steer ---
