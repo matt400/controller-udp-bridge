@@ -18,7 +18,7 @@ import rx_console
 import rx_games
 import rx_profsrc
 import rx_qt
-from chk import check
+from chk import check, qwait_for
 from rx_console import Console, ConsoleConfig
 
 rx_audio.list_outputs = lambda: [("1", "Speakers")]
@@ -202,8 +202,22 @@ check(win.rail.grab().width() > 0, "the rail paints")
 
 # ---------- the new-profile form stays inside the window ----------
 bar = win.profile_bar
+
+
+def settled() -> None:
+    """Wait until the "new profile" button stops moving: the bar may re-arrange its rows a few events after a resize."""
+    seen: list[object] = []
+
+    def still() -> bool:
+        seen.append(bar.add.mapTo(bar.form_host, bar.add.rect().bottomLeft()))
+        return len(seen) > 10 and len(set(map(str, seen[-10:]))) == 1
+
+    pump()
+    check(qwait_for(still, 20), "the layout settles after the resize")
+
+
 for size in ((1180, 760), (1920, 1040), (1000, 700)):
-    win.resize(*size); pump()
+    win.resize(*size); settled()
     bar._open_new(); pump()
     inside = bar.form_host.rect().contains(bar.form.geometry())
     under = bar.form.y() >= bar.add.mapTo(bar.form_host, bar.add.rect().bottomLeft()).y()
