@@ -1,6 +1,7 @@
 """Sender: the pad battery poll (sender_streams.stream_battery) - DualSense sysfs entry by MAC, other pads by lookup, errors.
     python3 tests/test_pad_battery_poll_tx.py sender"""
 import asyncio, os, sys, tempfile
+from collections.abc import Callable
 sys.path.insert(0, sys.argv[1])
 sys.path.insert(1, sys.argv[1] + "/../common")
 import sender_config; sender_config.init(["127.0.0.1"])
@@ -8,7 +9,7 @@ import sender_streams as ST
 from proto import BATT_UNKNOWN, STATE_CHARGING
 from sender_config import C
 
-from chk import check, fails
+from chk import await_for, check, fails
 
 C.BATT_POLL_S = 0.01
 root = tempfile.mkdtemp()
@@ -30,9 +31,10 @@ def entry(path: str, capacity: object, status: str) -> None:
         f.write(f"{status}\n")
 
 
-async def poll(c: Ctrl, rounds: int = 3) -> None:
-    """Run the poll for a few rounds, then stop it."""
+async def poll(c: Ctrl, rounds: int = 3, until: Callable[[], bool] | None = None) -> None:
+    """Run the poll until it read something (or until()) and for a few rounds more, then stop it."""
     task = asyncio.create_task(ST.stream_battery(c))
+    await await_for(until or (lambda: c.batt != -1))
     await asyncio.sleep(C.BATT_POLL_S * rounds)
     task.cancel()
     try:
@@ -72,14 +74,14 @@ def battery_dir(_dev: object) -> str | None:
 
 ST.padtype.battery_dir = battery_dir
 c = Ctrl("11:22:33:44:55:66", plan=object())
-asyncio.run(poll(c))
+asyncio.run(poll(c, until=lambda: len(lookups) >= 2))
 check(len(lookups) >= 2 and c.batt == BATT_UNKNOWN, "no entry yet: unknown, looked up again on every round")
 
 xbox = os.path.join(root, "xbox-battery")
 entry(xbox, 30, "Charging")
 found[0] = xbox
 lookups.clear()
-asyncio.run(poll(c, rounds=5))
+asyncio.run(poll(c, rounds=5, until=lambda: c.batt == 30))
 check((c.batt, c.flags) == (30, STATE_CHARGING) and len(lookups) == 1, f"found once, then read without more lookups: {len(lookups)}")
 
 # ---------- the files are read in a worker thread, never on the event loop ----------

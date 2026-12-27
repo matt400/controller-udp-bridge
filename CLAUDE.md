@@ -86,7 +86,7 @@ Every module has a docstring with its role; find the file here before opening an
 ## Tests
 ```
 pip install evdev ruff mypy PySide6-Essentials
-./tests/run_tests.sh          # from the repo root; ruff + mypy + all tests, GUI in Qt offscreen; tests run in parallel (JOBS=N, default the CPU count)
+./tests/run_tests.sh          # from the repo root; ruff + mypy + all tests, GUI in Qt offscreen; in parallel: JOBS window tests / lint / types (default the CPU count), next to 3 x JOBS other tests, which mostly wait; JOBS=1 = one by one
 COVERAGE=1 ./tests/run_tests.sh   # the same under coverage.py (pip install coverage): combined report, coverage.xml, htmlcov/, fail_under in pyproject.toml
 python3 tests/test_x.py receiver|sender                          # one test (e2e / bt take both: ... receiver sender)
 ruff check receiver sender tests                                 # lint only

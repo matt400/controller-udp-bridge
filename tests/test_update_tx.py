@@ -46,6 +46,8 @@ U.send_build()
 assert sent[-1][:5] == (T_BUILD3, 255, h.encode(), ts, 0) and BODY[T_BUILD3].size == 23
 ok("code version (commit, time, title) and the build packet")
 
+NEVER = float("-inf")        # the last update; 0.0 would be "just now" on a machine that booted a moment ago
+
 
 async def main():
     # ---------- update: no changes, then a new version -> restart ----------
@@ -54,7 +56,7 @@ async def main():
     await U.run()
     states = [v[4] for v in sent if v[0] == T_BUILD3]
     assert states[0] == UPD_RUNNING and states[-1] == UPD_NO_CHANGE and not state.restart, states
-    U._last = 0.0
+    U._last = NEVER
     commit(origin, "sender/sender_x.py", "a = 2\n", "Nowa funkcja")
     sent.clear()
     await U.run()
@@ -64,7 +66,7 @@ async def main():
 
     # ---------- the code on disk is newer than the running one (git pull by hand, a failed restart) ----------
     assert U.version[0] == h and gitupdate.git_version(work)[0] != h
-    state.restart, state.main_task, U._last = False, asyncio.get_running_loop().create_future(), 0.0
+    state.restart, state.main_task, U._last = False, asyncio.get_running_loop().create_future(), NEVER
     sent.clear()
     await U.run()
     note = gitupdate.update_state(work)
@@ -81,7 +83,7 @@ async def main():
     U.gitupdate.git_update = lambda root, *_a, **_k: calls.append(root) or (UPD_NO_CHANGE, "", "", "", [])
     await U.run()
     assert not calls, "a second command within 30 s - nothing"
-    U._last = 0.0
+    U._last = NEVER
     sender_control.on_command(255, CMD_UPDATE, 0); sender_control.on_command(255, CMD_UPDATE, 0)
     await asyncio.sleep(0.3)
     assert calls == [work], f"3 copies of the command = one update: {calls}"
@@ -89,7 +91,7 @@ async def main():
     ok("a command from the receiver (idx 255) runs one update despite the repeats")
 
     # ---------- folder without git ----------
-    U.ROOT, U._last = tmp, 0.0
+    U.ROOT, U._last = tmp, NEVER
     sent.clear()
     await U.run()
     assert sent[-1][4] == UPD_NOT_GIT and not state.restart

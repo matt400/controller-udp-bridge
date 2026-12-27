@@ -105,8 +105,8 @@ check(box.folder_btn.isHidden() and box.copy_btn.isHidden(), "no report: no repo
 S.alive[0] = False; panel.refresh()
 check(not box.start_btn.isEnabled(), "the pad left: the button goes off")
 box.refresh()
-state(0); pump(120)
-check(S.alive[0] and box.start_btn.isEnabled(), "the pad is back: the button is usable without leaving the view")
+state(0)
+check(qwait_for(lambda: S.alive[0] and box.start_btn.isEnabled()), "the pad is back: the button is usable without leaving the view")
 
 T.Plan = real_plan
 sys.exit(1 if fails else 0)
