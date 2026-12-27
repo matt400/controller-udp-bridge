@@ -18,7 +18,7 @@ import rx_console
 import rx_games
 import rx_profsrc
 import rx_qt
-from chk import check
+from chk import check, qwait_for
 from rx_console import Console, ConsoleConfig
 
 rx_audio.list_outputs = lambda: [("1", "Speakers")]
@@ -72,6 +72,41 @@ check(tile.data.src.kind == rx_profsrc.PAD and tile.data.src.undone and "cofnię
       "back in the game: still the pad profile, the tooltip says why")
 S.auto_off.clear()
 win.toast.hide_note()
+
+# ---------- the line above the profile list, with this window over the running game ----------
+base, own = S.profile_key(0), S.game_key(S.profile_key(0), exe)
+rx_games.W.running_exes = lambda: {exe, "bare.exe", "python.exe"}
+FG[0] = "explorer.exe"
+rx_games.poll_once()
+win.close_panel(); win.ed.select(base); win.slow_tick()
+bar = win.profile_bar
+check("Brak gry" in bar.now.text() and not bar.offer.isVisible(), f"desktop: no game ({bar.now.text()})")
+FG[0] = exe
+rx_games.poll_once(); win.slow_tick()
+FG[0] = "python.exe"
+rx_games.poll_once(); win.slow_tick(); pump()
+check(S.active[0] == own and exe in bar.now.text() and bar.now.property("level") == "ok",
+      f"this window over the game: its profile is still in use and the line says so ({bar.now.text()})")
+check(win.ed.key == own and bar.state.property("level") == "ok", "the list shows the game's profile by itself")
+FG[0] = "explorer.exe"
+rx_games.poll_once(); win.slow_tick()
+check(win.ed.key == base and S.active[0] == base, "the desktop: the list goes back to the pad's profile")
+win.open_editor()
+FG[0] = exe
+rx_games.poll_once(); win.slow_tick()
+check(win.ed.key == base and bar.state.property("level") == "warn", "an open editor keeps its profile, the pill says it is not in use")
+win.close_panel()
+FG[0] = "bare.exe"
+rx_games.poll_once()
+FG[0] = "python.exe"
+rx_games.poll_once(); win.slow_tick(); pump()
+check("bare.exe" in bar.now.text() and bar.offer.isVisible() and bar.now.property("level") == "warn", "a game without a profile: the button")
+bar.offer.click(); pump(200)
+check(win.ed.key == S.game_key(base, "bare.exe") and S.active[0] == win.ed.key, "the button makes the profile and it is in use at once")
+check(not bar.offer.isVisible() and bar.now.property("level") == "ok", f"the line follows ({bar.now.text()})")
+win.on_delete(); win.close_panel(); rx_games.recent.clear(); rx_autonote.reset(); win.toast.hide_note()
+FG[0] = "explorer.exe"
+rx_games.poll_once(); win.ed.select(base); win.slow_tick()
 
 # ---------- two things at once: the switch first, the offer after it ----------
 S.alive[1] = True
@@ -167,8 +202,22 @@ check(win.rail.grab().width() > 0, "the rail paints")
 
 # ---------- the new-profile form stays inside the window ----------
 bar = win.profile_bar
+
+
+def settled() -> None:
+    """Wait until the "new profile" button stops moving: the bar may re-arrange its rows a few events after a resize."""
+    seen: list[object] = []
+
+    def still() -> bool:
+        seen.append(bar.add.mapTo(bar.form_host, bar.add.rect().bottomLeft()))
+        return len(seen) > 10 and len(set(map(str, seen[-10:]))) == 1
+
+    pump()
+    check(qwait_for(still, 20), "the layout settles after the resize")
+
+
 for size in ((1180, 760), (1920, 1040), (1000, 700)):
-    win.resize(*size); pump()
+    win.resize(*size); settled()
     bar._open_new(); pump()
     inside = bar.form_host.rect().contains(bar.form.geometry())
     under = bar.form.y() >= bar.add.mapTo(bar.form_host, bar.add.rect().bottomLeft()).y()

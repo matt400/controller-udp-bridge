@@ -126,7 +126,6 @@ class TabBase:
     saved: Any
     elevate: Any
     restart: Any
-    outputs_listed: Any
     sender_cfg: SenderCfgPanel
     vpad_dll: Any                           # the Pads tab's own DLL path: the Mouse tab checks that a DLL is there
 
@@ -148,9 +147,6 @@ class TabBase:
 
         def _stop_capture(self) -> None:
             """Stop waiting for a pad button pick."""
-
-        def _outputs_ready(self, result: Any) -> None:
-            """Take the audio output listing from the worker thread."""
 
     def _saved_scope(self, name: str, shown: str = DEFAULT_PAD) -> str:
         """The entry (DEFAULT_PAD or a pad key) the user picked last on a per-pad tab; `shown` without an owner window.

@@ -32,8 +32,30 @@ assert "nadajnik" in P.explain(P.resolve(pad, None, True, False, "x.exe")) and "
 assert "wyłączony" in P.explain(P.resolve(pad, None, True, True, "eldenring.exe", auto=False)), "game profiles off: not \"no profile\""
 ok("tooltip: foreground program, rule, what happens next, pad state")
 
+# the line above the profile list: which game runs and which profile it gets
+def now(active, override=None, alive=True, has=True, **kw):
+    return P.now_line(P.resolve(active, override, alive, True, "python.exe", played=kw.pop("played", "doom.exe"), **kw), has)
+
+
+game = f"{pad}@doom.exe"
+n = now(game)
+assert n.text.startswith("doom.exe · profil tej gry działa (auto)") and (n.level, n.offer) == ("ok", ""), n
+assert now(game, game).level == "ok" and "ręcznie" in now(game, game).text
+n = now(f"{pad}@other.exe", f"{pad}@other.exe")
+assert "other.exe" in n.text and n.level == "warn", "another game's profile chosen by hand"
+n = now(pad, has=False)
+assert "nie ma profilu" in n.text and (n.level, n.offer) == ("warn", "doom.exe"), "a game without a profile: the offer"
+assert "cofnięty" in now(pad, undone=True).text and "wyłączone" in now(pad, auto=False).text and not now(pad, auto=False).offer
+n = now(pad, played="")
+assert n.text.startswith("Brak gry") and "domyślny" in n.text and (n.level, n.offer) == ("dim", ""), n
+assert now(game, alive=False).level == "dim" and "niepodłączony" in now(game, alive=False).text, "no pad: nothing is in use on it"
+assert "Gra w tle: doom.exe" in P.explain(P.resolve(game, None, True, True, "python.exe", played="doom.exe"))
+assert "Gra w tle" not in P.explain(P.resolve(game, None, True, True, "doom.exe", played="doom.exe"))
+ok("now line: the game, its profile, the offer")
+
 # the live reader follows rx_state.active_key
-S.alive[0], S.sender_info[0], S.override[0], S.game = True, (1, 0, ""), None, "eldenring.exe"
+S.set_game("eldenring.exe")
+S.alive[0], S.sender_info[0], S.override[0] = True, (1, 0, ""), None
 key = S.game_key(S.profile_key(0), "eldenring.exe")
 S.active[0] = key
 s = P.source(0)

@@ -39,7 +39,7 @@ K.ctl = c = K.Console(K.ConsoleConfig())
 c._test(c.cfg)
 check(switching == [(True, False)] and not K.is_on() and c.on, f"a restart while the Test switches the screens does not keep the mode on {switching}")
 c._since -= c.cfg.timeout_s + 1
-S.last_seen[:] = [float("-inf")] * len(S.last_seen)      # not 0.0: that is "just now" on a machine that booted a minute ago
+S.last_seen[:] = [float("-inf")] * len(S.last_seen)      # not 0.0: on a machine up for less than timeout_s that is recent
 c._tick()
 check(c.on, "the pad's silence does not cut the Test short")
 c._revert = (0.0, c.cfg)

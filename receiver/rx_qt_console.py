@@ -31,11 +31,11 @@ startup_mode applies as with autostart.
 ConsoleSettings itself holds the dialog, the Console / Mouse / Master / Window tabs and Save; the other tabs are mixins in their own
 modules (rx_qt_console_vpad, _general, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
 """
-import contextlib
+import queue
 import threading
 from collections.abc import Callable, Iterable
 from dataclasses import replace
-from typing import Any
+from typing import Any, TypeAlias
 
 from rx_i18n import _
 from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, Signal
@@ -76,7 +76,10 @@ from rx_qt_console_util import page, wrap
 from rx_qt_console_vpad import VpadTab
 
 
+AudioListing: TypeAlias = tuple[int, list[str], Exception | None]     # (generation, output names, error) from a listing thread
+
 CAPTURE_TIMEOUT_MS = 15000
+AUDIO_POLL_MS = 30       # how often the window looks for the result of a running audio listing
 NO_AUDIO = "— nie zmieniaj dźwięku —"
 TV_RESOLUTIONS = ((0, 0), (1920, 1080), (2560, 1440), (3840, 2160))
 WINDOW_RESOLUTIONS = ((1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440))   # presets for the window size
@@ -94,7 +97,6 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     applied = Signal()          # mouse / master saved and in effect (no restart) - the window refreshes the pad cards
     dismissed = Signal()        # Cancel in the embedded form: the window goes back to the pad view
     captured = Signal(str)      # the button name from the network thread (Qt queues it to the window thread)
-    outputs_listed = Signal(object)     # (generation, names, error) from the audio listing thread
 
     def __init__(self, parent: QWidget | None = None, embedded: bool = False, lazy: bool = False) -> None:
         """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs.
@@ -124,6 +126,11 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         # a child timer, not singleShot: open_settings may delete this window before the test is over
         self._test_timer = QTimer(self, singleShot=True, interval=int((rx_console.TEST_S + 5) * 1000))
         self._test_timer.timeout.connect(lambda: self.test_btn.setEnabled(True))
+        self._audio_gen = 0         # the newest audio listing; an older one that finishes late is dropped
+        self._audio_err = False     # the status line shows the audio listing error (only that one is cleared by a later listing)
+        self._audio_results: queue.SimpleQueue[AudioListing] = queue.SimpleQueue()     # from the listing threads (refresh_async)
+        self._audio_timer = QTimer(self, interval=AUDIO_POLL_MS)
+        self._audio_timer.timeout.connect(self._poll_outputs)
         self._build()
         if not lazy:
             self.finish()
@@ -558,6 +565,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         tv = self.tv.currentData() if tv is None else tv
         pc = self.pc.currentData() if pc is None else pc
         self._audio_gen += 1                # a listing still running in the background is now stale
+        self._audio_timer.stop()
         try:
             names = [name for _, name in rx_audio.list_outputs()]
             err = None
@@ -568,6 +576,10 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def refresh_async(self, tv: str | None = None, pc: str | None = None) -> None:
         """refresh() without blocking the window: the COM enumeration (can take a while, e.g. a TV that is waking up) runs in a thread.
 
+        The thread only fills a queue that a timer of this window empties. It must not emit a signal of the window: the window
+        may be deleted (settings opened in the other form, the receiver exits) in the middle of the emit, and what that raises
+        varies (RuntimeError, TypeError).
+
         `tv` / `pc` (the saved devices when the window opens) are put on the lists at once: a save before the result arrives
         reads the lists, and an empty one would clear the setting. The result then fills in the rest around whatever is
         chosen by that time.
@@ -577,22 +589,28 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                 combo.set_items([("", _(NO_AUDIO)), *([(saved, saved)] if saved else [])])
                 combo.set_data(saved)
         self._audio_gen += 1
-        gen = self._audio_gen
+        gen, results = self._audio_gen, self._audio_results
 
         def run() -> None:
             try:
                 names, err = [name for _, name in rx_audio.list_outputs()], None
             except Exception as e:      # noqa: BLE001 - reported in the window like in refresh()
                 names, err = [], e
-            with contextlib.suppress(RuntimeError, TypeError):      # this window was deleted meanwhile (TypeError: in the middle of it)
-                self.outputs_listed.emit((gen, names, err))  # queued to the window thread
+            results.put((gen, names, err))
 
         threading.Thread(target=run, name="audio outputs", daemon=True).start()
+        self._audio_timer.start()
 
-    def _outputs_ready(self, result: Any) -> None:
-        """The audio listing thread finished: show it, unless a newer listing was started meanwhile."""
+    def _poll_outputs(self) -> None:
+        """Take what the audio listing threads left; the timer runs until the newest listing is in."""
+        while not self._audio_results.empty():          # only this thread takes, so get() cannot block
+            self._outputs_ready(self._audio_results.get())
+
+    def _outputs_ready(self, result: AudioListing) -> None:
+        """An audio listing thread finished: show the result, unless a newer listing was started meanwhile."""
         gen, names, err = result
         if gen == self._audio_gen:
+            self._audio_timer.stop()
             self._show_outputs(self.tv.currentData(), self.pc.currentData(), names, err)
 
     def _show_outputs(self, tv: str | None, pc: str | None, names: list[str], err: Exception | None) -> None:

@@ -21,6 +21,7 @@ from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRI
 from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
 from rx_editor import GYRO_MODES, L3_OF, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
+from rx_profsrc import NowLine
 from rx_qt_style import px, set_prop
 from rx_qt_gstick import TiltSection
 from rx_gstick_io import runner
@@ -125,16 +126,39 @@ class ProfileBar(QWidget):
         self.remove = ConfirmButton(_("Usuń"), _("Usunąć?"), small=True, iconic="trash",
                                     tip=_("Usuń") + " - " + _("Kasuje ten profil gry (drugie kliknięcie potwierdza)"))
         self.remove.confirmed.connect(self.delete)
+        row.addWidget(label(_("Edytujesz"), "dim"))
         row.addWidget(self.combo)
         row.addWidget(self.state)
         row.addStretch(1)
         self.left = row
+        self._build_now()
         self._build_game()
         self._compact: bool | None = None
         self._arrange(False)
         self.info = ""                              # the profile's state line, shown as the combo's tooltip
 
         self._build_form()
+
+    def _build_now(self) -> None:
+        """The first line: the game that runs, the profile it gets, and a button that makes one for a game without it."""
+        self._offer = ""                             # the game the button makes a profile for
+        self.now = label("", "now")
+        self.now.setMinimumWidth(1)                  # a long program name is cut, it never widens the window
+        self.offer = button(_("Utwórz profil tej gry"), small=True)
+        self.offer.clicked.connect(lambda: self.create.emit(self._offer, True))
+        self.offer.hide()
+        self.now_row = QHBoxLayout()
+        self.now_row.setSpacing(px(8))
+        self.now_row.addWidget(self.now, 1)
+        self.now_row.addWidget(self.offer)
+
+    def set_now(self, line: NowLine, tip: str) -> None:
+        """Show which game runs and which profile the pad uses for it (rx_profsrc.now_line); ``tip`` says why."""
+        self.now.setText("●  " + line.text)
+        self.now.setToolTip(tip)
+        set_prop(self.now, "level", line.level)
+        self._offer = line.offer
+        self.offer.setVisible(bool(line.offer))
 
     def _build_game(self) -> None:
         """The "game sees" choice: a label and the three-segment switch (the quick virtual pad kind)."""
@@ -215,12 +239,14 @@ class ProfileBar(QWidget):
         self._compact = compact
         self.grid.removeItem(self.left)
         self.grid.removeWidget(self.game)
-        self.grid.addLayout(self.left, 0, 0)
+        self.grid.removeItem(self.now_row)
+        self.grid.addLayout(self.now_row, 0, 0, 1, 2)
+        self.grid.addLayout(self.left, 1, 0)
         if compact:
-            self.grid.addWidget(self.game, 1, 0, Qt.AlignmentFlag.AlignRight)
+            self.grid.addWidget(self.game, 2, 0, Qt.AlignmentFlag.AlignRight)
             self.grid.setColumnStretch(1, 0)
         else:
-            self.grid.addWidget(self.game, 0, 1)
+            self.grid.addWidget(self.game, 1, 1)
             self.grid.setColumnStretch(0, 1)
 
     def _need(self) -> int:
@@ -228,7 +254,7 @@ class ProfileBar(QWidget):
         return int(self.left.sizeHint().width() + self.game.sizeHint().width() + px(40))
 
     def minimumSizeHint(self) -> QSize:
-        """As narrow as the two-row form."""
+        """As narrow as the form with the "game sees" choice on its own row."""
         return QSize(self.left.minimumSize().width() + px(40), super().minimumSizeHint().height())
 
     def resizeEvent(self, e: QResizeEvent) -> None:

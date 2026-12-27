@@ -1,6 +1,6 @@
 """Window in TV mode without an HMAC key: the pad reaches only the pairing controls (the bar's "Pair now", the pairing block
 in Settings); the rest of the window ignores it. With a key the navigation is as before."""
-import os, sys, time
+import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
@@ -25,7 +25,7 @@ def activate(w):
 
 press_t = [time.monotonic()]
 def press(name):
-    """Press and release a button of pad 0 through PadNav, as the window does every 33 ms."""
+    """Press and release a button of pad 0 through PadNav, as the window does every 33 ms (on this test's own clock)."""
     t = press_t[0] = press_t[0] + 1.0
     if name.startswith("dpad_"):
         state(0, hat={"dpad_up": (0, -1), "dpad_down": (0, 1), "dpad_left": (-1, 0), "dpad_right": (1, 0)}[name])
@@ -36,11 +36,22 @@ def press(name):
 
 C.KEY = b""
 S.peer, S.last_pkt = ("127.0.0.1", 5005), time.monotonic()      # the sender online: "Pair now" is enabled
+
+
+def sender_pings():
+    """The sender's packets go on during every step: building Settings can take longer than SENDER_TIMEOUT on a busy machine."""
+    while True:
+        S.last_pkt = time.monotonic()
+        time.sleep(0.05)
+
+
+threading.Thread(target=sender_pings, name="sender pings", daemon=True).start()
 pairing_sent = []
 N.send_peer = pairing_sent.append
 N.send_to = lambda pkt, addr: pairing_sent.append(pkt)          # pairing packets go to the session's address
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 820); win.show()
 win.set_fullscreen(True); pump(150); activate(win)
+win.live_timer.stop()       # it ticks PadNav with the real time: on a slow machine that runs ahead of press_t, and presses count as part of the pairing
 state(0); win.slow_tick(); pump()
 check(win.pair_bar.isVisible() and win.pair_now.isEnabled(), "no key: the pairing bar with an enabled 'Pair now'")
 check("każdy w Twojej sieci" in win.pair_text.text() and "każdy w sieci" in win.tip,
@@ -59,7 +70,6 @@ check(win.ed.slot == slot, "no key: L1 / R1 do not switch the pad")
 press("circle")
 check(win.fullscreen(), "no key: circle does not leave full screen")
 
-S.last_pkt = time.monotonic()                                   # still online, however long the steps above took
 press("cross"); assert qwait_for(lambda: rx_pairing.active(), 5), "pairing did not start"
 dlg = win.settings_dlg
 check(dlg is not None and dlg.isVisible() and rx_pairing.active() and pairing_sent,
