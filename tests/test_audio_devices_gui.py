@@ -6,7 +6,9 @@ import os, sys, threading
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
+from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
+from shiboken6 import isValid
 from chk import check, fails, qwait_for
 
 app = QApplication([])
@@ -31,5 +33,9 @@ for embedded in (False, True):
     check(qwait_for(lambda tv=dlg.tv: tv.count() == 4), "the list arrives")
     cfg = dlg.collect()
     check((cfg.audio_tv, cfg.audio_pc) == ("", "Old amplifier"), "it keeps the choice made meanwhile and the absent device")
-    dlg.deleteLater()
+    refresh = dlg.sender_cfg.timer
+    check(refresh.isActive(), "the Sender tab refreshes on a timer")
+    dlg.deleteLater()                         # loaded, but never shown: no hideEvent stops that timer
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    check(not isValid(refresh), "the timer goes with the window: it must not touch the deleted widgets")
 sys.exit(1 if fails else 0)

@@ -15,12 +15,13 @@ from proto import BTD_CONNECTED, BTD_PAD, BTD_PAIRED, BTF_LIST, BTR_OK, BT_CONNE
 from rx_qt_cpages import Row
 from rx_qt_cshell import RowList
 from rx_qt_style import px
-from chk import check, fails
+from chk import check, fails, qwait_for
 
 rx_console.ctl = rx_console.Console(rx_console.ConsoleConfig())
 rx_diag.init(C.NUM_PADS)
 rx_qt.WARM_DELAY_MS = 3_600_000
 rx_known.refresh_ghosts = dict
+rx_bt.STALE_S = 3600.0                # the Bluetooth state is sent once per step: a stalled machine must not make it "no data" meanwhile
 feed(T_IDENT, 1, b"bb:bb:bb:bb:bb:0b"); S.alive[1] = True; state(1)
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
 win.resize(1280, 720); win.show(); QTest.qWait(150)
@@ -60,8 +61,10 @@ ON, OFF = BTD_PAIRED | BTD_CONNECTED, BTD_PAIRED
 bt([(A, ON), (B2, OFF)])
 tab("bt")
 sh._enter_rows()
-while rl.current().key != B2:
-    sh.pad_input("dpad_down")
+for _k in rl.rows:
+    if rl.current().key != B2:
+        sh.pad_input("dpad_down")
+check(rl.current().key == B2, "the D-pad walks to the second device")
 bt([(A, ON), (NEW, OFF), (B2, OFF)], BT_CONNECT, BTR_OK, B2)
 sh.refresh(time.monotonic())
 check(rl.current().key == B2, "a result line and a new device above: the selection stays on its device, not on another pad's Disconnect")
@@ -229,10 +232,15 @@ def broken() -> list[tuple[str, str]]:
     raise OSError("no audio service")
 
 
+def listed() -> bool:
+    """Wait until the settings form has taken the result of the listing that is running."""
+    return qwait_for(lambda: not win.settings_model()._audio_timer.isActive(), 20)
+
+
 rx_audio.list_outputs, win.note_text = broken, None
 sh.open_home("remap")
 tab("settings")
-QTest.qWait(400)
+assert listed(), "the listing did not end"
 sh.refresh(time.monotonic())
 check(sh._note() == "", f"opening the settings: the listing nobody asked for says nothing: {sh._note()!r}")
 sh.cat_list.select(next(i for i, c in enumerate(sh.cats) if c.name == "Tryb konsoli"))
@@ -241,7 +249,7 @@ for _k in range(2):
     rl.select(next(i for i, r in enumerate(rl.rows) if r.text == "Odśwież listę urządzeń"))
     sh.flash = None
     sh.pad_input("cross")
-    QTest.qWait(400)
+    assert listed(), "the listing did not end"
     sh.refresh(time.monotonic())
     check("no audio service" in sh._note(), f"Refresh device list failed: the footer says so ({_k + 1}): {sh._note()!r}")
 sh.flash = None

@@ -1,5 +1,5 @@
 """Settings window: the Mouse and Master tabs (save without a restart), the master crown on the pad card, button icons."""
-import sys, os, json, time
+import sys, os, json, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
@@ -389,7 +389,8 @@ import rx_update
 rx_qt_update.UPDATE_RESTART_MS = 50
 results = iter([rx_update.Result(True, False, "Masz najnowszą wersję"),
                 rx_update.Result(True, True, "Zaktualizowano (2 zmian): aaaaaaa → bbbbbbb", "a", "b")])
-rx_update.update = lambda **_: (time.sleep(0.1), next(results))[1]
+fetched = threading.Event()              # the update takes as long as the steps below need
+rx_update.update = lambda **_: (fetched.wait(60), next(results))[1]
 btn = win.update_btn
 assert btn.text() == "" and btn.toolTip().startswith("Aktualizuj") and not btn.icon().isNull(), "sama ikona"
 S.restart = False; closed.clear()
@@ -398,11 +399,11 @@ assert not btn.isEnabled() and btn.text() == "" and btn.label_text.startswith("A
 assert win.update_ring.running() and not btn.icon().isNull(), "a spinner turns next to the text"
 win.update_progress.emit(60); pump(); assert btn.label_text == "Aktualizuję… 60%" == btn.toolTip(), btn.label_text
 win.update_progress.emit(30); pump(); assert btn.label_text == "Aktualizuję… 60%", "the percent does not go back"
-pump(300)
+fetched.set(); qwait_for(btn.isEnabled, 20)
 assert btn.isEnabled() and "najnowszą" in win.status.text() and S.restart is False, "no changes - no restart"
 assert btn.label_text == "" and not win.update_ring.running(), "after the update the icon alone again"
 win.update_progress.emit(50); pump(); assert btn.label_text == "", "a late signal after the end is ignored"
-btn.click(); btn.click(); pump(500)
+btn.click(); btn.click(); qwait_for(lambda: S.restart and closed, 20)
 assert S.restart is True and closed and "Zaktualizowano" in btn.toolTip(), "new version -> receiver restart"
 S.restart = False
 ok("Update: confirmation, git pull in the background, message, restart only after a new version was fetched")
