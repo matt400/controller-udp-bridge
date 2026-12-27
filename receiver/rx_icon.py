@@ -4,6 +4,7 @@ from __future__ import annotations
 import struct
 import zlib
 from collections.abc import Sequence
+from functools import cache
 from typing import Final, TypeAlias
 
 RGBA: TypeAlias = tuple[int, int, int, int]
@@ -12,8 +13,9 @@ SUPERSAMPLE: Final = 3              # samples per pixel edge (3x3) for the smoot
 PNG_COLOR_RGBA: Final = 6
 
 
-def render_icon(rgb: Sequence[int], size: int = 32) -> list[list[RGBA]]:
-    """Render the pad pictogram as RGBA rows (top to bottom).
+@cache
+def _alpha(size: int) -> tuple[tuple[int, ...], ...]:
+    """The pictogram's alpha channel, rows top to bottom: the slow part of an icon, the same for every colour.
 
     Each pixel is sampled 3x3 times; a sample counts when it lies inside the solid body (rounded bar plus two grips)
     and outside the cut-outs (d-pad and four buttons). The fraction of hits becomes the alpha channel, which
@@ -38,9 +40,9 @@ def render_icon(rgb: Sequence[int], size: int = 32) -> list[list[RGBA]]:
                 or circ(x, y, 19.3, 15.5, 1.7) or circ(x, y, 22.5, 18.5, 1.7))
 
     ss, k = SUPERSAMPLE, GRID / size
-    rows: list[list[RGBA]] = []
+    rows: list[tuple[int, ...]] = []
     for py in range(size):
-        row: list[RGBA] = []
+        row: list[int] = []
         for px in range(size):
             hits = 0
             for sy in range(ss):
@@ -49,9 +51,14 @@ def render_icon(rgb: Sequence[int], size: int = 32) -> list[list[RGBA]]:
                     y = (py + (sy + 0.5) / ss) * k
                     if solid(x, y) and not cut(x, y):
                         hits += 1
-            row.append((rgb[0], rgb[1], rgb[2], round(255 * hits / (ss * ss))))
-        rows.append(row)
-    return rows
+            row.append(round(255 * hits / (ss * ss)))
+        rows.append(tuple(row))
+    return tuple(rows)
+
+
+def render_icon(rgb: Sequence[int], size: int = 32) -> list[list[RGBA]]:
+    """Render the pad pictogram as RGBA rows (top to bottom): one colour, the shape in the alpha channel."""
+    return [[(rgb[0], rgb[1], rgb[2], a) for a in row] for row in _alpha(size)]
 
 
 def icon_png(rows: Sequence[Sequence[RGBA]]) -> bytes:

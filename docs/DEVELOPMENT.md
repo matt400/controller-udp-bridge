@@ -46,8 +46,9 @@ report, plus `coverage.xml` and `htmlcov/`; it fails below `fail_under` in `pypr
 shows the report in the run summary and keeps it as the `coverage` artifact.
 
 A test passes when it exits with 0, prints no `FAIL` line and no exception escaped from a thread or an asyncio task
-(Python only prints those, so a race in a helper thread used to pass unnoticed). Tests run in parallel (`JOBS=N`, the
-CPU count by default), which is also the way to shake out timing-dependent tests: `JOBS=6` on a 2-core machine. A timing
+(Python only prints those, so a race in a helper thread used to pass unnoticed). Tests run in parallel, in two queues: the
+window tests, lint and types keep a core busy, so `JOBS=N` of them at once (the CPU count by default) at a lower priority; the
+other tests mostly wait, so three times as many run next to them (`JOBS=1`: everything one by one). This is also the way to shake out timing-dependent tests: `JOBS=6` on a 2-core machine. A timing
 check should measure what the code promises (a pause of the event loop, lateness against a deadline), not count
 iterations or compare raw gaps, which a busy runner changes without anything being wrong.
 

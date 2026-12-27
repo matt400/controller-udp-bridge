@@ -16,7 +16,7 @@ import rx_audio
 import rx_console
 import rx_qt
 import rx_qt_tokens as T
-from chk import check
+from chk import check, qwait_for
 from rx_console import Console, ConsoleConfig
 from rx_qt_style import px
 from rx_qt_widgets import ROW_MIN_H, Columns, Combo, SliderRow, ToggleRow, setting_row
@@ -75,12 +75,18 @@ switch, area = win.test_panel.block, win.split.widget(0)
 check(right_edge(switch) > win.width(), "the Test panel does not fit an 800 px window")
 bar = area.horizontalScrollBar()
 check(bar.isVisible(), "so the user gets a horizontal scroll bar")
-bar.setValue(bar.maximum())
-pump()
-check(right_edge(switch) <= win.width(), "the output lock's switch can be scrolled into view")
+
+
+def scrolled_in() -> bool:
+    """Scroll to the end (its place moves while the layout settles) and tell whether the switch is inside the window."""
+    bar.setValue(bar.maximum())
+    return right_edge(switch) <= win.width()
+
+
+check(qwait_for(scrolled_in), "the output lock's switch can be scrolled into view")
 win.set_view("out")
 pump()
-check(not area.horizontalScrollBar().isVisible(), "the pad view fits: no horizontal scroll bar")
+check(qwait_for(lambda: not area.horizontalScrollBar().isVisible()), "the pad view fits: no horizontal scroll bar")
 
 # ---------- the Gyro tab in a small window ----------
 win.resize(1180, 720)

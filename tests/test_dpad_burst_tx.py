@@ -12,7 +12,7 @@ import sender_ctrl, sender_streams as st
 from sender_ctrl import Ctrl
 from proto import T_STATE
 from fakedev import SYN, Dev, Ev
-from chk import ok
+from chk import await_for, ok
 
 HAT_Y = 7                                   # (*sticks / triggers (6), hat x, hat y, mask, ...)
 out = []
@@ -28,12 +28,15 @@ async def main():
            (0.05, A(ec.ABS_HAT0Y, 0)), (0, SYN)]            # released
     c = Ctrl(0, "aa:bb:cc:dd:ee:00", Dev(evs, keys=[]), None, None)
     task = asyncio.create_task(st.stream_pad(c))
-    await asyncio.sleep(0.01 + max(BURST_DELAYS) + 0.01)
+    def ups() -> int:
+        return sum(t == T_STATE and v[HAT_Y] == -1 for t, v in out)
+
+    await await_for(lambda: ups() > len(BURST_DELAYS))
     up = [v for t, v in out if t == T_STATE and v[HAT_Y] == -1]
     assert len(up) == 1 + len(BURST_DELAYS), f"the press went out at once and was repeated: {len(up)} packets"
     await asyncio.sleep(0.05)
     assert len([v for t, v in out if t == T_STATE and v[HAT_Y] == -1]) == len(up), "an unchanged hat value is not a new press"
-    await asyncio.sleep(0.05 + max(BURST_DELAYS) + 0.01)
+    await await_for(lambda: sum(t == T_STATE and v[HAT_Y] == 0 and v[0] == 200 for t, v in out) > len(BURST_DELAYS))
     down = [v for t, v in out if t == T_STATE and v[HAT_Y] == 0 and v[0] == 200]
     assert len(down) >= 1 + len(BURST_DELAYS), f"the release too: {len(down)} packets"
     await task

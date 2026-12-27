@@ -46,8 +46,9 @@ raport oraz `coverage.xml` i `htmlcov/`; kończy się błędem poniżej `fail_un
 Pythonie 3.13, pokazuje raport w podsumowaniu przebiegu i zachowuje go jako artefakt `coverage`.
 
 Test przechodzi, gdy kończy się kodem 0, nie wypisuje linii `FAIL` i żaden wyjątek nie uciekł z wątku ani zadania asyncio
-(Python tylko je wypisuje, więc wyścig w wątku pomocniczym przechodził niezauważony). Testy działają równolegle (`JOBS=N`,
-domyślnie liczba rdzeni) i tak też najłatwiej wyłapać testy zależne od czasu: `JOBS=6` na maszynie z 2 rdzeniami.
+(Python tylko je wypisuje, więc wyścig w wątku pomocniczym przechodził niezauważony). Testy działają równolegle, w dwóch
+kolejkach: testy okna, lint i typy zajmują cały rdzeń, więc naraz idzie ich `JOBS=N` (domyślnie liczba rdzeni) z niższym
+priorytetem; pozostałe głównie czekają, więc obok idzie ich trzy razy tyle (`JOBS=1`: wszystko po kolei). Tak też najłatwiej wyłapać testy zależne od czasu: `JOBS=6` na maszynie z 2 rdzeniami.
 Sprawdzenie czasu powinno mierzyć to, co kod obiecuje (przerwę pętli zdarzeń, spóźnienie względem terminu), a nie liczyć
 iteracje ani porównywać surowe odstępy, które obciążona maszyna zmienia, choć nic nie jest źle.
 

@@ -584,7 +584,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                 names, err = [name for _, name in rx_audio.list_outputs()], None
             except Exception as e:      # noqa: BLE001 - reported in the window like in refresh()
                 names, err = [], e
-            with contextlib.suppress(RuntimeError):          # this window was deleted meanwhile
+            with contextlib.suppress(RuntimeError, TypeError):      # this window was deleted meanwhile (TypeError: in the middle of it)
                 self.outputs_listed.emit((gen, names, err))  # queued to the window thread
 
         threading.Thread(target=run, name="audio outputs", daemon=True).start()

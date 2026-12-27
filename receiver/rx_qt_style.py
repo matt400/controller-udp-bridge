@@ -228,6 +228,10 @@ def apply_theme(app: QApplication, k: float = 1.0) -> None:
                             (QPalette.ColorRole.PlaceholderText, MUTED)):
             pal.setColor(role, QColor(color))
         app.setPalette(pal)
+    # Clear first: replacing a live sheet makes Qt repolish every widget through the old rules (~8 times slower with the
+    # settings window built, seconds on a slow PC); from an empty one each widget is polished once, with the same result.
+    if app.styleSheet():
+        app.setStyleSheet("")
     app.setStyleSheet(qss(k))
 
 
