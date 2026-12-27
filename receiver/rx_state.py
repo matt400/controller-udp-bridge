@@ -100,6 +100,7 @@ dsu_wake = threading.Event()
 dsu_active = False              # the DSU server has subscribers - without them state changes do not wake it (rx_dsu)
 gyro_wake = threading.Event()   # wakes the gyro mouse thread (rx_gyro)
 game: str | None = None         # the foreground program (lower case, e.g. "eldenring.exe") or None
+profile_game: str | None = None # the program whose profile applies: the foreground one or the game this window covers (rx_games)
 link_loss: float | None = None  # packet loss from the sender in the last second [%] (None = no data)
 
 # Per-pad state, one entry per slot. The lists are empty until init() builds them with C.NUM_PADS entries (a few listeners
@@ -327,12 +328,12 @@ def profile_label(key: str) -> str:
 
 
 def active_key(i: int) -> str:
-    """The profile to use: manually chosen > the profile of the foreground game (unless undone, auto_off) > the pad profile."""
+    """The profile to use: manually chosen > the profile of the game played (profile_game, unless undone: auto_off) > the pad profile."""
     base = profile_key(i)
     chosen = override[i]
     if chosen and chosen in store.keys_for(base):
         return chosen
-    if game and C.GAME_PROFILES and store.has(key := game_key(base, game)) and key not in auto_off:
+    if profile_game and C.GAME_PROFILES and store.has(key := game_key(base, profile_game)) and key not in auto_off:
         return key
     return base
 
@@ -557,13 +558,20 @@ def cycle_profile(i: int, step: int) -> str:
         return active[i]
 
 
-def set_game(exe: str | None) -> list[int]:
-    """Record the new foreground program and return the slots whose profile changed."""
-    global game
+def set_game(exe: str | None, played: str | None = None) -> list[int]:
+    """Record the new foreground program and return the slots whose profile changed.
+
+    Args:
+        exe: the foreground program.
+        played: the program whose profile applies when it is not ``exe`` itself (a game behind the receiver's window). While it
+            stays the same the profiles and the manual choices stay too.
+    """
+    global game, profile_game
     with profile_lock:
-        if exe == game:
-            return []
         game = exe
+        if (played or exe) == profile_game:
+            return []
+        profile_game = played or exe
         changed: list[int] = []
         for i in range(len(states)):
             override[i] = None

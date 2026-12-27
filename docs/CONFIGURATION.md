@@ -47,7 +47,7 @@ Most often changed:
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | touchpad mouse and scroll sensitivity |
 | `ps_modifier` | receiver | true | PS as the shortcut key (PS goes to the game on release) |
 | `ps_hold_action` | receiver | gamebar | long PS: `gamebar`, `bigpicture`, `none` |
-| `game_profiles` | receiver | true | automatic profile based on the active window |
+| `game_profiles` | receiver | true | automatic profile based on the active window (the receiver's own window over a running game keeps the game's profile) |
 | `osk_debug` | receiver | false | on-screen keyboard: log whether each focused control counts as a text field (type, class and name; names can be page titles), also with console mode off - for testing the detection |
 
 Remap profiles are saved in `receiver/remap.json`, tied to the pad (MAC), not to the slot. A settings file that cannot be read

@@ -56,6 +56,9 @@ QLabel[role="dim"] {{ color: {DIM}; font-size: {p(12)}; }}
 QLabel[role="small"] {{ color: {MUTED}; font-size: {p(11)}; }}
 QLabel[role="h2"] {{ color: {DIM}; font-size: {p(11)}; font-weight: 700; letter-spacing: 0.8px; }}
 QLabel[role="h3"] {{ font-size: {p(17)}; font-weight: 600; }}
+QLabel[role="now"] {{ color: {DIM}; font-size: {p(13)}; font-weight: 600; }}
+QLabel[role="now"][level="ok"] {{ color: {OK}; }}
+QLabel[role="now"][level="warn"] {{ color: {WARN}; }}
 QLabel[role="name"] {{ font-size: {p(14)}; font-weight: 700; }}
 QLabel[role="val"] {{ font-weight: 600; }}
 QLabel[role="big"] {{ font-size: {p(15)}; font-weight: 700; }}

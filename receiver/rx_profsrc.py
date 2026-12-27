@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
+import rx_games
 import rx_state as S
 from rx_config import C
 from rx_i18n import _
@@ -29,13 +30,14 @@ class ProfileSource:
     kind: str = PAD
     exe: str = ""             # the game's program for a game profile, "" otherwise
     state: str = OFFLINE
-    game: str = ""            # the program in the foreground (what the choice was made against), "" = none
-    undone: bool = False      # the foreground game has a profile, but the user took its automatic switch back (rx_state.auto_off)
+    game: str = ""            # the program in the foreground, "" = none
+    undone: bool = False      # the game has a profile, but the user took its automatic switch back (rx_state.auto_off)
     auto: bool = True         # game profiles switch on by themselves (Settings -> General, game_profiles)
+    played: str = ""          # the game the profile is chosen for: in front, or behind the receiver's window; "" = no game
 
 
 def resolve(active: str, override: str | None, alive: bool, described: bool, game: str | None,
-            undone: bool = False, auto: bool = True) -> ProfileSource:
+            undone: bool = False, auto: bool = True, played: str = "") -> ProfileSource:
     """Describe the profile ``active`` (a profile key): a manual choice, a game profile or the pad profile.
 
     Args:
@@ -46,17 +48,21 @@ def resolve(active: str, override: str | None, alive: bool, described: bool, gam
         game: the foreground program, None when unknown.
         undone: the automatic switch to that program's profile was taken back.
         auto: game profiles switch on by themselves at all.
+        played: the game the choice was made for, "" when no game runs.
     """
     exe = S.profile_label(active) if "@" in active else ""
     kind = PINNED if override and override == active else GAME if exe else PAD
     state = (APPLIED if described else WAITING) if alive else OFFLINE
-    return ProfileSource(kind=kind, exe=exe, state=state, game=game or "", undone=undone, auto=auto)
+    return ProfileSource(kind=kind, exe=exe, state=state, game=game or "", undone=undone, auto=auto, played=played)
 
 
 def source(slot: int) -> ProfileSource:
     """The source of the profile in use on a slot (reads the live state)."""
+    exe = S.profile_game or ""
+    key = S.game_key(S.profile_key(slot), exe)
+    played = exe if exe and (rx_games.in_game(exe) or S.store.has(key)) else ""      # a program with a profile counts as a game
     return resolve(S.active[slot], S.override[slot], bool(S.alive[slot]), S.sender_info[slot] is not None, S.game,
-                   bool(S.game) and S.game_key(S.profile_key(slot), S.game or "") in S.auto_off, C.GAME_PROFILES)
+                   bool(exe) and key in S.auto_off, C.GAME_PROFILES, played)
 
 
 def name(src: ProfileSource) -> str:
@@ -72,6 +78,8 @@ def how(src: ProfileSource) -> str:
 def explain(src: ProfileSource) -> str:
     """The tooltip: the foreground program, the rule that chose the profile, the manual choice and what happens next."""
     lines = [_("Okno na wierzchu: {x}").format(x=src.game or _("brak"))]
+    if src.played and src.played != src.game:
+        lines.append(_("Gra w tle: {x} (jej profil zostaje, gdy patrzysz na to okno)").format(x=src.played))
     if src.kind == PINNED:
         lines.append(_("Wybrany ręcznie: {x}").format(x=name(src)))
         lines.append(_("Do zmiany okna: potem wraca wybór automatyczny"))
@@ -89,3 +97,32 @@ def explain(src: ProfileSource) -> str:
     elif src.state == WAITING:
         lines.append(_("Czekam na nadajnik: remap działa, efekty spustów i lightbar dojdą po jego odpowiedzi"))
     return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
+class NowLine:
+    """The line above the profile list: which game runs and which profile it gets."""
+
+    text: str
+    level: str                # ok = the game has its own profile in use, warn = it does not, dim = no game or no pad
+    offer: str = ""           # a game without a profile: its program, for the "create" button
+
+
+def now_line(src: ProfileSource, has_profile: bool) -> NowLine:
+    """Say in one line which game runs and which profile the pad uses for it (``has_profile``: the game has its own on this pad)."""
+    if not src.played:
+        text = _("Brak gry") + " · " + _("działa profil: {x}").format(x=name(src)) + (f" ({how(src)})" if how(src) else "")
+        return NowLine(text, "dim")
+    if src.exe == src.played:
+        text, level = _("profil tej gry działa ({x})").format(x=how(src)), "ok"
+    elif src.kind == PINNED:
+        text, level = _("działa profil: {x}").format(x=name(src)) + f" ({how(src)})", "warn"
+    elif not has_profile:
+        text, level = _("ta gra nie ma profilu, działa domyślny"), "warn"
+    elif src.undone and src.auto:
+        text, level = _("profil tej gry cofnięty, działa domyślny"), "warn"
+    else:
+        text, level = _("automatyczne profile gier wyłączone, działa domyślny"), "warn"
+    if src.state == OFFLINE:
+        text, level = text + " · " + _("pad niepodłączony"), "dim"
+    return NowLine(f"{src.played} · {text}", level, "" if has_profile else src.played)
