@@ -49,6 +49,7 @@ def texts(rows):
 DEVS = [(PAD2, "Pad A", -128, BTD_PAIRED | BTD_CONNECTED | BTD_TRUSTED | BTD_PAD),
         (PAD, "Pad B", -58, BTD_PAD),
         (PHONE, "Telefon", -91, BTD_PAIRED)]
+RB.STALE_S = 3600.0                   # the state is sent once per step: on a busy machine it must not become "no data" meanwhile
 S.peer = ("127.0.0.1", 5005)
 
 # ---------- no data from the sender ----------

@@ -63,7 +63,8 @@
     pomiarów i max z 5 s, z paskiem odcinków: Bluetooth / nadajnik / sieć / PC), **przycisk → gra** (to samo tylko dla
     naciśnięć - ostatnie 100, z resetem), aktywnym profilem, testem wibracji, wyłączeniem pada i koroną mastera; ping,
     utrata pakietów i Hz w podpowiedzi;
-  - nad dużym padem: profil (i czy teraz obowiązuje), jaki pad widzi gra oraz ikony edycji i nowego profilu gry; pod nim remapy jako kolorowe chipy (każdy w kolorze swojej strzałki) i
+  - nad dużym padem: linia mówiąca, jaka gra działa i jakiego profilu używa dla niej pad (z przyciskiem tworzącym profil, gdy gra
+    go nie ma), a pod nią edytowany profil (i czy teraz obowiązuje), jaki pad widzi gra oraz ikony edycji i nowego profilu gry; pod nim remapy jako kolorowe chipy (każdy w kolorze swojej strzałki) i
     przełącznik Wynik / Fizycznie / Test / Szczegóły (**Szczegóły** = wszystko, co wiadomo o padzie, na jednej stronie: adres, firmware, bateria, wirtualny pad, łącze i opóźnienie). **Edytuj**, kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
     prawej (utworzenie profilu gry otwiera go tam od razu); Test też otwiera tam swój panel. Nad oknem pojawia się powiadomienie,
     gdy pad sam przełączy się na profil gry (**Cofnij**: profil tej gry nie włącza się już sam na tym padzie, do restartu
@@ -110,7 +111,8 @@
     gdy gra sama steruje spustami, wibracja z gry na spustach jest wyłączona. Działają w każdym programie (także
     Steam), zostają przy alt-tab i znikają po zamknięciu programu, który je ustawił, albo po odłączeniu pada.
     Funkcja mastera „Efekty spustów” obejmuje też je. Wymagają nadajnika v11; pierwszy efekt gry trafia do dziennika;
-  - profile per gra (`gra.exe`), które włączają się same, gdy gra jest aktywnym oknem;
+  - profile per gra (`gra.exe`), które włączają się same, gdy gra jest aktywnym oknem, i zostają, gdy działającą grę zasłania okno
+    receivera albo Xbox Game Bar - można więc podejrzeć i dostroić ustawienia bez wychodzenia z profilu;
   - zmiany działają na padzie od razu, zapis do `remap.json` jest osobno;
   - **profile można edytować bez pada:** każdy pad, który receiver już widział (i każdy, który ma profil), zostaje w pasku
     padów jako przygaszony kafelek „niepodłączony”, więc jego profile można w każdej chwili oglądać, edytować, tworzyć i

@@ -55,14 +55,12 @@ S.reload_profile(0)
 assert FB.vib(0) == 7 and FB.trig(0) == 3 and FB.haptics_gain(0) == 90 and FB.rumble(0)["on"] is False
 assert F.trigger_target(0)[8:12] == (0, 0, 0, 0x05), "explicit off in the pad profile wins over the main 'on'"
 store.save(f"{A}@forza.exe", normalize_profile({"feedback": {"trig": 8, "speaker": 30}}))
-S.game = "forza.exe"
-S.reload_profile(0)
+S.set_game("forza.exe")
 assert S.active[0] == f"{A}@forza.exe"
 assert FB.vib(0) == 7 and FB.trig(0) == 8 and FB.haptics_gain(0) == 90 and FB.speaker_gain(0, 100) == 30
 assert FB.power(0) == 0 and F.trigger_target(0)[4:8] == (TFX_RES, 2, 5, 0), "the game inherits the pad profile's effects"
 assert FB.inherited(0, "vib", game=True) == 7 and FB.inherited(0, "vib", game=False) == 5 and FB.inherited(0, "speaker", True) == 100
-S.game = "explorer.exe"
-S.reload_profile(0)
+S.set_game("explorer.exe")
 assert FB.trig(0) == 3 and FB.speaker_gain(0, 100) == 100, "leaving the game: the pad profile / main settings again"
 ok("overrides: main -> pad profile -> game profile, per value; leaving the game restores the main values")
 

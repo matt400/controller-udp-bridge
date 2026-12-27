@@ -95,7 +95,7 @@ ok("pad cards: link, battery, low level, game profile, power-off on the second c
 win.show_diag(False)
 
 # ---------- click on a part -> editor; sliders work live ----------
-S.set_game(None)
+S.set_game(None); win.slow_tick()      # the list goes back from the game's profile to the pad's
 click_part("right_stick"); assert win.part == "right_stick" and win.part_page.stack.currentIndex() == 2
 click_part("r2"); assert win.part_page.stack.currentIndex() == 1 and win.part_page.title.text() == "R2 (TRIGGER)" and win.part_page.trig.isVisible()
 # trigger effect: mode (pad profile: no "as in the pad profile"), mode sliders, profile, badge, warnings

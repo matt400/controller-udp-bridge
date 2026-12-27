@@ -47,7 +47,7 @@ Najczęściej zmieniane:
 | `mouse_sens`, `scroll_sens` | receiver | 0.5, 0.6 | czułość myszy i przewijania touchpadem |
 | `ps_modifier` | receiver | true | PS jako klawisz skrótów (PS idzie do gry po puszczeniu) |
 | `ps_hold_action` | receiver | gamebar | długie PS: `gamebar`, `bigpicture`, `none` |
-| `game_profiles` | receiver | true | automatyczny profil wg aktywnego okna |
+| `game_profiles` | receiver | true | automatyczny profil wg aktywnego okna (okno receivera nad działającą grą zostawia profil gry) |
 | `osk_debug` | receiver | false | klawiatura ekranowa: loguje, czy kontrolka z fokusem liczy się jako pole tekstowe (typ, klasa i nazwa; nazwy mogą być tytułami stron), także przy wyłączonym trybie konsoli - do testowania wykrywania |
 
 Profile remapowania zapisują się w `receiver/remap.json`, przypisane do pada (MAC), a nie do slotu. Plik ustawień, którego

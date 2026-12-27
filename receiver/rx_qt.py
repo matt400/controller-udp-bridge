@@ -151,6 +151,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
     settings_dlg: ConsoleSettings | None = None       # the settings page / window in use (made in the background or on opening)
     note_text: tuple[str, str] | None     # a message (text, level) shown until note_until
     _bar_state: tuple[Any, ...] | None    # what the profile bar shows (update_profile_bar skips an unchanged state)
+    _in_force: tuple[int, str] = (-1, "")  # (slot, the profile in use) at the last pass: _follow_game acts on a change
+    _followed: str = ""                    # the game profile _follow_game put in the list, "" = the user's own pick
 
     def __init__(self, settings: QSettings) -> None:
         """Restore the saved state (pad, view, geometry), create the timers, build the UI and the tray.
@@ -1319,6 +1321,8 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             names = {k: n for k, n, _use in state[0]}
             self.ed_name.setText(_("Edytujesz profil: {name}").format(name=names.get(state[1], "")))
             self.profile_bar.set_state(*self._profile_line(src, names, state[1], state[6]))
+            has = S.store.has(S.game_key(S.profile_key(self.ed.slot), src.played))
+            self.profile_bar.set_now(rx_profsrc.now_line(src, has), rx_profsrc.explain(src))
 
     @staticmethod
     def _profile_line(src: rx_profsrc.ProfileSource, names: dict[str, str], edited: str, active: str) -> tuple[str, str, str]:
@@ -1541,13 +1545,31 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
 
     def _refresh_editor(self) -> None:
         """Sync the profile editor with the pad ids; otherwise refresh the bars that depend on the sender."""
-        if self.ed.sync():                     # e.g. the pad id arrived - the pad's profile changed its key
+        if self.ed.sync() or self._follow_game():     # e.g. the pad id arrived - the pad's profile changed its key
             self.refresh_all()
         else:
             self.update_profile_bar()
             self.update_status()
             self.part_page.update_caps()       # the sender arrived / updated - the trigger resistance warning
             self.rumble_page.update_caps()
+
+    def _follow_game(self) -> bool:
+        """Show a game's profile in the list when it takes over, and the pad's own again after the game; -> True when switched.
+
+        Only while the list shows the profile that was in use: a profile picked to be edited, unsaved changes and an open editor
+        stay as they are.
+        """
+        slot, before = self.ed.slot, self._in_force
+        now = S.active[slot]
+        self._in_force = (slot, now)
+        if before == self._in_force or before != (slot, self.ed.key):
+            return False
+        game = rx_profsrc.source(slot).kind == rx_profsrc.GAME
+        if not (game or self.ed.key == self._followed) or self.ed.modified() or (self.right_col.isVisible() and self.panel_page == "edit"):
+            return False
+        self._followed = now if game else ""
+        self.ed.select()
+        return True
 
     def _refresh_tray(self, online: bool, tips: list[str], low_any: bool) -> None:
         """Update the tray tooltip and icon when they changed."""

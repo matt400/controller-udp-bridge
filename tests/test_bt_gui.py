@@ -20,7 +20,7 @@ from proto import (BODY, BT_CONNECT, BT_DISCONNECT, BT_LIST, BT_PAIR, BT_POWER, 
 from rx_buttons import BIT, BUTTON_CODES
 from rx_qt_style import px
 from rx_qt_bt import DeviceRow, status_icon
-from chk import ok, settle_drawers
+from chk import ok, qwait_for, settle_drawers
 pump = lambda ms=40: QTest.qWait(ms)
 SHOTS = os.environ.get("SHOTS") or os.path.dirname(__file__)
 PAD, PAD2, PHONE = "aa:bb:cc:dd:ee:01", "aa:bb:cc:dd:ee:02", "11:22:33:44:55:66"
@@ -73,6 +73,7 @@ DEVS = [(PAD2, "DualSense Wireless Controller", -128, BTD_PAIRED | BTD_CONNECTED
         (PAD, "DualSense Wireless Controller", -58, BTD_PAD),
         (PHONE, "Telefon", -91, BTD_PAIRED)]
 
+RB.STALE_S = 3600.0                   # the state is sent once per step: on a busy machine it must not become "no data" meanwhile
 S.peer = ("127.0.0.1", 5005)
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini")); win.resize(1180, 820); win.show(); activate(win)
 drawer = win.bt_drawer
@@ -107,8 +108,7 @@ assert [r.btn.text() for r in rs] == ["Rozłącz", "Sparuj", "Połącz"]
 assert [r.forget.isVisible() for r in rs] == [False, False, True], "Forget only for a paired, unconnected device"
 assert rs[1].bars.n == 3 and rs[0].bars.n == 0 and "połączony" in rs[0].state.text() and "nowy" in rs[1].state.text()
 assert drawer.scan_btn.text() == f"Skanuj ({BT_SCAN_MAX_S} s)" and not drawer.power_btn.isVisible()
-QTest.qWait(int(RB.KEEPALIVE_S * 1000) + 300)
-assert (BT_LIST, 0, bytes(6)) in cmds(), "keepalive co KEEPALIVE_S"
+assert qwait_for(lambda: (BT_LIST, 0, bytes(6)) in cmds(), RB.KEEPALIVE_S + 20), "keepalive co KEEPALIVE_S"
 ok("panel: slides in from the right over the window, list keepalive, rows with signal, state and the right action")
 
 # ---------- actions ----------

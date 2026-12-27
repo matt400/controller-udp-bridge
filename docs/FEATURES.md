@@ -63,7 +63,8 @@
     **real pad → game latency** (average, "usually ≤" = 95 out of 100 samples, and max over 5 s, with a segment bar:
     Bluetooth / sender / network / PC), **button → game** (the same for presses only - last 100, with reset), active
     profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
-  - above the big pad: the profile (whether it is in force now), what pad the game sees and the edit / new game profile icons; under it the remaps as colour chips (each has the colour of its
+  - above the big pad: a line saying which game runs and which profile the pad uses for it (with a button that creates one for a
+    game without it), then the profile being edited (whether it is in force now), what pad the game sees and the edit / new game profile icons; under it the remaps as colour chips (each has the colour of its
     arrow) and the Result / Physical / Test / Details switch (**Details** = everything known about the pad on one page: address, firmware, battery, virtual pad, link and latency). **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
     a panel on the right (creating a game profile opens it there at once); Test opens its panel there too. A notice floats over the
     window when a pad switches to a game profile by itself (**Undo**: this game's profile no longer switches on by itself on that pad,
@@ -112,7 +113,8 @@
     in every program (Steam too), stay through alt-tab and disappear when the program that set them closes or the pad
     disconnects. The master feature "Trigger effects" covers them too. They require sender v11; the first effect from
     a game goes to the event log;
-  - per-game profiles (`game.exe`) that switch on by themselves when the game is the active window;
+  - per-game profiles (`game.exe`) that switch on by themselves when the game is the active window and stay on while the
+    receiver's window or the Xbox Game Bar covers a game that still runs, so you can look and tune without leaving the profile;
   - changes apply to the pad immediately, saving to `remap.json` is separate;
   - **profiles can be edited without the pad:** every pad the receiver has seen (and every pad that has a profile) stays in
     the pad strip as a dimmed "not connected" tile, so its profiles can be viewed, edited, created and switched at any

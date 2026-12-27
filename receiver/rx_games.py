@@ -1,6 +1,7 @@
 """Receiver: foreground program.
 
-Automatic choice of the remap profile (profile "<pad>@<game.exe>") and stopping game rumble when the program changes
+Automatic choice of the remap profile (profile "<pad>@<game.exe>"; it stays while the receiver's own window or the Game Bar
+covers a game that still runs - profile_program) and stopping game rumble when the program changes
 (leaving the game / alt-tab - rx_feedback.stop_game_rumble). Trigger effects survive a program change; they are
 released only when the program that set them closes (release_closed).
 """
@@ -38,6 +39,9 @@ NOT_GAMES: Final = SYSTEM_EXES | frozenset("""
 msedge.exe chrome.exe firefox.exe opera.exe brave.exe vivaldi.exe python.exe pythonw.exe code.exe notepad.exe discord.exe
 steam.exe steamwebhelper.exe epicgameslauncher.exe obs64.exe spotify.exe
 """.split())
+# Windows that only cover a game: the receiver's own (it runs under Python) and the Xbox Game Bar. Looking at the receiver must not
+# change what it shows, and a setting changed there has to be tried on the profile the game uses.
+COVERS: Final = frozenset(("python.exe", "pythonw.exe", "gamebar.exe", "gamebarftserver.exe"))
 RECENT_MAX: Final = 12
 POLL_S: Final = 0.5
 PROCS_S: Final = 2.0            # the process snapshot is cached this long
@@ -65,12 +69,22 @@ def in_game(exe: str | None = None) -> bool:
     return exe not in apps and is_game(exe)
 
 
+def profile_program(exe: str) -> str:
+    """The program whose profile applies while ``exe`` is in front: itself, or under a covering window the last game that still runs.
+
+    The last game, not the last window: opening the receiver from the taskbar or the tray puts explorer.exe in front for a moment.
+    """
+    if exe not in COVERS:
+        return exe
+    return next((e for e in tuple(recent) if in_game(e) and is_running(e)), exe)
+
+
 def poll_once() -> None:
     """One foreground check.
 
-    On a program change: stop game rumble, update the recent list, let S.set_game pick the profile for every connected
-    pad (with a confirmation pulse on the pad), wake the feedback loop when the desktop <-> game state flips, and
-    release trigger effects of programs that have exited.
+    On a program change: stop game rumble, update the recent list, wake the feedback loop when the desktop <-> game state flips.
+    Every time: let S.set_game pick the profile for every connected pad (with a confirmation pulse on the pad; a game can also exit
+    behind the receiver's window) and release trigger effects of programs that have exited.
     """
     try:
         exe = W.foreground_exe()
@@ -82,16 +96,18 @@ def poll_once() -> None:
         if S.game is not None:
             F.stop_game_rumble(f"{S.game} -> {exe}")
         changed = True
+        _procs[1] = None       # a game started since the last snapshot must not count as closed when a covering window follows it
     else:
         changed = False
     if is_game(exe) and recent[:1] != [exe]:
         recent[:] = [exe, *[e for e in recent if e != exe][:RECENT_MAX - 1]]
-    moved = S.set_game(exe) if changed else []
+    played = profile_program(exe)
+    moved = S.set_game(exe, played) if changed or played != S.profile_game else []
     for i in moved:
         if not S.alive[i]:
             continue
         label = S.profile_label(S.active[i])
-        print(f"Controller {i}: {exe} -> profile {label}")
+        print(f"Controller {i}: {played} -> profile {label}")
         F.pulse(i, "auto_default" if label == "default" else "auto_profile")
     if changed:
         rx_autonote.after_change(exe, moved, in_game(exe))

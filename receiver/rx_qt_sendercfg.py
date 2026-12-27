@@ -260,7 +260,9 @@ class SenderCfgPanel:
         self.reset_all_btn.setProperty("cedits", True)        # the Console layout: sent on Save, so pressing it leaves unsaved changes
         self.reset_all_btn.clicked.connect(lambda: self.reset())
         self._gen = -1
-        self.timer = QTimer()
+        # owned by the status label: a form can be deleted without ever being hidden (stop() never called), and a timer of its
+        # own would go on refreshing the deleted widgets
+        self.timer = QTimer(self.status)
         self.timer.setInterval(REFRESH_MS)
         self.timer.timeout.connect(self.refresh)
 

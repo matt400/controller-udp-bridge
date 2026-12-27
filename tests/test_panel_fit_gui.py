@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import C, F, S, TMP, state
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QAbstractAnimation, QPoint
 from PySide6.QtTest import QTest
 
 C.cfg["tray"] = False
@@ -16,7 +16,7 @@ import rx_audio
 import rx_console
 import rx_qt
 import rx_qt_tokens as T
-from chk import check
+from chk import check, qwait_for
 from rx_console import Console, ConsoleConfig
 from rx_qt_style import px
 from rx_qt_widgets import ROW_MIN_H, Columns, Combo, SliderRow, ToggleRow, setting_row
@@ -25,6 +25,13 @@ rx_audio.list_outputs = lambda: [("1", "Speakers")]
 rx_console.ctl = Console(ConsoleConfig())
 F.pulse = lambda i, kind: None
 pump = lambda ms=60: QTest.qWait(ms)
+
+
+def settle(ms: int = 60) -> None:
+    """Wait until the side panel has finished its slide (its content moves until then) and the layout followed the last frame."""
+    pump(ms)                                 # the queued events first: they may start the slide
+    assert qwait_for(lambda: win.right_col.slide.state() != QAbstractAnimation.State.Running, 20), "the panel's slide does not end"
+    pump()
 
 
 def right_edge(w) -> int:
@@ -50,7 +57,7 @@ check(card.lat_box is not None and card.btn_row is not card.lat_box, "two latenc
 
 # ---------- the Test view in a small window: the panel is inside the window, the self-test in one column ----------
 win.seg.buttons["test"].click()
-pump(200)
+settle(200)
 panel = win.right_col
 check(right_edge(panel) <= win.width(), f"the Test panel ends inside the window ({right_edge(panel)} <= {win.width()})")
 cols = win.test_panel.findChild(Columns)
@@ -61,34 +68,34 @@ check(right_edge(box.start_btn) <= right_edge(panel) and right_edge(box.window_s
 
 # ---------- a wide window: two columns ----------
 win.resize(1700, 760)
-pump(250)
+settle(250)
 win.open_panel("test")
-pump(250)
+settle(250)
 check(cols is not None and cols.side_by_side, "a wide window: the checks and the self-test are side by side")
 check(right_edge(win.right_col) <= win.width(), "the wide Test panel is inside the window")
 
 # ---------- a narrow window: the panel keeps its place, its right part can be scrolled to ----------
 win.resize(800, 640)
 win.set_view("test")
-pump(400)
+settle(400)
 switch, area = win.test_panel.block, win.split.widget(0)
 check(right_edge(switch) > win.width(), "the Test panel does not fit an 800 px window")
 bar = area.horizontalScrollBar()
 check(bar.isVisible(), "so the user gets a horizontal scroll bar")
 bar.setValue(bar.maximum())
-pump()
+settle()
 check(right_edge(switch) <= win.width(), "the output lock's switch can be scrolled into view")
 win.set_view("out")
-pump()
+settle()
 check(not area.horizontalScrollBar().isVisible(), "the pad view fits: no horizontal scroll bar")
 
 # ---------- the Gyro tab in a small window ----------
 win.resize(1180, 720)
 win.seg.buttons["out"].click()
-pump(200)
+settle(200)
 win.open_panel("edit")
 win.tabs.setCurrentWidget(win.gyro_page)
-pump(250)
+settle(250)
 check(right_edge(win.right_col) <= win.width(), "the Gyro panel ends inside the window")
 check(win.right_col.width() == px(T.PC.editor), "no room for two columns: the normal editor width, not a squeezed wide one")
 
