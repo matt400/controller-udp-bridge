@@ -663,12 +663,15 @@ def composite_wanted(idx: int) -> bool:
 
     Haptics: the setting is on for the physical pad behind the slot, its sender announced CAP_HAPTICS and it may use the feature
     (master only). The speaker (rx_speaker) has the same three conditions with CAP_SPEAKER. Either one is enough, and no composite
-    create may have failed lately. Called by the slot thread just before it creates the pad.
+    create may have failed lately. A placeholder (no physical pad yet) is a composite whenever any pad setting wants the audio: who
+    will take it over is not known. Called by the slot thread just before it creates the pad.
     """
     import rx_speaker
     if time.monotonic() < _composite_off_until or not (_wanted_somewhere() or rx_speaker.wanted_somewhere()):
         return False
     t = rx_swap.route(idx)
+    if not (S.alive[t] or S.want[t].is_set()):
+        return True             # a placeholder: the pad that takes it over is not re-plugged, so the audio must be there already
     _await_identity(t)
     return _haptics_wanted(idx, t) or rx_speaker.wanted(idx, t)
 
