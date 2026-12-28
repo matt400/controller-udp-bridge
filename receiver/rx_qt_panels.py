@@ -1,4 +1,4 @@
-"""Receiver: the window's right column panels - profile choice, selected pad part, game rumble, gyro and the list of changes.
+"""Receiver: the window's right column panels - profile choice, selected pad part, feedback, gyro and the list of changes.
 
 On top only what changes most often (what a button does, where a stick comes from, trigger resistance); response tuning
 (dead zones, curves) is in the collapsible "Advanced" section, opened by itself when something in it was changed.
@@ -17,8 +17,8 @@ from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QGridLayout, QHBox
 import rx_buttons as B
 import rx_fbcfg
 import rx_status as ST
-from proto import INTENSITY_MAX, RFX_GAIN_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX
-from rx_shape import FEEDBACK_LIMITS, RUMBLE_LIMITS
+from proto import INTENSITY_MAX, TRIG_AMP_MAX, TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX
+from rx_shape import FEEDBACK_LIMITS
 from rx_editor import GYRO_MODES, L3_OF, QUICK_VPAD, SHORT, STICK_NAME, STICK_OF, Editor, level_text
 from rx_i18n import _
 from rx_profsrc import NowLine
@@ -39,9 +39,6 @@ FX_MODES = {
     "vib": ("Drgania", "Spust drga stale od wybranego miejsca skoku."),
 }
 FX_SLIDERS = {"res": ("start", "force"), "click": ("pos", "force"), "vib": ("start", "amp", "freq")}
-RUMBLE_ON = {"inherit": "Jak w profilu pada", "on": "Włączona", "off": "Wyłączona"}
-INHERIT_MAIN = "Jak w ustawieniach"         # the pad profile inherits from Settings -> Haptics and speaker (rx_fbcfg)
-RUMBLE_KEY = {None: "inherit", True: "on", False: "off"}
 
 
 def _of8(v: float) -> str:
@@ -346,7 +343,7 @@ class PartPage(QWidget):
         return scrolled(w)
 
     def _trigger_block(self) -> QWidget:
-        """L2 / R2 only: the trigger effect and the (collapsible) response tuning (game rumble has its own tab: RumblePage)."""
+        """L2 / R2 only: the trigger effect and the (collapsible) response tuning."""
         self.trig = QWidget()
         tl = _vbox(self.trig, px(10))
         tl.addSpacing(px(8))           # + the row spacing = the gap between sections
@@ -586,33 +583,17 @@ class OverrideRow(QWidget):
 
 
 class RumblePage(QWidget):
-    """The "Vibration" tab: game rumble on the triggers, the profile's feedback overrides and the kind of virtual pad."""
+    """The "Vibration" tab: the profile's feedback overrides and the kind of virtual pad."""
 
     edited = Signal()
 
     def __init__(self, ed: Editor) -> None:
-        """Build the on / off combo (in a game profile also "as in the pad profile"), the two sliders and the hint."""
+        """Build the override rows with their hint and the virtual pad choice."""
         super().__init__()
         self.ed = ed
         w = QWidget()
         lay = _vbox(w)
         _vbox(self).addWidget(scrolled(w))
-        lay.addWidget(label(_("WIBRACJA Z GRY NA SPUSTACH"), "h2"))
-        self.mode = Combo()
-        self.mode.changed.connect(lambda v: self._set(on={"inherit": None, "on": True, "off": False}[v]))
-        lay.addWidget(setting_row(_("Wibracja z gry"), self.mode, _(
-            "Namiastka wibracji spustów: L2 drga jak duży silnik pada, R2 jak mały. Na czas wibracji "
-            "zastępuje efekt spustu, po chwili ciszy efekt wraca. Wspólne dla L2 i R2.")))
-        gain_lo, _hi, _d = RUMBLE_LIMITS["gain"]
-        self.gain = SliderRow(_("Siła (względem wibracji pada)"), gain_lo, RFX_GAIN_MAX, 10, "%", inline=True)
-        self.freq = SliderRow(_("Częstotliwość drgań"), 1, TRIG_FREQ_MAX, 1, fmt=lambda v: f"{round(v)} Hz", inline=True)
-        self.gain.changed.connect(lambda v: self._set(gain=round(v)))
-        self.freq.changed.connect(lambda v: self._set(freq=round(v)))
-        lay.addWidget(self.gain)
-        lay.addWidget(self.freq)
-        self.warn = label("", wrap=True)
-        set_prop(self.warn, "box", "true")
-        lay.addWidget(self.warn)
         lay.addWidget(label(_("SIŁA W TYM PROFILU"), "h2"))
         self.fb_hint = label("", "dim", wrap=True)
         lay.addWidget(self.fb_hint)
@@ -648,28 +629,9 @@ class RumblePage(QWidget):
         for name, row in self.fb_rows.items():
             row.show_value(self.ed.feedback(name), rx_fbcfg.inherited(self.ed.slot, name, game))
 
-    def _set(self, **patch: Any) -> None:
-        """Patch the game rumble settings; switching it on / off shows / hides the sliders."""
-        self.ed.set_rumble_fx(**patch)
-        if "on" in patch:
-            self._show(self.ed.rumble_fx())
-        self.edited.emit()
-
-    def _show(self, rv: dict[str, Any]) -> None:
-        """Load the values into the sliders (without triggering changes); they are visible only while the rumble is on."""
-        self.gain.set(rv["gain"])
-        self.freq.set(rv["freq"])
-        self.gain.setVisible(bool(rv["on"]))
-        self.freq.setVisible(bool(rv["on"]))
-        self.update_caps()
-
     def refresh(self) -> None:
-        """Load the game rumble of the edited profile into the widgets."""
-        rv = self.ed.rumble_fx()
+        """Load the edited profile into the widgets."""
         game = self.ed.is_game()
-        self.mode.set_items([(k, _(v if game or k != "inherit" else INHERIT_MAIN)) for k, v in RUMBLE_ON.items()])
-        self.mode.set_data(RUMBLE_KEY[rv["on"]])
-        self._show(rv)
         self.fb_hint.setText(_("Bez „własnej” wartości profil gry bierze ją z profilu pada, a profil pada z Ustawień "
                                "(Haptyka i głośnik).") if game else
                              _("Bez „własnej” wartości działa ustawienie z Ustawień (Haptyka i głośnik). Profile gier mogą "
@@ -678,14 +640,6 @@ class RumblePage(QWidget):
         self.vpad.set_items([*([("inherit", _("Jak w profilu pada"))] if game else []), ("auto", _("Jak fizyczny pad")),
                              *((k, n) for k, n in B.VPAD_NAMES.items())])
         self.vpad.set_data(self.ed.vpad_kind() or ("inherit" if game else "auto"))
-
-    def update_caps(self) -> None:
-        """A warning when this pad's sender will not apply the rumble (every 400 ms from the window - a cheap read)."""
-        text, level = ST.triggers_status(self.ed.slot) if self.ed.rumble_fx()["on"] else ("", "")
-        if text != self.warn.text():
-            self.warn.setText(("⚠  " + text) if text else "")
-        self.warn.setVisible(bool(text))
-        set_prop(self.warn, "level", level)
 
 
 class GyroPage(QWidget):

@@ -14,7 +14,7 @@ import rx_state as S
 import rx_i18n
 from rx_config import C
 from rx_i18n import _
-from rx_shape import FEEDBACK_LIMITS, GYRO_DEF, RUMBLE_DEF, STICK_DEF, TRIG_DEF, TRIG_FX_DEF, TRIG_PARAMS, Profile
+from rx_shape import FEEDBACK_LIMITS, GYRO_DEF, STICK_DEF, TRIG_DEF, TRIG_FX_DEF, TRIG_PARAMS, Profile
 
 SHORT = {"cross": "✕", "circle": "○", "triangle": "△", "square": "□", "l1": "L1", "r1": "R1", "share": "SHARE",
          "options": "OPT", "ps": "PS", "l3": "L3", "r3": "R3", "dpad_up": "↑", "dpad_down": "↓", "dpad_left": "←",
@@ -46,11 +46,7 @@ def profile_name(key: str) -> str:
 
 
 def describe_trigger(name: str, e: Mapping[str, Any]) -> str:
-    """A profile trigger effect entry ("l2" / "r2" / "rumble") -> its description in the change list."""
-    if name == "rumble":
-        if not e["on"]:
-            return _("Wibracja z gry na spustach: wyłączona")
-        return _("Wibracja z gry na spustach: siła {gain}%, {freq} Hz").format(gain=e["gain"], freq=e["freq"])
+    """A profile trigger effect entry ("l2" / "r2") -> its description in the change list."""
     b = SHORT[name]
     match e["mode"]:
         case "res":
@@ -253,25 +249,6 @@ class Editor:
         """Remove the trigger effect entry."""
         self.prof["triggers"].pop(name, None)
 
-    def rumble_fx(self) -> dict[str, Any]:
-        """Game rumble on the triggers: {"on": True / False / None, "gain", "freq"}.
-
-        None = no entry: a game profile takes it from the pad profile, the pad profile from the main settings (Settings ->
-        Haptics and speaker, rx_fbcfg). An explicit off is stored, so it wins over a main setting that is on.
-        """
-        e = self.prof["triggers"].get("rumble")
-        on = e["on"] if e else None
-        return {**self._fx_mem.get("rumble", RUMBLE_DEF), **(e or {}), "on": on}
-
-    def set_rumble_fx(self, **patch: Any) -> None:
-        """Change game rumble on the triggers; None removes the entry (inherited again)."""
-        e = {**self.rumble_fx(), **patch}
-        self._fx_mem["rumble"] = {k: v for k, v in e.items() if k != "on"}
-        if e["on"] is None:
-            self.prof["triggers"].pop("rumble", None)
-        else:
-            self.prof["triggers"]["rumble"] = {"on": bool(e["on"]), "gain": e["gain"], "freq": e["freq"]}
-
     def feedback(self, name: str) -> int | None:
         """A feedback override of the profile ("vib", "trig", "haptics", "speaker"), or None = inherited."""
         value: int | None = self.prof.setdefault("feedback", {}).get(name)
@@ -400,10 +377,9 @@ class Editor:
 
         The same entries as changes(), counted without building their texts (the window asks on every refresh).
         """
-        game_rumble = int("rumble" in self.prof["triggers"])        # "Wibracja z gry na spustach": on the rumble page
         return {"part": (len(self.prof["buttons"]) + B.stick_changes(self.prof["sticks"]) + len(self.prof["tuning"])
-                         + len(self.prof["triggers"]) - game_rumble),
-                "rumble": len(self.prof.get("feedback", {})) + game_rumble + (self.vpad_kind() is not None),
+                         + len(self.prof["triggers"])),
+                "rumble": len(self.prof.get("feedback", {})) + (self.vpad_kind() is not None),
                 "gyro": int(self.gyro()["mode"] != "off")}
 
     def _describe_tuning(self, name: str) -> str:

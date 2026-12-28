@@ -52,18 +52,16 @@ Longer variants (the same type in the header, recognised by length - the type ha
                          bit 7 = charging (BATT_CHARGING), BATT_UNKNOWN = the device has no battery
   calres (type 11) "BB3i3iI" sender -> PC: the answer to CMD_GYRO_CAL - state CAL_*, flags CALF_*, the saved gyro bias (x, y, z
                          in evdev units), the bias used now (from startup calibration / autobias), the save time (unix)
-  trig3  (type 15) "12B11s11sB" PC -> sender: trigger effects. The first 12 B come from the profile - L2: mode TFX_*, a, b, c;
-                         R2: mode, a, b, c; game rumble on the triggers: RFX_* flags, strength [%], frequency [Hz]; the pad's "reduce motor
+  trig3  (type 15) "9B11s11sB" PC -> sender: trigger effects. The first 9 B come from the profile - L2: mode TFX_*, a, b, c;
+                         R2: mode, a, b, c; the pad's "reduce motor
                          power" byte (POWER_* below: rumble / haptics and trigger intensity, 0 = full power). Mode parameters:
                            TFX_RES   a = start 0-9 (a zone = 10 % of the travel), b = strength 1-8
                            TFX_CLICK a = click point 2-7 (20-70 % of the travel), b = strength 1-8
                            TFX_VIB   a = start 0-9, b = amplitude 1-8, c = frequency 1-255 Hz
-                         Game rumble (RFX_ON): L2 vibrates by the large motor, R2 by the small one; while it vibrates it replaces
-                         the trigger effect, after RFX_HOLD_S of silence the trigger returns to its effect.
                          Then the trigger effects set by the game on the virtual DualSense (HIDMaestro): the raw 11 B of the L2, R2
                          effect (as in the pad's output report), TRG3_* flags (which game effect is valid). On every trigger the
-                         profile wins (a mode other than TFX_OFF), otherwise the game's effect; when the game sets effects, the
-                         receiver switches game rumble on the triggers off. Effects work only through the HID report (CAP_TRIGGERS)
+                         profile wins (a mode other than TFX_OFF), otherwise the game's effect.
+                         Effects work only through the HID report (CAP_TRIGGERS)
   padkind (type 12) "BBHHH" sender -> PC together with ident: which pad is in the slot - family PK_*, features PF_*, the USB vendor
                          and product id (0 = unknown), the pad's firmware version (0 = unknown, only read through the HID report)
   hapt   (type 10) "IB64s" PC -> sender (idx = pad slot): a chunk of the game's HD haptics for a Bluetooth pad - the number of
@@ -221,7 +219,7 @@ FRESH_EXEMPT = frozenset({T_PING})
 # ---------------------------------------------------------------------------------------------------------------------
 # Capabilities and limits announced in the version packet, trigger effects.
 # ---------------------------------------------------------------------------------------------------------------------
-SENDER_VERSION: Final = 27                              # 27: the padkind packet carries the pad's firmware version
+SENDER_VERSION: Final = 28                              # 28: trig3 without the game rumble on the triggers
 FB_LEGACY: Final = 1                                    # feedback flag: legacy ("compatible") rumble emulation
 TOUCH_MAX_X: Final = 1919                               # the touch packet's scale: the DualSense touchpad, 0-based
 TOUCH_MAX_Y: Final = 1079
@@ -277,12 +275,9 @@ TRIG_START_MAX, TRIG_FORCE_MAX = 9, 8                   # trigger resistance: th
 TFX_OFF, TFX_RES, TFX_CLICK, TFX_VIB = range(4)         # trigger effect mode (the profile part of trig3)
 TRIG_CLICK_MIN, TRIG_CLICK_MAX = 2, 7                   # click point: zone 2-7 (pad: end = point + 1, max 8)
 TRIG_AMP_MAX, TRIG_FREQ_MAX = 8, 255                    # trigger vibration: amplitude 1-8, frequency 1-255 Hz
-RFX_ON: Final = 1                                       # trig3 flag: game rumble on the triggers
-RFX_GAIN_MAX: Final = 200                               # the strength of game rumble on the triggers [%]
-RFX_HOLD_S: Final = 0.3                                 # this much motor silence before a trigger returns to its own effect
 INTENSITY_MAX: Final = 8                                # intensity levels: 8 = full power ... 1 = 12.5 %, 0 = off (the receiver)
-POWER_TRIG_SHIFT, POWER_RUMBLE_SHIFT = 0, 4             # trig3 byte 11 = (8 - rumble level) << 4 | (8 - trigger level)
-TRIG2_OFF: Final = (TFX_OFF, 0, 0, 0) * 2 + (0, 0, 0, 0)    # the profile part of trig3 (12 B): everything off
+POWER_TRIG_SHIFT, POWER_RUMBLE_SHIFT = 0, 4             # trig3 byte 8 = (8 - rumble level) << 4 | (8 - trigger level)
+TRIG2_OFF: Final = (TFX_OFF, 0, 0, 0) * 2 + (0,)    # the profile part of trig3 (9 B): everything off
 TRG3_L2, TRG3_R2 = 1, 2                                 # trig3 flags: the game effect for L2 / R2 is valid
 TRIG_RAW_LEN: Final = 11                                # a trigger effect in the DualSense output report [B]
 CLICK_RELEASED, CLICK_PRESSED, CLICK_TWO_FINGERS = 0, 1, 2   # click packet: the touchpad button state (2 = pressed with 2 fingers)
@@ -416,7 +411,7 @@ BODY: Final[dict[int, struct.Struct]] = {
     T_SCFG: struct.Struct("!B6s4sBH"),          # SCFG_* flags, the PC's MAC, broadcast, the combination button bit, the hold in ms
     T_CALRES: struct.Struct("!BB3i3iI"),        # state CAL_*, flags CALF_*, the saved bias xyz, the current bias xyz, the save time
     T_BUILD3: struct.Struct("!7sIB6s4sB"),      # commit, commit time, UPD_*, the PC's MAC and broadcast, battery (% | BATT_CHARGING)
-    T_TRIG3: struct.Struct("!12B11s11sB"),      # the profile's effects (12 B) + the raw game effects L2, R2 + TRG3_* flags
+    T_TRIG3: struct.Struct("!9B11s11sB"),       # the profile's effects (9 B) + the raw game effects L2, R2 + TRG3_* flags
     T_BTCMD: struct.Struct("!BB6s"),            # operation BT_*, argument, MAC
     T_BTSTATE: struct.Struct("!BBBBBHBB6s"),    # BTS_*, BTF_*, scan [s], connected, in the list, round, op, BTR_*, MAC
     T_BTDEV: struct.Struct("!HBB6sbB32s"),      # round, number, how many, MAC, RSSI, BTD_*, name

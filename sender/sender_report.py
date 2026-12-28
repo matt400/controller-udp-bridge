@@ -16,7 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))   # proto.py is shared, it lives in common/
 
-from proto import (PLAYER_LEDS_MASK, RFX_GAIN_MAX, TFX_CLICK, TFX_RES, TFX_VIB, TRG3_L2, TRG3_R2, TRIG2_OFF, TRIG_AMP_MAX,
+from proto import (PLAYER_LEDS_MASK, TFX_CLICK, TFX_RES, TFX_VIB, TRG3_L2, TRG3_R2, TRIG2_OFF, TRIG_AMP_MAX,
                    TRIG_CLICK_MAX, TRIG_CLICK_MIN, TRIG_FORCE_MAX, TRIG_FREQ_MAX, TRIG_START_MAX, UINT32_MASK)
 
 # ---- DualSense output report (hid-playstation, struct dualsense_output_report_common) ----
@@ -66,14 +66,12 @@ OFF_EFFECT: Final = bytes([TRIG_OFF]) + bytes(TRIGGER_LEN - 1)    # the Off effe
 
 # ---- positions in the trig3 packet values (see proto) ----
 L2_EFFECT_AT, R2_EFFECT_AT, EFFECT_FIELDS = 0, 4, 4     # (mode, a, b, c) for L2, then for R2
-RUMBLE_FX_AT = 8                                        # (flags, gain %, frequency Hz) of the game rumble on the triggers
-POWER_FX_AT = 11                                        # the pad's "reduce motor power" byte (MOTOR_POWER_AT), 0 = full power
-TRIG2_LEN: Final = 12
-TRIG3_L2_RAW_AT, TRIG3_R2_RAW_AT, TRIG3_FLAGS_AT = 12, 13, 14
+POWER_FX_AT = 8                                         # the pad's "reduce motor power" byte (MOTOR_POWER_AT), 0 = full power
+TRIG2_LEN: Final = 9
+TRIG3_L2_RAW_AT, TRIG3_R2_RAW_AT, TRIG3_FLAGS_AT = 9, 10, 11
 
 
 MOTOR_MAX: Final = 255
-PERCENT: Final = 100
 
 
 def _zones(start: int) -> int:
@@ -187,13 +185,13 @@ def game_effect(raw: bytes | None) -> bytes:
 
 
 def split_triggers(vals: Sequence[Any]) -> tuple[tuple[int, ...], tuple[bytes | None, bytes | None]]:
-    """Split trigger values: a trig3 packet (12 + game effects L2, R2 + flags) or the 12 profile values alone (TRIG2_OFF).
+    """Split trigger values: a trig3 packet (9 + game effects L2, R2 + flags) or the 9 profile values alone (TRIG2_OFF).
 
     Args:
         vals: The packet's body fields (ints, and for trig3 two raw 11-byte effects).
 
     Returns:
-        The 12 profile values and the (L2, R2) game effects: raw 11 B or None.
+        The 9 profile values and the (L2, R2) game effects: raw 11 B or None.
     """
     vals = tuple(vals)
     if len(vals) == len(TRIG2_OFF):
@@ -202,24 +200,6 @@ def split_triggers(vals: Sequence[Any]) -> tuple[tuple[int, ...], tuple[bytes | 
     game = tuple(bytes(raw) if flags & bit else None
                  for raw, bit in ((vals[TRIG3_L2_RAW_AT], TRG3_L2), (vals[TRIG3_R2_RAW_AT], TRG3_R2)))
     return vals[:TRIG2_LEN], (game[0], game[1])
-
-
-# 255 * 100: a motor strength 0-255 times a gain in percent; half of it is added before the division to round to the nearest
-_AMP_FULL_SCALE: Final = MOTOR_MAX * PERCENT
-_AMP_HALF: Final = _AMP_FULL_SCALE // 2
-
-
-def rumble_amp(motor: int, gain: int) -> int:
-    """Convert a motor strength to a trigger vibration amplitude (integer rounding).
-
-    Args:
-        motor: The motor strength 0-255.
-        gain: The gain in percent (capped at RFX_GAIN_MAX).
-
-    Returns:
-        The amplitude 0-8; 0 means the trigger has no game vibration.
-    """
-    return min(TRIG_AMP_MAX, (motor * min(gain, RFX_GAIN_MAX) * TRIG_AMP_MAX + _AMP_HALF) // _AMP_FULL_SCALE)
 
 
 def _bt_report(common: bytearray, seq: int) -> bytes:

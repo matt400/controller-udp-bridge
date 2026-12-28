@@ -101,14 +101,9 @@
     **klik** jak spust broni (punkt 20-70 % skoku i siła) albo **drgania** (od którego miejsca, siła,
     częstotliwość). Gra przez wirtualnego DS4 tego nie wyśle, więc ustawia to nadajnik raportem HID. Profil gry
     może je nadpisać albo zostawić „jak w profilu pada”; w Ustawienia → Master można je zastrzec tylko dla mastera;
-  - **wibracja z gry na spustach** (zakładka **Wibracje**, namiastka): L2 drga jak duży silnik, R2 jak mały, z ustawianą siłą
-    i częstotliwością; na czas wibracji zastępuje efekt spustu, po chwili ciszy efekt wraca. Główne ustawienie jest w Ustawienia →
-    Haptyka i głośnik; profil pada lub gry może ją włączyć albo wyłączyć po swojemu. Liczy to nadajnik
-    z tych samych pakietów wibracji - bez dodatkowego ruchu w sieci. Klik, drgania i wibracja z gry wymagają
-    nadajnika v8 (starszy dostaje sam opór);
   - **efekty spustów z gry**: gra z obsługą DualSense ustawia je na wirtualnym DualSense (HIDMaestro), a receiver
-    przekazuje je do pada bez zmian (każdy tryb, jaki wyśle gra). Na spuście z efektem w profilu wygrywa profil;
-    gdy gra sama steruje spustami, wibracja z gry na spustach jest wyłączona. Działają w każdym programie (także
+    przekazuje je do pada bez zmian (każdy tryb, jaki wyśle gra). Na spuście z efektem w profilu wygrywa profil.
+    Działają w każdym programie (także
     Steam), zostają przy alt-tab i znikają po zamknięciu programu, który je ustawił, albo po odłączeniu pada.
     Funkcja mastera „Efekty spustów” obejmuje też je. Wymagają nadajnika v11; pierwszy efekt gry trafia do dziennika;
   - profile per gra (`gra.exe`), które włączają się same, gdy gra jest aktywnym oknem, i zostają, gdy działającą grę zasłania okno
@@ -361,7 +356,7 @@
     wartość startowa).
 - **Intensywność** (Ustawienia → Haptyka i głośnik, per pad albo domyślnie): na 100 % pad dostaje to, co wysyła gra.
   **Intensywność wibracji** (rumble i haptyka gry) skaluje sygnał na PC, a **intensywność efektów spustów** (efekty z profilu
-  i z gry) zmniejsza moc w samym padzie; od 100 % do 12,5 % w 8 krokach albo wyłączone. Te wartości oraz siła haptyki, głośność głośnika i wibracja z gry na spustach to ustawienia
+  i z gry) zmniejsza moc w samym padzie; od 100 % do 12,5 % w 8 krokach albo wyłączone. Te wartości oraz siła haptyki i głośność głośnika to ustawienia
   główne: zakładka **Wibracje** profilu pada lub gry może dać każdej z nich „własną wartość”, która działa, gdy ten profil jest
   w użyciu (profil gry najpierw dziedziczy z profilu pada). Po wyjściu z gry wracają wartości główne.
 - **Haptyka gry (HD haptics)** (Ustawienia → Haptyka i głośnik), opcja do włączenia, osobno dla każdego pada (MAC) albo domyślnie;

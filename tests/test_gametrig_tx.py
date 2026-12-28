@@ -8,7 +8,7 @@ import sender_config; sender_config.init(["127.0.0.1"])
 import sender_net as net
 import sender_report as RP
 import sender_rumble as R
-from proto import (BODY, CAP_TRIGGERS, RFX_ON, T_TRIG3, TFX_CLICK, TFX_OFF, TFX_RES, TRG3_L2, TRG3_R2,
+from proto import (BODY, CAP_TRIGGERS, T_TRIG3, TFX_CLICK, TFX_OFF, TFX_RES, TRG3_L2, TRG3_R2,
                    TRIG2_OFF, Codec)
 
 TMP = tempfile.mkdtemp()
@@ -32,10 +32,10 @@ assert RP.game_effect(G_R2) == G_R2 and RP.game_effect(None) == RP.OFF_EFFECT an
 ok("trig3 -> trig2 + game effects (flags), mode 0 = Off, sender version 11")
 
 c = Codec()
-data = c.pack(T_TRIG3, 1, *trig3((TFX_RES, 2, 5, 0, *(0,) * 8), G_L2, G_R2))
+data = c.pack(T_TRIG3, 1, *trig3((TFX_RES, 2, 5, 0, *(0,) * 5), G_L2, G_R2))
 p = c.parse(data)
-assert p[:2] == (T_TRIG3, 1) and len(data) == 4 + 35
-assert BODY[T_TRIG3].unpack_from(data, 4) == trig3((TFX_RES, 2, 5, 0, *(0,) * 8), G_L2, G_R2)
+assert p[:2] == (T_TRIG3, 1) and len(data) == 4 + 32
+assert BODY[T_TRIG3].unpack_from(data, 4) == trig3((TFX_RES, 2, 5, 0, *(0,) * 5), G_L2, G_R2)
 got = []
 net.handlers.triggers = lambda i, v: got.append((i, v))
 net.link.fb_filter = net.link.fb_filter.__class__(1.0)
@@ -43,8 +43,8 @@ net.link.fb_filter = net.link.fb_filter.__class__(1.0)
 
 net.link.codec, net.link.sock = c, PacketSock([data, data])
 net.on_readable()
-assert got == [(1, trig3((TFX_RES, 2, 5, 0, *(0,) * 8), G_L2, G_R2))], got
-ok("trig3 packet: 35 B body, received by the sender once (repeat dropped)")
+assert got == [(1, trig3((TFX_RES, 2, 5, 0, *(0,) * 5), G_L2, G_R2))], got
+ok("trig3 packet: 32 B body, received by the sender once (repeat dropped)")
 
 
 class Dev:
@@ -72,7 +72,7 @@ async def main():
     assert last(path) == (G_L2, G_R2), last(path)
     ok("profile without effects: game effects reach the pad unchanged")
 
-    prof = (TFX_CLICK, 5, 7, 0, TFX_OFF, 0, 0, 0, 0, 0, 0, 0)
+    prof = (TFX_CLICK, 5, 7, 0, TFX_OFF, 0, 0, 0, 0)
     r.set_triggers(trig3(prof, l2=G_L2, r2=G_R2))
     assert last(path) == (RP.weapon_effect(5, 7), G_R2), "L2 from the profile, R2 (no effect in the profile) from the game"
     r.set_triggers(trig3(prof, r2=G_R2))
@@ -82,12 +82,12 @@ async def main():
     ok("the profile wins on its trigger, the game effect on the other")
 
     r.set(0, 0)
-    r.set_triggers((*prof[:8], RFX_ON, 100, 40, 0))   # trig2: game effects forgotten
+    r.set_triggers(prof)   # the profile alone: game effects forgotten
     assert r.game_fx == (None, None) and last(path) == (RP.weapon_effect(5, 7), RP.OFF_EFFECT)
     r.set_triggers(trig3(l2=G_L2))
     r.set(0, 0)
     r.set(10, 20)
-    assert last(path) == (G_L2, RP.OFF_EFFECT), "rumble without RFX does not touch the game effects"
+    assert last(path) == (G_L2, RP.OFF_EFFECT), "rumble does not touch the game effects"
     ok("trig2 releases the game effects; plain rumble does not touch them")
 
     r._trig_watch.cancel()

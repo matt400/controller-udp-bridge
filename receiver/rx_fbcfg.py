@@ -1,8 +1,8 @@
 """Receiver: how strongly a pad's feedback plays - the main settings, overridden by the profile in use.
 
 The main values are per pad (Settings -> Haptics and speaker, "*" = the default for every pad): the rumble / haptics intensity,
-the trigger effect intensity, the HD haptics strength, the speaker volume and the game rumble on the triggers. The pad profile
-and then the game profile may override any of them (profile part "feedback", and "rumble" in "triggers"); a value a profile does
+the trigger effect intensity, the HD haptics strength and the speaker volume. The pad profile
+and then the game profile may override any of them (profile part "feedback"); a value a profile does
 not set comes from the main settings. Read on every feedback tick, so a change in either place applies at once.
 
 At the maximum (the default) the pad gets what the game sends. A lower vibration intensity scales the game's motors and HD
@@ -60,15 +60,6 @@ def speaker_gain(i: int, main: int) -> int:
     """The speaker volume of slot i [%]; ``main`` is its main setting (the speaker settings live apart, rx_settings.speaker)."""
     v = _override(i, "speaker")
     return main if v is None else v
-
-
-def rumble(i: int) -> dict[str, Any]:
-    """The game rumble on the triggers of slot i: {"on", "gain", "freq"} - the profile's entry, else the main settings."""
-    entry: dict[str, Any] | None = _profile(i).get("triggers", {}).get("rumble")
-    if entry is not None:
-        return entry
-    m = _main(i)
-    return {"on": m.rv_on, "gain": m.rv_gain, "freq": m.rv_freq}
 
 
 def scale_motor(value: int, level: int) -> int:

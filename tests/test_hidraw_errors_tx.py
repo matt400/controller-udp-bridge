@@ -35,7 +35,7 @@ async def main():
     path = os.path.join(TMP, "hidraw")
     open(path, "wb").close()
     r = R.Rumble(0, Dev(), "hidraw", hidraw=(path, True))
-    fx = (TFX_RES, 2, 5, 0, TFX_CLICK, 5, 7, 0, 0, 0, 0, 0)
+    fx = (TFX_RES, 2, 5, 0, TFX_CLICK, 5, 7, 0, 0)
     r.set_triggers(fx)
     check(last_trig(path) == (RP.trigger_effect(2, 5), RP.weapon_effect(5, 7)), "trigger effects set")
     await asyncio.sleep(0.2)
@@ -84,7 +84,7 @@ async def main():
     r.close()
     r = R.Rumble(2, Dev(), "hidraw", hidraw=(path2, True))
     R.os.write = gone
-    check(r.set_triggers((*TRIG2_OFF[:8], 1, 100, 40, 0)) is False and r.methods == (), "a trigger effect write error counts the same")
+    check(r.set_triggers((TFX_RES, 1, 1, 0, *TRIG2_OFF[4:])) is False and r.methods == (), "a trigger effect write error counts the same")
     R.os.write = real
     r.close()
 

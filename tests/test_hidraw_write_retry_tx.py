@@ -136,7 +136,7 @@ async def lost_release():
         r.set_triggers(hard)
         await asyncio.sleep(0.02)
         errors[0] = 1
-        r.set_triggers((0,) * 12)
+        r.set_triggers((0,) * 9)
         await asyncio.sleep(0.05)
         check(r.tfx.hard, "a failed release leaves the triggers unknown = hard")
         r.close()

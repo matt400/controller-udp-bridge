@@ -11,7 +11,7 @@
   log       the event log in the window: level, line limit, events from the sender
   vpad      virtual pads (HIDMaestro): the DLL / download, fixed player order, mirror (rx_vpad, rx_hm)
   haptics   game HD haptics per pad (by MAC): on / off and the strength - rx_haptics; also the main feedback values a profile
-            can override (rx_fbcfg): rumble / haptics and trigger intensity, game rumble on the triggers
+            can override (rx_fbcfg): rumble / haptics and trigger intensity
   speaker   the game's sound on the pad's speaker per pad (by MAC): on / off, the volume and the equalizer - rx_speaker, rx_eq
   sender    the sender's own settings chosen in the Sender tab (only what differs from its sender.toml) - rx_sender_cfg
 
@@ -35,7 +35,6 @@ from proto import INTENSITY_MAX, mac_bytes, mac_text
 from fileio import read_json_object, write_json
 from rx_buttons import BUTTON_CODES
 from rx_config import MAX_PADS, PORT_MAX
-from rx_shape import RUMBLE_DEF, RUMBLE_LIMITS
 from rx_i18n import _
 
 Validator: TypeAlias = Callable[[Any], Any]     # a JSON value -> the checked value, or ValueError
@@ -384,8 +383,6 @@ HAPTICS_GAIN: Final = (0, 200)      # strength [%]: the game's haptics waveform 
 
 
 INTENSITY: Final = (0, INTENSITY_MAX)   # intensity levels: 8 = full, each step -12.5 %, 0 = off (rx_fbcfg)
-RV_GAIN: Final = RUMBLE_LIMITS["gain"][:2]   # game rumble on the triggers: strength [%] and frequency [Hz], as in a profile
-RV_FREQ: Final = RUMBLE_LIMITS["freq"][:2]
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,9 +393,6 @@ class PadHaptics:
     gain: int = 100               # strength [%]
     vib: int = INTENSITY_MAX      # rumble / haptics intensity (scales the signal on the PC, rx_fbcfg), 0 = off
     trig: int = INTENSITY_MAX     # trigger effect intensity, 0 = no trigger effects
-    rv_on: bool = False           # game rumble on the triggers
-    rv_gain: int = RUMBLE_DEF["gain"]
-    rv_freq: int = RUMBLE_DEF["freq"]
 
 
 def _pad_table(make: Callable[[bool, int], Any], gain: tuple[int, int], what: str) -> Callable[[Any], dict[str, Any]]:
@@ -420,11 +414,11 @@ def _pad_table(make: Callable[[bool, int], Any], gain: tuple[int, int], what: st
 
 _haptic_base = _pad_table(lambda enabled, gain: PadHaptics(enabled=enabled, gain=gain), HAPTICS_GAIN, "haptics")
 _HAPTIC_EXTRA: Final[dict[str, Callable[[Any], Any]]] = {
-    "vib": _num(*INTENSITY), "trig": _num(*INTENSITY), "rv_on": _bool, "rv_gain": _num(*RV_GAIN), "rv_freq": _num(*RV_FREQ)}
+    "vib": _num(*INTENSITY), "trig": _num(*INTENSITY)}
 
 
 def _haptic_pads(v: Any) -> dict[str, PadHaptics]:
-    """A validator for {"*" | MAC: {"enabled", "gain", "vib", "trig", "rv_*"}}: a bad extra field alone falls back to its default."""
+    """A validator for {"*" | MAC: {"enabled", "gain", "vib", "trig"}}: a bad extra field alone falls back to its default."""
     if not isinstance(v, dict):
         raise ValueError("expected {pad: {enabled, gain, ...}}")
     out: dict[str, PadHaptics] = {}

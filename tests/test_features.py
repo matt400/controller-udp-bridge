@@ -154,8 +154,8 @@ assert normalize_triggers({"l2": {"start": 15, "force": 99}, "r2": {"force": 0},
     {"l2": {"mode": "res", "start": 9, "force": TRIG_FORCE_MAX}}, "old format: ranges, strength 0 = no entry"
 assert normalize_triggers("x") == {} and normalize_triggers({"r2": "x"}) == {}
 p = normalize_profile({"triggers": {"r2": {"start": 3, "force": 6}}})
-RES = (TFX_OFF, 0, 0, 0, TFX_RES, 3, 6, 0, 0, 0, 0, 0)
-assert trigger_values(p["triggers"]) == RES and trigger_values({}) == (0,) * 12
+RES = (TFX_OFF, 0, 0, 0, TFX_RES, 3, 6, 0, 0)
+assert trigger_values(p["triggers"]) == RES and trigger_values({}) == (0,) * 9
 ok("trigger resistance: normalization and packet values")
 
 trig = []

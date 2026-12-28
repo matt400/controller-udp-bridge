@@ -1,5 +1,5 @@
 """Receiver: trigger effects set by the game on the virtual DualSense (HIDMaestro) - trig3 only to a v11+ sender,
-the profile wins (the sender decides), the game drives the triggers = no game rumble on the triggers, the master feature "triggers",
+the profile wins (the sender decides), the master feature "triggers",
 they stay on a program change, released when the program that set them closes, and when the pad detaches.
     python3 tests/test_gametrig.py receiver"""
 import os, sys, time
@@ -10,7 +10,7 @@ import rx_games
 import rx_settings
 from dataclasses import replace
 import proto
-from proto import (BODY, TRIG_RAW_LEN, RFX_ON, T_TRIG3, TFX_OFF, TFX_RES, TRG3_L2, TRG3_R2,
+from proto import (BODY, TRIG_RAW_LEN, T_TRIG3, TFX_OFF, TFX_RES, TRG3_L2, TRG3_R2,
                    Codec)
 from rx_buttons import normalize_profile
 
@@ -23,10 +23,9 @@ Z = bytes(11)
 A = "aa:aa:aa:aa:aa:07"
 S.pad_id[0] = A
 S.alive[0] = True
-store.save(A, normalize_profile({"triggers": {"r2": {"mode": "res", "start": 2, "force": 5},
-                                              "rumble": {"on": True, "gain": 80, "freq": 40}}}))
+store.save(A, normalize_profile({"triggers": {"r2": {"mode": "res", "start": 2, "force": 5}}}))
 S.reload_profile(0)
-prof = (TFX_OFF, 0, 0, 0, TFX_RES, 2, 5, 0, RFX_ON, 80, 40, 0)
+prof = (TFX_OFF, 0, 0, 0, TFX_RES, 2, 5, 0, 0)
 S.sender_info[0] = (proto.SENDER_VERSION, 7, 0)
 assert F.trigger_target(0) == (*prof, Z, Z, 0), "the game set nothing - the profile, no game effect flags"
 
@@ -34,17 +33,14 @@ S.game = "forza.exe"
 F.game(0, trig=(G_L2, None))
 assert F.fb[0].trig == (G_L2, None) and F.fb[0].trig_owner == "forza.exe"
 v = F.trigger_target(0)
-assert v == (*prof[:8], 0, 0, 0, 0, G_L2, Z, TRG3_L2), ("game effect, game rumble on the triggers off", v)
+assert v == (*prof, G_L2, Z, TRG3_L2), ("the game's effect next to the profile's", v)
 F.game(0, trig=(None, G_R2))
 assert F.fb[0].trig == (G_L2, G_R2), "a trigger without a flag in the report stays"
 v = F.trigger_target(0)
-assert v[12:] == (G_L2, G_R2, TRG3_L2 | TRG3_R2) and v[4:8] == prof[4:8], "the profile's R2 goes along - the sender gives it priority"
+assert v[9:] == (G_L2, G_R2, TRG3_L2 | TRG3_R2) and v[4:8] == prof[4:8], "the profile's R2 goes along - the sender gives it priority"
 F.game(0, trig=(OFF, OFF))
-assert F.trigger_target(0)[8:12] == prof[8:12], "the game released the triggers (Off) - game rumble on the triggers comes back"
-F.game(0, trig=(G_L2, G_R2))
-F.game(0, trig=(Z, Z))
-assert F.trigger_target(0)[8:12] == prof[8:12], "mode 0 (no effect) does not drive the triggers either"
-ok("trig3: profile + raw game effects, flags; a game driving the triggers turns off game rumble on the triggers")
+assert F.trigger_target(0) == (*prof, OFF, OFF, TRG3_L2 | TRG3_R2), "the game released the triggers: its Off is passed on"
+ok("trig3: profile + raw game effects, flags")
 
 c = Codec()
 F.game(0, trig=(G_L2, G_R2))
@@ -54,7 +50,7 @@ assert c.parse(pkt)[0] == T_TRIG3 and BODY[T_TRIG3].unpack_from(pkt, 4) == v
 sent.clear()
 N.send_triggers(0, v, 1)
 assert sent[-1][0] == T_TRIG3, sent[-1]
-ok("rx_net.send_triggers: 15 values -> trig3")
+ok("rx_net.send_triggers: 12 values -> trig3")
 
 rx_settings.apply(replace(rx_settings.cur, master=replace(rx_settings.cur.master, pad="bb:bb:bb:bb:bb:bb",
                                                           only_master=("triggers",), when_absent="nobody")))
@@ -64,7 +60,7 @@ ok("the master feature covers game effects")
 
 calls = []
 F.triggers_tick(0, 100.0, lambda i, v, n: calls.append((v, n)))
-assert calls and len(calls[-1][0]) == 15 and calls[-1][1] == F.TRIG_REPEAT
+assert calls and len(calls[-1][0]) == 12 and calls[-1][1] == F.TRIG_REPEAT
 F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S - 0.01, lambda i, v, n: calls.append((v, n)))
 assert len(calls) == 1, "unchanged effects: nothing before TRIG_REFRESH_S"
 F.triggers_tick(0, 100.0 + F.TRIG_REFRESH_S, lambda i, v, n: calls.append((v, n)))

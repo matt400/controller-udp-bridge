@@ -15,7 +15,7 @@ from chk import check, fails
 # ---------- releasing trigger effects when the receiver closes ----------
 out = []
 send = lambda i, vals, n: out.append((i, tuple(vals), n))
-F.trig_sent[:] = [((1, 2, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, bytes(11), bytes(11), 0), 0.0), (F.TRIG3_OFF, 0.0)]
+F.trig_sent[:] = [((1, 2, 5, 0, 0, 0, 0, 0, 0, bytes(11), bytes(11), 0), 0.0), (F.TRIG3_OFF, 0.0)]
 F.release_triggers(send)
 check(out == [(0, F.TRIG3_OFF, F.TRIG_REPEAT)] and F.trig_sent[0] is None,
       f"closing: a pad with effects gets 'no effects' (a pad without effects - nothing): {out}")

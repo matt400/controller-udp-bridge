@@ -297,16 +297,13 @@ class PadView(QWidget):
         return out
 
     def _trigger_badges(self, prof: Profile) -> list[Badge]:
-        """A DualSense trigger effect (and the game rumble on the triggers) next to the trigger, on the outside."""
+        """A DualSense trigger effect next to the trigger, on the outside."""
         out: list[Badge] = []
         trig = prof.get("triggers", {})
-        game_rv = (trig.get("rumble") or {}).get("on")
         for name in B.TRIGGERS:
             e = trig.get(name)
             tag = {"res": _("opór {n}"), "click": _("klik {n}"), "vib": _("drgania {n}"), "off": _("bez efektu")}.get(
                 (e or {}).get("mode", ""), "").format(n=(e or {}).get("force", (e or {}).get("amp")))
-            if game_rv:
-                tag = (tag + " + " if tag else "") + _("wibr. gry")
             if tag:
                 r = self.by_name[name].path.boundingRect()
                 out.append((r.left() - 36 if name == "l2" else r.right() + 36, r.center().y() + 8, tag, "fx"))

@@ -61,9 +61,9 @@ check(dlg.status.property("level") == "bad" and "różne" in dlg.status.text(), 
 win.close_settings()
 
 # ---------- the rail ----------
-win.ed.set_rumble_fx(on=True)
+win.ed.set_feedback("vib", 3)
 by = win.ed.change_counts()
-check((by["part"], by["rumble"]) == (0, 1) and sum(by.values()) == len(win.ed.changes()), f"game rumble: on the rumble page {by}")
+check((by["part"], by["rumble"]) == (0, 1) and sum(by.values()) == len(win.ed.changes()), f"a feedback override: on the rumble page {by}")
 win.ed.revert()
 
 # ---------- a Console row ----------
