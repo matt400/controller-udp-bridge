@@ -4,15 +4,13 @@ The settings are part of the remap profile (a missing key = the default, no chan
   tuning = {"left" | "right": {"dz", "outer", "curve", "anti"},   # fractions of the deflection 0..1, curve = exponent
             "l2" | "r2": {"dz", "max"}}                           # trigger values 0..255
   gyro   = {"mode": "off" | "stick" | "mouse", "hold": "always" | <input>, "sens", "inv_x", "inv_y", "anti"}
-  triggers = {"l2" | "r2": {"mode": "off" | "res" | "click" | "vib", mode parameters},   # DualSense trigger effects
-              "rumble": {"on", "gain", "freq"}}                     # game rumble on the triggers (sender, HID report)
+  triggers = {"l2" | "r2": {"mode": "off" | "res" | "click" | "vib", mode parameters}}   # DualSense trigger effects
      res   = resistance: start 0-9 (a zone = 10 % of the travel), force 1-8
      click = click:      pos 2-7 (a point at 20-70 % of the travel), force 1-8
      vib   = vibration:  start 0-9, amp 1-8, freq 1-255 Hz
-     rumble: on, gain 10-200 % (vibration strength relative to the motors), freq 1-255 Hz; L2 follows the large motor, R2 the small one
   feedback = {"vib", "trig": 0-8, "haptics", "speaker": 0-200 %}   # overrides of the main settings (Settings -> Haptics, rx_fbcfg)
   A missing key in a game profile = as in the pad profile (S.effective_profile), "off" = disabled despite the pad profile; a missing
-  "rumble" / feedback key in the pad profile = as in Settings.
+  feedback key in the pad profile = as in Settings.
   The old resistance format {"start", "force"} (without "mode") is loaded as "res" (force 0 = no entry).
 Shaping works on the OUTPUT (what the game receives, after the sticks are swapped); gyro is added to the right stick.
 """
@@ -24,7 +22,7 @@ from typing import Any, Final, TypeAlias
 
 Profile: TypeAlias = dict[str, Any]       # one remap profile (see rx_buttons): buttons, sticks, tuning, gyro, triggers...
 Triggers: TypeAlias = dict[str, dict[str, Any]]
-Trig2: TypeAlias = tuple[int, ...]         # the 12 profile values of the trig3 packet
+Trig2: TypeAlias = tuple[int, ...]         # the 9 profile values of the trig3 packet
 
 STICK_DEF = {"dz": 0.0, "outer": 1.0, "curve": 1.0, "anti": 0.0}
 STICK_LIMITS = {"dz": (0.0, 0.5), "outer": (0.5, 1.0), "curve": (0.3, 3.0), "anti": (0.0, 0.5)}
@@ -32,14 +30,12 @@ TRIG_DEF = {"dz": 0, "max": 255}
 GYRO_DEF = {"mode": "off", "hold": "always", "sens": 1.0, "inv_x": False, "inv_y": False, "anti": 0.0}
 GYRO_MODES = ("off", "stick", "mouse")
 TRIG_MODES = ("off", "res", "click", "vib")
-# mode parameters: name -> (min, max, default); ranges as in proto (TRIG_*, RFX_*)
+# mode parameters: name -> (min, max, default); ranges as in proto (TRIG_*)
 TRIG_PARAMS = {"off": {},
                "res": {"start": (0, 9, 0), "force": (1, 8, 4)},
                "click": {"pos": (2, 7, 5), "force": (1, 8, 6)},
                "vib": {"start": (0, 9, 0), "amp": (1, 8, 4), "freq": (1, 255, 30)}}
 TRIG_FX_DEF = {"mode": "off", **{k: d for p in TRIG_PARAMS.values() for k, (_lo, _hi, d) in p.items()}}
-RUMBLE_LIMITS = {"gain": (10, 200, 100), "freq": (1, 255, 40)}
-RUMBLE_DEF = {"on": False, **{k: d for k, (_lo, _hi, d) in RUMBLE_LIMITS.items()}}
 # profile overrides of the main feedback settings: intensity levels 0 (off) - 8 (full power), HD haptics / speaker strength [%]
 FEEDBACK_LIMITS: Final = {"vib": (0, 8), "trig": (0, 8), "haptics": (0, 200), "speaker": (0, 200)}
 
@@ -105,14 +101,9 @@ def trigger_entry(e: Any) -> dict[str, Any] | None:
 
 
 def normalize_triggers(t: Any) -> Triggers:
-    """Trigger effects: L2 / R2 (trigger_entry) and game rumble ("rumble"); unknown keys are dropped."""
+    """Trigger effects: L2 / R2 (trigger_entry); unknown keys are dropped."""
     t = t if isinstance(t, dict) else {}
-    out: Triggers = {name: e for name in ("l2", "r2") if (e := trigger_entry(t.get(name))) is not None}
-    r = t.get("rumble")
-    if isinstance(r, dict):
-        out["rumble"] = {"on": r.get("on") is True,
-                         **{k: round(clamp_num(r.get(k), lo, hi, d)) for k, (lo, hi, d) in RUMBLE_LIMITS.items()}}
-    return out
+    return {name: e for name in ("l2", "r2") if (e := trigger_entry(t.get(name))) is not None}
 
 
 def normalize_feedback(f: Any) -> dict[str, int]:
@@ -128,8 +119,8 @@ def merge_triggers(pad: Triggers, game: Triggers) -> Triggers:
 
 
 def trigger_values(t: Triggers) -> Trig2:
-    """Convert normalised trigger effects to the profile values of the trig3 packet (L2: mode, a, b, c; R2: ...; flags, %, Hz, 0)."""
-    from proto import RFX_ON, TFX_CLICK, TFX_OFF, TFX_RES, TFX_VIB
+    """Convert normalised trigger effects to the profile values of the trig3 packet (L2: mode, a, b, c; R2: ...; power 0)."""
+    from proto import TFX_CLICK, TFX_OFF, TFX_RES, TFX_VIB
 
     def side(entry: dict[str, Any] | None) -> tuple[int, int, int, int]:
         e = entry or {}
@@ -142,9 +133,7 @@ def trigger_values(t: Triggers) -> Trig2:
                 return TFX_VIB, e["start"], e["amp"], e["freq"]
         return TFX_OFF, 0, 0, 0
 
-    r = t.get("rumble") or RUMBLE_DEF
-    rumble = (RFX_ON, r["gain"], r["freq"], 0) if r["on"] else (0, 0, 0, 0)
-    return (*side(t.get("l2")), *side(t.get("r2")), *rumble)
+    return (*side(t.get("l2")), *side(t.get("r2")), 0)
 
 
 def normalize_gyro(g: Any, inputs: Collection[str]) -> dict[str, Any]:

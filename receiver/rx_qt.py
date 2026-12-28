@@ -1551,7 +1551,6 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             self.update_profile_bar()
             self.update_status()
             self.part_page.update_caps()       # the sender arrived / updated - the trigger resistance warning
-            self.rumble_page.update_caps()
 
     def _follow_game(self) -> bool:
         """Show a game's profile in the list when it takes over, and the pad's own again after the game; -> True when switched.

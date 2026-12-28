@@ -102,7 +102,7 @@ click_part("r2"); assert win.part_page.stack.currentIndex() == 1 and win.part_pa
 pp, rp = win.part_page, win.rumble_page
 modes = [pp.fx_mode.itemData(k) for k in range(pp.fx_mode.count())]
 assert modes == ["off", "res", "click", "vib"] and pp.fx_mode.currentData() == "off", modes
-assert not any(r.isVisible() for r in pp.fx.values()) and not rp.gain.isVisibleTo(rp)
+assert not any(r.isVisible() for r in pp.fx.values())
 pp.fx_mode.changed.emit("res"); pump(50)
 assert pp.fx["start"].isVisible() and pp.fx["force"].isVisible() and not pp.fx["pos"].isVisible()
 pp.fx["force"].slider.setValue(5); pp.fx["start"].slider.setValue(3); applied()
@@ -118,20 +118,9 @@ pp.fx_mode.changed.emit("click"); applied()
 assert pp.fx["pos"].isVisible() and not pp.fx["start"].isVisible() and pp.fx["force"].val.text() == "6 / 8"
 assert store.get(base)["triggers"] == {"r2": {"mode": "click", "pos": 5, "force": 6}}, "strength remembered on a mode change"
 win.slow_tick(); assert not pp.fx_warn.isVisible(), "click works with the HID report"
-rp.mode.changed.emit("on"); applied()
-assert rp.gain.isVisibleTo(rp) and store.get(base)["triggers"]["rumble"] == {"on": True, "gain": 100, "freq": 40}
-assert any(b[3] == "fx" and b[2] == "click 6 + game rumble" for b in win.pad.badges)
-assert any(b[3] == "fx" and b[2] == "game rumble" for b in win.pad.badges), "L2 without an effect - game rumble only"
-rp.gain.slider.setValue(5); applied()
-assert store.get(base)["triggers"]["rumble"]["gain"] == 60
-assert not rp.warn.isVisibleTo(rp)
-S.sender_info[0] = (proto.SENDER_VERSION, 1, 0); win.slow_tick(); assert rp.warn.isVisibleTo(rp) and "HID" in rp.warn.text()
 S.sender_info[0] = None
-pp.fx_mode.changed.emit("off"); rp.mode.changed.emit("off"); applied()
-assert not rp.gain.isVisibleTo(rp) and not rp.warn.isVisibleTo(rp)
-assert store.get(base)["triggers"] == {"rumble": {"on": False, "gain": 60, "freq": 40}}, "an explicit off is kept"
-rp.mode.changed.emit("inherit"); applied()
-assert store.get(base)["triggers"] == {}, "as in Settings = no entry"
+pp.fx_mode.changed.emit("off"); applied()
+assert store.get(base)["triggers"] == {}, "off in a pad profile = no entry"
 row = rp.fb_rows["vib"]
 assert not row.own.isChecked() and not row.row.isEnabled() and row.row.value() == 8, "no own value: the main setting, greyed"
 row.own.setChecked(True); row.row.slider.setValue(3); applied()
@@ -141,7 +130,7 @@ if os.environ.get("SHOTS"):
 row.own.setChecked(False); applied()
 assert store.get(base)["feedback"] == {} and row.row.value() == 8 and not row.row.isEnabled(), "back to inherited"
 assert pp.trig_adv.is_open(), "trigger response is expanded like every other section"
-ok("trigger effect: modes and their sliders, game rumble, profile, badges, sender warnings")
+ok("trigger effect: modes and their sliders, profile, badges, sender warnings")
 click_part("cross"); assert not win.part_page.trig.isVisible()
 win.part_page.dst.changed.emit("circle"); applied()
 assert store.get(base)["buttons"] == {"cross": "circle"} and S.remap_maps[0]["buttons"] == {"cross": "circle"}

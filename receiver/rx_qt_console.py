@@ -9,7 +9,7 @@ Twelve tabs, in a column on the left (horizontal text, one under another):
   Master        the master pad, features only for it, "PS + button" actions (rx_settings.MasterConfig, rx_master)
   Lightbar      the colour when a game set nothing (solid / by battery) and low battery blinking - per pad (MAC)
                 or the default for all; the low battery threshold (the same drives the warning on the pad card)
-  Haptics and speaker  intensities, game rumble on the triggers, game haptics, the pad's speaker and its equalizer - per pad or the default
+  Haptics and speaker  intensities, game haptics, the pad's speaker and its equalizer - per pad or the default
   Wake-on-LAN   PS + button held on the pad when the receiver does not answer -> the sender wakes the PC; the MAC
                 and broadcast typed in or automatic (detected by the sender - shown here)
   Pads          which pad cards the window shows (connected and known / a fixed number, rx_settings.UiConfig); virtual pads:

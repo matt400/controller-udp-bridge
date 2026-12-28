@@ -1,8 +1,8 @@
 """Receiver: feedback to the pad (rumble, lightbar) from the game, shortcut confirmations and trigger effects.
 
 Rumble and lightbar come from the game through the virtual pad (HIDMaestro's output reports); the confirmations are short pulses
-for shortcuts. Trigger effects come from the active profile - resistance, click, trigger vibration and game rumble on the triggers
-(computed on the sender from the same rumble packets) - and from a game that drives the virtual DualSense's triggers; on a trigger
+for shortcuts. Trigger effects come from the active profile - resistance, click, trigger vibration - and
+from a game that drives the virtual DualSense's triggers; on a trigger
 with a profile effect the profile wins (rx_fbtrig). The master feature "triggers" (Settings -> Master) = effects only on the master
 pad, other pads get plain triggers.
 
@@ -29,11 +29,11 @@ from proto import FB_LEGACY, STATE_CHARGING, clamp
 from rx_fbstate import (
     GAME_RUMBLE_DT_ALPHA, GAME_RUMBLE_GAP_S, GAME_RUMBLE_STALE_FRAMES, GAME_RUMBLE_STALE_MIN_S, GAME_RUMBLE_STALE_S,
     IDLE_REFRESH_S, FeedbackState, Leds, NO_GAME_TRIG, NO_LEDS,
-    PCT_MAX, PULSES, Pulse, RUMBLE_REFRESH_S, SendFeedback, SendLeds, SendTriggers, TRIG_OFF_MODES,
+    PCT_MAX, PULSES, Pulse, RUMBLE_REFRESH_S, SendFeedback, SendLeds, SendTriggers,
     TRIG_REFRESH_S, TRIG_REPEAT, Trig, fb, fb_event, fb_sent, hold_until, leds_sent, pulses, trig_sent,
 )
 from rx_fbtrig import (
-    TRIG3_OFF, _has_effect, game_drives, leds_target, leds_tick, release_triggers, trigger_target, triggers_tick,
+    TRIG3_OFF, _has_effect, leds_target, leds_tick, release_triggers, trigger_target, triggers_tick,
 )
 from rx_config import C
 from rx_i18n import _
@@ -52,7 +52,6 @@ __all__ = [  # the state and the trigger / LED ticks moved out (rx_fbstate, rx_f
     "PULSES",
     "RUMBLE_REFRESH_S",
     "TRIG3_OFF",
-    "TRIG_OFF_MODES",
     "TRIG_REFRESH_S",
     "TRIG_REPEAT",
     "FeedbackState",
@@ -66,7 +65,6 @@ __all__ = [  # the state and the trigger / LED ticks moved out (rx_fbstate, rx_f
     "fb",
     "fb_event",
     "fb_sent",
-    "game_drives",
     "hold",
     "hold_until",
     "leds_sent",

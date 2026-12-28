@@ -103,13 +103,9 @@
     point, strength, frequency). A game going through a virtual DS4 can't send this, so the sender sets it with a HID
     report. A game profile can override them or leave them "As in the pad profile"; in Settings → Master they can be
     reserved for the master only;
-  - **game rumble on the triggers** (the **Rumble** tab, a stand-in): L2 vibrates like the large motor, R2 like the small one, with
-    adjustable strength and frequency; while rumbling it replaces the trigger effect, after a moment of quiet the effect
-    returns. Its main setting is in Settings → Haptics and speaker; a pad or game profile can switch it on / off its own way. The sender computes it from the same rumble packets - no extra network traffic. Click, vibration and game
-    rumble require sender v8 (older ones get resistance only);
   - **trigger effects from games**: a game with DualSense support sets them on the virtual DualSense (HIDMaestro), and
     the receiver passes them to the pad unchanged (every mode the game sends). On a trigger with an effect in the
-    profile the profile wins; when the game controls the triggers itself, game rumble on the triggers is off. They work
+    profile the profile wins. They work
     in every program (Steam too), stay through alt-tab and disappear when the program that set them closes or the pad
     disconnects. The master feature "Trigger effects" covers them too. They require sender v11; the first effect from
     a game goes to the event log;
@@ -366,7 +362,7 @@
     toml is only the initial value).
 - **Intensity** (Settings → Haptics and speaker, per pad or as the default): at 100 % the pad gets what the game sends.
   **Vibration intensity** (rumble and game haptics) scales the signal on the PC, **trigger effect intensity** (profile and game
-  effects) lowers the power in the pad itself; 100 % down to 12.5 % in 8 steps, or off. These and the haptics strength, the speaker volume and game rumble on the triggers are the main
+  effects) lowers the power in the pad itself; 100 % down to 12.5 % in 8 steps, or off. These and the haptics strength and the speaker volume are the main
   values: the **Rumble** tab of a pad or game profile can give any of them its own value ("own value"), which applies while
   that profile is in use (a game profile inherits from the pad profile first). Leaving the game restores the main values.
 - **Game haptics (HD haptics)** (Settings → Haptics and speaker), opt-in, separately for each pad (MAC) or as the default; needs

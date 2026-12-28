@@ -509,6 +509,16 @@ CONSTANTS["FB_LEGACY"] = 1
 CONSTANTS["TOUCH_MAX_X"], CONSTANTS["TOUCH_MAX_Y"] = 1919, 1079   # 21: touch in the DualSense scale
 
 
+# 28: trig3 lost the three bytes of the game rumble on the triggers and its constants.
+PACKETS[527] = {"fmt": "!9B11s11sB", "wire": 15, **_vector(32)}
+CONSTANTS["BODY_LEN"][527] = 32
+CONSTANTS["BY_SIZE"] = [([w, 32] if t == 527 else [w, n], t) for (w, n), t in CONSTANTS["BY_SIZE"]]
+CONSTANTS["TRIG2_OFF"] = (0,) * 9
+CONSTANTS["SENDER_VERSION"] = 28
+for _name in ("RFX_ON", "RFX_GAIN_MAX", "RFX_HOLD_S"):
+    del CONSTANTS[_name]
+
+
 KEY = b"0123456789abcdef"
 FIXED_TOKEN = 0xDEADBEEF
 IDX = 7

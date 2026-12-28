@@ -1044,27 +1044,15 @@ EN: Final[dict[str, str]] = {
     "ustawienie z profilu domyślnego.":
         "A game talking to a DS4 can't set DualSense effects, so the sender does. In a game profile "
         "“As in the pad profile” takes the setting from the default profile.",
-    "WIBRACJA Z GRY NA SPUSTACH": "GAME RUMBLE ON TRIGGERS",
-    "Wibracja z gry": "Game rumble",
-    "Włączona": "On",
-    "Wyłączona": "Off",
-    "Siła (względem wibracji pada)": "Strength (relative to pad rumble)",
-    "Namiastka wibracji spustów: L2 drga jak duży silnik pada, R2 jak mały. Na czas wibracji zastępuje efekt spustu, "
-    "po chwili ciszy efekt wraca. Wspólne dla L2 i R2.":
-        "A stand-in for trigger rumble: L2 vibrates like the pad's large motor, R2 like the small one. While it "
-        "vibrates it replaces the trigger effect, which comes back after a short pause. Shared by L2 and R2.",
     "Efekty spustów są tylko dla pada master (Ustawienia -> Master).":
         "Trigger effects are for the master pad only (Settings -> Master).",
     "Efekty spustów (opór, klik, wibracja)": "Trigger effects (resistance, click, vibration)",
     "Klik {b}: w {pos}%, siła {force}/8": "Click {b}: at {pos}%, strength {force}/8",
     "Wibracja {b}: od {start}%, siła {amp}/8, {freq} Hz": "Vibration {b}: from {start}%, strength {amp}/8, {freq} Hz",
     "Efekt {b}: wyłączony": "Effect {b}: off",
-    "Wibracja z gry na spustach: siła {gain}%, {freq} Hz": "Game rumble on triggers: strength {gain}%, {freq} Hz",
-    "Wibracja z gry na spustach: wyłączona": "Game rumble on triggers: off",
     "klik {n}": "click {n}",
     "drgania {n}": "vibr {n}",
     "bez efektu": "no effect",
-    "wibr. gry": "game rumble",
     "Opór {b}: od {start}%, siła {force}/8": "Resistance {b}: from {start}%, strength {force}/8",
     "opór {n}": "resist {n}",
     "ZAAWANSOWANE: REAKCJA SPUSTU": "ADVANCED: TRIGGER RESPONSE",
@@ -2010,15 +1998,9 @@ EN: Final[dict[str, str]] = {
         "Game profiles can change it while the game runs (profile editor -> Rumble).",
     "{pad}: gra używa haptyki HD": "{pad}: the game uses HD haptics",
     "{pad}: gra używa zwykłych wibracji (rumble)": "{pad}: the game uses classic rumble",
-    "Wibracja z gry na spustach": "Game rumble on the triggers",
-    "Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry może ją włączyć albo wyłączyć "
-    "po swojemu.":
-        "Game rumble on the triggers: L2 vibrates like the pad's large motor, R2 like the small one. A pad or game profile can "
-        "switch it on or off its own way.",
     "Efekty spustów są wyłączone (intensywność efektów spustów: wył.).": "Trigger effects are off (trigger effect intensity: off).",
     "SIŁA W TYM PROFILU": "STRENGTH IN THIS PROFILE",
     "własna wartość": "own value",
-    "Jak w ustawieniach": "As in Settings",
     "Siła haptyki gry (HD haptics)": "Game haptics strength (HD haptics)",
     "Siła haptyki gry: {v}%": "Game haptics strength: {v}%",
     "Głośność głośnika pada: {v}%": "Pad speaker volume: {v}%",

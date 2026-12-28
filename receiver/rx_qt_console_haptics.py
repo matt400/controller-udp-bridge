@@ -1,7 +1,7 @@
 """Receiver window: the Haptics and speaker tab of the settings window (per pad, with the speaker equalizer).
 
-These are the main values: a pad profile and a game profile may override the intensities, the strength / volume and the game
-rumble on the triggers (editor -> Vibration tab, rx_fbcfg); what a profile does not set comes from here.
+These are the main values: a pad profile and a game profile may override the intensities and the strength / volume
+(editor -> Vibration tab, rx_fbcfg); what a profile does not set comes from here.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
 from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, field, group, label, note, pair)
 from rx_editor import level_text
-from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, RV_FREQ, RV_GAIN, SPEAKER_GAIN, HapticsConfig, PadHaptics,
+from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
 
 from rx_qt_console_util import TabBase
@@ -42,12 +42,8 @@ class HapticsTab(TabBase):
         self.hap_scope.reset.connect(self._reset_haptics_pad)
         self.vib_level = SliderRow(_("Intensywność wibracji (rumble i haptyka)"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
         self.trig_level = SliderRow(_("Intensywność efektów spustów"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
-        self.rv_on = ToggleRow(_("Wibracja z gry na spustach"))
-        self.rv_gain = SliderRow(_("Siła (względem wibracji pada)"), *RV_GAIN, 10, "%")
-        self.rv_freq = SliderRow(_("Częstotliwość drgań"), *RV_FREQ, 1, fmt=lambda v: f"{round(v)} Hz")
-        for row in (self.vib_level, self.trig_level, self.rv_gain, self.rv_freq):
+        for row in (self.vib_level, self.trig_level):
             row.changed.connect(self._haptics_edited)
-        self.rv_on.toggled.connect(self._haptics_edited)
         self.hap_on = ToggleRow(_("Haptyka gry (HD haptics) na tym padzie"))
         self.hap_on.toggled.connect(self._haptics_edited)
         self.hap_gain = SliderRow(_("Siła"), *HAPTICS_GAIN, 5, "%")
@@ -74,10 +70,7 @@ class HapticsTab(TabBase):
         power = group(_("INTENSYWNOŚĆ"),
                       note(_("100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
                               "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).")),
-                      self.vib_level, self.trig_level,
-                      self.rv_on, self.rv_gain, self.rv_freq,
-                      note(_("Wibracja z gry na spustach: L2 drga jak duży silnik pada, R2 jak mały. Profil pada lub gry "
-                              "może ją włączyć albo wyłączyć po swojemu.")))
+                      self.vib_level, self.trig_level)
         box = group(_("HAPTYKA GRY"),
                     note(_("Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga "
                             "wirtualnego pada USB (profil composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: "
@@ -126,10 +119,6 @@ class HapticsTab(TabBase):
         self.hap_gain.set(cfg.gain)
         self.vib_level.set(cfg.vib)
         self.trig_level.set(cfg.trig)
-        self.rv_on.setChecked(cfg.rv_on)
-        self.rv_gain.set(cfg.rv_gain)
-        self.rv_freq.set(cfg.rv_freq)
-        self._rv_visible()
         self.spk_on.setChecked(spk.enabled)
         self.spk_gain.setValue(spk.gain)
         self._show_eq(spk.eq)
@@ -177,21 +166,13 @@ class HapticsTab(TabBase):
         self.spk_note.setText(rx_speaker.no_speaker_text() if old else "")
         self.spk_note.setVisible(old)
 
-    def _rv_visible(self) -> None:
-        """The strength / frequency of the game rumble on the triggers only while it is on."""
-        self.rv_gain.setVisible(self.rv_on.isChecked())
-        self.rv_freq.setVisible(self.rv_on.isChecked())
-
     def _haptics_edited(self, *_args: Any) -> None:
         """Record the edited fields under the current entry: for a pad without one this is the copy of the defaults plus the change."""
         if self._haptics_loading:
             return
         key = self._haptics_key
         self._haptics[key] = PadHaptics(enabled=self.hap_on.isChecked(), gain=round(self.hap_gain.value()),
-                                        vib=round(self.vib_level.value()), trig=round(self.trig_level.value()),
-                                        rv_on=self.rv_on.isChecked(), rv_gain=round(self.rv_gain.value()),
-                                        rv_freq=round(self.rv_freq.value()))
-        self._rv_visible()
+                                        vib=round(self.vib_level.value()), trig=round(self.trig_level.value()))
         self._speaker[key] = PadSpeaker(enabled=self.spk_on.isChecked(), gain=self.spk_gain.value(), eq=self._eq_values())
         self.hap_scope.show_state(True)
         self._haptics_enable()

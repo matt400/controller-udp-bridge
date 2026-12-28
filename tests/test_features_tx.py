@@ -51,7 +51,7 @@ async def rumble():
     assert r.bits & CAP_TRIGGERS
     r.rgb = (1, 2, 3)
     r.cur = (10, 20)
-    assert r.set_triggers((TFX_OFF, 0, 0, 0, TFX_RES, 3, 7, 0, 0, 0, 0, 0))
+    assert r.set_triggers((TFX_OFF, 0, 0, 0, TFX_RES, 3, 7, 0, 0))
     data = open(path, "rb").read()
     last = data[-78:][3:]
     assert last[RP.RIGHT_TRIGGER_AT] == 0x21 and last[2:4] == bytes([10, 20]) and last[44:47] == bytes([1, 2, 3]), \
@@ -63,7 +63,7 @@ async def rumble():
     assert all(rep[3:][2:4] == b"\0\0" for rep in (tail[k:k + 78] for k in range(0, len(tail), 78))), \
         "reports on close without rumble - removing the resistance must not start the motors again (the pad keeps the power)"
     ev = R.Rumble(1, Dev(), "off")
-    assert not ev.bits & CAP_TRIGGERS and ev.set_triggers((TFX_RES, 1, 1, 0) * 2 + (0, 0, 0, 0)) is False
+    assert not ev.bits & CAP_TRIGGERS and ev.set_triggers((TFX_RES, 1, 1, 0) * 2 + (0,)) is False
 asyncio.run(rumble())
 ok("Rumble.set_triggers: HID report, CAP_TRIGGERS bit, off on close, no HID - nothing")
 
@@ -152,7 +152,7 @@ net.handlers.triggers = lambda idx, vals: got.append((idx, vals))
 net.link.pc_clock = net.PcClock()
 
 
-TRIG3_RES = (TFX_OFF, 0, 0, 0, TFX_RES, 3, 6, 0, 0, 0, 0, 0)
+TRIG3_RES = (TFX_OFF, 0, 0, 0, TFX_RES, 3, 6, 0, 0)
 net.link.codec = cod
 net.link.sock = PacketSock([cod.pack(T_TRIG3, 1, *TRIG3_RES, bytes(11), bytes(11), 0), cod.pack(T_PONG2, 255, time.perf_counter_ns() - 100_000, 5_000_000)])
 net.on_readable()

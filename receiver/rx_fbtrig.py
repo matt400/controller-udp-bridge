@@ -13,13 +13,13 @@ import rx_fbcfg
 import rx_state as S
 from proto import LEDS_MUTE, LEDS_PLAYER, TRG3_L2, TRG3_R2, TRIG2_OFF, TRIG_RAW_LEN
 from rx_fbstate import (
-    IDLE_REFRESH_S, NO_GAME_TRIG, SendLeds, SendTriggers, TRIG_OFF_MODES, TRIG_REFRESH_S, TRIG_REPEAT, Trig, fb, leds_sent,
+    IDLE_REFRESH_S, NO_GAME_TRIG, SendLeds, SendTriggers, TRIG_REFRESH_S, TRIG_REPEAT, fb, leds_sent,
     trig_sent,
 )
 from rx_shape import trigger_values
 
 TRIG3_OFF: Final = (*TRIG2_OFF, bytes(TRIG_RAW_LEN), bytes(TRIG_RAW_LEN), 0)   # trig3: no effects (profile or game), full power
-RUMBLE_FX_AT, POWER_FX_AT = 8, 11       # in the 12 profile values: the game rumble on the triggers (4), the motor power byte (last)
+POWER_FX_AT: Final = 8                  # in the 9 profile values: the motor power byte (last)
 
 
 def leds_target(i: int) -> tuple[int, int, int] | None:
@@ -48,29 +48,20 @@ def leds_tick(i: int, now: float, send_leds: SendLeds) -> None:
         send_leds(i, vals, 1)
 
 
-def game_drives(game: Trig) -> bool:
-    """Tell whether the game holds an effect (other than none / Off) on some trigger."""
-    return any(t is not None and t[0] not in TRIG_OFF_MODES for t in game)
-
-
 def trigger_target(i: int) -> tuple[Any, ...]:
-    """Return the trig3 values to send to the sender: the profile's 12 values, the game's raw L2 / R2 effects, TRG3_* flags.
+    """Return the trig3 values to send to the sender: the profile's 9 values, the game's raw L2 / R2 effects, TRG3_* flags.
 
     No effects (game ones too) when trigger effects are master-only and this is not the master, or when the trigger intensity is
-    off (rx_fbcfg). On a trigger with a profile effect the profile wins (the sender decides - any mode other than TFX_OFF); when
-    the game itself drives the triggers, game rumble on the profile's triggers is switched off. The game rumble on the triggers
-    comes from the profile in use or the main settings (rx_fbcfg.rumble); the last of the 12 values is the pad's motor power byte
-    (rumble / haptics and trigger intensity), sent to every pad, master or not.
+    off (rx_fbcfg). On a trigger with a profile effect the profile wins (the sender decides - any mode other than TFX_OFF).
+    The last of the 9 values is the pad's motor power byte (rumble / haptics and trigger intensity), sent to every pad, master or not.
     """
     import rx_master        # rx_master imports this module
     vals: tuple[int, ...]
     if not rx_master.allowed(i, "triggers") or rx_fbcfg.trig(i) == 0:
         vals, game = TRIG2_OFF, NO_GAME_TRIG
     else:
-        vals = trigger_values({**S.remap_maps[i]["triggers"], "rumble": rx_fbcfg.rumble(i)})
+        vals = trigger_values(S.remap_maps[i]["triggers"])
         game = fb[i].trig if i < len(fb) else NO_GAME_TRIG
-    if game_drives(game):
-        vals = (*vals[:RUMBLE_FX_AT], 0, 0, 0, 0)
     vals = (*vals[:POWER_FX_AT], rx_fbcfg.power(i))
     flags = (TRG3_L2 if game[0] is not None else 0) | (TRG3_R2 if game[1] is not None else 0)
     return (*vals, *(t if t is not None else bytes(TRIG_RAW_LEN) for t in game), flags)

@@ -14,8 +14,7 @@ The same report carries the trigger effects (adaptive triggers) from the profile
 a weapon trigger), trigger vibration - games through the virtual DS4 cannot set them, and the kernel driver has no such
 function. The pad keeps a trigger effect until the next change; reports without trigger flags (rumble, colour, the
 driver) do not touch it.
-Game rumble mapped onto the triggers (RFX_ON in trig3) is computed on the sender, from the same rumble packets - no extra
-network traffic. Effects set by a game on the virtual DualSense (HIDMaestro, trig3 packet) go to the pad raw (11 B, as the game
+Effects set by a game on the virtual DualSense (HIDMaestro, trig3 packet) go to the pad raw (11 B, as the game
 sent them) - on a trigger for which the profile sets nothing (the profile wins). The effect state lives in
 ``sender_trigfx.TriggerFx``; this module only decides when a report carries it.
 The pad keeps the last motor strength - the receiver refreshes rumble every 0.5 s, and the watchdog here stops it when
@@ -54,7 +53,7 @@ from sender_ffrumble import FFRumble
 from sender_hidwrite import FATAL_ERRNO, KIND_AUDIO, KIND_HID, MAX_PENDING, HidWriter
 from sender_tick import OneShot
 from sender_trigfx import Effects, GameFx, TriggerFx
-from proto import (CAP_HAPTICS, CAP_SPEAKER, CAP_TRIGGERS, MUTE_OFF, MUTE_PULSE, PLAYER_LEDS_MASK, RFX_HOLD_S, RUMBLE_EVDEV,
+from proto import (CAP_HAPTICS, CAP_SPEAKER, CAP_TRIGGERS, MUTE_OFF, MUTE_PULSE, PLAYER_LEDS_MASK, RUMBLE_EVDEV,
                    RUMBLE_HIDRAW, SRC_PC, SRC_REPEAT, SRC_WATCHDOG, TRIG2_OFF, WHY_ACCESS, WHY_NO_FF, WHY_NO_HIDRAW, WHY_NOT_FOUND, WHY_OFF,
                    WHY_OK, WHY_OPEN, printable)
 
@@ -159,7 +158,6 @@ class Rumble(AudioMode):
         self._repeat = OneShot(self._send_again)     # the second copy of a change (REPEAT_S)
         self._watch = OneShot(self._expired)         # the motors stop without refreshes (WATCHDOG_S)
         self._trig_watch = OneShot(self._trig_expired)   # the triggers are released without refreshes (TRIG_WATCHDOG_S)
-        self._rv_timer = OneShot(self._rv_expired)   # a trigger returns to its effect after game rumble (RFX_HOLD_S)
         # ---- bookkeeping ----
         self.logged = 0
         self._src = SRC_PC                        # who is calling set(): the PC, or the watchdog (for the self-test's records)
@@ -307,7 +305,7 @@ class Rumble(AudioMode):
         every few seconds, so after a reconnect the pad returns to the effects from the profile and the game.
 
         Args:
-            vals: trig3 values (profile + game effects) or the 12 profile values alone (TRIG2_OFF).
+            vals: trig3 values (profile + game effects) or the 9 profile values alone (TRIG2_OFF).
 
         Returns:
             True when the effects were sent to the pad (HID report).
@@ -321,7 +319,7 @@ class Rumble(AudioMode):
             self._trig_watch.cancel()
         if WAY_HIDRAW not in self.methods or self.fd is None:
             return False
-        trig = self._want_triggers(*self.cur)
+        trig = tfx.want
         if not self._write_report(*self.cur, trig):
             self._retry_hid()
             return False
@@ -331,7 +329,7 @@ class Rumble(AudioMode):
     def _fx_text(self) -> str:
         """The log text of the trigger settings from the PC."""
         fx, game = self.tfx.fx or TRIG2_OFF, self.tfx.game_fx
-        return (f"L2 {fx[0:4]} R2 {fx[4:8]} game rumble {fx[8:11]} power {fx[11]:#04x}"
+        return (f"L2 {fx[0:4]} R2 {fx[4:8]} power {fx[8]:#04x}"
                 + "".join(f" game {n} {g.hex()}" for n, g in zip(("L2", "R2"), game, strict=True) if g is not None))
 
     def set_leds(self, mute: int | None, player: int | None) -> bool:
@@ -362,25 +360,11 @@ class Rumble(AudioMode):
         return self._write_report(*self.cur, None)
 
     # ---------- trigger effects ----------
-    def _want_triggers(self, small: int, large: int, now: float | None = None) -> Effects | None:
-        """The trigger effects the pad should have now (TriggerFx.want); arms the game-rumble hold timer when a vibration is held."""
-        effects, hold = self.tfx.want(small, large, time.monotonic() if now is None else now)
-        if hold:
-            self._rv_timer.arm(RFX_HOLD_S)
-        elif self.tfx.game_rumble:
-            self._rv_timer.cancel()
-        return effects
-
     def _trig_expired(self) -> None:
         """Watchdog fired: no trigger refresh from the PC for TRIG_WATCHDOG_S - release the triggers (switch all effects off)."""
         if self.tfx.active:
             print(f"Controller {self.idx}: no trigger refresh from PC for {TRIG_WATCHDOG_S:g}s - triggers released")
             self.set_triggers(TRIG2_OFF)
-
-    def _rv_expired(self) -> None:
-        """Hold time over: resend the report so the trigger falls back to its normal effect."""
-        if self.methods:
-            self._send(*self.cur, only=WAY_HIDRAW)
 
     # ---------- timers ----------
     def _send_again(self) -> None:
@@ -468,7 +452,7 @@ class Rumble(AudioMode):
         return True
 
     def _send_hidraw(self, small: int, large: int, audio: bool = False, rec: probe.FbRecord | None = None) -> None:
-        """Send rumble (and colour); trigger effects only when they are about to change (game rumble on the triggers).
+        """Send rumble (and colour); trigger effects only when the pad does not have them (after a failed write).
 
         Args:
             small: The right (weak) motor, 0..255.
@@ -478,7 +462,7 @@ class Rumble(AudioMode):
         """
         if self.fd is None:
             return
-        trig = self.tfx.changed(self._want_triggers(small, large))
+        trig = self.tfx.changed(self.tfx.want)
         self._write(self._report(small, large, trig, audio), KIND_HID, tag=rec)
         if trig is not None:
             self.tfx.sent = trig
@@ -654,14 +638,13 @@ class Rumble(AudioMode):
         """Shut rumble down cleanly: cancel timers, stop the motors, release hard triggers, erase the FF effect, close the fd."""
         self._closed = True
         self._close_audio()                         # back to the normal mode before the final reports
-        for timer in (self._watch, self._repeat, self._rv_timer, self._trig_watch):
+        for timer in (self._watch, self._repeat, self._trig_watch):
             timer.cancel()
         if self.cur != (0, 0):
             self._send(0, 0)
             self.cur = (0, 0)       # set_triggers below sends a report with the current motor strength - it must not switch it on again
         if self.tfx.hard:
             self.set_triggers(TRIG2_OFF)         # the sender is closing - a trigger must not stay hard
-        self._rv_timer.cancel()
         self._trig_watch.cancel()                   # set_triggers(TRIG2_OFF) leaves nothing to watch; a failed write still must not
         if WAY_EVDEV in self.methods:
             self.ff.erase()
