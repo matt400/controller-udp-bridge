@@ -2,7 +2,7 @@
 
 **English** | [Polski](README.pl.md)
 
-**Supported HIDMaestro version: [v2.4.3](https://github.com/hifihedgehog/HIDMaestro/releases/tag/v2.4.3)** (downloaded automatically)
+**Supported HIDMaestro version: [v2.4.4](https://github.com/hifihedgehog/HIDMaestro/releases/tag/v2.4.4)** (downloaded automatically)
 
 > **Work in progress:** expect bugs and breaking changes.
 

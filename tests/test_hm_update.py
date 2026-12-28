@@ -523,12 +523,12 @@ rx_hm.MIN_VERSION = REAL_MIN
 # the upgrade case: the pin (MIN_VERSION) is still downloading, only older versions are on disk -> nothing loads, nothing is marked
 R3 = tempfile.mkdtemp()
 U.root = lambda: R3
-for tag in ("v2.3.0", "v2.4.0"):
+for tag in ("v2.3.0", "v2.4.3"):
     os.makedirs(os.path.join(R3, tag))
     open(os.path.join(R3, tag, U.DLL), "wb").write(b"MZ")
-check(U.usable() == [] and U.newest_dll() is None and rx_hm.find_dll("") != os.path.join(R3, "v2.4.0", U.DLL),
+check(U.usable() == [] and U.newest_dll() is None and rx_hm.find_dll("") != os.path.join(R3, "v2.4.3", U.DLL),
       "only versions below MIN_VERSION on disk: none is loaded (the pinned download is awaited instead)")
-check(U.mark_bad(os.path.join(R3, "v2.4.0", U.DLL), "too old") is None and U.bad_versions() == {}, "a too-old version is never marked bad")
+check(U.mark_bad(os.path.join(R3, "v2.4.3", U.DLL), "too old") is None and U.bad_versions() == {}, "a too-old version is never marked bad")
 U.root = lambda: ROOT
 
 ver = _t.SimpleNamespace(Assembly=_t.SimpleNamespace(GetName=lambda: _t.SimpleNamespace(Version=_t.SimpleNamespace(Major=2, Minor=4, Build=1))))
@@ -536,7 +536,7 @@ check(rx_hm.assembly_version(ver) == (2, 4, 1), "the assembly version as (major,
 rx_hm.require_version(rx_hm.MIN_VERSION)
 rx_hm.require_version((3, 0, 0))
 e = raises(rx_hm_il.HMError, lambda: rx_hm.require_version((2, 3, 9)), "an older HIDMaestro is refused")
-check("2.3.9" in str(e) and "2.4.1" in str(e), f"the error names both versions: {e}")
+check("2.3.9" in str(e) and "2.4.4" in str(e), f"the error names both versions: {e}")
 pin = json.load(open(os.path.join(os.path.dirname(rx_hm.__file__), "hm_pin.json")))["tag"]
 check(tuple(int(x) for x in pin.lstrip("v").split(".")) >= rx_hm.MIN_VERSION, f"the pinned release {pin} meets MIN_VERSION")
 

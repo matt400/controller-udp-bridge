@@ -126,6 +126,8 @@ def build_ds5_report(s: PadState, counter: int, mmode: bool, b: bytearray | None
 
     Like hid-playstation's dualsense_input_report: the buttons use the same bits as on the DS4, but PS / touchpad sit
     in a separate byte and the counter has a byte of its own. Every variable byte is overwritten.
+    Bytes 41, 42 and 47 (42, 43 and 48 with the ID: what the adaptive triggers do) stay 0: HIDMaestro then fills them in from the
+    game's effects and the pull in this report.
     """
     if b is None:
         b = bytearray(REPORT_LEN)

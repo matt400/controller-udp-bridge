@@ -368,10 +368,11 @@
   wymaga wirtualnego DualSense i nadajnika v13+:
   - gra sterująca cewkami DualSense oddaje przebieg jako dźwięk na kanałach 3-4 urządzenia audio USB. Po włączeniu wirtualny
     pad powstaje z profilu `dualsense-composite` HIDMaestro (ma takie urządzenie); receiver filtruje przebieg do 3 kHz / 8 bit
-    i wysyła go do nadajnika, który gra go na padzie przez Bluetooth. Paczki idą w tempie zegara audio; w ciszy nic nie
+    i wysyła go do nadajnika, który gra go na padzie przez Bluetooth. Bierze każdy kawałek dźwięku od razu, gdy Windows go odda,
+    ok. 20 ms przed końcem jego transferu USB. Paczki idą w tempie zegara audio; w ciszy nic nie
     jest wysyłane (strumień kończy znacznik końca po ok. 150 ms);
   - **Siła** 0-200 % (od razu), **Test haptyki** wysyła krótki ton 160 Hz do wybranego pada;
-  - pierwsze użycie instaluje sterownik jądra (usbip-win2, dołączony do HIDMaestro), a Windows dodaje urządzenie dźwiękowe
+  - pierwsze użycie instaluje sterownik jądra (usbip-win2, dołączony do HIDMaestro, który aktualizuje też starszy), a Windows dodaje urządzenie dźwiękowe
     „Wireless Controller”. Domyślne wyjście dźwięku zostaje: gdy Windows przełączy się na nie, wraca poprzednie (tryb
     konsoli go nie pokazuje). Włączenie i wyłączenie działa po ponownym połączeniu pada; gdy pada composite nie da się
     utworzyć, pad działa jak dotąd, a dziennik zdarzeń podaje powód (bez nowej próby przez 10 minut albo do zmiany ustawienia);

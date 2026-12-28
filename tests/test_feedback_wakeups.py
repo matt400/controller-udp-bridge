@@ -43,6 +43,20 @@ F.fb_sent[0] = None
 F._tick_pad(0, time.monotonic(), lambda i, v: out.append(tuple(v)), None)     # what the feedback thread sends for this pad
 check(out and out[-1][:2] == (0, 50) and out[-1][5] == FB_LEGACY, f"feedback: the legacy flag goes to the sender: {out}")
 
+# a DualSense report without any motor flag ends a rumble at once (SDL stops that way); it is no sample of the motor interval
+F.reset(0)
+now = time.monotonic()
+F.game(0, large=50, small=9, legacy=True)
+F.fb_event.clear()
+F.game(0, rgb=(1, 2, 3), stop=True)
+check(F.fb_event.is_set() and not F.fb[0].rumbling and F.fb[0].legacy, "feedback: a report that ends the rumble stops the motors, the rumble mode stays")
+for _unused in range(5):
+    F.game(0, rgb=(1, 2, 3), stop=True)
+F.fb_event.clear()
+F.game(0, rgb=(1, 2, 3), stop=True)
+check(not F.fb_event.is_set(), "feedback: repeated at rest it does not wake the thread")
+check(F.fb[0].dt == 0.0 and F.fb[0].t >= now, "feedback: such reports do not teach the motor interval (the next rumble would expire too soon)")
+
 # refresh: while rumbling the same value goes again every RUMBLE_REFRESH_S (the sender's rumble timeout), at rest every IDLE_REFRESH_S
 F.reset(0)
 F.game(0, large=50, small=0)                # one report: the game's interval is not known, the rumble lasts the full STALE

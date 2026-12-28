@@ -148,6 +148,12 @@ check(rx_hm_output.parse_output(0x02, bytearray(47)) == (None, None, None), "wit
 check(rx_hm_output.parse_output(0x05, data) == (None, None, None), "another report ignored")
 for flag in (0x01, 0x02):                           # compatible vibration / haptics select: games set either one
     check(rx_hm_output.parse_output(0x02, bytes((flag, 0)) + data[2:])[0] == (200, 40), f"motors with flag {flag:#x} alone")
+improved = bytearray(data)
+improved[0], improved[38] = 0, 0x04                 # the improved rumble of newer firmware, without a flag in byte 0
+check(rx_hm_output.parse_output(0x02, improved)[0] == (200, 40) and not rx_hm_output.ends_rumble(0x02, improved), "motors with flag 2 bit 2 alone")
+check(rx_hm_output.ends_rumble(0x02, bytes((0x0C, 0xF7)) + data[2:]), "every flag but the motors': the report ends a rumble")
+check(not rx_hm_output.ends_rumble(0x02, data) and not rx_hm_output.ends_rumble(0x05, bytearray(47)) and not rx_hm_output.ends_rumble(0x02, bytearray(46)),
+      "a motor report, another report and a short one end nothing")
 check(rx_hm_output.parse_output(0x02, data[:46]) == (None, None, None), "one byte short of the fields we read: ignored")
 tdata = bytearray(47)
 tdata[0] = 0x08                                     # only the left trigger (L2)
@@ -184,7 +190,8 @@ more[0], more[1], more[2], more[3] = 0x01, 0, 40, 200     # motors with the lega
 hm_pad._on_output(None, OutPkt(more))
 more[38] = 0x04                                     # the improved rumble of newer firmware: not legacy
 hm_pad._on_output(None, OutPkt(more))
-check(extra == [((2, 0x15),), (None, 0x77, False), (None, None, True), ()], f"LEDs, motor power and legacy rumble reach the callback: {extra}")
+check(extra == [((2, 0x15), None, False, True), (None, 0x77, False, True), (None, None, True, False), ()],
+      f"LEDs, motor power, legacy rumble and the end of a rumble (no motor flag) reach the callback: {extra}")
 got_fb.clear()
 copy.calls = 2
 xinput = OutPkt(list(data) + [0] * 16)

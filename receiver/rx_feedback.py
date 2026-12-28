@@ -121,12 +121,14 @@ def _merge_rgb(f: FeedbackState, rgb: Sequence[int]) -> bool:
 
 def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequence[int] | None = None,
          trig: Sequence[bytes | None] | None = None, leds: Sequence[int | None] | None = None,
-         power: int | None = None, legacy: bool = False) -> None:
+         power: int | None = None, legacy: bool = False, stop: bool = False) -> None:
     """Record rumble / lightbar colour / trigger effects / LEDs from the game for slot i (on the virtual pad backend thread).
 
     None = leave that part unchanged. A DualSense output report carries the motors, the colour, each trigger and each LED
     separately, with their own validity flags. trig = (L2, R2): the raw 11 B effect or None (that trigger unchanged).
     leds = (mute button LED, player LEDs): the raw bytes or None (that LED unchanged).
+    stop = the report ends a running rumble (a DualSense report without any motor flag). It is no motor report: its time and
+    interval must not count for the expiry of the next rumble.
     """
     try:
         f = fb[rx_swap.route(i)]                # virtual pad i -> the physical pad it is fed by (swapped players)
@@ -143,6 +145,8 @@ def game(i: int, large: int | None = None, small: int | None = None, rgb: Sequen
         f.legacy, changed = legacy, True
     if large is not None:                     # the motors with their time (_wait_time derives the expiry deadline from it)
         changed = f.drive(int(large), int(small or 0), time.monotonic()) or changed
+    elif stop:
+        changed = f.stop_rumble() or changed
     elif rgb is not None or trig is not None:
         f.t_other = time.monotonic()        # a game report without motors (GAME_RUMBLE_GAP_S)
         changed = changed or f.rumbling   # rumble running: the gap timer must be re-evaluated

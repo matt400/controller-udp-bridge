@@ -204,6 +204,18 @@ for _ in range(40):
 rows = [c for _n, _f, c in sent_pk if c != K.ZERO_FRAME]
 check(len(rows) > 2 and set(struct.unpack("<480h", rows[len(rows) // 2])) == {6000}, "after the overflow the speaker channels are still channels 2 and 3")
 
+# ---------- Windows' own rhythm (FramesSubmitted): two 10 ms transfers at once, then one as each ends ----------
+sent_pk.clear()
+lk7 = H.Link(0, clock=lambda: now[0])
+lk7.configure(4, 48000, 16, ROLES)
+sp7 = K.SpeakerLink(0, send=lambda t, n, f, c: sent_pk.append(now[0]), clock=lambda: now[0])
+sp7.attach(lk7)
+t0 = now[0]
+lk7.write(memoryview(dc(0)), 480 * 8)                    # the transfer Windows keeps ahead of the one run_link writes
+run_link(1.0, dc, link=lk7, speaker=sp7)
+check(sent_pk and sent_pk[0] - t0 < 0.001 and len(sent_pk) > 90 and sp7.dropped == sp7.overruns == 0,
+      f"the first frame leaves at once, nothing is dropped ({len(sent_pk)} frames, {sp7.dropped} dropped)")
+
 # ---------- bramki ----------
 def streams(setup=lambda: None, sec=0.2):
     """Does the speaker send anything with the given gate settings?"""
