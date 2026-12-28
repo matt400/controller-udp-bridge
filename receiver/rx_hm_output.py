@@ -2,6 +2,7 @@
 
 rx_hm's pads copy each output packet into a fixed buffer and hand it to these parsers:
   parse_output      DualSense output report 0x02 -> motors, lightbar colour, raw trigger effects
+  ends_rumble       the same report -> whether it stops the motors (it sets none of their flags)
   parse_leds        the same report -> the mute button LED and the player LEDs
   parse_ds4_output  DualShock 4 output report 0x05 -> motors, lightbar colour
   parse_xinput      an XInput vibration packet of the Xbox 360 profile -> motors
@@ -18,6 +19,7 @@ R2_AT, L2_AT = 10, 21                         # trigger effects (TRIG_RAW_LEN B 
 MUTE_LED_AT, PLAYER_LEDS_AT = 8, 43           # mute_button_led (only with flag 1 bit 0), player_leds (only with flag 1 bit 4)
 FLAG1_MUTE_LED, FLAG1_PLAYER_LEDS = 0x01, 0x10
 POWER_AT, FLAG1_MOTOR_POWER, POWER_MASK = 36, 0x40, 0x77   # "reduce motor power" (only with flag 1 bit 6)
+FLAG0_MOTORS: Final = 0x03                    # flag 0 bits 0 / 1: the motors are set (bit 0 = the legacy emulation)
 FLAG0_LEGACY_RUMBLE, FLAG2_AT, FLAG2_IMPROVED_RUMBLE = 0x01, 38, 0x04
 
 
@@ -28,16 +30,26 @@ ParsedOutput: TypeAlias = tuple[
 ]
 
 
+def _sets_motors(data: Sequence[int]) -> bool:
+    """Tell whether a DualSense output report sets the motors (either emulation, or the improved rumble of newer firmware)."""
+    return bool(data[0] & FLAG0_MOTORS or data[FLAG2_AT] & FLAG2_IMPROVED_RUMBLE)
+
+
+def ends_rumble(report_id: int, data: Sequence[int]) -> bool:
+    """Tell whether a DualSense output report stops the motors: one with none of their flags does, which is how SDL ends a rumble."""
+    return report_id == OUT_REPORT and len(data) >= OUT_LEN and not _sets_motors(data)
+
+
 def parse_output(report_id: int, data: Sequence[int]) -> ParsedOutput:
     """A DualSense output report (without the ID byte) -> ((large, small) | None, (r, g, b) | None, (L2, R2) | None).
 
-    The validity flags decide which parts the game sets: bit 0/1 of flag 0 = motors, bit 2 / 3 of flag 0 = the right /
+    The validity flags decide which parts the game sets: bit 0/1 of flag 0 or bit 2 of flag 2 = motors, bit 2 / 3 of flag 0 = the right /
     left trigger effect (raw 11 B; a trigger without its flag = None), bit 2 of flag 1 = the lightbar colour.
     """
     if report_id != OUT_REPORT or len(data) < OUT_LEN:
         return None, None, None
     f0 = data[0]
-    motors = (data[3], data[2]) if f0 & 0x03 else None           # left = large (low), right = small (high)
+    motors = (data[3], data[2]) if _sets_motors(data) else None  # left = large (low), right = small (high)
     rgb = (data[44], data[45], data[46]) if data[1] & 0x04 else None
     trig = ((bytes(data[L2_AT:L2_AT + TRIG_RAW_LEN]) if f0 & 0x08 else None,
              bytes(data[R2_AT:R2_AT + TRIG_RAW_LEN]) if f0 & 0x04 else None) if f0 & 0x0C else None)

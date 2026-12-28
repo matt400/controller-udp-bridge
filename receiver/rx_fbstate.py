@@ -41,8 +41,9 @@ GAME_RUMBLE_STALE_S: Final = 1.0   # the upper bound: game rumble with no new mo
 GAME_RUMBLE_STALE_MIN_S: Final = 0.15   # the lower bound of the adaptive timeout (a game sending every 16 ms stops after this)
 GAME_RUMBLE_STALE_FRAMES: Final = 6     # the adaptive timeout = this many of the game's usual motor report intervals
 GAME_RUMBLE_DT_ALPHA: Final = 0.25      # smoothing of the measured interval (one hitch does not shorten / stretch it much)
-GAME_RUMBLE_GAP_S: Final = 0.25    # the game still sends reports (colour, triggers) but no motors for longer than this since the last
+GAME_RUMBLE_GAP_S: Final = 0.25    # the game still sends DS4 reports (colour) but no motors for longer than this since the last
                             # motor report -> it stopped driving the rumble (a menu) -> 0, without waiting for STALE
+                            # (a DualSense report without motors ends the rumble at once: rx_hm_output.ends_rumble)
 RUMBLE_REFRESH_S: Final = 0.5         # while rumbling: refreshes the timeout on the sender
 IDLE_REFRESH_S: Final = 5.0           # at rest: a lost packet will not leave a wrong lightbar colour
 PCT_MAX: Final = 100                  # a battery level above this means "unknown"

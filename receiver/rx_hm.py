@@ -1,9 +1,9 @@
 """Receiver: the HIDMaestro backend - virtual DualSense, DualShock 4 and Xbox 360 pads (a user-mode UMDF2 driver, MIT).
 
-Needs HIDMaestro 2.4.1 or newer (MIN_VERSION, the assembly version is checked on load; rx_hm_update downloads the pinned release).
+Needs HIDMaestro 2.4.4 or newer (MIN_VERSION, the assembly version is checked on load; rx_hm_update downloads the pinned release).
 Calls used: LoadDefaultProfiles, InstallDriver, LastDriverInstall, ProfileLoadIssues, GetProfile, CreateControllerAt (index, profile,
 identity key), TransportIndex, SubmitRawReport, SubmitState, SubmitTouch, SubmitMouse, HMGamepadStateHelpers.StandardAxes,
-OutputReceived, Dispose; composite pads also UsbAudio.Output (FramesReceived, Channels, SampleRateHz, BitsPerSample, ChannelRoles) and
+OutputReceived, Dispose; composite pads also UsbAudio.Output (FramesSubmitted, Channels, SampleRateHz, BitsPerSample, ChannelRoles) and
 UsbAudio.ControlChanged. HIDMaestro picks the driver itself (HMBackend.Auto: the plain pads on UMDF2, the composite on USB/IP).
 
 HIDMaestro is a .NET library (HIDMaestro.Core.dll, .NET 10) - called from Python through pythonnet (CoreCLR). The driver
@@ -55,7 +55,7 @@ from rx_config import HERE, PIP_HINT
 import rx_xbox
 from rx_hm_il import (HMError, axis_keys, memcopy_delegate, mouse_delegate, state_delegates, submit_delegate,
                        touch_delegate)
-from rx_hm_output import OUT_CAP, parse_ds4_output, parse_leds, parse_legacy, parse_output, parse_power, parse_xinput
+from rx_hm_output import OUT_CAP, ends_rumble, parse_ds4_output, parse_leds, parse_legacy, parse_output, parse_power, parse_xinput
 from rx_report import build_ds5_report, build_report
 from rx_state import NEUTRAL_OUT
 
@@ -71,7 +71,7 @@ HID_OUTPUT = 0                 # HMOutputSource.HidOutput
 XINPUT_OUTPUT: Final = 2       # HMOutputSource.XInput: XInputSetState as the XUSB vibration packet
 
 
-MIN_VERSION: Final = (2, 4, 1)  # the oldest HIDMaestro.Core this module is written against (every call above exists there)
+MIN_VERSION: Final = (2, 4, 4)  # the oldest HIDMaestro.Core this module is written against (every call above exists there)
 NET_MAJOR = 10                 # HIDMaestro.Core.dll targets net10.0 - an older runtime cannot load its types
 # .NET 10 is installed by the user, not by the receiver: winget lives in %LOCALAPPDATA%\Microsoft\WindowsApps, which any
 # program of the user can write to, so running it from this administrator process would hand those programs admin rights.
@@ -185,7 +185,8 @@ def get(cfg_path: str = "") -> "Backend":
 # HIDMaestro's exceptions (all derive from InvalidOperationException) -> what they usually mean
 _HM_HINTS = {
     "HMResourceInUseException": "another program or a second receiver holds this controller's index or identity,"
-                                " or all USB/IP ports are taken (30, shared by every program on the machine)",
+                                " all USB/IP ports are taken (30, shared by every program on the machine),"
+                                " or a program keeps an older usbip-win2 driver open (the message names it)",
     "HMDriverVersionException": "the installed driver does not serve this HIDMaestro version",
     "HMPayloadMissingException": "this HIDMaestro build lacks the driver it needs",
     "HMProfileException": "the profile was refused",
@@ -683,8 +684,9 @@ class Pad(RawPad):
             leds = parse_leds(report_id, data)
             power = parse_power(report_id, data)
             legacy = motors is not None and parse_legacy(report_id, data)
-            if power is not None or legacy:
-                self.on_fb(motors, rgb, trig, leds, power, legacy)
+            stop = ends_rumble(report_id, data)
+            if power is not None or legacy or stop:
+                self.on_fb(motors, rgb, trig, leds, power, legacy, stop)
             elif leds is not None:
                 self.on_fb(motors, rgb, trig, leds)
             elif motors is not None or rgb is not None or trig is not None:
@@ -695,8 +697,11 @@ class Pad(RawPad):
     def attach_audio(self, sink: Callable[[memoryview, int], None]) -> tuple[int, int, int, tuple[str, ...]]:
         """Deliver the pad's USB audio OUT stream to sink(view, n): n bytes of interleaved 16-bit PCM at the start of view.
 
-        Composite pads only. The callback runs on HIDMaestro's audio pump thread, which paces the stream: it copies the
-        window with one IL delegate call into a fixed scratch buffer and calls sink - nothing else (no allocation). The view
+        Composite pads only. The event is FramesSubmitted: each transfer of the host once, when it arrives. FramesReceived carries
+        the same bytes at the end of the transfer's window (~20 ms later with Windows' audio driver), so never subscribe to both.
+        Windows sends ahead (two 10 ms transfers at the start of a stream, then one as each ends): the links pace what they send.
+        The callback runs on HIDMaestro's audio pump thread, which also completes the transfers on time: it copies the
+        transfer with one IL delegate call into a fixed scratch buffer and calls sink - nothing else (no allocation). The view
         is only valid during the call.
 
         Returns:
@@ -727,7 +732,7 @@ class Pad(RawPad):
 
         self._audio_keep = (scratch, cview, ptr, view)       # the buffer must outlive the callbacks (the IL copy writes to its address)
         self._audio_handler = on_frames                      # a reference: the .NET delegate must not vanish through the GC
-        out.FramesReceived += on_frames
+        out.FramesSubmitted += on_frames
         return fmt
 
     def attach_audio_controls(self, sink: Callable[[str, bool, bool, float], None]) -> bool:
@@ -779,7 +784,7 @@ class Pad(RawPad):
         if handler is None:
             return
         try:
-            self.ctrl.UsbAudio.Output.FramesReceived -= handler
+            self.ctrl.UsbAudio.Output.FramesSubmitted -= handler
         except Exception:  # noqa: BLE001, S110 - best effort: the controller may already be disposed
             pass
 

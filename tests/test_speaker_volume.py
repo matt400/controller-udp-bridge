@@ -159,6 +159,19 @@ pad.detach_audio()
 check(not audio.ControlChanged.handlers and pad._ctl_handler is None, "detach_audio unsubscribes")
 check(bare_pad(None).attach_audio_controls(lambda *a: None) is False, "a pad without USB audio: False")
 
+# the PCM comes from FramesSubmitted (at the transfer's arrival), never from FramesReceived too: that would double every byte
+out = SimpleNamespace(FramesSubmitted=Event(), FramesReceived=Event(), Channels=4, SampleRateHz=48000, BitsPerSample=16, ChannelRoles=ROLES)
+pad = bare_pad(SimpleNamespace(ControlChanged=Event(), Output=out))
+pad._backend = SimpleNamespace(mem_copy=mem_copy, IntPtr=int)
+frames: list = []
+check(pad.attach_audio(lambda view, n: frames.append(bytes(view[:n]))) == (4, 48000, 16, tuple(ROLES)), "attach_audio returns the stream format")
+check(len(out.FramesSubmitted.handlers) == 1 and not out.FramesReceived.handlers, "subscribed to FramesSubmitted alone")
+out.FramesSubmitted.handlers[0](None, b"abcd" * 960)
+out.FramesSubmitted.handlers[0](None, b"")
+check(frames == [b"abcd" * 960], "a transfer reaches the sink whole, an empty one not at all")
+pad.detach_audio()
+check(not out.FramesSubmitted.handlers, "detach_audio unsubscribes the frames")
+
 # a sink that raises must not escape the .NET event thread
 pad = bare_pad(SimpleNamespace(ControlChanged=Event()))
 def boom(*a): raise RuntimeError("x")

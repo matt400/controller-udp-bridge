@@ -162,6 +162,34 @@ check(lk2.dropped > 0, f"too long a chunk: the oldest chunks dropped ({lk2.dropp
 check(all(b[0] - a[0] > 0.008 for a, b in zip(sent_pk, sent_pk[1:] if len(sent_pk) > 1 else [], strict=False)), "no packet burst")
 check(sent_pk and sent_pk[0][2] == HAPT_START, "START on the first one sent")
 
+# ---------- Windows' own rhythm (FramesSubmitted): two 10 ms transfers at once, then one as each ends ----------
+def first_sent(make_link, lead):
+    """Play 1 s of sound whose transfers arrive `lead` transfers ahead. -> (the time of the first packet, the times of all packets, the link)."""
+    times = []
+    link, reader = make_link(lambda *a: times.append(now[0] - start))
+    start, given = now[0], 0
+    while (t := now[0] - start) < 1.0:
+        while given < min(100, int(t / 0.01 + 1e-6) + lead):
+            w = SOUND
+            link.write(memoryview(w), len(w))
+            given += 1
+        reader.step(now[0])
+        now[0] += 0.0005
+    return times[0], times, reader
+
+SOUND = pcm(lambda k: 1.0, 480)
+def make_haptics(send):
+    link = H.Link(0, send=send, clock=lambda: now[0])
+    link.configure(4, 48000, 16, [])
+    return link, link
+early, times, link6 = first_sent(make_haptics, 2)
+late, times_late, _link = first_sent(make_haptics, 0)
+check(early < 0.001 and 0.018 < late - early < 0.022, f"sound taken at its arrival leaves 20 ms sooner ({early * 1000:.1f} ms, was {late * 1000:.1f} ms)")
+check(link6.dropped == 0 and link6.overruns == 0, "the two transfers waiting ahead overflow neither the queue nor the ring")
+shift = [b - a for a, b in zip(times, times_late, strict=False)]
+check(len(shift) > 80 and min(shift) > 0.018 and max(shift) < 0.022,
+      f"every packet is as much earlier: the spacing the sender sees is the same ({min(shift) * 1000:.1f} .. {max(shift) * 1000:.1f} ms)")
+
 # ---------- gates ----------
 S.sender_info[0] = (proto.SENDER_VERSION, 3, 0)
 check(not H.sender_haptics(0) and not H.composite_wanted(0), "no CAP_HAPTICS: no composite")

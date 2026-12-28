@@ -6,7 +6,7 @@ SubmitTouch / SubmitState delegates bind, and the SubmitState fill method reads 
 HMGamepadState (axis keys from StandardAxes, buttons, hat). No device is created, so it runs on Linux (.NET 10 from apt).
 Without pythonnet / .NET the test skips itself (CI does not have it). No Windows stubs for .NET - a real clr is needed.
     python3 tests/test_hm_il.py receiver
-    HM_DLL=receiver/hidmaestro/v2.4.1/HIDMaestro.Core.dll python3 tests/test_hm_il.py receiver"""
+    HM_DLL=receiver/hidmaestro/v2.4.4/HIDMaestro.Core.dll python3 tests/test_hm_il.py receiver"""
 import ctypes, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "receiver"), os.path.join(HERE, "..", "common")]
@@ -117,11 +117,14 @@ if not dll:
 dll = os.path.abspath(dll)
 sys.path.append(os.path.dirname(dll))
 clr.AddReference(dll)
-from HIDMaestro import HMAxis, HMButton, HMContext, HMController, HMHat, HMMouseButtons, HMTouchContact
+from HIDMaestro import HMAudioOutput, HMAxis, HMButton, HMContext, HMController, HMHat, HMMouseButtons, HMTouchContact
 from System import Single
 from System.Collections.Generic import Dictionary
 import rx_report, rx_xbox
 
+rx_hm.require_version(rx_hm.assembly_version(clr.GetClrType(HMContext)))
+assert clr.GetClrType(HMAudioOutput).GetEvent("FramesSubmitted") is not None      # rx_hm.Pad.attach_audio
+print("OK  version", rx_hm.assembly_version(clr.GetClrType(HMContext)), "and HMAudioOutput.FramesSubmitted")
 ctx = HMContext()
 ctx.LoadDefaultProfiles()
 sizes = {}

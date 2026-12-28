@@ -15,7 +15,7 @@ endpoint; this module turns what arrives there into T_HAPT packets (the pad take
 A stream: the first chunk with sound is sent with HAPT_START; digital silence sends nothing once SILENCE_END_S has passed (the
 chunks of that short tail are sent as zeros, so the sender's stream stays continuous) and the last packet carries HAPT_END. The
 sender needs to hear nothing at all while the pad is quiet: a running stream costs the pad about 15 % of its input reports.
-Chunks go out at the audio clock (one per 10.667 ms), not in bursts of whatever window HIDMaestro delivered; the sender's own
+Chunks go out at the audio clock (one per 10.667 ms), not in the bursts in which Windows' transfers arrive; the sender's own
 jitter buffer (haptics_buffer_ms) and its stream timeout do the rest. No packet is repeated.
 
 The same USB endpoint also carries the game's sound for the pad's speaker (channels 1 / 2): rx_speaker is a second consumer of this
@@ -198,8 +198,9 @@ def make_chunk(left: Sequence[int], right: Sequence[int]) -> bytes:
 class Pacer:
     """When the next chunk may leave: one per CHUNK_S on absolute deadlines, a little faster while chunks pile up.
 
-    The audio clock of the PC and perf_counter drift apart, and HIDMaestro delivers windows of a few ms at once; a queue
-    that is allowed to run 10 % faster than nominal while it holds more than CATCHUP_DEPTH chunks neither grows nor bursts.
+    The audio clock of the PC and perf_counter drift apart, and Windows hands over whole transfers (10 ms each, two at the start
+    of a stream); a queue that is allowed to run 10 % faster than nominal while it holds more than CATCHUP_DEPTH chunks neither
+    grows nor bursts.
     """
 
     def __init__(self, period: float = CHUNK_S) -> None:
