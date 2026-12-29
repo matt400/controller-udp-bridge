@@ -69,7 +69,7 @@
     a panel on the right (creating a game profile opens it there at once); Test opens its panel there too. A notice floats over the
     window when a pad switches to a game profile by itself (**Undo**: this game's profile no longer switches on by itself on that pad,
     until the receiver restarts or you pick the profile in the window) and when a game comes to the front that has no profile
-    on a connected pad (**Create profile** makes it and opens the editor; offered once per game and run). Notices show one at a
+    on a connected pad (**Create profile** makes it and opens the editor; offered once per game and run; never for Windows' own programs and popular ones such as ShareX, browsers, Office or Discord - add others with `game_ignore` in `receiver.toml`). Notices show one at a
     time, only in the PC layout with the window in front: an offer waits for that, a notice about a switch is dropped after 20 s;
   - **event log** at the bottom of the window (list icon in the side menu): pad connections and disconnections, sender
     online / offline, master change, console mode, errors, updates, low battery; level filter (everything / warnings

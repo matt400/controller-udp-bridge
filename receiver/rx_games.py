@@ -7,6 +7,7 @@ released only when the program that set them closes (release_closed).
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Final
 
@@ -33,12 +34,35 @@ taskmgr.exe control.exe mmc.exe regedit.exe msconfig.exe perfmon.exe resmon.exe
 cmd.exe powershell.exe pwsh.exe windowsterminal.exe conhost.exe openconsole.exe wscript.exe cscript.exe
 gamebar.exe gamebarftserver.exe gamebarpresencewriter.exe
 """.split())
-# programs that are not games - they never reach the "recent games" list in the editor (the profile still switches
-# to the default one when you move to them from a game)
-NOT_GAMES: Final = SYSTEM_EXES | frozenset("""
-msedge.exe chrome.exe firefox.exe opera.exe brave.exe vivaldi.exe python.exe pythonw.exe code.exe notepad.exe discord.exe
-steam.exe steamwebhelper.exe epicgameslauncher.exe obs64.exe spotify.exe
-""".split())
+# programs that are not games - they never reach the "recent games" list in the editor and get no profile offer (the profile still
+# switches to the default one when you move to them from a game). Only names that no game is known to use; the user adds more with
+# game_ignore in receiver.toml. A profile made by hand for one of them still works.
+NOT_GAMES: Final = SYSTEM_EXES | frozenset(re.findall(r"\S.*?\.(?:exe|bin)(?=\s|$)", """
+python.exe pythonw.exe py.exe pyw.exe
+msedge.exe msedgewebview2.exe chrome.exe firefox.exe opera.exe brave.exe vivaldi.exe chromium.exe librewolf.exe waterfox.exe
+iexplore.exe
+notepad.exe mspaint.exe calculatorapp.exe calc.exe snippingtool.exe screenclippinghost.exe screensketch.exe photos.exe
+microsoft.photos.exe microsoft.media.player.exe wmplayer.exe wordpad.exe write.exe charmap.exe mstsc.exe winstore.app.exe
+phoneexperiencehost.exe olk.exe hxoutlook.exe ms-teams.exe copilot.exe clipchamp.exe quickassist.exe cleanmgr.exe dfrgui.exe
+msinfo32.exe dxdiag.exe optionalfeatures.exe xboxpcapp.exe xboxpcappft.exe
+sharex.exe greenshot.exe lightshot.exe flameshot.exe picpick.exe snagit32.exe snagiteditor.exe screentogif.exe
+obs64.exe obs32.exe streamlabs obs.exe streamlabs desktop.exe bandicam.exe bdcam.exe
+discord.exe discordptb.exe discordcanary.exe slack.exe teams.exe telegram.exe whatsapp.exe whatsapp.root.exe zoom.exe
+skype.exe messenger.exe teamspeak.exe ts3client_win64.exe thunderbird.exe
+spotify.exe tidal.exe foobar2000.exe itunes.exe applemusic.exe vlc.exe mpc-hc64.exe mpc-hc.exe mpc-be64.exe mpv.exe potplayermini64.exe
+winword.exe excel.exe powerpnt.exe outlook.exe onenote.exe msaccess.exe soffice.exe soffice.bin acrobat.exe acrord32.exe
+foxitpdfreader.exe sumatrapdf.exe obsidian.exe notion.exe onedrive.exe dropbox.exe googledrivefs.exe
+code.exe devenv.exe pycharm64.exe idea64.exe webstorm64.exe rider64.exe clion64.exe sublime_text.exe notepad++.exe cursor.exe claude.exe
+chatgpt.exe git-bash.exe mintty.exe putty.exe winscp.exe filezilla.exe docker desktop.exe postman.exe
+7zfm.exe 7zg.exe winrar.exe totalcmd.exe totalcmd64.exe doublecmd.exe everything.exe powertoys.exe powertoys.settings.exe
+powertoys.powerlauncher.exe autohotkey.exe autohotkey64.exe autohotkeyu64.exe qbittorrent.exe utorrent.exe bitwarden.exe 1password.exe
+keepass.exe keepassxc.exe anydesk.exe teamviewer.exe parsecd.exe photoshop.exe illustrator.exe gimp.exe paintdotnet.exe audacity.exe
+steam.exe steamwebhelper.exe epicgameslauncher.exe galaxyclient.exe eadesktop.exe ealauncher.exe upc.exe ubisoftconnect.exe battle.net.exe
+riotclientux.exe playnite.desktopapp.exe playnite.fullscreenapp.exe modorganizer.exe
+nvidia app.exe nvidia overlay.exe nvidia share.exe nvcplui.exe radeonsoftware.exe msiafterburner.exe rtss.exe hwinfo64.exe hwmonitor.exe
+cpuz.exe gpu-z.exe crystaldiskinfo64.exe wallpaper32.exe wallpaper64.exe lghub.exe razer synapse 3.exe icue.exe armourycrate.exe
+steelseriesggclient.exe ds4windows.exe dsx.exe
+"""))      # by the ending, not by spaces: some names contain them
 # Windows that only cover a game: the receiver's own (it runs under Python) and the Xbox Game Bar. Looking at the receiver must not
 # change what it shows, and a setting changed there has to be tried on the profile the game uses.
 COVERS: Final = frozenset(("python.exe", "pythonw.exe", "gamebar.exe", "gamebarftserver.exe"))

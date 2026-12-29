@@ -749,7 +749,11 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
             print(f"Pad {new[0] + 1} connected - window stays in the background ({exe or 'unknown program'} in front)")
             return
         print(f"Pad {new[0] + 1} connected - window to the front")
-        self.bring_to_front()
+        if not self.slow_timer.isActive():     # the first pass, still in __init__: shown now, the window would stay blank (white)
+                                               # until the event loop runs, with the pad's profile not even loaded yet
+            QTimer.singleShot(0, self, self.bring_to_front)
+        else:
+            self.bring_to_front()
 
     def _tray_clicked(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         """A click on the tray icon toggles the window: hide it when it is active, otherwise bring it to the front."""

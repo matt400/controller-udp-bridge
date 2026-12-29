@@ -169,9 +169,18 @@ class ScreenPlacement(QMainWindow):
         QTimer.singleShot(REAPPLY_MS, self._reapply_windowed)
 
     def _reapply_windowed(self) -> None:
-        """The delayed second placement of _show_windowed (skipped when the mode changed in the meantime)."""
-        if self.isVisible() and not self.fullscreen() and not rx_games.in_game():
-            self.place_on_screen()
+        """The delayed second placement of _show_windowed (skipped when the mode changed in the meantime).
+
+        With this window in front no game is, whatever the watcher read last (S.game is up to rx_games.POLL_S old: the program that
+        was in front before). Behind a game the placement waits until the game leaves the foreground (_slow).
+        """
+        if not self.isVisible() or self.fullscreen():
+            return
+        if not self.isActiveWindow() and rx_games.in_game():
+            self._place_pending = True
+            return
+        self.place_on_screen()
+        self.update()                          # the whole content once more, also when the geometry did not change
 
     def resizeEvent(self, e: QResizeEvent) -> None:
         """A size changed by the user (not a fit to the screen) = the new window size for big screens."""
