@@ -134,6 +134,17 @@ FG[0] = "javaw.exe"; rx_games.poll_once()
 assert [x.exe for x in A.take()] == ["javaw.exe"], "a game run by Java still gets its offer"
 ok("Windows' own processes are never games")
 
+# popular programs (some names contain a space): the same; every listed name can match what W.foreground_exe returns
+rx_games.recent.clear()
+for name in ("sharex.exe", "calculatorapp.exe", "mspaint.exe", "vlc.exe", "docker desktop.exe", "nvidia app.exe", "soffice.bin"):
+    FG[0] = name; rx_games.poll_once()
+    assert A.take() == [] and not rx_games.in_game() and rx_games.recent == [], f"{name}: not a game"
+assert all(n == n.strip().lower() and n.count(".exe") <= 1 and "\n" not in n for n in rx_games.NOT_GAMES), "one program per entry"
+FG[0] = "eldenring.exe"; rx_games.poll_once()
+assert rx_games.in_game() and rx_games.recent == ["eldenring.exe"], "a game after them is still a game"
+A.reset()
+ok("popular programs are never games")
+
 # notes that cannot be shown yet go back to the front, in order
 A.reset()
 a, b, c = (A.Note(A.SWITCHED, 0, "a.exe", 500.0), A.Note(A.SUGGEST, 0, "b.exe", 501.0, base), A.Note(A.SWITCHED, 1, "c.exe", 502.0))

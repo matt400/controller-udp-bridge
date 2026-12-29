@@ -69,7 +69,7 @@
     prawej (utworzenie profilu gry otwiera go tam od razu); Test też otwiera tam swój panel. Nad oknem pojawia się powiadomienie,
     gdy pad sam przełączy się na profil gry (**Cofnij**: profil tej gry nie włącza się już sam na tym padzie, do restartu
     receivera albo wybrania go w oknie) oraz gdy na wierzch wejdzie gra bez profilu na podłączonym padzie
-    (**Utwórz profil** tworzy go i otwiera edytor; raz na grę i uruchomienie). Powiadomienia pokazują się po jednym, tylko w
+    (**Utwórz profil** tworzy go i otwiera edytor; raz na grę i uruchomienie; nigdy dla programów Windows i popularnych, np. ShareX, przeglądarek, Office, Discorda - inne dopiszesz w `game_ignore` w `receiver.toml`). Powiadomienia pokazują się po jednym, tylko w
     układzie PC i przy oknie na wierzchu: propozycja profilu na to czeka, a powiadomienie o przełączeniu przepada po 20 s;
   - **dziennik zdarzeń** na dole okna (ikona listy w menu bocznym): połączenia i rozłączenia padów, nadajnik online /
     offline, zmiana mastera, tryb konsoli, błędy, aktualizacje, niska bateria; filtr poziomu (wszystko / ostrzeżenia i

@@ -53,6 +53,6 @@
 # confirm = true   # confirmations on the pad: a short rumble / a lightbar flash for shortcuts
 # idle_lightbar = [0, 0, 128]   # the default lightbar colour when the game does not set one (Settings -> Lightbar changes it per pad)
 # game_profiles = true   # an automatic profile by the foreground game
-# game_ignore = []   # extra programs left out of the "recent games" list in the editor (e.g. "obs64.exe")
+# game_ignore = []   # extra programs never taken for a game (popular ones, e.g. ShareX or OBS, are built in), e.g. ["myapp.exe"]
 # osk_debug = false   # the on-screen keyboard: log whether each focused control counts as a text field (its type, class and
 #   name - names can be page titles), also with the console mode off; for testing the detection
