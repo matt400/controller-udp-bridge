@@ -89,7 +89,7 @@ assert P.block(0, True) and not P.block(0, True)
 with S.lock:
     out = S.output(0)
 assert out.mask == 0 and out.lt == 0 and (out.lx, out.ly, out.rx, out.ry) == (128,) * 4
-assert out.gyro == (0, 0, 0) and out.touch == ((0, 0, 0, 0), (0, 0, 0, 0)) and out.batt_ds4 == S.states[0].batt_ds4
+assert out.gyro == (0, 0, 0) and out.touch == ((0, 0, 0, 0), (0, 0, 0, 0)) and out.batt_vpad == S.states[0].batt_vpad
 assert S.states[0].rawst == (10, 20, 30, 40) and S.states[0].touch[0][2] == 900, "the window sees the physical pad"
 store.set_live(A, {"gyro": {"mode": "mouse"}}); S.reload_profile(0)
 state(0, gyro=(0, 9000, 0))

@@ -49,9 +49,9 @@ class Out:
     """A slot's plugged virtual pad and the buffer of its report.
 
     The report is sent by the thread that changed the state (push - without waking the slot thread), or by the slot
-    thread (a top-up after the pad_hz limit); lock: one report at a time. The pad (rx_hm.RawPad) owns a buffer at a fixed
-    address and its report format (build): the report is built in place and submit() hands that address to HIDMaestro, so a
-    report is neither allocated nor copied on the Python side.
+    thread (a top-up after the pad_hz limit); lock: one report at a time. The pad (rx_hm.VirtualPad) owns a buffer at a fixed
+    address and the builder of its state block (build): the block is filled in place and submit() hands that address to
+    HIDMaestro, so nothing is allocated or copied per report on the Python side.
     """
     __slots__ = ("pad", "build", "ba", "counter", "last", "lock")
 

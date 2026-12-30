@@ -7,16 +7,16 @@ class _F:
     def __call__(s, *a, **k): return 1
 ctypes.windll = types.SimpleNamespace(kernel32=_F(), user32=_F(), winmm=_F(), shcore=_F())
 REPORTS = []
-class Pad:                                     # a HIDMaestro DualSense as rx_vpad drives it (rx_hm.RawPad's interface)
+class Pad:                                     # a HIDMaestro DualSense as rx_vpad drives it (rx_hm.VirtualPad's interface)
     def __init__(self, build):
         from rx_state import NEUTRAL_OUT
         self.build, self.buf = build, build(NEUTRAL_OUT, 0, False)
-    def submit(self): REPORTS.append(bytes(self.buf[:12]))
+    def submit(self): REPORTS.append(round(struct.unpack_from("<f", self.buf)[0] * 255))      # the left stick X
     def close(self): pass
 class HM:                                      # rx_hm.Backend: HIDMaestro loaded
     def create(self, slot, on_fb, composite=False):
-        from rx_report import build_ds5_report
-        return Pad(build_ds5_report)
+        from rx_hm_state import build_ds5
+        return Pad(build_ds5)
 import rx_hm
 rx_hm.get = lambda cfg_path="": HM()
 errors = []
@@ -87,7 +87,7 @@ assert wait_for(lambda: state_arrives(lambda: S.alive[0]), 10), "the pad's state
 s.sendto(c.pack(T_IDENT, 0, b"aa:bb:cc:dd:ee:ff"), ("127.0.0.1", 25005))
 assert wait_for(lambda: state_arrives(lambda: S.pad_id[0] == "aa:bb:cc:dd:ee:ff"), 10), S.pad_id
 assert wait_for(lambda: state_arrives(lambda: S.game == "game.exe"), 10), "the foreground program was not read"
-assert wait_for(lambda: state_arrives(lambda: {r[0] for r in REPORTS} >= {199, 200}), 10), "the left stick did not reach the virtual pad"
+assert wait_for(lambda: state_arrives(lambda: set(REPORTS) >= {199, 200}), 10), "the left stick did not reach the virtual pad"
 
 # the DSU server answers a client: the protocol version request
 raw = struct.pack("<4sHHIII", b"DSUC", 1001, 4, 0, 1, 0x100000)

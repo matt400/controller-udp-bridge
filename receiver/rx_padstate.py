@@ -41,7 +41,8 @@ class PadState:
         blocked: Test view: the game gets a neutral state, the gyro mouse and shortcuts do not work; the touchpad mouse does.
         osk: The on-screen keyboard drives with this pad (rx_osk): the game gets a neutral state, shortcuts and the
             gyro mouse do not work; the touchpad mouse does. Separate from blocked, which the Test view and pairing own.
-        batt_dsu: The battery code of the DSU protocol; batt_ds4 / batt_ds5 the battery byte of the DS4 / DualSense report.
+        batt_dsu: The battery code of the DSU protocol.
+        batt_vpad: The virtual pad's battery (level 0..10, charging 0 / 1, full 0 / 1).
         ver: Grows with every change: the DSU thread and the slot thread send when it moved.
         ts: When (us, monotonic) the last state change arrived.
         gyro_on: The gyro is active (stick or mouse mode and its "hold" condition is met).
@@ -73,8 +74,7 @@ class PadState:
     blocked: bool = False
     osk: bool = False
     batt_dsu: int = 5
-    batt_ds4: int = 0x1B
-    batt_ds5: int = 0x2A
+    batt_vpad: tuple[int, int, int] = (10, 0, 1)
     ver: int = 0
     ts: int = 0
     gyro_on: bool = False
@@ -94,7 +94,7 @@ class PadState:
         Released buttons, centred sticks, no motion and touch; the battery, the sample time and the version as they really
         are. `out` is a per-slot object that is reused, so a blocked pad builds no new object per report.
         """
-        out.batt_dsu, out.batt_ds4, out.batt_ds5 = self.batt_dsu, self.batt_ds4, self.batt_ds5
+        out.batt_dsu, out.batt_vpad = self.batt_dsu, self.batt_vpad
         out.ts, out.ver = self.ts, self.ver
         return out
 

@@ -15,7 +15,7 @@ import rx_events as ev
 import rx_state as S
 from proto import TOUCH_MAX_Y, UINT32_MASK, clamp
 from rx_buttons import PS_BIT, bits_from
-from rx_report import DS4_TOUCH_MAX_Y
+from rx_hm_state import DS4_TOUCH_MAX_Y
 from rx_config import C
 from rx_i18n import _
 from rx_winapi import address_missing, bind_udp, boost_thread

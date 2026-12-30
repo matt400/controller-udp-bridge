@@ -11,7 +11,7 @@ import os, random, struct, sys, time, traceback
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 from chk import check, fails
-import pairing, proto, rx_dsu, rx_pairing, rx_report, rx_settings as R, rx_xbox
+import pairing, proto, rx_dsu, rx_hm_state, rx_pairing, rx_settings as R
 from proto import BY_SIZE, HEADER_LEN, VER, VER3, VER_SHIFT, Codec, SeqFilter
 
 SEED = int(os.environ.get("FUZZ_SEED", "20261206"))
@@ -66,7 +66,7 @@ def reports():
     """Every report built from the live state: the virtual pads' and the DSU server's."""
     for i in range(C.NUM_PADS):
         out = S.output(i)
-        for build in (rx_report.build_ds5_report, rx_report.build_report, rx_xbox.build_state):
+        for build in (rx_hm_state.build_ds5, rx_hm_state.build_ds4, rx_hm_state.build_x360):
             build(out, 0, False)
         rx_dsu.build_data_packet(i, out, 0)
 

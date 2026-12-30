@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_vpad
 import rx_state as S
-from rx_report import build_ds5_report
+from rx_hm_state import build_ds5
 
 from chk import check, fails
 
@@ -26,7 +26,7 @@ class Watched(list):
 
 rx_vpad.init()
 S.plugged = Watched(S.plugged)
-pad = FakePad(0, None, "ds5", build_ds5_report)
+pad = FakePad(0, None, "ds5", build_ds5)
 rx_vpad._publish(0, pad, "ds5")
 check(seen == [True], f"the Out and the kind are in place when the slot is flagged as plugged: {seen}")
 check(S.plugged[0] and rx_vpad.outs[0].pad is pad and rx_vpad.kinds[0] == "ds5", "slot published")

@@ -198,13 +198,13 @@ for exe, want in (("steam.exe", C.IDLE_RGB), ("explorer.exe", C.IDLE_RGB), ("gam
 F.fb[0].small = 0; F.fb[0].large = 0
 ok("PC colour (Steam) outside a game skipped - own colour; in a game the game colour; back in the game = the game colour at once")
 
-# ---------- DS4 and DSU reports still work ----------
-import rx_report, rx_dsu
-state(0, mask=BIT[304]); rep = rx_report.build_report(S.states[0], 1, False); assert len(rep) == 63 and rep[4] & 0x20
+# ---------- the DS4 state and the DSU packet still work ----------
+import rx_dsu, rx_hm_state
+state(0, mask=BIT[304]); assert block(rx_hm_state.build_ds4(S.states[0], 1, False)).buttons == rx_hm_state.HM_A
 pkt = rx_dsu.build_data_packet(0, S.states[0], 1); assert len(pkt) == 100 and pkt[37] == 0x40
 S.states[0].touch = ((1, 3, 1919, 1079), (1, 4, 960, 540)); S.mouse_mode[0] = False
 pkt = rx_dsu.build_data_packet(0, S.states[0], 2)
-assert rx_dsu.DSU_TOUCH.unpack_from(pkt, len(pkt) - 80 + 36) == (1, 3, 1919, rx_report.DS4_TOUCH_MAX_Y, 1, 4, 960, 471), pkt.hex()
+assert rx_dsu.DSU_TOUCH.unpack_from(pkt, len(pkt) - 80 + 36) == (1, 3, 1919, rx_hm_state.DS4_TOUCH_MAX_Y, 1, 4, 960, 471), pkt.hex()
 S.states[0].touch = ((0, 0, 0, 0), (0, 0, 0, 0))
 S.alive[0] = True; assert rx_dsu.build_data_packet(0, S.states[0], 3)[31] == 1
 S.alive[0] = False; assert rx_dsu.build_data_packet(0, S.states[0], 4)[31] == 0, "a pad that left is not reported as connected"

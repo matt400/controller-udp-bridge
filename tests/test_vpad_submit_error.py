@@ -33,9 +33,9 @@ check(wait_for(lambda: hm.pads[0].closed), "the failed pad is closed")
 check(not S.plugged[0] and S.want[0].is_set() and S.connected_at[0] == connected, "unplugged, but the physical pad stays connected")
 BROKEN["on"] = False
 check(wait_for(lambda: len(hm.pads) == 2 and S.plugged[0] and hm.pads[1].reports, 5.0), "a new virtual pad is created by itself")
-check(wait_for(lambda: hm.pads[1].reports[-1][5] == 200), "the new pad carries the trigger held at the time of the failure")
+check(wait_for(lambda: block(hm.pads[1].reports[-1]).rt == 200), "the new pad carries the trigger held at the time of the failure")
 state(0)
-check(wait_for(lambda: hm.pads[1].reports[-1][5] == 0), "and the release reaches it")
+check(wait_for(lambda: block(hm.pads[1].reports[-1]).rt == 0), "and the release reaches it")
 errors = [e.text for e in ev.since(seq) if e.level == "error" and "device lost" in e.text]
 check(len(errors) == 1, f"the failure is in the event log once ({errors})")
 

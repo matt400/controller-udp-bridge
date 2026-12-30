@@ -8,7 +8,7 @@ another game comes up.
 import os, sys, threading, time
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_buttons as B, rx_editor, rx_games, rx_vpad, rx_xbox
+import rx_buttons as B, rx_editor, rx_games, rx_vpad, rx_hm_state
 from proto import T_BYE, T_IDENT
 from proto import PK_DS4, PK_DUALSENSE, PK_XBOX
 from chk import check, wait_for
@@ -47,7 +47,7 @@ check(wait_for(lambda: rx_vpad.kinds[0] == "ds5"), "outside the game: still the 
 S.set_game("awayout.exe")
 check(S.active[0] == key and wait_for(lambda: rx_vpad.kinds[0] == "x360"), "the game in front: re-plugged as an Xbox 360 pad")
 state(0, sticks=(220, 60, 128, 128))
-check(wait_for(lambda: pads[-1].reports and abs(rx_xbox.STATE.unpack_from(pads[-1].reports[-1])[0] - rx_xbox.STICK[220]) < 1e-6),
+check(wait_for(lambda: pads[-1].reports and abs(rx_hm_state.STATE.unpack_from(pads[-1].reports[-1])[0] - rx_hm_state.STICK[220]) < 1e-6),
       "the Xbox pad gets the pad's state")
 
 S.set_game("explorer.exe")                      # alt-tab to the desktop

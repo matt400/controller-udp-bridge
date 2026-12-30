@@ -7,7 +7,7 @@ class _F:
     def __call__(s, *a, **k): return 1
 ctypes.windll = types.SimpleNamespace(kernel32=_F(), user32=_F(), winmm=_F(), shcore=_F())
 EVENTS = []
-class Pad:                                     # a HIDMaestro DualSense as rx_vpad drives it (rx_hm.RawPad's interface)
+class Pad:                                     # a HIDMaestro DualSense as rx_vpad drives it (rx_hm.VirtualPad's interface)
     def __init__(self, build):
         from rx_state import NEUTRAL_OUT
         self.build, self.buf = build, build(NEUTRAL_OUT, 0, False)
@@ -16,8 +16,8 @@ class Pad:                                     # a HIDMaestro DualSense as rx_vp
     def close(self): EVENTS.append("unplug")     # Dispose: the device leaves the system
 class HM:                                      # rx_hm.Backend: HIDMaestro loaded
     def create(self, slot, on_fb, composite=False):
-        from rx_report import build_ds5_report
-        return Pad(build_ds5_report)
+        from rx_hm_state import build_ds5
+        return Pad(build_ds5)
 import rx_hm
 rx_hm.get = lambda cfg_path="": HM()
 errors = []

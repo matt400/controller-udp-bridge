@@ -27,7 +27,7 @@ W.send_click = lambda d, u: calls.append(("c", d, u))
 W.send_keys = lambda *vks: calls.append(("k", *vks))
 W.foreground_exe = lambda: FG[0]
 FG = [None]
-import rx_buttons, rx_state as S, rx_mouse as M, rx_net as N, rx_padin as PI, rx_hotkeys as H, rx_feedback as F
+import rx_buttons, rx_hm_state, rx_state as S, rx_mouse as M, rx_net as N, rx_padin as PI, rx_hotkeys as H, rx_feedback as F
 store = rx_buttons.RemapStore(C.REMAP_PATH)
 S.init(store); import rx_known; rx_known.install(); M.init(C.NUM_PADS); H.init(C.NUM_PADS); F.init()
 import rx_master; rx_master.init(C.NUM_PADS); import rx_testmode; rx_testmode.init(C.NUM_PADS); C.SETTINGS_PATH = os.path.join(TMP, "settings.json")
@@ -51,8 +51,16 @@ def state(i=0, mask=0, hat=(0, 0), lt=0, rt=0, sticks=(128, 128, 128, 128), gyro
     feed(T_STATE, i, lx, ly, lt, rx, ry, rt, hat[0], hat[1], mask, batt, 0, 0, 0, 8192, *gyro)
 
 
+def block(buf):
+    """The state block of a virtual pad (rx_hm_state) by name; the sticks and triggers as the 0..255 values a Sony pad reports."""
+    v = rx_hm_state.STATE.unpack_from(buf)
+    names = ("lx", "ly", "rx", "ry", "lt", "rt", "buttons", "ts", "gx", "gy", "gz", "ax", "ay", "az", "x0", "y0", "x1", "y1",
+             "hat", "level", "charging", "full", "on0", "id0", "on1", "id1", "counter")
+    return types.SimpleNamespace(**dict(zip(names, (*(round(f * 255) for f in v[:6]), *v[6:]), strict=True)))
+
+
 class FakePad:
-    """A virtual pad the way rx_vpad sees an rx_hm.RawPad: build / buf / submit / close; reports = copies of buf at each submit.
+    """A virtual pad the way rx_vpad sees an rx_hm.VirtualPad: build / buf / submit / close; reports = copies of buf at each submit (read them with block()).
 
     on_fb is the callback rx_vpad gave the backend: call it like HIDMaestro's output thread would (motors, rgb, trig, leds).
     """
@@ -81,16 +89,13 @@ class FakeHM:
         return p
 
     def create(self, slot, on_fb, composite=False):
-        from rx_report import build_ds5_report
-        return self._make(slot, on_fb, "ds5", build_ds5_report)
+        return self._make(slot, on_fb, "ds5", rx_hm_state.build_ds5)
 
     def create_ds4(self, slot, on_fb):
-        from rx_report import build_report
-        return self._make(slot, on_fb, "ds4", build_report)
+        return self._make(slot, on_fb, "ds4", rx_hm_state.build_ds4)
 
     def create_x360(self, slot, on_fb):
-        import rx_xbox
-        return self._make(slot, on_fb, "x360", rx_xbox.build_state)
+        return self._make(slot, on_fb, "x360", rx_hm_state.build_x360)
 
 
 import rx_hm
