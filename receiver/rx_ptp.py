@@ -73,8 +73,7 @@ class Device:
         return True
 
     def close(self) -> None:
-        """Lift everything and remove the device."""
-        self.submit((), False)
+        """Remove the device; HIDMaestro's Dispose first lifts the fingers and the click it holds."""
         with self.lock:
             self.closed = True
             try:

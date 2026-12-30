@@ -50,8 +50,12 @@ check(sent[-1] == ((), False), "reset lifts the finger and the click")
 
 device = rx_ptp.devices[0]
 rx_mouse.set_mode(0, False)
+rx_ptp.touch(0, ((1, 5, 0, 0), (0, 6, 0, 0)))     # a finger still down when the device goes
+before = len(sent)
 rx_ptp.sync(rx_mouse.release_own)
 check(not rx_ptp.devices and device.ctrl.disposed, "DS4 touch mode: the device is removed")
+device.submit(clicked=True)
+check(len(sent) == before, "lifting the finger is left to Dispose, and nothing is sent to a removed device")
 S.mouse_mode[0] = True
 
 engine("receiver")

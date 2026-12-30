@@ -597,7 +597,10 @@ class RawPad:
         return self._out_mv[:self._copy(pkt.Data, self._out_ptr, OUT_CAP)]
 
     def _on_output(self, _ctrl: Any, pkt: Any) -> None:
-        """The HIDMaestro output thread (overridden per kind)."""
+        """The HIDMaestro output thread (overridden per kind).
+
+        It runs at the highest priority (HIDMaestro 2.4.5): only parse and hand over here, never send, wait or log.
+        """
 
     def close(self) -> None:
         """Unsubscribe from the output reports and dispose of the controller."""

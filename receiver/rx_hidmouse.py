@@ -66,8 +66,7 @@ class Device:
         self.failures = 0
 
     def close(self) -> None:
-        """Release the buttons and remove the device."""
-        self.submit((0, 0, 0, 0, 0))
+        """Remove the device; HIDMaestro's Dispose first releases the buttons it holds."""
         try:
             self.ctrl.Dispose()
         except Exception as e:  # noqa: BLE001 - the device may already be gone
