@@ -6,7 +6,7 @@ SubmitTouch / SubmitState delegates bind, and the SubmitState fill method reads 
 HMGamepadState (axis keys from StandardAxes, buttons, hat). No device is created, so it runs on Linux (.NET 10 from apt).
 Without pythonnet / .NET the test skips itself (CI does not have it). No Windows stubs for .NET - a real clr is needed.
     python3 tests/test_hm_il.py receiver
-    HM_DLL=receiver/hidmaestro/v2.4.4/HIDMaestro.Core.dll python3 tests/test_hm_il.py receiver"""
+    HM_DLL=receiver/hidmaestro/v2.4.5/HIDMaestro.Core.dll python3 tests/test_hm_il.py receiver"""
 import ctypes, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "receiver"), os.path.join(HERE, "..", "common")]

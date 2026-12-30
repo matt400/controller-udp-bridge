@@ -98,7 +98,8 @@ HM.send(HM.MOVE, 5, 5)
 check(wait_for(lambda: (5, 5, 0, 0, 0) in reports), "the thread submits a queued report")
 dev = HM.device
 stop.set(); HM._wake.set(); t.join(2)
-check(not HM.active() and dev.ctrl.disposed and reports[-1] == (0, 0, 0, 0, 0), "at the end: buttons released, device removed")
+check(not HM.active() and dev.ctrl.disposed and reports[-1] == (5, 5, 0, 0, 0),
+      "at the end: the device is removed, releasing its buttons is left to Dispose")
 
 # ---------- a failed create: SendInput stays, with the reason ----------
 def broken(_b: object) -> None:
