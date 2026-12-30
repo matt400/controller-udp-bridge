@@ -1,5 +1,5 @@
-"""Receiver: things that repeat - a virtual pad failing every second is logged once, a HID mouse whose driver refuses every report gives
-way to SendInput, a gyro mouse at rest lets its thread sleep, a restored pads.json is not overwritten, low battery warns per pad.
+"""Receiver: things that repeat - a virtual pad failing every second is logged once, a HID mouse whose driver refuses every report is
+given up, a gyro mouse at rest lets its thread sleep, a restored pads.json is not overwritten, low battery warns per pad.
     python3 tests/test_repeated_failures.py receiver"""
 import json, os, sys, threading
 sys.path.insert(0, os.path.dirname(__file__))
@@ -18,22 +18,21 @@ def refuse(*_a: object) -> None:
     raise OSError("driver gone")
 
 
-sendinput = []
-W.send_mouse = lambda *a: sendinput.append(a)
+HM.send = REAL_MOUSE_SEND
 real_backend, rx_vpad.hm_backend = rx_vpad.hm_backend, lambda: object()
 HM.create = lambda _b: HM.Device(Ctrl(), refuse)
 S.alive[0] = True
 HM.sync()
 HM.send(HM.MOVE, 5, 0)
 HM.drain(HM.device)
-check(HM.active(), "one refused report: only that report is lost")
+check(HM.device is not None, "one refused report: only that report is lost")
 for _ in range(10):
     HM.send(HM.MOVE, 5, 0)
     if HM.device is not None:
         HM.drain(HM.device)
-check(not HM.active() and sendinput, "a device that refuses every report: the cursor goes through SendInput")
+check(HM.device is None, "a device that refuses every report is given up")
 HM.sync()
-check(not HM.active(), "not created again at once (like a failed create: on the next connection)")
+check(HM.device is None, "not created again at once (like a failed create: on the next connection)")
 
 # ---------- the gyro mouse ----------
 S.states[0].gyro_vel = (1.0, 1.0)

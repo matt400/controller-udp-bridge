@@ -22,7 +22,7 @@ state(0, mask=BIT[316]); feed(T_CLICK, 0, 1); feed(T_CLICK, 0, 0); state(0)
 check(not S.mouse_mode[0], "no key: PS + touchpad click does not turn on the mouse")
 check(not M.set_mode(0, True) and not S.mouse_mode[0], "no key: set_mode(on) is refused")
 calls.clear(); feed(T_MOUSE, 0, 40, 10, 0)
-check(not [c for c in calls if c[0] in ("m", "c")], f"no key: touchpad movement moves no cursor ({calls})")
+check(not [c for c in calls if c[0] == "m"], f"no key: touchpad movement moves no cursor ({calls})")
 
 # the gyro mouse: a profile with gyro -> mouse moves no cursor either (a spoofed gyro would reach the UAC prompt)
 store.save(S.profile_key(0), {"gyro": {"mode": "mouse", "sens": 1.0}}); S.reload_profile(0)

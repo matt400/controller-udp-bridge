@@ -22,7 +22,7 @@ import rx_settings
 import rx_state as S
 from proto import MOUSE_SCROLL, MOUSE_TAP, MOUSE_TAP_ID_SHIFT, MOUSE_TAP_RIGHT
 from rx_config import C, keyless
-from rx_hidmouse import HWHEEL, LDOWN, LUP, MOVE, RDOWN, RUP, WHEEL   # SendInput MOUSEEVENTF_* flags
+from rx_hidmouse import HWHEEL, LDOWN, LUP, MOVE, RDOWN, RUP, WHEEL   # Windows' MOUSEEVENTF_* flags
 
 TAP_REPEAT_S: Final = 0.5        # a packet with the same tap number inside this window is a redundant copy
 BUTTON_LEFT, BUTTON_RIGHT = 1, 2

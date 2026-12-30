@@ -1,4 +1,4 @@
-"""Receiver: Windows functions (timer, priority, a single instance, SendInput - keys, rx_hidmouse's fallback - UDP sockets)."""
+"""Receiver: Windows functions (timer, priority, a single instance, SendInput - keys - UDP sockets)."""
 from __future__ import annotations
 
 import contextlib
@@ -371,15 +371,13 @@ def _spawn(cmd: Sequence[str], kw: dict[str, Any]) -> None:
         subprocess.Popen(cmd, **kw)
 
 
-# ---------------- Mouse (SendInput) ----------------
+# ---------------- Keys (SendInput) ----------------
 ULONG_PTR = ctypes.c_size_t
-INPUT_MOUSE: Final = 0
 INPUT_KEYBOARD: Final = 1
-DWORD_MASK: Final = 0xFFFFFFFF
 
 
 class MOUSEINPUT(ctypes.Structure):
-    """MOUSEINPUT of SendInput."""
+    """MOUSEINPUT of SendInput: never sent, but the largest member of the union, and SendInput checks the size of INPUT."""
 
     _fields_ = [("dx", wt.LONG), ("dy", wt.LONG), ("mouseData", wt.DWORD),
                 ("dwFlags", wt.DWORD), ("time", wt.DWORD), ("dwExtraInfo", ULONG_PTR)]
@@ -406,13 +404,6 @@ class INPUT(ctypes.Structure):
 
 
 INPUT_SIZE = ctypes.sizeof(INPUT)
-
-
-def send_mouse(flags: int, dx: int = 0, dy: int = 0, data: int = 0) -> None:
-    """Send one mouse event through SendInput: flags (move / button / wheel), a relative move dx, dy and the wheel data."""
-    # mouseData is a DWORD: a negative wheel delta must be passed in two's complement
-    inp = INPUT(INPUT_MOUSE, _InputUnion(MOUSEINPUT(dx, dy, data & DWORD_MASK, flags, 0, 0)))
-    user32.SendInput(1, ctypes.byref(inp), INPUT_SIZE)
 
 
 VK_LWIN: Final = 0x5B
@@ -718,13 +709,6 @@ def shutdown_pc(delay_s: int = 10) -> None:
     exe = system_exe("shutdown.exe")
     subprocess.run([exe, "/s", "/t", str(int(delay_s))], timeout=15, check=False,
                    creationflags=NO_WINDOW)
-
-
-def send_click(down_flag: int, up_flag: int) -> None:
-    """Press and release in one SendInput call (atomic: nothing slips in between DOWN and UP)."""
-    arr = (INPUT * 2)(INPUT(INPUT_MOUSE, _InputUnion(MOUSEINPUT(0, 0, 0, down_flag, 0, 0))),
-                      INPUT(INPUT_MOUSE, _InputUnion(MOUSEINPUT(0, 0, 0, up_flag, 0, 0))))
-    user32.SendInput(2, arr, INPUT_SIZE)
 
 
 # ---------------- UDP sockets ----------------

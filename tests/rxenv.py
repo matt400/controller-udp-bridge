@@ -22,8 +22,9 @@ if not C.KEY_FIXED:
     C.KEY = TEST_KEY
 import rx_winapi as W
 calls = []
-W.send_mouse = lambda f, dx=0, dy=0, data=0: calls.append(("m", f, dx, dy, data))
-W.send_click = lambda d, u: calls.append(("c", d, u))
+import rx_hidmouse
+REAL_MOUSE_SEND = rx_hidmouse.send            # the tests of the device itself put it back
+rx_hidmouse.send = lambda f, dx=0, dy=0, data=0: calls.append(("m", f, dx, dy, data))
 W.send_keys = lambda *vks: calls.append(("k", *vks))
 W.foreground_exe = lambda: FG[0]
 FG = [None]

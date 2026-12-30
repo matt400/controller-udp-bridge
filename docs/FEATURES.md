@@ -42,15 +42,15 @@
   on another device needs `dsu_bind = "0.0.0.0"`.
 - **Who handles the touchpad** (Settings → Mouse): the receiver (default, described below) or the **HIDMaestro driver**,
   which creates a Windows precision touchpad - cursor speed, taps, scrolling and gestures then come from
-  Windows Settings → Touchpad, and the sliders of the Mouse tab do not apply. While HIDMaestro does not work the
-  receiver handles it and the tab says why. A newer HIDMaestro on GitHub is announced under the header; it
+  Windows Settings → Touchpad, and the sliders of the Mouse tab do not apply. If the driver touchpad
+  cannot be created, the receiver handles it and the tab says why. A newer HIDMaestro on GitHub is announced under the header; it
   is installed only once the project's pin moves.
 - **Touchpad as mouse:** cursor, tap = left button, two-finger scrolling, two-finger tap = right button.
   Toggle: PS + touchpad click. A physical click doesn't move the cursor: movement from the last ~80 ms before the
   click is undone, the cursor stays still for ~150 ms after pressing and releasing, and dragging with the click held
   starts only after a clear finger movement. Sensitivity and these timings: Settings → Mouse (takes effect immediately).
   The cursor (touchpad and gyro) goes through a virtual HID mouse from HIDMaestro, so it also works on the UAC prompt and
-  in windows that ignore simulated input (e.g. the EA app); while HIDMaestro does not work it falls back to SendInput.
+  in windows that ignore simulated input (e.g. the EA app); while HIDMaestro does not work the pad does not move the cursor.
 - **One window for everything** (PySide6, tray icon):
   - on top, a strip with one tile per pad: its picture, battery and pad → game latency; up to four pads get full tiles,
     more get compact ones (and the strip scrolls when they do not fit). Which tiles show is a setting (Settings →

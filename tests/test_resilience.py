@@ -31,13 +31,13 @@ start("feedback", F.feedback_thread, send)
 F.pulse(0, "up"); time.sleep(0.8); F.pulse(0, "mouse"); time.sleep(0.4)
 res["feedback works after an error"] = any(v != "boom" and v[2:5] == (0, 90, 255) for v in sent)
 
-# gyro mouse: one SendInput error
+# gyro mouse: one mouse error
 moves = []
 def sm(f, dx=0, dy=0, data=0):
     if not moves:
         moves.append("boom"); raise OSError("transient error")
     moves.append(dx)
-W.send_mouse = sm
+rx_hidmouse.send = sm
 store.save(S.profile_key(0), {"gyro": {"mode": "mouse"}}); S.reload_profile(0)
 start("gyro", rx_gyro.mouse_thread)
 state(0, gyro=(0, -1024 * 100, 0)); time.sleep(0.9); state(0, gyro=(0, -1024 * 100, 1)); time.sleep(0.3)

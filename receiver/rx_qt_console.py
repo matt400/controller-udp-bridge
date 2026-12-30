@@ -335,20 +335,20 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         return [engine, cursor, click, left(dflt)]
 
     def _touchpad_state(self) -> None:
-        """Warn when the driver's touchpad cannot work (the receiver's own mouse then does), and grey what has no effect.
+        """Warn about what does not work and grey what has no effect.
 
+        Without HIDMaestro the pad does not move the cursor; when only the driver's touchpad failed, the receiver's own mouse works.
         The driver cannot be picked without HIDMaestro; a stored "driver" choice stays changeable. The sliders are grey only
         while the driver really would serve the touchpad.
         """
-        why = rx_vpad.no_hm_reason()
+        why, text = rx_vpad.no_hm_reason(), _("Pad nie steruje kursorem. Powód: {why}")
         if not why and rx_hm.find_dll(self.vpad_dll.text().strip()) is None:
             why = _("brak HIDMaestro.Core.dll")
         driver = self.tp_engine.currentData() == "driver"
         if not why and driver:
-            why = rx_ptp.error
+            why, text = rx_ptp.error, _("Sterownik HIDMaestro jest niedostępny - touchpad obsługuje receiver. Powód: {why}")
         self.tp_engine.setEnabled(not why or driver)
-        self.tp_note.setText(("⚠  " + _("Sterownik HIDMaestro jest niedostępny - touchpad obsługuje receiver. Powód: {why}")
-                              .format(why=why)) if why else "")
+        self.tp_note.setText("⚠  " + text.format(why=why) if why else "")
         self.tp_note.setVisible(bool(why))
         self.tp_info.setVisible(driver and not why)
         for w in self._own_mouse_widgets:

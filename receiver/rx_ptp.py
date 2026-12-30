@@ -1,8 +1,8 @@
 """Receiver: the touchpad as a Windows precision touchpad made by HIDMaestro (Settings -> Mouse -> "HIDMaestro driver").
 
-The alternative to rx_mouse's own mouse (SendInput): the fingers and the click of a pad in the mouse mode go to a virtual HID
-touchpad (HIDMaestro's HidDescriptorBuilder.Touchpad), and Windows does the rest - cursor speed, taps, scrolling and its
-other gestures are those of Windows Settings -> Touchpad.
+The alternative to the receiver's own touchpad mouse (rx_mouse over the HID mouse of rx_hidmouse): the fingers and the click of a
+pad in the mouse mode go to a virtual HID touchpad (HIDMaestro's HidDescriptorBuilder.Touchpad), and Windows does the rest - cursor
+speed, taps, scrolling and its other gestures are those of Windows Settings -> Touchpad.
 
   wanted()          the settings ask for the driver
   active(i)         the touchpad of slot i exists: rx_mouse sends here instead of moving the cursor itself
@@ -10,8 +10,8 @@ other gestures are those of Windows Settings -> Touchpad.
   thread(stop)      creates and removes the devices (it takes seconds - never on the network thread) and repeats a contact
                     that rests on the pad: a precision touchpad reports as long as a finger is down, the sender only changes
 
-Whenever the device cannot be had (no HIDMaestro, a failed create) active() stays False and the receiver's own
-mouse keeps working; `error` says why.
+When the device cannot be created active() stays False and the receiver's own mouse keeps working; `error` says why. Without
+HIDMaestro neither of them moves the cursor.
 """
 from __future__ import annotations
 
