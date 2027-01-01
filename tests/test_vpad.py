@@ -5,7 +5,7 @@ import os, sys, tempfile, threading, time, types
 from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_vpad, rx_events as ev, rx_feedback as F, rx_hm, rx_hm_update, rx_report as R, rx_settings, rx_hm_output
+import rx_vpad, rx_events as ev, rx_feedback as F, rx_hm, rx_hm_update, rx_hm_state as HS, rx_settings, rx_hm_output
 import rx_state as S
 from rx_padstate import PadState
 
@@ -133,10 +133,10 @@ with S.lock:
     s0.lx, s0.ly, s0.rx, s0.ry, s0.lt, s0.rt, s0.mask = 10, 20, 30, 40, 200, 0, BIT[304]
 S.notify(0)
 p = hm.pads[-1]
-check(wait_for(lambda: p.reports and p.reports[-1][0] == 10), "the report goes through the pad's submit() (pad buffer, no copy)")
+check(wait_for(lambda: p.reports and block(p.reports[-1]).lx == 10), "the state goes through the pad's submit() (pad buffer, no copy)")
 check(rx_vpad.outs[0].ba is p.buf, "Out builds straight into the pad's own buffer")
-r = p.reports[-1]
-check(r[:6] == bytes((10, 20, 30, 40, 200, 0)) and r[7] & 0x20 and r[8] & 0x04, f"DualSense report layout: {r[:10].hex()}")
+r = block(p.reports[-1])
+check((r.lx, r.ly, r.rx, r.ry, r.lt, r.rt, r.buttons) == (10, 20, 30, 40, 200, 0, HS.HM_A), f"sticks, triggers and buttons: {r}")
 
 # game feedback: output report 0x02 (motors + lightbar with validity flags)
 data = bytearray(47)
@@ -171,8 +171,8 @@ class OutEvent:
     def __iadd__(self, h): return self
     def __isub__(self, h): return self
 got_fb, extra, copy = [], [], mem_copy()
-hm_pad = rx_hm.Pad(types.SimpleNamespace(IntPtr=int, submit_fn=lambda c, p, n: None, mem_copy=lambda: copy),
-                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t, *rest: (got_fb.append((m, c, t)), extra.append(rest)))
+hm_pad = rx_hm.Pad(types.SimpleNamespace(IntPtr=int, new_axes=dict, mem_copy=lambda: copy),
+                   types.SimpleNamespace(OutputReceived=OutEvent(), Dispose=lambda: None), lambda m, c, t, *rest: (got_fb.append((m, c, t)), extra.append(rest)), lambda c, p, axes: None)
 hm_pad._on_output(None, OutPkt(list(data) + [0] * 16))
 check(got_fb == [((200, 40), (1, 2, 3), None)] and copy.calls == 1, f"HIDMaestro output: one copy call per packet - {got_fb}")
 got_fb.clear()
@@ -286,28 +286,28 @@ open(os.path.join(d, rx_hm.DLL), "wb").close()
 check(rx_hm.find_dll(d) == os.path.join(d, rx_hm.DLL), "hm_dll may point to a folder")
 
 
-# ---------- DualSense report ----------
-s = PadState(lx=1, ly=2, rx=3, ry=4, lt=5, rt=255, hx=1, hy=0, mask=BIT[304] | BIT[310] | R.PS_BIT,
-         gyro=(0, 0, 0), acc=(1, 2, 3), touch=((1, 7, 1919, 1079), (0, 0, 0, 0)), tp=True, batt_ds5=0x10 | 5)
-b = R.build_ds5_report(s, 300, False)
-check(len(b) == 63 and b[:7] == bytes((1, 2, 3, 4, 5, 255, 300 & 0xFF)), f"sticks, triggers, counter: {b[:7].hex()}")
-check(b[7] == (2 | 0x20) and b[8] == (0x01 | 0x04 | 0x08) and b[9] == 0x03, f"D-pad + cross, L1 + L2 and R2 digital, PS + click: {b[7:10].hex()}")
-check(b[21:27] == bytes((1, 0, 2, 0, 3, 0)), "accelerometer in bytes 21..26")
-check(b[32] == 7 and b[33] == 0x7F and (b[34] & 0x0F) == 0x07 and ((b[34] >> 4) | (b[35] << 4)) == 1079,
-      "the touch goes to the DualSense as it is (1920x1080)")
-b4 = R.build_report(s, 1, False)
-check((b4[34] & 0x7F) == 7 and ((b4[36] >> 4) | (b4[37] << 4)) == R.DS4_TOUCH_MAX_Y,
-      "the DS4 gets the touch scaled down to its 1920x943 panel")
-check(b[36] & 0x80, "second finger inactive")
-check(b[52] == 0x15, f"battery: level 5, charging: {b[52]:#x}")
-check(PI.ds5_batt_byte(100, 1) == 0x2A, "full on the cable")
+# ---------- the state of a virtual DualSense / DS4 ----------
+s = PadState(lx=1, ly=2, rx=3, ry=4, lt=5, rt=255, hx=1, hy=0, mask=BIT[304] | BIT[310] | BIT[316],
+             gyro=(0, 0, 0), acc=(1, 2, 3), touch=((1, 7, 1919, 1079), (0, 0, 0, 0)), tp=True, batt_vpad=(5, 1, 0))
+v = block(HS.build_ds5(s, 300, False))
+check((v.lx, v.ly, v.rx, v.ry, v.lt, v.rt, v.counter) == (1, 2, 3, 4, 5, 255, 300 & 0xFF), f"sticks, triggers, counter: {v}")
+check(v.hat == 3 and v.buttons == HS.HM_A | HS.HM_LB | HS.HM_GUIDE | HS.HM_TOUCHPAD, f"D-pad right, cross, L1, PS + click: {v.hat} {v.buttons:#x}")
+check((v.ax, v.ay, v.az) == (1, 2, 3), "accelerometer")
+check((v.on0, v.id0, v.x0, v.y0) == (1, 7, 1919, 1079), "the touch goes to the DualSense as it is (1920x1080)")
+v4 = block(HS.build_ds4(s, 1, False))
+check((v4.id0, v4.x0, v4.y0) == (7, 1919, HS.DS4_TOUCH_MAX_Y), "the DS4 gets the touch scaled down to its 1920x943 panel")
+check(v.on1 == 0, "second finger inactive")
+check((v.level, v.charging, v.full) == (5, 1, 0), "battery: level 5, charging")
+x = block(HS.build_x360(s, 1, False))
+check(x.buttons == HS.HM_A | HS.HM_LB | HS.HM_GUIDE and (x.on0, x.ax, x.level) == (0, 0, 0), "an Xbox 360 pad: no touchpad click, touch, motion, battery")
+check(all(round(HS.STICK[n] * 255) == n for n in range(256)), "every stick value comes back unchanged from the 0..1 scale")
+check(PI.vpad_batt(100, 1) == (10, 0, 1), "full on the cable")
 # the pad battery in 10 % steps (kernel: level * 10 + 5) comes back unchanged in the game: 35 % does not drop to 25 %, 75 % does not rise to 85 %
-check([PI.ds5_batt_byte(p, 0) & 0x0F for p in range(5, 100, 10)] == list(range(10)), "level = pct // 10 for every pad step")
-check([PI.ds5_batt_byte(p, 0) * 10 + 5 for p in (35, 75)] == [35, 75], "35 % and 75 % without distortion")
-check(PI.ds5_batt_byte(100, 0) == 10 and PI.ds5_batt_byte(0, 0) == 0, "100 % = level 10, 0 % = level 0")
-check(PI.ds5_batt_byte(55, 1) == 0x15 and PI.ds5_batt_byte(255, 0) == 0x2A, "charging; unknown level (pad on USB) = full")
-b = R.build_ds5_report(s, 1, True)
-check(b[9] == 0x01 and b[32] & 0x80, "mouse mode: no touchpad click and no touch in the game")
+check([PI.vpad_batt(p, 0) for p in range(5, 100, 10)] == [(n, 0, 0) for n in range(10)], "level = pct // 10 for every pad step")
+check(PI.vpad_batt(100, 0) == (10, 0, 0) and PI.vpad_batt(0, 0) == (0, 0, 0), "100 % = level 10, 0 % = level 0")
+check(PI.vpad_batt(55, 1) == (5, 1, 0) and PI.vpad_batt(255, 0) == (10, 0, 1), "charging; unknown level (pad on USB) = full")
+v = block(HS.build_ds5(s, 1, True))
+check(v.buttons == HS.HM_A | HS.HM_LB | HS.HM_GUIDE and v.on0 == 0, "mouse mode: no touchpad click and no touch in the game")
 
 
 # ---------- settings.json ----------

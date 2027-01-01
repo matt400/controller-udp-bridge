@@ -6,7 +6,7 @@ rx_net receives and authenticates the datagrams, then hands every per-pad packet
   _on_state                      sticks, triggers, buttons, battery and motion -> S.states[i] (recompute) -> the virtual pad
   _on_buttons                    on a button change only: the Test view exit, PS shortcuts, master, console mode, minimise
   clear_slot(i, forget_id)       forget everything about a slot (silence, bye, shutdown)
-  batt_bytes(pct, flags)         the DSU / DS4 / DualSense battery codes of one reading (memoised)
+  batt_codes(pct, flags)         the DSU and the virtual pad's battery of one reading (memoised)
 
 The state packet arrives at up to ~1 kHz per pad: repeats are dropped first, shortcuts only run on a button change, and the
 latency measurement only when a state2 packet carries one.
@@ -46,7 +46,7 @@ STATES: Final = (T_STATE, T_STATE2)
 ST_TOUCH: Final = BODY[T_TOUCH]
 ST_MOUSE: Final = BODY[T_MOUSE]
 ST_INFO: Final = BODY[T_INFO]
-BATT_CACHE: Final = 1024              # battery readings memoised by batt_bytes (pct 0..255 x the flag bits that occur)
+BATT_CACHE: Final = 1024              # battery readings memoised by batt_codes (pct 0..255 x the flag bits that occur)
 MAX_PROBE: Final = 20_000              # drift measurement: a safeguard on the length of the sample list
 MAX_NET_US: Final = 1_000_000          # a network time over 1 s = a bad clock (e.g. right after a restart), not a measurement
 # state fields before the motion block: sticks + triggers (6), hat (2), buttons, battery, flags
@@ -65,54 +65,43 @@ U32_HALF: Final = 0x80000000
 U32_WRAP: Final = 1 << 32
 PCT_MAX: Final = 100                   # a battery level above this means "unknown"
 DSU_BATT_UNKNOWN: Final = 5
-DS4_BATT_UNKNOWN: Final = 0x1B
 DSU_BATT_CHARGING: Final = 0xEE
 DSU_BATT_FULL: Final = 0xEF
-DS4_CABLE_BIT: Final = 0x10            # the DS4 battery byte: a cable is plugged in
-DS4_CABLE_FULL_LEVEL: Final = 11       # ... and the level scale is 0..10, 11 = full
-DS4_CABLE_MAX_LEVEL: Final = 10
-DS4_BATT_MAX: Final = 8                # without a cable the level is 0..8
-DS5_BATT_FULL_LEVEL: Final = 10        # the DualSense battery byte: level 0..10 in the low nibble ...
-DS5_BATT_CHARGING: Final = 0x10        # ... state in the high nibble: discharging 0x00 / charging / full
-DS5_BATT_FULL: Final = 0x20
+VPAD_BATT_MAX: Final = 10              # HIDMaestro's battery level 0..10
 DSU_BATT_STEPS: Final = ((90, 5), (60, 4), (30, 3), (10, 2))     # (battery % from, DSU level); below the last: 1
 
 
-def batt_codes(pct: int, flags: int) -> tuple[int, int]:
-    """Return (the DSU battery code, the DS4 battery status byte)."""
+def dsu_batt(pct: int, flags: int) -> int:
+    """Return the DSU battery code."""
     if pct > PCT_MAX:
-        return DSU_BATT_UNKNOWN, DS4_BATT_UNKNOWN
+        return DSU_BATT_UNKNOWN
     if flags & STATE_CHARGING:
-        full = pct >= PCT_MAX
-        level = DS4_CABLE_FULL_LEVEL if full else min(DS4_CABLE_MAX_LEVEL, pct // 10)
-        return (DSU_BATT_FULL if full else DSU_BATT_CHARGING), DS4_CABLE_BIT | level
-    dsu = next((level for threshold, level in DSU_BATT_STEPS if pct >= threshold), 1)
-    return dsu, min(DS4_BATT_MAX, pct * DS4_BATT_MAX // PCT_MAX)
+        return DSU_BATT_FULL if pct >= PCT_MAX else DSU_BATT_CHARGING
+    return next((level for threshold, level in DSU_BATT_STEPS if pct >= threshold), 1)
 
 
-def ds5_batt_byte(pct: int, flags: int) -> int:
-    """Return the DualSense battery byte (level 0..10 + state) straight from the pad's percentage.
+def vpad_batt(pct: int, flags: int) -> tuple[int, int, int]:
+    """Return the virtual pad's battery (level 0..10, charging, full), as HIDMaestro takes it, from the pad's percentage.
 
     The pad itself reports a 0..10 level and the sender's value is level * 10 + 5 (hid-playstation), so pct // 10 gives
-    the level back exactly; the DS4 0..8 scale (batt_codes) cannot (35 % would come out as 25 %, 75 % as 85 %).
-    An unknown level (a USB pad) looks like a full pad on a cable.
+    the level back exactly. An unknown level (a USB pad) looks like a full pad on a cable.
     """
     if pct > PCT_MAX:
-        return DS5_BATT_FULL_LEVEL | DS5_BATT_FULL
-    level = min(DS5_BATT_FULL_LEVEL, pct // 10)
+        return VPAD_BATT_MAX, 0, 1
+    level = min(VPAD_BATT_MAX, pct // 10)
     if not flags & STATE_CHARGING:
-        return level
-    return level | (DS5_BATT_FULL if pct >= PCT_MAX else DS5_BATT_CHARGING)
+        return level, 0, 0
+    return (level, 0, 1) if pct >= PCT_MAX else (level, 1, 0)
 
 
 @functools.lru_cache(maxsize=BATT_CACHE)
-def batt_bytes(pct: int, flags: int) -> tuple[int, int, int]:
-    """Return (the DSU battery code, the DS4 battery byte, the DualSense battery byte) of one battery reading.
+def batt_codes(pct: int, flags: int) -> tuple[int, tuple[int, int, int]]:
+    """Return (the DSU battery code, the virtual pad's battery) of one battery reading.
 
     Memoised: every state packet (up to ~1 kHz per pad) carries the battery, and it changes a few times an hour, so the hot path
-    gets the three codes from one cache hit instead of recomputing them.
+    gets both from one cache hit instead of recomputing them.
     """
-    return (*batt_codes(pct, flags), ds5_batt_byte(pct, flags))
+    return dsu_batt(pct, flags), vpad_batt(pct, flags)
 
 
 def clear_slot(i: int, forget_id: bool = False) -> None:
@@ -259,8 +248,8 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> Exception | 
     now_us = int(now * 1_000_000)
     lx, ly, lt, rx, ry, rt, hat_x, hat_y, buttons, batt_pct, batt_flags = v[:STATE_HEAD]
     mask = buttons & MASK_ALL
-    mute = bool(buttons & MUTE_BIT)         # not a remappable button: straight to the virtual DualSense's report
-    batt_dsu, batt_ds4, batt_ds5 = batt_bytes(batt_pct, batt_flags)
+    mute = bool(buttons & MUTE_BIT)         # not a remappable button: straight to the virtual DualSense
+    batt_dsu, batt_vpad = batt_codes(batt_pct, batt_flags)
     bi = S.batt_info[i]
     if bi[0] != batt_pct or bi[1] != batt_flags:     # changes a few times an hour: no new tuple per packet
         S.batt_info[i] = (batt_pct, batt_flags)
@@ -288,7 +277,7 @@ def _on_state(t: int, i: int, data: bytes, arr: int, now: float) -> Exception | 
             p.append(s.rawst)
         s.acc, s.gyro = v[STATE_ACC], v[STATE_GYRO]      # before recompute - the gyro affects the right stick / the mouse
         S.recompute(s, S.remap_maps[i])
-        s.batt_dsu, s.batt_ds4, s.batt_ds5 = batt_dsu, batt_ds4, batt_ds5
+        s.batt_dsu, s.batt_vpad = batt_dsu, batt_vpad
         s.ts = now_us         # the arrival time of the sample - better for DSU than the packet build time (jitter)
         if s.lat is None and measured:   # measuring the oldest change waiting for a report (rx_vpad - HIDMaestro)
             s.lat = lat

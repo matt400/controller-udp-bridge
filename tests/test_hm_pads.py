@@ -5,7 +5,7 @@ import ctypes, itertools, os, sys, tracemalloc, types
 from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_vpad, rx_hm, rx_report, rx_settings, rx_xbox, rx_hm_il, rx_hm_output
+import rx_vpad, rx_hm, rx_hm_state, rx_settings, rx_hm_il, rx_hm_output
 import rx_state as S
 from proto import PF_MOTION, PF_RUMBLE, PK_DS4, PK_DUALSENSE, PK_OTHER, PK_XBOX
 
@@ -21,31 +21,34 @@ def state(**kw):
     return PadState(**kw)
 
 
-# ---------- the Xbox 360 state block (rx_xbox.build_state) ----------
+# ---------- the Xbox 360 state block (rx_hm_state.build_x360) ----------
 def unpack(b):
-    return rx_xbox.STATE.unpack_from(b)
+    f = rx_hm_state.STATE.unpack_from(b)
+    return (*f[:7], f[18])                              # the six floats, the HMButton bits, the HMHat
 
 
-v = unpack(rx_xbox.build_state(state(), 0, False))
+v = unpack(rx_hm_state.build_x360(state(), 0, False))
 check(v[:6] == (0.5, 0.5, 0.5, 0.5, 0.0, 0.0) and v[6:] == (0, 0), f"neutral: sticks at exactly 0.5, triggers 0, no buttons, no hat {v}")
-v = unpack(rx_xbox.build_state(state(lx=0, ly=255, rx=255, ry=0, lt=255, rt=128), 0, False))
+v = unpack(rx_hm_state.build_x360(state(lx=0, ly=255, rx=255, ry=0, lt=255, rt=128), 0, False))
 f32 = __import__("struct").unpack("<f", __import__("struct").pack("<f", 128 / 255))[0]
 check(v[:6] == (0.0, 1.0, 1.0, 0.0, 1.0, f32) and round(f32 * 255) == 128, f"full range both ways, Y grows downward as in the DualSense {v[:6]}")
-check(rx_xbox.STICK[127] < 0.5 < rx_xbox.STICK[129] and len(set(rx_xbox.STICK)) == 256, "the stick table is strictly increasing around the centre")
-v = unpack(rx_xbox.build_state(state(mask=BIT[304] | BIT[307] | BIT[310] | BIT[316], hx=1, hy=-1), 0, False))
-check(v[6] == rx_xbox.HM_A | rx_xbox.HM_Y | rx_xbox.HM_LB | rx_xbox.HM_GUIDE and v[7] == 2,
+check(rx_hm_state.STICK[127] < 0.5 < rx_hm_state.STICK[129] and len(set(rx_hm_state.STICK)) == 256, "the stick table is strictly increasing around the centre")
+v = unpack(rx_hm_state.build_x360(state(mask=BIT[304] | BIT[307] | BIT[310] | BIT[316], hx=1, hy=-1), 0, False))
+check(v[6] == rx_hm_state.HM_A | rx_hm_state.HM_Y | rx_hm_state.HM_LB | rx_hm_state.HM_GUIDE and v[7] == 2,
       f"cross = A, triangle = Y, L1 = LB, PS = Guide; hat up-right = NorthEast (2): {v[6]:#x} {v[7]}")
-v = unpack(rx_xbox.build_state(state(mask=BIT[308] | BIT[305] | BIT[314] | BIT[315] | BIT[317] | BIT[318] | BIT[311], hx=-1, hy=-1), 0, False))
-check(v[6] == rx_xbox.HM_X | rx_xbox.HM_B | rx_xbox.HM_BACK | rx_xbox.HM_START | rx_xbox.HM_LS | rx_xbox.HM_RS | rx_xbox.HM_RB and v[7] == 8,
+v = unpack(rx_hm_state.build_x360(state(mask=BIT[308] | BIT[305] | BIT[314] | BIT[315] | BIT[317] | BIT[318] | BIT[311], hx=-1, hy=-1), 0, False))
+check(v[6] == rx_hm_state.HM_X | rx_hm_state.HM_B | rx_hm_state.HM_BACK | rx_hm_state.HM_START | rx_hm_state.HM_LS | rx_hm_state.HM_RS | rx_hm_state.HM_RB and v[7] == 8,
       "square = X, circle = B, create = Back, options = Start, L3 / R3, R1 = RB; up-left = NorthWest (8)")
 hats = {(0, 0): 0, (0, -1): 1, (1, -1): 2, (1, 0): 3, (1, 1): 4, (0, 1): 5, (-1, 1): 6, (-1, 0): 7, (-1, -1): 8}   # HMHat: clockwise from north
-check(all(unpack(rx_xbox.build_state(state(hx=hx, hy=hy), 0, False))[7] == n for (hx, hy), n in hats.items()), "every D-pad direction")
-check(rx_xbox.STATE.size <= rx_xbox.STATE_LEN and rx_xbox.STATE.unpack_from(bytes(range(32)), 0) and
-      (rx_xbox.STATE_BUTTONS, rx_xbox.STATE_HAT) == (24, 28), "the block layout the IL fill method reads")
-buf = bytearray(rx_xbox.STATE_LEN)
+check(all(unpack(rx_hm_state.build_x360(state(hx=hx, hy=hy), 0, False))[7] == n for (hx, hy), n in hats.items()), "every D-pad direction")
+fmt = {"u4": "I", "i2": "h", "u2": "H", "u1": "B"}
+check("<6f" + "".join(fmt[kind] for _name, _at, kind in rx_hm_state.STATE_FIELDS) == "<6fIIhhhhhhHHHHBBBBBBBBB" and
+      [at for _name, at, _kind in rx_hm_state.STATE_FIELDS] == [24, 28, *range(32, 52, 2), *range(52, 61)] and rx_hm_state.STATE_LEN == 61,
+      "the offsets the IL fill method reads are those the block is packed with")
+buf = bytearray(rx_hm_state.STATE_LEN)
 s_hot = state(lx=3, ly=250, mask=BIT[304], hx=0, hy=1)
 for _unused in range(50):
-    rx_xbox.build_state(s_hot, 0, False, buf)            # warm the button cache
+    rx_hm_state.build_x360(s_hot, 0, False, buf)            # warm the button cache
 
 
 def peak(build) -> int:
@@ -65,9 +68,9 @@ def peak(build) -> int:
     return top - base
 
 
-ONE_BUFFER = sys.getsizeof(bytes(rx_xbox.STATE_LEN))     # below it: only the few bytes of the measurement's own numbers
-check(peak(rx_xbox.build_state) < ONE_BUFFER, f"hot path: building the Xbox state allocates nothing ({peak(rx_xbox.build_state)} B)")
-check(peak(lambda s, n, m, _b: rx_xbox.build_state(s, n, m)) >= ONE_BUFFER, "... and a new buffer per report would show")
+ONE_BUFFER = sys.getsizeof(bytes(rx_hm_state.STATE_LEN))     # below it: only the few bytes of the measurement's own numbers
+check(peak(rx_hm_state.build_x360) < ONE_BUFFER, f"hot path: building the Xbox state allocates nothing ({peak(rx_hm_state.build_x360)} B)")
+check(peak(lambda s, n, m, _b: rx_hm_state.build_x360(s, n, m)) >= ONE_BUFFER, "... and a new buffer per report would show")
 
 # ---------- output parsing ----------
 out = [0] * 31
@@ -120,15 +123,17 @@ class Pkt:
 
 sent = []
 copy = mem_copy()
-backend = types.SimpleNamespace(IntPtr=int, submit_fn=lambda c, p, n: sent.append(ctypes.string_at(p, n)), mem_copy=lambda: copy)
+backend = types.SimpleNamespace(IntPtr=int, new_axes=dict, mem_copy=lambda: copy)
+def submit(c, p, axes):
+    """The SubmitState delegate of a profile: records the controller, the block and the axis dictionary."""
+    sent.append((c, ctypes.string_at(p, rx_hm_state.STATE_LEN), axes))
 fb = []
 ctrl = Ctrl()
-pad = rx_hm.DS4Pad(backend, ctrl, lambda *a: fb.append(a))
-check(sent == [bytes(rx_report.build_report(S.NEUTRAL_OUT, 0, False))] and len(sent[0]) == rx_hm.REPORT_LEN,
-      "DS4: a neutral 63-byte DS4 report is sent at creation")
-rx_report.build_report(state(lx=7), 1, False, pad.buf)
+pad = rx_hm.DS4Pad(backend, ctrl, lambda *a: fb.append(a), submit)
+check([(c, b) for c, b, _axes in sent] == [(ctrl, bytes(rx_hm_state.build_ds4(S.NEUTRAL_OUT, 0, False)))], "DS4: a neutral state is sent at creation")
+pad.build(state(lx=7, touch=((1, 2, 3, 1079), (0, 0, 0, 0))), 1, False, pad.buf)
 pad.submit()
-check(sent[-1][0] == 7, "DS4: built in place, sent from the pad's own buffer")
+check(block(sent[-1][1]).lx == 7 and block(sent[-1][1]).y0 == rx_hm_state.DS4_TOUCH_MAX_Y and sent[-1][2] is sent[0][2], "DS4: built in place, sent from the pad's own buffer with the reused axis dictionary")
 h = ctrl.OutputReceived.handlers[0]
 h(ctrl, Pkt(rx_hm.HID_OUTPUT, 0x05, [0x03, 0, 0, 40, 200, 1, 2, 3] + [0] * 23))
 h(ctrl, Pkt(rx_hm.HID_OUTPUT, 0x05, [1, 2]))
@@ -142,8 +147,8 @@ check(ctrl.disposed and not ctrl.OutputReceived.handlers, "DS4: close unsubscrib
 import time
 import rx_feedback as F
 ctrl2 = Ctrl()
-quiet = types.SimpleNamespace(IntPtr=int, submit_fn=lambda c, p, n: None, mem_copy=mem_copy)
-ds4_backend = types.SimpleNamespace(create_ds4=lambda slot, on_fb: rx_hm.DS4Pad(quiet, ctrl2, on_fb))
+quiet = types.SimpleNamespace(IntPtr=int, new_axes=dict, mem_copy=mem_copy)
+ds4_backend = types.SimpleNamespace(create_ds4=lambda slot, on_fb: rx_hm.DS4Pad(quiet, ctrl2, on_fb, lambda c, p, axes: None))
 ds4, kind = rx_vpad._hm_pad(ds4_backend, 0, PK_DS4)
 F.init()
 F.reset(0)
@@ -158,29 +163,14 @@ ds4.close()
 F.reset(0)
 S.alive[0], S.game = False, None
 
-hm_mod = types.ModuleType("HIDMaestro")
-hm_mod.HMAxis = object
-fake_sys = types.ModuleType("System")
-fake_sys.Single = float
-fake_gen = types.ModuleType("System.Collections.Generic")
-fake_gen.Dictionary = {(object, float): dict}
-saved = {k: sys.modules.get(k) for k in ("HIDMaestro", "System", "System.Collections.Generic")}
-sys.modules.update({"HIDMaestro": hm_mod, "System": fake_sys, "System.Collections.Generic": fake_gen})
-states, fb = [], []
+fb = []
 ctrl = Ctrl()
-xpad = rx_hm.X360Pad(backend, ctrl, lambda *a: fb.append(a),
-                     lambda c, p, axes: states.append((c, rx_xbox.STATE.unpack(ctypes.string_at(p, rx_xbox.STATE.size)), axes)))
-for k, m in saved.items():
-    if m is None:
-        sys.modules.pop(k, None)
-    else:
-        sys.modules[k] = m
-check(len(states) == 1 and states[0][0] is ctrl and states[0][1][:4] == (0.5,) * 4 and states[0][2] == {},
-      f"Xbox: a neutral state through the SubmitState delegate at creation, with the reused axis dictionary {states}")
-rx_xbox.build_state(state(lt=255, mask=BIT[304]), 0, False, xpad.buf)
+sent.clear()
+xpad = rx_hm.X360Pad(backend, ctrl, lambda *a: fb.append(a), submit)
+check([(c, unpack(b)) for c, b, _axes in sent] == [(ctrl, (0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0, 0))], f"Xbox: a neutral state at creation {sent}")
+xpad.build(state(lt=255, mask=BIT[304]), 0, False, xpad.buf)
 xpad.submit()
-check(states[-1][1][4] == 1.0 and states[-1][1][6] == rx_xbox.HM_A and states[-1][2] is states[0][2] and not sent[2:],
-      "Xbox: the state block from the pad's buffer, the same dictionary, never SubmitRawReport")
+check(unpack(sent[-1][1])[4] == 1.0 and unpack(sent[-1][1])[6] == rx_hm_state.HM_A, "Xbox: the state block from the pad's buffer")
 h = ctrl.OutputReceived.handlers[0]
 h(ctrl, Pkt(rx_hm.XINPUT_OUTPUT, 0, [0, 0, 255, 30, 2]))
 h(ctrl, Pkt(rx_hm.XINPUT_OUTPUT, 0, [0, 0x0D, 0, 0, 1]))      # WGI's LED probe while the game rumbles

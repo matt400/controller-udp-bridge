@@ -54,9 +54,9 @@ assert S.states[0].blat == (ARR, 600, 100, 400), "a D-pad press counts like a bu
 ok("handle: button -> game measurement only for buttons / triggers past the threshold, the oldest pending change")
 
 
-from rx_report import build_ds5_report
+from rx_hm_state import build_ds5
 
-o = rx_vpad.Out(FakePad(0, None, "ds5", build_ds5_report))
+o = rx_vpad.Out(FakePad(0, None, "ds5", build_ds5))
 arr = time.perf_counter_ns() - 1_000_000
 S.states[0].lat = (arr, 900, 100, 400)
 S.states[0].blat = (arr, 700, LAT_NONE, 400)

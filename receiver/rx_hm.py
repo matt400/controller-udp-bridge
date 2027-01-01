@@ -2,7 +2,7 @@
 
 Needs HIDMaestro 2.4.4 or newer (MIN_VERSION, the assembly version is checked on load; rx_hm_update downloads the pinned release).
 Calls used: LoadDefaultProfiles, InstallDriver, LastDriverInstall, ProfileLoadIssues, GetProfile, CreateControllerAt (index, profile,
-identity key), TransportIndex, SubmitRawReport, SubmitState, SubmitTouch, SubmitMouse, HMGamepadStateHelpers.StandardAxes,
+identity key), TransportIndex, SubmitState, SubmitTouch, SubmitMouse, HMGamepadStateHelpers.StandardAxes,
 OutputReceived, Dispose; composite pads also UsbAudio.Output (FramesSubmitted, Channels, SampleRateHz, BitsPerSample, ChannelRoles) and
 UsbAudio.ControlChanged. HIDMaestro picks the driver itself (HMBackend.Auto: the plain pads on UMDF2, the composite on USB/IP).
 
@@ -13,24 +13,19 @@ rights (Windows: SeLoadDriverPrivilege) - without them the backend does not load
   get(cfg_path)   -> Backend (loaded once per DLL path; an error is remembered until reset())
   find_dll(path)  the path from the settings, or the newest downloaded version (rx_hm_update: hidmaestro/vX.Y.Z/), then
                   hidmaestro/HIDMaestro.Core.dll next to the receiver (unpacked by hand)
-  Backend.create(slot, on_fb) -> Pad: build() writes a DualSense report into pad.buf, submit() sends it without copying
+  Backend.create(slot, on_fb) -> Pad: build() writes the state into pad.buf, submit() sends it without copying
   Backend.create(slot, on_fb, composite=True): the "dualsense-composite" profile (the real four-interface USB DualSense) for game
                   haptics: Pad.attach_audio(sink) hands the PCM of the pad's USB audio OUT stream (ch 3/4 = the haptic voice coils)
                   to sink(view, n) on HIDMaestro's audio pump thread, copied with one IL delegate call (rx_haptics does the rest)
-  Backend.create_ds4(slot, on_fb) -> DS4Pad: the "dualshock-4-v2" profile (USB 054C:09CC); the DS4 report of rx_report, rumble and
-                  lightbar from output report 0x05
+  Backend.create_ds4(slot, on_fb) -> DS4Pad: the "dualshock-4-v2" profile (USB 054C:09CC); rumble and lightbar from output
+                  report 0x05
   Backend.create_x360(slot, on_fb) -> X360Pad: the "xbox-360-wired" profile (045E:028E with HIDMaestro's XUSB companion, so XInput
-                  sees it); the state goes through SubmitState, rumble comes back as XInput vibration packets
+                  sees it); rumble comes back as XInput vibration packets
 
-Hot path: SubmitRawReport(ReadOnlySpan<byte>) cannot be called from pythonnet directly (Span is a ref struct), so
-loading emits a small IL method: (controller, pointer, length) -> SubmitRawReport(new ReadOnlySpan(ptr, len)).
-The report sits in a fixed Python buffer - one delegate call per report (~4 us), no allocation or copying on the
-Python side. The interop was checked with pythonnet 3.2 and .NET 10 on a mock of the HIDMaestro API (same signatures).
-
-The Xbox 360 profile cannot take a raw report: XInput reads a separate XUSB slice that only SubmitState fills (a raw report leaves
-it as the last SubmitState did). Building an HMGamepadState from Python would cost a .NET call per field, so another IL method
-reads a fixed native block (six floats, the HMButton bits, the HMHat byte: rx_xbox.build_state) into a stack HMGamepadState with
-a reused axis dictionary and calls SubmitState(in state) - again one delegate call per report.
+Hot path: the pads take their state through SubmitState and HIDMaestro builds the report of the profile (counters, button bits,
+battery, trigger status, XInput). Building an HMGamepadState from Python would cost a .NET call per field, so an IL method emitted at
+load time reads a fixed native block (rx_hm_state) into a stack HMGamepadState with a reused axis dictionary and calls
+SubmitState(in state): one delegate call per report, no allocation or copying on the Python side.
 
 The audio callback and every output packet (rumble, lightbar, triggers, LEDs) carry a ReadOnlyMemory<byte> (a plain struct, not a
 ref struct, so pythonnet can pass it) - but only the IL helper can read it without a per-element .NET call: (memory, pointer,
@@ -48,30 +43,28 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
-from typing import Any, Final
+from typing import Any, Final, TypeVar
 
 import rx_winapi
 from rx_config import HERE, PIP_HINT
-import rx_xbox
-from rx_hm_il import (HMError, axis_keys, memcopy_delegate, mouse_delegate, state_delegates, submit_delegate,
-                       touch_delegate)
+from rx_hm_il import HMError, axis_keys, memcopy_delegate, mouse_delegate, state_delegates, touch_delegate
 from rx_hm_output import OUT_CAP, ends_rumble, parse_ds4_output, parse_leds, parse_legacy, parse_output, parse_power, parse_xinput
-from rx_report import build_ds5_report, build_report
+from rx_hm_state import build_ds4, build_ds5, build_x360
 from rx_state import NEUTRAL_OUT
 
 DLL = "HIDMaestro.Core.dll"
 PROFILE = "dualsense"          # the USB DualSense profile (054C:0CE6) from HIDMaestro
 PROFILE_COMPOSITE = "dualsense-composite"   # the same pad with its USB audio (speaker + haptics out, microphone); needs usbip-win2
-PROFILE_DS4: Final = "dualshock-4-v2"       # the USB DualShock 4 v2 (054C:09CC): input report 0x01 = rx_report.build_report
+PROFILE_DS4: Final = "dualshock-4-v2"       # the USB DualShock 4 v2 (054C:09CC)
 PROFILE_X360: Final = "xbox-360-wired"      # the wired Xbox 360 pad (045E:028E), XInput through HIDMaestro's XUSB companion
 AUDIO_SCRATCH: Final = 1 << 16  # the fixed buffer one audio callback is copied into (a window is a few ms: 384 B per ms at 48 kHz x 4 ch)
-REPORT_LEN = 63                # input report 0x01 without the ID byte
 ORDER_WAIT = 10.0              # creating a PnP device takes from ~0.1 s to several s (higher slots wait for lower ones)
 HID_OUTPUT = 0                 # HMOutputSource.HidOutput
 XINPUT_OUTPUT: Final = 2       # HMOutputSource.XInput: XInputSetState as the XUSB vibration packet
 
 
 MIN_VERSION: Final = (2, 4, 4)  # the oldest HIDMaestro.Core this module is written against (every call above exists there)
+P = TypeVar("P", bound="VirtualPad")
 NET_MAJOR = 10                 # HIDMaestro.Core.dll targets net10.0 - an older runtime cannot load its types
 # .NET 10 is installed by the user, not by the receiver: winget lives in %LOCALAPPDATA%\Microsoft\WindowsApps, which any
 # program of the user can write to, so running it from this administrator process would hand those programs admin rights.
@@ -427,7 +420,7 @@ class Backend:
     def __init__(self, path: str) -> None:
         """Load the CLR and the DLL, install the driver.
 
-        Find the DualSense profile and bind the IL submit delegate; any failure is an HMError.
+        Find the DualSense profile; any failure is an HMError.
         """
         if not rx_winapi.is_admin():
             raise HMError("administrator rights required (Windows needs them to create a virtual device)")
@@ -435,7 +428,7 @@ class Backend:
         clr = _load_clr(path)
         _referenced = path
         try:
-            from HIDMaestro import HMContext, HMController
+            from HIDMaestro import HMContext
         except ImportError:
             raise HMError(f"{os.path.basename(path)}: {_type_error(path)}") from None
         require_version(assembly_version(clr.GetClrType(HMContext)))
@@ -450,30 +443,13 @@ class Backend:
         last = self.ctx.LastDriverInstall                            # what the install did (AlreadyCurrent / Upgraded ...)
         if last is not None:
             print(f"HIDMaestro driver: {last}")
-        self.profile = self.ctx.GetProfile(PROFILE)
-        if self.profile is None:
-            # profiles load strictly - the reason for a refusal is in ProfileLoadIssues
-            why = "; ".join(profile_issues(self.ctx))
-            raise HMError(f"HIDMaestro has no '{PROFILE}' profile" + (f" (refused: {why})" if why else ""))
-        self.submit_fn = submit_delegate(clr, HMController)
         self.clr = clr
-        self._composite: Any = None            # the "dualsense-composite" profile, looked up on first use
         self._copy_fn: Callable[[Any, Any, int], int] | None = None
-        self._profiles: dict[str, Any] = {}    # the DS4 / Xbox 360 profiles, looked up on first use
-        self._state_fn: Callable[[Any, Any, Any], None] | None = None
+        self._profiles: dict[str, Any] = {}    # looked up on first use
+        self._state_fns: dict[str, Callable[[Any, Any, Any], None]] = {}   # profile id -> its SubmitState delegate
+        self.profile_named(PROFILE)            # profiles load strictly: a refused one fails here, with the reason
         self.path = path
         print(f"HIDMaestro loaded: {path}")
-
-    def composite_profile(self) -> Any:
-        """The composite DualSense profile (USB audio: speaker and haptics out); HMError when this HIDMaestro has none."""
-        if self._composite is None:
-            profile = self.ctx.GetProfile(PROFILE_COMPOSITE)
-            if profile is None:
-                why = "; ".join(profile_issues(self.ctx))
-                raise HMError(f"HIDMaestro has no '{PROFILE_COMPOSITE}' profile (update HIDMaestro)"
-                              + (f" (refused: {why})" if why else ""))
-            self._composite = profile
-        return self._composite
 
     def mem_copy(self) -> Callable[[Any, Any, int], int]:
         """The IL delegate that copies a ReadOnlyMemory<byte> (an audio window, an output packet) into a native buffer - built once."""
@@ -492,13 +468,34 @@ class Backend:
             self._profiles[name] = profile
         return profile
 
-    def state_submit(self) -> Callable[[Any, Any, Any], None]:
-        """The SubmitState IL delegate for the Xbox 360 profile (its axis keys baked in) - built once."""
-        if self._state_fn is None:
+    def state_submit(self, name: str) -> Callable[[Any, Any, Any], None]:
+        """The SubmitState IL delegate of a profile (its axis keys are baked in) - built once per profile."""
+        fn = self._state_fns.get(name)
+        if fn is None:
             from HIDMaestro import HMController
-            keys = axis_keys(self.profile_named(PROFILE_X360))
-            self._state_fn = state_delegates(self.clr, HMController, keys)[1]
-        return self._state_fn
+            fn = self._state_fns[name] = state_delegates(self.clr, HMController, axis_keys(self.profile_named(name)))[1]
+        return fn
+
+    def new_axes(self) -> Any:
+        """The axis dictionary of one pad: reused for every report (SubmitState copies the values it keeps)."""
+        from HIDMaestro import HMAxis
+        from System import Single
+        from System.Collections.Generic import Dictionary
+        return Dictionary[HMAxis, Single]()
+
+    def _pad(self, pad: "type[P]", slot: int, name: str, key: str, on_fb: Callable[..., None]) -> "P":
+        """Create the controller of a profile and wrap it; a controller whose pad cannot be set up is removed again.
+
+        The delegates are built before the device: a missing member then fails without a device to remove.
+        """
+        submit = self.state_submit(name)
+        self.mem_copy()
+        ctrl = self._controller(slot, self.profile_named(name), key)
+        try:
+            return pad(self, ctrl, on_fb, submit)
+        except Exception:
+            ctrl.Dispose()
+            raise
 
     def _controller(self, slot: int, profile: Any, key: str) -> Any:
         """CreateControllerAt on a fixed index with a fixed identity key (the same device paths after every recreation)."""
@@ -519,78 +516,54 @@ class Backend:
             composite: Use the four-interface USB profile (game haptics). The first one installs the usbip-win2 host
                 controller (a kernel driver) and adds a Windows audio endpoint; any failure is raised to the caller.
         """
-        profile = self.composite_profile() if composite else self.profile
-        self.mem_copy()                                # before the device: the output copy helper must build (RawPad uses it)
-        ctrl = self._controller(slot, profile, f"dualsense-bridge:{slot}")
-        try:
-            return Pad(self, ctrl, on_fb)
-        except Exception:
-            ctrl.Dispose()
-            raise
+        return self._pad(Pad, slot, PROFILE_COMPOSITE if composite else PROFILE, f"dualsense-bridge:{slot}", on_fb)
 
     def create_ds4(self, slot: int, on_fb: Callable[..., None]) -> "DS4Pad":
         """A virtual DualShock 4 (USB) on a fixed index; its identity key names the kind, so its device paths are its own."""
-        self.mem_copy()
-        ctrl = self._controller(slot, self.profile_named(PROFILE_DS4), f"dualsense-bridge:ds4:{slot}")
-        try:
-            return DS4Pad(self, ctrl, on_fb)
-        except Exception:
-            ctrl.Dispose()
-            raise
+        return self._pad(DS4Pad, slot, PROFILE_DS4, f"dualsense-bridge:ds4:{slot}", on_fb)
 
     def create_x360(self, slot: int, on_fb: Callable[..., None]) -> "X360Pad":
         """A virtual wired Xbox 360 pad on a fixed index (XInput through the XUSB companion), with its own identity key."""
-        submit = self.state_submit()                   # before the device: a missing member fails without a device to remove
-        self.mem_copy()
-        ctrl = self._controller(slot, self.profile_named(PROFILE_X360), f"dualsense-bridge:x360:{slot}")
-        try:
-            return X360Pad(self, ctrl, on_fb, submit)
-        except Exception:
-            ctrl.Dispose()
-            raise
+        return self._pad(X360Pad, slot, PROFILE_X360, f"dualsense-bridge:x360:{slot}", on_fb)
 
 
-class RawPad:
-    """A virtual pad fed with a raw input report. buf has a fixed address (the ctypes export blocks resizing).
+class VirtualPad:
+    """A virtual pad fed with the state block of rx_hm_state. buf has a fixed address (the ctypes export blocks resizing).
 
-    The report is built in place and sent through the IL delegate without a copy on the Python side; subclasses read what the
-    game sends back (_on_output). An output packet's payload (a ReadOnlyMemory<byte>) is copied into the pad's fixed ``out``
-    buffer with one IL delegate call (the memcopy helper of the audio path): reading it element by element through pythonnet
-    cost one .NET call per byte, on the HIDMaestro output thread and under the GIL the network thread needs.
+    The block is filled in place (``build``) and sent through the SubmitState IL delegate without a copy on the Python side;
+    subclasses read what the game sends back (_on_output). An output packet's payload (a ReadOnlyMemory<byte>) is copied into the
+    pad's fixed ``out`` buffer with one IL delegate call (the memcopy helper of the audio path): reading it element by element
+    through pythonnet cost one .NET call per byte, on the HIDMaestro output thread and under the GIL the network thread needs.
     """
 
     kind = "ds5"
-    build = staticmethod(build_ds5_report)
+    build = staticmethod(build_ds5)
 
-    def __init__(self, backend: Backend, ctrl: Any, on_fb: Callable[..., None]) -> None:
-        """Pin the report buffer, take its address for the delegate.
+    def __init__(self, backend: Backend, ctrl: Any, on_fb: Callable[..., None], submit: Callable[[Any, Any, Any], None]) -> None:
+        """Pin the state buffer, take its address for the delegate (`submit`, Backend.state_submit).
 
-        Subscribe to the output reports and send one neutral report to test the path.
+        Subscribe to the output reports and send one neutral state to test the path.
         """
         self.ctrl, self.on_fb = ctrl, on_fb
         self._backend = backend
-        # an all-zero buffer is not neutral: sticks 0/0 and the D-pad nibble 0 (= up). A game that polls the new pad
-        # before the first real report would see that as input, so the first submit() sends centred sticks, no buttons.
+        # an all-zero block is not neutral: sticks 0/0. A game that polls the new pad before the first real report would see
+        # that as input, so the first submit() sends centred sticks, no buttons.
         self.buf = self.build(NEUTRAL_OUT, 0, False)
         self._view = (ctypes.c_char * len(self.buf)).from_buffer(self.buf)
         self._ptr = backend.IntPtr(ctypes.addressof(self._view))
-        self._copy = backend.mem_copy()        # built once per backend (the create_* calls build it before the device)
+        self._fn, self._axes = submit, backend.new_axes()
+        self._copy = backend.mem_copy()        # built once per backend (Backend._pad builds it before the device)
         self.out = bytearray(OUT_CAP)
         self._out_view = (ctypes.c_char * OUT_CAP).from_buffer(self.out)
         self._out_ptr = backend.IntPtr(ctypes.addressof(self._out_view))
         self._out_mv = memoryview(self.out)
-        self._bind(backend)
         self._handler = self._on_output        # a reference (the .NET delegate must not vanish through the GC)
         ctrl.OutputReceived += self._handler
         self.submit()                          # try at once: a wrong submit path fails here, not in a game
 
-    def _bind(self, backend: Backend) -> None:
-        """Take the delegate submit() calls."""
-        self._fn = backend.submit_fn
-
     def submit(self) -> None:
-        """Send the current contents of buf to the virtual device."""
-        self._fn(self.ctrl, self._ptr, REPORT_LEN)
+        """Send the current contents of buf to the virtual device (one IL call: fill an HMGamepadState, SubmitState)."""
+        self._fn(self.ctrl, self._ptr, self._axes)
 
     def _read(self, pkt: Any) -> memoryview:
         """The packet's payload, copied into ``out`` with one delegate call (valid until the next packet of this pad)."""
@@ -611,11 +584,11 @@ class RawPad:
         self.ctrl.Dispose()                    # removes the device from the system
 
 
-class DS4Pad(RawPad):
-    """One virtual DualShock 4: the 63-byte DS4 report of rx_report (the profile's input report 0x01 without its ID)."""
+class DS4Pad(VirtualPad):
+    """One virtual DualShock 4."""
 
     kind = "ds4"
-    build = staticmethod(build_report)
+    build = staticmethod(build_ds4)
 
     def _on_output(self, _ctrl: Any, pkt: Any) -> None:
         """The HIDMaestro output thread: rumble and lightbar colour from report 0x05 (no trigger effects, no player LEDs)."""
@@ -629,27 +602,11 @@ class DS4Pad(RawPad):
             pass
 
 
-class X360Pad(RawPad):
-    """One virtual wired Xbox 360 pad: buf is the native state block of rx_xbox.build_state, submit() is the SubmitState delegate."""
+class X360Pad(VirtualPad):
+    """One virtual wired Xbox 360 pad."""
 
     kind = "x360"
-    build = staticmethod(rx_xbox.build_state)
-
-    def __init__(self, backend: Backend, ctrl: Any, on_fb: Callable[..., None], submit: Callable[[Any, Any, Any], None]) -> None:
-        """Keep the SubmitState delegate and a reused axis dictionary (SubmitState copies the values it keeps)."""
-        from HIDMaestro import HMAxis
-        from System import Single
-        from System.Collections.Generic import Dictionary
-        self._state_fn = submit
-        self._axes = Dictionary[HMAxis, Single]()
-        super().__init__(backend, ctrl, on_fb)
-
-    def _bind(self, backend: Backend) -> None:
-        """submit() goes through the SubmitState delegate given to the constructor."""
-
-    def submit(self) -> None:
-        """Send the state block (one IL call: fill an HMGamepadState on the .NET stack, SubmitState)."""
-        self._state_fn(self.ctrl, self._ptr, self._axes)
+    build = staticmethod(build_x360)
 
     def _on_output(self, _ctrl: Any, pkt: Any) -> None:
         """The HIDMaestro output thread: XInputSetState arrives as an XInput vibration packet (the pad has no HID output)."""
@@ -663,18 +620,15 @@ class X360Pad(RawPad):
             pass
 
 
-class Pad(RawPad):
+class Pad(VirtualPad):
     """One virtual DualSense: rumble, lightbar, trigger effects and LEDs from report 0x02; the composite one also has USB audio."""
 
-    kind = "ds5"
-    build = staticmethod(build_ds5_report)
-
-    def __init__(self, backend: Backend, ctrl: Any, on_fb: Callable[..., None]) -> None:
-        """Note whether the controller has USB audio, then set up the report path (RawPad)."""
+    def __init__(self, backend: Backend, ctrl: Any, on_fb: Callable[..., None], submit: Callable[[Any, Any, Any], None]) -> None:
+        """Note whether the controller has USB audio, then set up the report path (VirtualPad)."""
         self._audio_handler: Callable[[Any, Any], None] | None = None
         self._ctl_handler: Callable[[Any, Any], None] | None = None
         self.composite = getattr(ctrl, "UsbAudio", None) is not None
-        super().__init__(backend, ctrl, on_fb)
+        super().__init__(backend, ctrl, on_fb, submit)
 
     def _on_output(self, _ctrl: Any, pkt: Any) -> None:
         """The HIDMaestro output thread: quick reads only (the SDK overwrites the oldest packets while the handler is busy)."""

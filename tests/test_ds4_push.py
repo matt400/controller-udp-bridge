@@ -49,7 +49,7 @@ rx_settings.apply(_replace(rx_settings.cur, vpad=rx_settings.VpadConfig(fixed_sl
 reports = []
 class FastPad(FakePad):
     def submit(self):
-        reports.append((threading.get_ident(), time.perf_counter(), self.buf[0]))
+        reports.append((threading.get_ident(), time.perf_counter(), block(self.buf).lx))
 fake_hm(FastPad)
 rx_vpad.init()
 S.ignore_until[0] = 0.0

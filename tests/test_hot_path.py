@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_buttons as B
 import rx_dsu
-import rx_report as R
+import rx_hm_state as HS
 from rx_state import new_state
 
 from chk import check, fails
@@ -90,30 +90,20 @@ crc = struct.unpack_from("<I", pk, 8)[0]
 check(zlib.crc32(pk[:8] + bytes(4) + pk[12:]) & 0xFFFFFFFF == crc and isinstance(pk, bytes), "CRC computed with the CRC field zeroed, the result is bytes")
 
 
-# ---------- reports: the sensor timestamp from the sample time, not from the report build time ----------
+# ---------- virtual pads: the sensor timestamp from the sample time, not from the build time ----------
 s = new_state()
 s.ts = 1_234_567_891
-b5 = R.build_ds5_report(s, 1, False)
-b4 = R.build_report(s, 1, False)
-check(struct.unpack_from("<I", b5, 27)[0] == (1_234_567_891 * 3) & 0xFFFFFFFF, "DualSense: timestamp = ts[us] * 3 (unit 1/3 us)")
-check(struct.unpack_from("<H", b4, 9)[0] == (1_234_567_891 * 3 // 16) & 0xFFFF, "DS4: timestamp = ts[us] * 3/16 (unit 5,33 us)")
-check(R.build_ds5_report(s, 1, False) == b5 and R.build_report(s, 1, False) == b4,
-      "the same state = the same report (the build time has no effect - less jitter when reports are merged)")
+b5 = HS.build_ds5(s, 1, False)
+check(block(b5).ts == (1_234_567_891 * 3) & 0xFFFFFFFF, "timestamp = ts[us] * 3 (unit 1/3 us)")
+check(HS.build_ds5(s, 1, False) == b5, "the same state = the same block (the build time has no effect - less jitter when reports are merged)")
 s.ts += 1000
-check(struct.unpack_from("<I", R.build_ds5_report(s, 2, False), 27)[0] - struct.unpack_from("<I", b5, 27)[0] == 3000,
-      "1 ms between samples = 3000 units")
+check(block(HS.build_ds5(s, 2, False)).ts - block(b5).ts == 3000, "1 ms between samples = 3000 units")
 
 
-
-# ---------- reports: the hat table, the inline motion clamp and the memoised touch bytes match the plain encoding ----------
-def ref_touch(b, off, f, ds4):
-    on, tid, x, y = f
-    y = y * R.DS4_TOUCH_MAX_Y // R.TOUCH_MAX_Y if ds4 else y
-    b[off:off + 4] = bytes(((0 if on else 0x80) | (tid & 0x7F), x & 0xFF, ((x >> 8) & 0x0F) | ((y & 0x0F) << 4), (y >> 4) & 0xFF))
-
+# ---------- virtual pads: hat, clamped motion and touch of random states; a reused buffer keeps nothing of the state before ----------
 rnd = random.Random(7)
 ok_all = True
-other = new_state()
+used = {build: bytearray(HS.STATE_LEN) for build in (HS.build_ds5, HS.build_ds4)}
 for n in range(400):
     s = new_state()
     s.hx, s.hy = rnd.choice((-1, 0, 1)), rnd.choice((-1, 0, 1))
@@ -121,19 +111,14 @@ for n in range(400):
     s.acc = tuple(rnd.randint(-70_000, 70_000) for _ in range(3))
     s.touch = tuple((rnd.randint(0, 1), rnd.randint(0, 127), rnd.randint(0, 1919), rnd.randint(0, 1079)) for _ in range(2))
     mm = n % 5 == 0
-    for build, ds4, at, hat_at in ((R.build_ds5_report, False, 32, 7), (R.build_report, True, 34, 4)):
-        rep = build(s, n, mm)
-        exp = bytearray(8)
-        for k, f in enumerate(((0, 0, 0, 0), (0, 0, 0, 0)) if mm else s.touch):
-            ref_touch(exp, k * 4, f, ds4)
-        k = C.GYRO_TO_DS4
-        motion = [max(-32768, min(32767, int(g * k))) for g in s.gyro] + [max(-32768, min(32767, a)) for a in s.acc]
-        ok_all &= (rep[at:at + 8] == exp and rep[hat_at] & 0x0F == R.DPAD[(s.hx, s.hy)]
-                   and list(struct.unpack_from("<6h", rep, 15 if not ds4 else 12)) == motion)
-        other.touch = ((1, 2, 3, 4), (0, 0, 0, 0))      # another pad's touch in between: the memo must not leak it
-        build(other, n, False)
-        ok_all &= build(s, n, mm)[at:at + 8] == exp
-check(ok_all, "hat, clamped motion and touch bytes (memoised per touch tuple, two pads interleaved, mouse mode) match the reference")
+    k = C.GYRO_TO_DS4
+    motion = [max(-32768, min(32767, int(g * k))) for g in s.gyro] + [max(-32768, min(32767, a)) for a in s.acc]
+    for build, y_max in ((HS.build_ds5, 1079), (HS.build_ds4, 942)):
+        v = block(build(s, n, mm, used[build]))
+        fingers = [(0, 0, 0, 0)] * 2 if mm else [(on, tid, x, y * y_max // 1079) for on, tid, x, y in s.touch]
+        ok_all &= ([(v.on0, v.id0, v.x0, v.y0), (v.on1, v.id1, v.x1, v.y1)] == fingers and v.hat == HS.HM_HAT[(s.hx, s.hy)]
+                   and [v.gx, v.gy, v.gz, v.ax, v.ay, v.az] == motion and used[build] == build(s, n, mm))
+check(ok_all, "hat, clamped motion and touch (the DS4's scaled) match the reference, also in the mouse mode")
 
 # ---------- one clock read per packet: now from the network loop goes into last_seen and the sample timestamp ----------
 orig_handle = PI.handle
@@ -146,16 +131,13 @@ state(0, mask=0, sticks=(11, 20, 30, 40))                                       
 check(S.states[0].ts > 0 and S.last_seen[0] != 123.5, "a call without now (tests, other modules) still works")
 
 # ---------- the battery codes of a state packet come from one memoised call ----------
-same = all(PI.batt_bytes(pct, fl) == (*PI.batt_codes(pct, fl), PI.ds5_batt_byte(pct, fl))
-           for pct in range(256) for fl in (0, 1, 2, 3))
-check(same, "batt_bytes = batt_codes + ds5_batt_byte for every percentage and flag")
+same = all(PI.batt_codes(pct, fl) == (PI.dsu_batt(pct, fl), PI.vpad_batt(pct, fl)) for pct in range(256) for fl in (0, 1, 2, 3))
+check(same, "batt_codes = dsu_batt + vpad_batt for every percentage and flag")
 dsu = {0: 1, 9: 1, 10: 2, 29: 2, 30: 3, 59: 3, 60: 4, 89: 4, 90: 5, 100: 5}       # both sides of every DSU step
-check({p: PI.batt_codes(p, 0)[0] for p in dsu} == dsu, "DSU battery level: dying, low, medium, high, full")
-check([PI.batt_codes(p, 0)[1] for p in (0, 12, 13, 50, 99, 100)] == [0, 0, 1, 4, 7, 8], "DS4 battery level without a cable: 0..8")
-check([PI.batt_codes(p, 1) for p in (0, 55, 99, 100)] == [(0xEE, 0x10), (0xEE, 0x15), (0xEE, 0x19), (0xEF, 0x1B)], "... on the cable: charging, full")
-check(PI.batt_codes(255, 0) == (5, 0x1B), "an unknown level looks full")
+check({p: PI.dsu_batt(p, 0) for p in dsu} == dsu, "DSU battery level: dying, low, medium, high, full")
+check([PI.dsu_batt(p, 1) for p in (0, 55, 99, 100)] == [0xEE, 0xEE, 0xEE, 0xEF] and PI.dsu_batt(255, 0) == 5, "... on the cable: charging, full; unknown")
 state(0, batt=37)
-check((S.states[0].batt_dsu, S.states[0].batt_ds4, S.states[0].batt_ds5) == PI.batt_bytes(37, 0),
+check((S.states[0].batt_dsu, S.states[0].batt_vpad) == PI.batt_codes(37, 0),
       "a state packet stores the memoised battery codes")
 
 # ---------- the DSU packet counter is a 32-bit field: it wraps instead of overflowing struct.pack ----------

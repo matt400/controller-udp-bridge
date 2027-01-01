@@ -6,7 +6,7 @@ from dataclasses import replace
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import proto
-import rx_vpad, rx_settings, rx_xbox
+import rx_vpad, rx_settings, rx_hm_state
 import rx_state as S
 from proto import PF_MOTION, PF_RUMBLE, PK_DS4, PK_DUALSENSE, PK_OTHER, PK_XBOX, T_PADKIND
 
@@ -21,7 +21,8 @@ def vpad(**kw):
 # ---------- the Xbox 360 state (HIDMaestro's SubmitState block) ----------
 def xstate(**kw):
     from rx_padstate import PadState
-    return rx_xbox.STATE.unpack_from(rx_xbox.build_state(PadState(**kw), 0, False))
+    f = rx_hm_state.STATE.unpack_from(rx_hm_state.build_x360(PadState(**kw), 0, False))
+    return (*f[:7], f[18])                              # the six floats, the HMButton bits, the HMHat
 
 v = xstate()
 check(v[:6] == (0.5, 0.5, 0.5, 0.5, 0.0, 0.0) and v[6:] == (0, 0), "a centred pad = a neutral state (sticks 0.5, triggers 0)")
@@ -29,10 +30,10 @@ v = xstate(lx=0, ly=0, rx=255, ry=255, lt=200, rt=7)
 check(v[:4] == (0.0, 0.0, 1.0, 1.0), "sticks: the full range, Y grows downward as HMGamepadState wants (HIDMaestro flips it for XInput)")
 check(round(v[4] * 255) == 200 and round(v[5] * 255) == 7, "triggers pass through")
 v = xstate(mask=BIT[304] | BIT[307] | BIT[310] | BIT[316], hx=1, hy=-1)
-check(v[6] == rx_xbox.HM_A | rx_xbox.HM_Y | rx_xbox.HM_LB | rx_xbox.HM_GUIDE and v[7] == 2,
+check(v[6] == rx_hm_state.HM_A | rx_hm_state.HM_Y | rx_hm_state.HM_LB | rx_hm_state.HM_GUIDE and v[7] == 2,
       f"buttons by position: cross = A, triangle = Y, L1 = LB, PS = Guide, hat up-right ({v[6]:#x}, {v[7]})")
 v = xstate(mask=BIT[308] | BIT[305] | BIT[314] | BIT[315] | BIT[317] | BIT[318] | BIT[311])
-check(v[6] == rx_xbox.HM_X | rx_xbox.HM_B | rx_xbox.HM_BACK | rx_xbox.HM_START | rx_xbox.HM_LS | rx_xbox.HM_RS | rx_xbox.HM_RB,
+check(v[6] == rx_hm_state.HM_X | rx_hm_state.HM_B | rx_hm_state.HM_BACK | rx_hm_state.HM_START | rx_hm_state.HM_LS | rx_hm_state.HM_RS | rx_hm_state.HM_RB,
       "square = X, circle = B, create = Back, options = Start, L3 / R3, R1 = RB")
 
 
@@ -126,7 +127,7 @@ S.notify(0)
 
 
 def sent_state():
-    return rx_xbox.STATE.unpack_from(x.reports[-1]) if x is not None and x.reports else None
+    return rx_hm_state.STATE.unpack_from(x.reports[-1]) if x is not None and x.reports else None
 
 
 check(wait_for(lambda: (v := sent_state()) is not None and v[0] == 1.0 and round(v[5] * 255) == 99),

@@ -15,22 +15,20 @@ from rx_hm import Pad
 from chk import check, fails
 
 
-# ---------- virtual DualSense: the first report is neutral, not all zeros ----------
+# ---------- virtual DualSense: the first state is neutral, not all zeros ----------
 class Event:
     def __iadd__(self, fn): return self
     def __isub__(self, fn): return self
 
 first = []
-backend = types.SimpleNamespace(IntPtr=lambda addr: addr,
-                                submit_fn=lambda ctrl, ptr, n: first.append(ctypes.string_at(ptr, n)), mem_copy=lambda: None)
+backend = types.SimpleNamespace(IntPtr=lambda addr: addr, new_axes=dict, mem_copy=lambda: None)
 ctrl = types.SimpleNamespace(OutputReceived=Event(), Dispose=lambda: None)
-pad = Pad(backend, ctrl, lambda *a: None)
-r = first[0]
-check(len(first) == 1 and len(r) == 63, "the constructor sends exactly one test report")
-check(r[:4] == bytes((128, 128, 128, 128)), f"sticks centred, not 0/0: {r[:4].hex()}")
-check(r[7] & 0x0F == 8, f"D-pad neutral (8), not 'up' (0): {r[7] & 0x0F}")
-check(r[4] == 0 and r[5] == 0 and r[7] & 0xF0 == 0 and r[8] == 0 and r[9] == 0, "no buttons and no triggers")
-check(bytes(pad.buf) == r, "the pad buffer (fixed address) holds the same report")
+pad = Pad(backend, ctrl, lambda *a: None, lambda ctrl, ptr, axes: first.append(ctypes.string_at(ptr, rx_hm_state.STATE_LEN)))
+r = block(first[0])
+check(len(first) == 1, "the constructor sends exactly one test state")
+check((r.lx, r.ly, r.rx, r.ry) == (128, 128, 128, 128), f"sticks centred, not 0/0: {r}")
+check(r.hat == 0 and (r.lt, r.rt, r.buttons, r.on0, r.on1) == (0, 0, 0, 0, 0), f"D-pad released, no buttons, triggers or touch: {r}")
+check(bytes(pad.buf) == first[0], "the pad buffer (fixed address) holds the same state")
 pad.close()
 
 

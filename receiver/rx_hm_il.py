@@ -3,9 +3,8 @@
 pythonnet cannot pass a ref struct (ReadOnlySpan<T>) or an `in` struct, and building a .NET struct field by field costs a call per
 field. Each helper here emits one DynamicMethod that does the .NET side in one delegate call from Python:
 
-  submit_delegate   (controller, pointer, length) -> SubmitRawReport(new ReadOnlySpan<byte>(ptr, len)): the hot path of every report
   memcopy_delegate  (memory, pointer, capacity) -> copies a ReadOnlyMemory<byte> (output packets, audio) into a fixed buffer
-  state_delegates   (fill, submit) over rx_xbox.build_state's native block -> SubmitState(in HMGamepadState) for the Xbox 360 pad
+  state_delegates   (fill, submit) over the native block of rx_hm_state -> SubmitState(in HMGamepadState): the hot path of every report
   touch_delegate    SubmitTouch(new ReadOnlySpan<HMTouchContact>(...), buttons) for the precision touchpad (rx_ptp)
   mouse_delegate    SubmitMouse(in HMMouseState) for the HID mouse (rx_hidmouse)
 
@@ -15,7 +14,7 @@ tests/test_hm_il.py runs them on a real CoreCLR when one is installed.
 from collections.abc import Callable, Sequence
 from typing import Any, cast
 
-import rx_xbox
+import rx_hm_state
 
 
 class HMError(Exception):
@@ -30,37 +29,6 @@ class HMError(Exception):
         """Keep the message and the flags the window and the rollback look at."""
         super().__init__(msg)
         self.missing, self.need_dotnet, self.env = missing, need_dotnet, env
-
-
-def submit_delegate(clr: Any, ctrl_type: Any) -> Callable[[Any, Any, int], None]:
-    """A delegate (controller, IntPtr, int).
-
-    SubmitRawReport(new ReadOnlySpan<byte>((void*)ptr, len)) built as an IL method. pythonnet does not pass bytes /
-    arrays as a ReadOnlySpan, so without this delegate there is no way to send a report.
-    """
-    try:
-        from System import Action, Array, Byte, Int32, IntPtr, Type, Void
-        from System.Reflection.Emit import DynamicMethod, OpCodes
-        t_byte, t_int, t_ptr = clr.GetClrType(Byte), clr.GetClrType(Int32), clr.GetClrType(IntPtr)
-        t_ctrl = clr.GetClrType(ctrl_type)
-        span = t_byte.Assembly.GetType("System.ReadOnlySpan`1").MakeGenericType(t_byte)
-        ctor = span.GetConstructor(Array[Type]([clr.GetClrType(Void).MakePointerType(), t_int]))
-        meth = t_ctrl.GetMethod("SubmitRawReport", Array[Type]([span]))
-        if ctor is None or meth is None:
-            raise HMError("SubmitRawReport(ReadOnlySpan<byte>) not found in this HIDMaestro version")
-        dm = DynamicMethod("dsbridge_submit_raw", clr.GetClrType(Void), Array[Type]([t_ctrl, t_ptr, t_int]), t_ctrl.Module, True)
-        il = dm.GetILGenerator()
-        for op in (OpCodes.Ldarg_0, OpCodes.Ldarg_1, OpCodes.Ldarg_2):
-            il.Emit(op)
-        il.Emit(OpCodes.Newobj, ctor)
-        il.Emit(OpCodes.Callvirt, meth)
-        il.Emit(OpCodes.Ret)
-        fn = dm.CreateDelegate(clr.GetClrType(Action[ctrl_type, IntPtr, Int32]))
-        return cast("Callable[[Any, Any, int], None]", getattr(fn, "Invoke", fn))
-    except HMError:
-        raise
-    except Exception as e:      # any reflection / IL error becomes a readable backend error
-        raise HMError(f"cannot bind SubmitRawReport: {e!r}") from e
 
 
 def memcopy_delegate(clr: Any) -> Callable[[Any, Any, int], int]:
@@ -109,7 +77,7 @@ def memcopy_delegate(clr: Any) -> Callable[[Any, Any, int], int]:
         il.Emit(OpCodes.Ldloca, part)
         il.Emit(OpCodes.Ldarg_1)
         il.Emit(OpCodes.Ldloc, n)
-        il.Emit(OpCodes.Newobj, span_ctor)              # new Span<byte>(pointer, n), as in submit_delegate
+        il.Emit(OpCodes.Newobj, span_ctor)              # new Span<byte>(pointer, n)
         il.Emit(OpCodes.Call, copy_to)
         il.Emit(OpCodes.Ldloc, n)
         il.Emit(OpCodes.Ret)
@@ -141,20 +109,22 @@ def axis_keys(profile: Any) -> tuple[Any, ...]:
 
 
 def _emit_fill(clr: Any, t_ctrl: Any, t_ptr: Any, t_dict: Any, keys: Sequence[Any]) -> Any:
-    """The fill IL method: (pointer, axes) -> HMGamepadState read from rx_xbox.build_state's block (see state_delegates)."""
+    """The fill IL method: (pointer, axes) -> HMGamepadState read from the block of rx_hm_state (see state_delegates)."""
     from HIDMaestro import HMGamepadState
     from System import Array, Int32, Type
     from System.Reflection.Emit import DynamicMethod, OpCodes
     t_state = clr.GetClrType(HMGamepadState)
-    set_item = t_dict.GetMethod("set_Item")
-    f_axes, f_buttons, f_hat = (t_state.GetField(n) for n in ("Axes", "Buttons", "Hat"))
-    if None in (set_item, f_axes, f_buttons, f_hat):
-        raise HMError("HMGamepadState.Axes / Buttons / Hat not found in this HIDMaestro version")
+    set_item, f_axes = t_dict.GetMethod("set_Item"), t_state.GetField("Axes")
+    fields = [(name, t_state.GetField(name), offset, kind) for name, offset, kind in rx_hm_state.STATE_FIELDS]
+    missing = [name for name, field, _offset, _kind in fields if field is None]
+    if set_item is None or f_axes is None or missing:
+        raise HMError(f"HMGamepadState fields not found in this HIDMaestro version: {', '.join(missing) or 'Axes'}")
+    loads = {"u1": OpCodes.Ldind_U1, "u2": OpCodes.Ldind_U2, "i2": OpCodes.Ldind_I2, "u4": OpCodes.Ldind_U4}
     fill = DynamicMethod("dsbridge_fill_state", t_state, Array[Type]([t_ptr, t_dict]), t_ctrl.Module, True)
     il = fill.GetILGenerator()
     st = il.DeclareLocal(t_state)
     il.Emit(OpCodes.Ldloca, st)
-    il.Emit(OpCodes.Initobj, t_state)                   # a zeroed state: no touch / motion / nullable hat forms
+    il.Emit(OpCodes.Initobj, t_state)                   # a zeroed state: no nullable hat forms, nothing the block does not carry
     il.Emit(OpCodes.Ldloca, st)
     il.Emit(OpCodes.Ldarg_1)
     il.Emit(OpCodes.Stfld, f_axes)
@@ -166,12 +136,12 @@ def _emit_fill(clr: Any, t_ctrl: Any, t_ptr: Any, t_dict: Any, keys: Sequence[An
         il.Emit(OpCodes.Add)
         il.Emit(OpCodes.Ldind_R4)
         il.Emit(OpCodes.Callvirt, set_item)
-    for field, offset, load in ((f_buttons, rx_xbox.STATE_BUTTONS, OpCodes.Ldind_U4), (f_hat, rx_xbox.STATE_HAT, OpCodes.Ldind_U1)):
+    for _name, field, offset, kind in fields:           # state.field = *(type*)(pointer + offset)
         il.Emit(OpCodes.Ldloca, st)
         il.Emit(OpCodes.Ldarg_0)
         il.Emit(OpCodes.Ldc_I4, Int32(offset))
         il.Emit(OpCodes.Add)
-        il.Emit(load)
+        il.Emit(loads[kind])
         il.Emit(OpCodes.Stfld, field)
     il.Emit(OpCodes.Ldloc, st)
     il.Emit(OpCodes.Ret)
@@ -179,10 +149,10 @@ def _emit_fill(clr: Any, t_ctrl: Any, t_ptr: Any, t_dict: Any, keys: Sequence[An
 
 
 def state_delegates(clr: Any, ctrl_type: Any, keys: Sequence[Any]) -> tuple[Callable[[Any, Any], Any], Callable[[Any, Any, Any], None]]:
-    """Two IL methods over the native state block of rx_xbox.build_state: (fill, submit).
+    """Two IL methods over the native state block of rx_hm_state: (fill, submit).
 
-    fill(pointer, axes) -> HMGamepadState: axes[keys[i]] = the i-th float, Buttons = the uint32 at STATE_BUTTONS, Hat = the
-    byte at STATE_HAT, Axes = the dictionary (reused: SubmitState copies what it keeps). submit(controller, pointer, axes) calls
+    fill(pointer, axes) -> HMGamepadState: axes[keys[i]] = the i-th float, the other members from
+    rx_hm_state.STATE_FIELDS, Axes = the dictionary (reused: SubmitState copies what it keeps). submit(controller, pointer, axes) calls
     fill and then controller.SubmitState(in state) - the state lives on the .NET stack, so nothing is allocated per report.
     fill is separate so tests can read the state without a driver.
 
