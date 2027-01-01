@@ -30,13 +30,13 @@ import rx_qt_tokens as T
 from rx_shape import Profile
 
 ACCENT, BAD, DARK, WHITE = QColor(T.CYAN), QColor(T.BAD), QColor(T.BG), QColor(T.WHITE)
-TRIG_FX = QColor("#a78bfa")                           # the trigger resistance badge (like the Bluetooth segment - violet)
+TRIG_FX = QColor(T.VIOLET)                           # the trigger resistance badge (like the Bluetooth segment - violet)
 # the order of parts when moving with the arrows (TV mode): left to right, roughly following the drawing
 NAV_ORDER = ("l2", "l1", "dpad_up", "dpad_left", "dpad_right", "dpad_down", "share", "left_stick", "ps", "right_stick",
              "options", "triangle", "square", "circle", "cross", "r1", "r2")
 VIEW_W, VIEW_H, VIEW_CX, VIEW_CY = 920, 610, 500, 325  # the part of the 1000 x 700 pad space that must fit the stage
 TOUCH_CLICK_TWO = 2     # touchpad click state: 0 = none, 1 = pressed, 2 = pressed with two fingers
-FINGER = (QColor("#ffb547"), QColor("#5bc0ff"))       # first / second finger
+FINGER = (QColor(T.WARN), QColor(T.CHARGE))       # first / second finger
 GROW_S, APPEAR_S, APPEAR_RISE = 0.7, 0.45, 26         # a new arrow grows; a switched pad fades in and rises (px)
 LIVE_STICK, LIVE_TRIGGER = 40, 20                     # a stick / trigger value that counts as held (the arrow's dots speed up)
 DIMMED = 0.22                                         # the other arrows while one control is in focus
@@ -517,6 +517,8 @@ class PadView(QWidget):
             live = src_link is not None and self._link_live(src_link)
             flow = self._flow[key] = self._flow.get(key, 0.0) + dt * (1 + 3 * live)    # faster while held, never jumps
             arrow.draw_moving(p, flow, self.t, strength, live)
+        for arrow, strength in built:
+            arrow.draw_chip(p, strength)
 
     def _focus_ring(self, p: QPainter) -> None:
         """A pulsing ring around the control in focus, dark under white so it shows on any shell."""

@@ -63,8 +63,8 @@ from rx_qt_screens import FIT_MARGIN, parse_size
 from rx_qt_sendercfg import SenderCfgPanel
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, field, group, icon_label, input_items,
-                           label, left, note, pair, show_notes)
+from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, group, icon_label, input_items,
+                           label, left, note, option, show_notes)
 from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
                          HapticsConfig, LightbarConfig,
                          MasterConfig, MouseConfig, SpeakerConfig, UiConfig)
@@ -248,9 +248,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         switching = group(_("PRZEŁĄCZANIE"),
                           note(_("Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem "
                                   "a telewizorem. Brak sygnału z pada przez ustawiony czas wraca do trybu rozszerzonego (oba ekrany).")),
-                          field(_("Przycisk pada (podwójne kliknięcie)"), wrap(pick)),
-                          pair(field(_("Odstęp między kliknięciami"), self.dbl),
-                               field(_("Auto-OFF po braku sygnału z pada"), self.timeout)),
+                          option(_("Przycisk pada (podwójne kliknięcie)"), wrap(pick)),
+                          option(_("Odstęp między kliknięciami"), self.dbl),
+                               option(_("Auto-OFF po braku sygnału z pada"), self.timeout),
                           self.auto_on,
                           note(_("Wyłączasz go tym samym podwójnym kliknięciem; zostaje wyłączony do następnego połączenia mastera.")))
 
@@ -262,12 +262,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.startup = Combo([(m, _(STARTUP_LABELS[m])) for m in STARTUP_MODES])
         self.tv_screen = ScreenPicker()
         tv = group(_("TELEWIZOR I DŹWIĘK"),
-                   field(_("Ekran trybu konsoli (po włączeniu zostaje tylko on)"), self.tv_screen),
-                   pair(field(_("Rozdzielczość TV po włączeniu"), self.tv_res), field(_("Skalowanie TV"), self.tv_scale)),
-                   field(_("Dźwięk po włączeniu (TV)"), self.tv),
-                   field(_("Dźwięk po wyłączeniu (komputer)"), self.pc),
+                   option(_("Ekran trybu konsoli (po włączeniu zostaje tylko on)"), self.tv_screen, stacked=True),
+                   option(_("Rozdzielczość TV po włączeniu"), self.tv_res), option(_("Skalowanie TV"), self.tv_scale),
+                   option(_("Dźwięk po włączeniu (TV)"), self.tv),
+                   option(_("Dźwięk po wyłączeniu (komputer)"), self.pc),
                    left(refresh),
-                   field(_("Ekran przy starcie receivera"), self.startup))
+                   option(_("Ekran przy starcie receivera"), self.startup))
 
         self.minimize = ToggleRow(_("Minimalizacja gry z pada"))
         self.minimize.setIcon(icon("tv"))
@@ -278,7 +278,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                                  "Share / View) minimalizuje grę i pokazuje wybrany ekran; to samo ponownie wraca do gry. "
                                  "Kto może: Ustawienia → Master.")),
                          self.minimize,
-                         field(_("Zamiast gry pokaż"), self.min_target))
+                         option(_("Zamiast gry pokaż"), self.min_target))
 
         self.keyboard = ToggleRow(_("Klawiatura ekranowa w polach tekstowych"))
         keyboard = group(_("KLAWIATURA EKRANOWA"),
@@ -295,14 +295,14 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                       note(_("Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
                               "w grze podwójne kliknięcie nic nie robi, a włączenie po połączeniu mastera czeka na wyjście z gry. "
                               "Pusta lista = bez blokady.")),
-                      field(_("Dozwolone programy (pulpit, Steam, launchery)"), self.apps),
+                      option(_("Dozwolone programy (pulpit, Steam, launchery)"), self.apps, stacked=True),
                       left(apps_reset))
         self.console_view = Combo([("console", _("Console (duże elementy, sterowanie padem)")), ("pc", _("PC (mysz)")),
                                    ("keep", _("Bez zmiany układu"))])
         view = group(_("WIDOK OKNA"),
                      note(_("Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
                              "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System.")),
-                     field(_("Przy włączeniu trybu konsoli"), self.console_view))
+                     option(_("Przy włączeniu trybu konsoli"), self.console_view))
         restart_note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
                        "zmiany profilu (Zapisz w oknie głównym) zostaną utracone."), "dim", wrap=True)
         return [switching, view, tv, minimize, keyboard, games, restart_note]
@@ -323,7 +323,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         set_prop(self.tp_note, "level", "warn")
         self.tp_info = label(_("Kursor, stuknięcia, przewijanie i gesty obsługuje Windows: Ustawienia → Bluetooth i urządzenia "
                                "→ Touchpad. Poniższe suwaki i PS + ↑ / ↓ dotyczą tylko obsługi receivera."), "dim", wrap=True)
-        engine = group(_("OBSŁUGA TOUCHPADA"), field(_("Touchpad w trybie myszy obsługuje"), self.tp_engine),
+        engine = group(_("OBSŁUGA TOUCHPADA"), option(_("Touchpad w trybie myszy obsługuje"), self.tp_engine),
                        self.tp_note, self.tp_info)
         cursor = group(_("KURSOR"),
                        note(_("Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie.")),
@@ -364,12 +364,12 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.win_res = Combo(_res_items(WINDOW_RESOLUTIONS))
         self.lang = Combo(list(LANGS.items()))
         window = group(_("OKNO"),
-                       field(_("Ekran, na którym pojawia się okno DualSense bridge"), self.screen_box),
+                       option(_("Ekran, na którym pojawia się okno DualSense bridge"), self.screen_box),
                        note(_("Okno otwiera się (z ikony w zasobniku, przy starcie) na środku wybranego ekranu. Gdy tego "
                                "ekranu nie ma (np. monitor wyłączony w trybie konsoli), okno zostaje na dostępnym ekranie.")),
-                       field(_("Wygląd okna"), self.win_mode),
-                       field(_("Rozdzielczość okna"), self.win_res))
-        lang = group(_("JĘZYK"), field(_("Język"), self.lang),
+                       option(_("Wygląd okna"), self.win_mode),
+                       option(_("Rozdzielczość okna"), self.win_res))
+        lang = group(_("JĘZYK"), option(_("Język"), self.lang),
                      note(_("Zmiana języka działa po restarcie receivera.")))
         return [window, lang]
 
@@ -425,7 +425,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         who = group(_("PAD MASTER"),
                     note(_("Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
                             "pada w oknie głównym albo przytrzymanie PS + R3 na padzie, gdy master nie jest połączony.")),
-                    field(_("Pad master"), self.master_pad),
+                    option(_("Pad master"), self.master_pad),
                     self.claim)
 
         self.features = {}
@@ -436,7 +436,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             self.features[k] = cb
             boxes.append(cb)
         self.absent = Combo([(k, _(v)) for k, v in ABSENT.items()])
-        rights = group(_("TYLKO MASTER MOŻE"), *boxes, field(_("Gdy master nie jest podłączony"), self.absent))
+        rights = group(_("TYLKO MASTER MOŻE"), *boxes, option(_("Gdy master nie jest podłączony"), self.absent))
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)

@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, 
 
 import rx_qt_tokens as T
 
-PALETTE: Final = ("#35d6ff", "#ffa53d", "#b48cff", "#4fe0a0", "#ff7ab6")
+PALETTE: Final = (T.CYAN, "#ffa53d", "#b48cff", "#4fe0a0", "#ff7ab6")
 MOVE_PALETTE: Final = ("#ffd84a", "#ff8a5c")      # stick movement: warm, so it never reads as the same arrow as the press
 RING_BUTTON, RING_MOVE = 31.0, 46.0               # the ring around a button / around a stick moved as a whole
 MOVE_LIFT: Final = 84.0                           # a movement arrow bows out this much further than a press arrow
@@ -139,7 +139,7 @@ class Arrow:
         return self.grow > ARRIVED
 
     def draw_still(self, p: QPainter, strength: float) -> None:
-        """The faint track, the ring on the source, the ring on the target and the chip; `strength` dims arrows not in focus."""
+        """The faint track, the ring on the source, the ring on the target; `strength` dims arrows not in focus."""
         c = self.colour
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(_alpha(c, 0.22 * strength), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
@@ -151,15 +151,14 @@ class Arrow:
             p.setBrush(_alpha(c, 0.14 * strength))
             p.drawEllipse(self.b, self.ring, self.ring)
             ends = [self.a, self.b] if self.double else [self.a]
-            self._chip(p, strength)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(_alpha(c, strength))
         for end in ends:
             p.drawEllipse(end, 6, 6)
 
-    def _chip(self, p: QPainter, strength: float) -> None:
-        """The small label in the middle of the track ("L3 -> R3")."""
-        if not self.label:
+    def draw_chip(self, p: QPainter, strength: float) -> None:
+        """The small label in the middle of the track ("L3 -> R3"), drawn after every moving part: no dot runs over the text."""
+        if not self.label or not self.arrived:
             return
         font = QFont(T.FONTS[0])
         font.setPixelSize(22)
@@ -169,7 +168,7 @@ class Arrow:
         box = QRectF(mid.x() - w / 2, mid.y() - 17, w, 34)
         p.setFont(font)
         p.setPen(QPen(_alpha(self.colour, 0.9 * strength), 2))
-        p.setBrush(_alpha(QColor(T.BG), 0.92 * strength))
+        p.setBrush(_alpha(QColor(T.BG), 4 * strength))         # opaque also on a dimmed arrow, gone with a fading one
         p.drawRoundedRect(box, 17, 17)
         p.setPen(_alpha(QColor(T.WHITE), strength))
         p.drawText(box, Qt.AlignmentFlag.AlignCenter, self.label)

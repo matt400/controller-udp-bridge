@@ -30,7 +30,7 @@
   **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
   is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
   The same option can also fix a DualSense or a DualShock 4 whatever pad is held, and it works in a pad profile too (then it is the
-  pad's own kind in every program). It is also a **quick switch** that needs no digging: a **Physical / PS / Xbox**
+  pad's own kind in every program). It is also a **quick switch** that needs no digging: a **Same as pad / PS / Xbox**
   switch in the profile bar of the window, a "The game sees the pad as" row on the pad's page in the Console layout
   (R1 on the remap screen cycles it), and **PS + D-pad up** (Xbox 360) / **down** (like the pad) on the pad itself while the
   touchpad is not the mouse (with the mouse on, those two stay the mouse sensitivity). It changes the profile in use and saves
@@ -65,7 +65,7 @@
     profile, rumble test, pad power-off, master crown; ping, packet loss and Hz in the tooltip;
   - above the big pad: a line saying which game runs and which profile the pad uses for it (with a button that creates one for a
     game without it), then the profile being edited (whether it is in force now), what pad the game sees and the edit / new game profile icons; under it the remaps as colour chips (each has the colour of its
-    arrow) and the Result / Physical / Test / Details switch (**Details** = everything known about the pad on one page: address, firmware, battery, virtual pad, link and latency). **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
+    arrow) and the Remapped / Input / Test / Details switch (**Details** = everything known about the pad on one page: address, firmware, battery, virtual pad, link and latency). **Edit**, a click on a part of the pad (or a chip) opens the profile editor in
     a panel on the right (creating a game profile opens it there at once); Test opens its panel there too. A notice floats over the
     window when a pad switches to a game profile by itself (**Undo**: this game's profile no longer switches on by itself on that pad,
     until the receiver restarts or you pick the profile in the window) and when a game comes to the front that has no profile
@@ -123,7 +123,7 @@
     Update, restart and quit still need a second click (the red button; the question is in the tooltip). The sender
     pill sits in the corner of the pad stage;
   - **Settings** (the gear icon, a second click goes back) open as a page of the main window - the icon rail and the pad strip
-    stay - with the sections in one to three columns by width and switches instead of check boxes; Save / Cancel as before.
+    stay - with the sections in one or two columns by width and switches instead of check boxes; Save / Cancel as before.
     The option descriptions are tooltips (hover a row; the line at the bottom says so), lists show their value on the right.
     In full screen (TV mode) they stay a window of their own, driven by the pad, with the descriptions as lines under the options;
   - the **editor** rows are compact: a switch or a slider and its value in one row, long explanations in tooltips, the Gyro

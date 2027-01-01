@@ -129,7 +129,7 @@ def paint_chart(p: QPainter, rect: QRectF, values: list[float | None], color: QC
     p.drawRoundedRect(rect, px(8), px(8))
     real = [v for v in values if v is not None]
     if not real:
-        p.setPen(QColor(MUTED))
+        p.setPen(QColor(DIM))
         p.drawText(rect, Qt.AlignmentFlag.AlignCenter, "—")
         return
     f = p.font()
@@ -235,7 +235,7 @@ class Pills(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         f = QFont(self.font())
-        f.setPixelSize(px(11))
+        f.setPixelSize(px(11))               # a size up and the last pill of a narrow tile would be left out
         bold = QFont(f)
         bold.setBold(True)
         fm, bm = QFontMetricsF(f), QFontMetricsF(bold)
@@ -250,7 +250,7 @@ class Pills(QWidget):
             p.setBrush(QColor(TRACK))
             p.drawRoundedRect(box, box.height() / 2, box.height() / 2)
             p.setFont(f)
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(DIM))
             kw = fm.horizontalAdvance(key)
             p.drawText(QRectF(x + px(6), 0, kw + 1, h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, key)
             p.setFont(bold)

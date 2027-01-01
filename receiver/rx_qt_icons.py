@@ -16,7 +16,7 @@ from rx_buttons import LABELS
 from rx_qt_tokens import ui_font
 
 FG, DIM, BODY, GOLD = QColor(T.FG), QColor(T.DIM), QColor("#2c313e"), QColor("#ffb300")
-FACE = {"triangle": "#4cd08a", "circle": "#ff6b6b", "cross": "#5b9bff", "square": "#e58bd2"}
+FACE = {"triangle": T.TRIANGLE, "circle": T.CIRCLE, "cross": T.CROSS, "square": T.SQUARE}
 BADGES = {"l1": "L1", "r1": "R1", "l2": "L2", "r2": "R2", "l3": "L3", "r3": "R3"}
 EXTRA_TIPS = {"crown": "Pad master", "mouse": "Touchpad jako mysz", "touchpad": "Touchpad jako dotyk w grze",
               "tv": "Tryb konsoli", "power": "Wyłącz", "restart": "Uruchom ponownie", "window": "Ekran",
@@ -345,7 +345,7 @@ def _lightbar(p: QPainter) -> None:
     p.setPen(Qt.PenStyle.NoPen)
     p.setBrush(QColor(91, 155, 255, 70))
     p.drawRoundedRect(QRectF(3, 8, 18, 8), 4, 4)
-    p.setBrush(QColor("#5b9bff"))
+    p.setBrush(QColor(T.CROSS))
     p.drawRoundedRect(QRectF(5, 10.5, 14, 3), 1.5, 1.5)
 
 
@@ -371,7 +371,7 @@ def _target(p: QPainter) -> None:
     p.drawLine(QPointF(2.5, 12), QPointF(6, 12))
     p.drawLine(QPointF(18, 12), QPointF(21.5, 12))
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#ffb547"))
+    p.setBrush(QColor(T.WARN))
     p.drawEllipse(QPointF(14.5, 9.5), 2.4, 2.4)
 
 
@@ -380,7 +380,7 @@ def _gyro(p: QPainter) -> None:
     p.setPen(_pen(FG, 1.5))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawEllipse(QPointF(12, 12), 8.5, 8.5)
-    p.setPen(_pen("#5b9bff", 1.5))
+    p.setPen(_pen(T.CROSS, 1.5))
     p.drawEllipse(QPointF(12, 12), 8.5, 3.4)
     p.setPen(_pen(DIM, 1.3))
     p.drawEllipse(QPointF(12, 12), 3.4, 8.5)
@@ -399,7 +399,7 @@ def _shield(p: QPainter) -> None:
     p.setPen(_pen(FG, 1.6))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawPath(path)
-    p.setPen(_pen("#ff6b6b", 2.0))
+    p.setPen(_pen(T.BAD, 2.0))
     p.drawLine(QPointF(9, 11.5), QPointF(15, 11.5))
 
 
@@ -408,7 +408,7 @@ def _bluetooth(p: QPainter) -> None:
     path = QPainterPath(QPointF(7, 8))
     for x, y in ((17, 16.5), (12, 21), (12, 3), (17, 7.5), (7, 16)):
         path.lineTo(x, y)
-    p.setPen(_pen("#5b9bff", 1.9))
+    p.setPen(_pen(T.CROSS, 1.9))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawPath(path)
 
@@ -449,7 +449,7 @@ def _keys(p: QPainter) -> None:
 def _diag(p: QPainter) -> None:
     """Four rising signal bars over a baseline, the last one in the accent colour - the network / Bluetooth diagnostics."""
     p.setPen(Qt.PenStyle.NoPen)
-    for k, (h, c) in enumerate(((6, DIM), (9.5, DIM), (13, DIM), (17, QColor("#4c8dff")))):
+    for k, (h, c) in enumerate(((6, DIM), (9.5, DIM), (13, DIM), (17, QColor(T.BLUE)))):
         p.setBrush(c)
         p.drawRoundedRect(QRectF(3.5 + k * 4.6, 20.5 - h, 3.2, h), 1.2, 1.2)
 

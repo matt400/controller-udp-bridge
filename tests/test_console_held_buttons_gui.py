@@ -115,8 +115,8 @@ check(sh.footer.note == "own", "the shell's own message shows on the home screen
 sh.flash, win.note_until = None, 0.0
 sh._footer()
 check(sh.footer.note == "", "and goes away")
-check(rx_qt_cshell._sentence("SIEĆ I SERWER DSU") == "Sieć i serwer DSU", "a heading as a sentence keeps the abbreviations")
-check(rx_qt_cshell._sentence("AKCJE: PS + PRZYCISK") == "Akcje: PS + przycisk", "also in the middle")
+check(rx_qt_cshell.sentence("SIEĆ I SERWER DSU") == "Sieć i serwer DSU", "a heading as a sentence keeps the abbreviations")
+check(rx_qt_cshell.sentence("AKCJE: PS + PRZYCISK") == "Akcje: PS + przycisk", "also in the middle")
 
 # ---------- the Settings icon in full screen ----------
 win.set_ui_mode("pc"); win.set_fullscreen(True); pump(60)

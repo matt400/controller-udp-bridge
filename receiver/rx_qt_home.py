@@ -33,6 +33,7 @@ from proto import STATE_CHARGING
 
 MAX_FULL: Final = 4                    # up to this many pads get a full tile; more get compact ones
 TILE_W: Final = 228                    # the widest tile [px at scale 1]
+CONSOLE_TILE_W: Final = 307            # ... in the Console layout: four fill the 1280 px reference
 COMPACT_MIN_W: Final = 112             # a compact tile never gets narrower; the strip scrolls instead
 ONE_ROW_CHIPS_W: Final = 60            # the home bar keeps one row while this much is left for the remap chips
 SLIDE_MS: Final = 300                  # the panel's content slides in this long
@@ -85,10 +86,11 @@ class PadTile(QWidget):
 
     clicked = Signal(int)
 
-    def __init__(self, slot: int) -> None:
-        """An empty tile for a slot."""
+    def __init__(self, slot: int, console: bool = False) -> None:
+        """An empty tile for a slot; ``console`` = two lines in the Console layout's type sizes, readable from the couch."""
         super().__init__()
         self.slot = slot
+        self.console = console
         self.data = TileData()
         self.selected = False
         self.compact = False
@@ -165,7 +167,10 @@ class PadTile(QWidget):
         p.drawImage(QRectF(px(4), r.center().y() - icon_h / 2, icon_w, icon_h), self._picture(icon_w * 2, icon_h * 2))
         p.setOpacity(1.0)
         x = icon_w + px(8)
-        self._texts(p, r, x)
+        if self.console:
+            self._console_texts(p, r, x)
+        else:
+            self._texts(p, r, x)
         p.end()
 
     def _texts(self, p: QPainter, r: QRectF, x: float) -> None:
@@ -210,6 +215,39 @@ class PadTile(QWidget):
         p.setPen(_level_colour(d.level))
         p.drawText(base, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, d.ms)
 
+    def _console_texts(self, p: QPainter, r: QRectF, x: float) -> None:
+        """The Console layout's tile: the name with the crown, under it the battery and the profile (or the state of an absent pad)."""
+        d = self.data
+        big, small = T.ui_font(px(T.CONSOLE.text - 1), QFont.Weight.DemiBold), T.ui_font(px(T.CONSOLE.text - 3))
+        left = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        right = r.right() - px(8)
+        crown = px(16) if d.master else 0
+        name_rect = QRectF(x, r.y() + px(6), right - x - (crown + px(4) if crown else 0), px(24))
+        name = f"P{self.slot + 1}" if self.compact else f"P{self.slot + 1} · {d.title}"
+        p.setFont(big)
+        p.setPen(QColor(T.FG if d.online else T.DIM))
+        p.drawText(name_rect, left, QFontMetrics(big).elidedText(name, Qt.TextElideMode.ElideRight, int(name_rect.width())))
+        if d.master:
+            p.drawPixmap(int(right - crown), int(r.y() + px(10)), pixmap("crown", crown))
+        line = QRectF(x, r.y() + px(32), right - x, px(22))
+        p.setFont(small)
+        fm = QFontMetrics(small)
+        if not d.online:
+            p.setPen(QColor(T.WARN if d.waiting else T.DIM))
+            state = _("brak sygnału") if d.waiting else _("niepodłączony")
+            p.drawText(line, left, fm.elidedText(state, Qt.TextElideMode.ElideRight, int(line.width())))
+            return
+        glyph = QRectF(x, line.center().y() - px(7), px(26), px(13))
+        batt.paint_battery(p, glyph, d.pct, batt.level_colour(d.pct, d.low, d.charging), d.charging)
+        pct = _("b/d") if d.pct is None else f"{d.pct}%"
+        text_x = glyph.right() + px(6)
+        p.setFont(small)
+        p.setPen(QColor(T.CHARGE if d.charging else T.WARN if d.low else T.DIM))
+        p.drawText(QRectF(text_x, line.y(), right - text_x, line.height()), left, pct)
+        at = text_x + fm.horizontalAdvance("100%") + px(12)
+        if not self.compact and right - at > px(40):
+            self._profile_line(p, QRectF(at, line.y(), right - at, line.height()), small)
+
     def _dot(self, p: QPainter, centre: QPointF) -> None:
         """The status dot of the profile: green = works on the pad, amber (pulsing) = waiting for the sender, grey = offline."""
         state = self.data.src.state
@@ -230,13 +268,13 @@ class PadTile(QWidget):
         room = int(box.right() - x)
         tail = f" · {how}" if how else ""
         tail_w = fm.horizontalAdvance(tail) if tail and fm.horizontalAdvance(name + tail) > room else 0
-        y = box.center().y() + fm.ascent() / 2 - px(1)
+        y = box.center().y() + (fm.ascent() - fm.descent()) / 2
         p.setFont(font)
         p.setPen(QColor(T.FG if d.online else T.DIM))
         shown = fm.elidedText(name, Qt.TextElideMode.ElideRight, room - tail_w)
         p.drawText(QPointF(x, y), shown)
         if tail and room - tail_w > 0:
-            p.setPen(QColor(T.CYAN if d.src.kind == rx_profsrc.PINNED else T.DIM))
+            p.setPen(QColor(T.BLUE_HI if d.src.kind == rx_profsrc.PINNED else T.DIM))
             p.drawText(QPointF(x + fm.horizontalAdvance(shown), y), tail)
 
     @staticmethod
@@ -266,10 +304,14 @@ def animated(d: TileData) -> bool:
 class PadStrip(QWidget):
     """The row of pad tiles on top: full tiles up to four pads, compact ones above that; too many for the width = it scrolls."""
 
-    def __init__(self, count: int) -> None:
-        """One tile per slot (hidden until the window decides which pads are shown) and a message for no pads."""
+    def __init__(self, count: int, console: bool = False) -> None:
+        """One tile per slot (hidden until the window decides which pads are shown) and a message for no pads.
+
+        ``console`` = the strip of the Console layout: larger type, two lines.
+        """
         super().__init__()
-        self.tiles = [PadTile(i) for i in range(count)]
+        self.console = console
+        self.tiles = [PadTile(i, console) for i in range(count)]
         for t in self.tiles:
             t.setParent(self)
             t.hide()
@@ -277,7 +319,7 @@ class PadStrip(QWidget):
         self.empty.setParent(self)
         self.shown: list[int] = []
         self.offset = 0
-        self.setFixedHeight(px(T.PC.pad_strip))
+        self.setFixedHeight(px((T.CONSOLE if console else T.PC).pad_strip))
 
     def set_shown(self, slots: list[int]) -> None:
         """Show the tiles of these slots, in slot order."""
@@ -293,7 +335,8 @@ class PadStrip(QWidget):
         n = max(1, len(self.shown))
         gap = px(T.PC.gap) - px(2)
         fit = (self.width() - gap * (n - 1)) // n
-        return max(px(COMPACT_MIN_W), min(px(TILE_W), fit)) if n > MAX_FULL else min(px(TILE_W), fit)
+        widest = px(CONSOLE_TILE_W if self.console else TILE_W)
+        return max(px(COMPACT_MIN_W), min(widest, fit)) if n > MAX_FULL else min(widest, fit)
 
     def relayout(self) -> None:
         """Place the visible tiles side by side starting at the scroll offset."""

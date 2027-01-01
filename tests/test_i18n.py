@@ -34,7 +34,7 @@ keys |= set(LIGHT_MODES.values()) | set(LOG_LEVELS.values()) | set(SENDER_TEXT.v
 keys |= {*STATE_TEXT.values(), *OP_TEXT.values(), *DONE_TEXT.values(), *RESULT_TEXT.values(), "Operacja", "gotowe",
          "nie udało się", "błąd odczytu stanu", *BT_ACTION.values(), *(t for _m, t in ADAPTER_MODES),
          *ADAPTER_TIPS.values(), *CTRL_KIND.values()}
-keys |= {"Wynik", "Fizycznie", "Rozszerz: oba ekrany aktywne", "Tylko monitor", "— nie zmieniaj dźwięku —",
+keys |= {"Po zmianach", "Wejście", "Rozszerz: oba ekrany aktywne", "Tylko monitor", "— nie zmieniaj dźwięku —",
          "Zapisano - {file}", "Usunięto - {file}", "Pad master", "Touchpad jako mysz", "Touchpad jako dotyk w grze",
          "Tryb konsoli", "Wyłącz", "Uruchom ponownie", "Ekran", "Pełny ekran", "Wibracja"}
 missing = sorted(k for k in keys if k not in rx_i18n.EN)

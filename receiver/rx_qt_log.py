@@ -26,7 +26,7 @@ from rx_config import C
 from rx_i18n import _
 from rx_qt_icons import icon
 from rx_qt_number import NumberInput
-from rx_qt_style import ACCENT_HI, BAD, BORDER, DIM, FG, MUTED, WARN, px
+from rx_qt_style import ACCENT_HI, BAD, BORDER, DIM, FG, WARN, px
 from rx_qt_widgets import ConfirmButton, Segmented, icon_button, icon_label, label, plain_tip
 from rx_settings import LOG_LINES
 
@@ -35,7 +35,7 @@ LEVEL_MARK = {"info": "i", "warn": "!", "error": "×"}
 # the level switch: short captions on the buttons, the full meaning in the tooltip
 LEVEL_SHORT = {"info": "Wszystko", "warn": "Ostrzeżenia", "error": "Błędy"}
 LEVEL_TIP = {"info": "Wszystkie wpisy", "warn": "Ostrzeżenia i błędy", "error": "Tylko błędy"}
-SOURCE_COLOR = {"sender": "#34d3c9", "pad": "#8ab4ff", "system": MUTED}
+SOURCE_COLOR = {"sender": T.TEAL, "pad": T.BLUE_HI, "system": DIM}
 PAD_RE = re.compile(r"\b[Pp]ad(?:a|u|zie|em|owi)? (\d+)\b")      # "Pad 2", "pada 2", "padzie 1" (Polish cases)
 ROW_H = 26                  # one row [px at scale 1]
 MONO = ("Cascadia Mono", "Consolas", "monospace")
@@ -175,7 +175,7 @@ class RowDelegate(QStyledItemDelegate):
         """The source pill (Sender / Pad N / System), all tags one width so the texts start in one column; returns the next x."""
         kind, text = source(e)
         f = QFont(base)
-        f.setPixelSize(px(11))
+        f.setPixelSize(px(12))
         f.setBold(True)
         fm = QFontMetrics(f)
         w = max(fm.horizontalAdvance(_("Nadajnik")), fm.horizontalAdvance(_("System")), fm.horizontalAdvance("Pad 88")) + px(14)
@@ -231,7 +231,7 @@ class LogView(QListView):
         icon("log").paint(p, QRect(r.center().x() - side // 2, top, side, side), mode=QIcon.Mode.Disabled)
         y = top + side + px(8)
         for k, text in enumerate(lines):
-            p.setPen(QColor(DIM if k == 0 else MUTED))
+            p.setPen(QColor(FG if k == 0 else DIM))
             p.drawText(QRect(r.left(), y, r.width(), fm.height()), Qt.AlignmentFlag.AlignHCenter, text)
             y += fm.height()
 

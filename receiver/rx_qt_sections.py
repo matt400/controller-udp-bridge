@@ -119,7 +119,7 @@ class SectionRail(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(T.ROW))
         p.drawRoundedRect(top, px(T.PC.r_ctl), px(T.PC.r_ctl))
-        p.setBrush(QColor(T.CYAN))
+        p.setBrush(QColor(T.BLUE_HI))
         p.drawRoundedRect(QRectF(top.x(), top.y() + px(7), px(3), top.height() - px(14)), px(1.5), px(1.5))
         font, small = T.ui_font(px(13)), T.ui_font(px(11), QFont.Weight.DemiBold)
         for i, name in enumerate(self.names):
@@ -135,7 +135,7 @@ class SectionRail(QWidget):
             if badge:
                 b = QRectF(w - badge, row.center().y() - px(8), badge - px(6), px(16))
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(QColor(T.CYAN))
+                p.setBrush(QColor(T.BLUE_HI))
                 p.drawRoundedRect(b, px(8), px(8))
                 p.setFont(small)
                 p.setPen(QColor(T.BG))

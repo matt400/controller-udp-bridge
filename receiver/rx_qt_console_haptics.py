@@ -19,7 +19,7 @@ from rx_config import C
 from rx_qt_padscope import PadScope
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, field, group, label, note, pair)
+from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, group, label, note, option)
 from rx_editor import level_text
 from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
@@ -78,7 +78,7 @@ class HapticsTab(TabBase):
                             "„Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).")),
                     self.hap_on,
                     self.hap_gain,
-                    field(_("Próba"), self.hap_test),
+                    option(_("Próba"), self.hap_test),
                     self.hap_note,
                     note(_("Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu.")))
         speaker = group(_("GŁOŚNIK PADA"),
@@ -87,9 +87,9 @@ class HapticsTab(TabBase):
                                 "z głośnikiem i biblioteki libopus na nadajniku. Jest wyłączony domyślnie. Ustawienia pada wyżej "
                                 "(własne lub domyślne) dotyczą też głośnika.")),
                         self.spk_on,
-                        pair(field(_("Głośność"), self.spk_gain), field(_("Próba"), self.spk_test)),
+                        option(_("Głośność"), self.spk_gain), option(_("Próba"), self.spk_test),
                         self.spk_note,
-                        field(_("Korektor (equalizer)"), self.eq_preset),
+                        option(_("Korektor (equalizer)"), self.eq_preset),
                         *self.eq_rows,
                         note(_("Korektor działa na dźwięk gry przed wysłaniem na głośnik pada i ma to samo ustawienie "
                                 "własne / domyślne co pad. Test głośnika gra z pokazanymi ustawieniami.")),

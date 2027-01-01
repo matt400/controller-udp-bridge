@@ -11,7 +11,6 @@ survives a switch to the PC layout and back. The PadView of the window is moved 
 """
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import replace
 from typing import TYPE_CHECKING, Final
@@ -46,6 +45,7 @@ from rx_qt_home import PadStrip, animated, tile_data
 from rx_editor import L3_OF, QUICK_VPAD_NAMES, STICK_OF
 from rx_qt_pad import NAV_ORDER
 from rx_qt_style import LEVEL, px
+from rx_qt_widgets import sentence
 
 if TYPE_CHECKING:
     from rx_qt import MainWindow
@@ -67,14 +67,7 @@ TONES: Final = {"ok": T.OK, "warn": T.WARN, "bad": T.BAD}
 DIRECTIONS: Final = {"stick_left": (-1, 0), "dpad_left": (-1, 0), "stick_right": (1, 0), "dpad_right": (1, 0),
                      "stick_up": (0, -1), "dpad_up": (0, -1), "stick_down": (0, 1), "dpad_down": (0, 1)}
 STEP_NAMES: Final = ("Wybierz przycisk", "Wskaż cel", "Zatwierdź")
-ABBREVIATIONS: Final = frozenset({"DSU", "LAN", "PS", "TV", "PC", "HD", "HID", "UAC", "HMAC", "USB"})     # capitals kept by _sentence
 PICK, TARGET = 1, 2                         # the remap steps: choose the button, point at what it acts as
-
-
-def _sentence(heading: str) -> str:
-    """A section heading written in capitals as ordinary text ("SIEĆ I SERWER DSU" -> "Sieć i serwer DSU"), abbreviations kept."""
-    text = re.sub(r"\w+", lambda m: m[0] if m[0] in ABBREVIATIONS else m[0].lower(), heading)
-    return text[:1].upper() + text[1:]
 
 
 def font(size: float, bold: bool = False) -> QFont:
@@ -314,7 +307,7 @@ class RowList(QWidget):
                 _text(p, box, name, K.text - 3, T.FG, True, Qt.AlignmentFlag.AlignHCenter)
                 x += box.width() + px(8)
             else:                      # the "+" between keys, a hold time, a repeat count
-                _text(p, QRectF(x, r.top(), w + px(6), r.height()), name, K.text - 2, T.CYAN if token != "+" else T.DIM, True)
+                _text(p, QRectF(x, r.top(), w + px(6), r.height()), name, K.text - 2, T.BLUE_HI if token != "+" else T.DIM, True)
                 x += w + px(12)
         left = max(x + px(16), r.left() + min(float(px(400)), r.width() * 0.45))      # a narrow window: the description starts sooner
         right = r.right() - px(14)
@@ -336,8 +329,8 @@ class RowList(QWidget):
         right = r.right() - px(16)
         action = QFontMetricsF(font(K.text - 1, True)).horizontalAdvance(row.value) + px(28)
         abox = QRectF(right - action, r.top() + px(9), action, r.height() - px(18))
-        _box(p, abox, T.CARD, T.CYAN if row.act is not None else T.LINE, 8, 1.5)
-        _text(p, abox, row.value, K.text - 1, T.CYAN if row.act is not None else T.DIM, True, Qt.AlignmentFlag.AlignHCenter)
+        _box(p, abox, T.CARD, T.BLUE if row.act is not None else T.LINE, 8, 1.5)
+        _text(p, abox, row.value, K.text - 1, T.BLUE_HI if row.act is not None else T.DIM, True, Qt.AlignmentFlag.AlignHCenter)
         right = abox.left() - px(12)
         tone = TONES.get(row.tone, T.DIM)
         cw = QFontMetricsF(font(K.text - 4, True)).horizontalAdvance(row.chip) + px(30)
@@ -390,7 +383,7 @@ class RowList(QWidget):
         if on and self.ring:
             _box(p, r, None, T.WHITE, K.r_row, K.focus_ring)
         elif on:
-            _box(p, QRectF(r.left() + px(6), r.top() + px(12), px(4), r.height() - px(24)), T.CYAN, None, 2)
+            _box(p, QRectF(r.left() + px(6), r.top() + px(12), px(4), r.height() - px(24)), T.BLUE, None, 2)
         text = row.confirm if armed else row.text
         colour = T.WARN if armed else T.FG if on or not self.categories else T.DIM
         if row.kind == "button" and row.head and not armed and not self.categories:
@@ -429,7 +422,7 @@ class RowList(QWidget):
         glyph_w = sum(fm.horizontalAdvance(g) + gap for g, _col in row.glyphs) - gap if row.glyphs else 0
         width = min((glyph_w if row.glyphs else fm.horizontalAdvance(row.value)) + inner, r.width() * 0.56)
         chip = QRectF(r.right() - px(14) - width, r.top() + px(8), width, r.height() - px(16))
-        edge = T.WARN if row.tone == "warn" else T.CYAN if on else T.LINE
+        edge = T.WARN if row.tone == "warn" else T.BLUE if on else T.LINE
         _box(p, chip, T.CARD, edge, 8, 1.5 if on else 1)
         if row.glyphs:
             x = chip.center().x() - glyph_w / 2
@@ -439,10 +432,10 @@ class RowList(QWidget):
                 x += w + gap
         else:
             shown = fm.elidedText(row.value, Qt.TextElideMode.ElideRight, round(width - inner) + px(6))
-            _text(p, chip, shown, K.text + 1, T.WARN if row.tone == "warn" else T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
+            _text(p, chip, shown, K.text + 1, T.WARN if row.tone == "warn" else T.BLUE_HI, True, Qt.AlignmentFlag.AlignHCenter)
         if arrows:
             for glyph, x in (("‹", chip.left()), ("›", chip.right() - px(30))):
-                _text(p, QRectF(x, chip.top(), px(30), chip.height()), glyph, K.text + 4, T.CYAN if on else T.DIM, True,
+                _text(p, QRectF(x, chip.top(), px(30), chip.height()), glyph, K.text + 4, T.BLUE_HI if on else T.DIM, True,
                       Qt.AlignmentFlag.AlignHCenter)
         return chip
 
@@ -451,7 +444,7 @@ class RowList(QWidget):
         """A chart row: the chart of the last minute over the row and the "gap" row under it."""
         box = QRectF(r.left() + px(10), r.top(), r.width() - px(20), px(STEP) * pages.CHART_STEPS - px(STEP - ROW_H) - px(10))
         floor, zero, fixed = row.scale
-        colour = QColor(TONES.get(row.tone, T.CYAN))
+        colour = QColor(TONES.get(row.tone, T.BLUE_HI))
         rx_qt_diag.paint_chart(p, box, list(row.plot), colour, floor, zero, fixed, font_px=K.text - 4)
 
     @staticmethod
@@ -520,8 +513,8 @@ class DescCard(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         _box(p, QRectF(self.rect()).adjusted(0, px(2), 0, -px(2)), T.CARD, T.LINE, K.r_row)
         mark = QRectF(px(14), (self.height() - px(26)) / 2, px(26), px(26))
-        _box(p, mark, None, T.CYAN, 13, 1.5)
-        _text(p, mark, "i", K.text - 3, T.CYAN, True, Qt.AlignmentFlag.AlignHCenter)
+        _box(p, mark, None, T.BLUE, 13, 1.5)
+        _text(p, mark, "i", K.text - 3, T.BLUE_HI, True, Qt.AlignmentFlag.AlignHCenter)
         area = QRectF(px(54), px(4), self.width() - px(70), self.height() - px(8))
         size, fits = self.fitting(area)
         p.setFont(font(size))
@@ -676,7 +669,7 @@ class ConsoleTabs(QWidget):
         p.setClipPath(inside)
         for i, (name, (x0, x1)) in enumerate(zip(self.names, self._spans, strict=True)):
             if i == self.current:
-                _box(p, QRectF(x0, px(4), x1 - x0, h - px(8)), T.BLUE, None, (h - px(8)) / 2)
+                _box(p, QRectF(x0, px(4), x1 - x0, h - px(8)), T.BLUE_FILL, None, (h - px(8)) / 2)
             _text(p, QRectF(x0, 0, x1 - x0, h), name, K.text - 1, T.FG if i == self.current else T.DIM, True,
                   Qt.AlignmentFlag.AlignHCenter)
 
@@ -819,7 +812,7 @@ class HomeBar(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect())
         if mode == "listen":
-            _box(p, r, "#10283a", T.CYAN, 14, 3)
+            _box(p, r, T.CYAN_BG, T.CYAN, 14, 3)
             self._ask(p, r.adjusted(px(20), 0, -px(70), 0), str(a), K.text + 4, T.FG, str(b))
             _ring(p, QRectF(r.right() - px(60), r.y() + px(10), px(42), px(42)), float(str(ring) or 0), T.WARN)
         elif mode == "empty":
@@ -909,7 +902,7 @@ class HomeHeader(QWidget):
             w = width(i, name) if caption else float(px(48))
             r = QRectF(x, px(4), w, h)
             done, active = i < self.step, i == self.step
-            _box(p, r, T.BLUE if active else ("#1c3a30" if done else T.CARD), None if active else T.LINE, h / 2, 1.5)
+            _box(p, r, T.BLUE_FILL if active else (T.OK_BG if done else T.CARD), None if active else T.LINE, h / 2, 1.5)
             c = QRectF(r.x() + px(10), r.y() + (h - px(28)) / 2, px(28), px(28))
             tone = T.OK if done else (T.FG if active else T.DIM)
             _text(p, c, "✓" if done else str(i), K.text - 3, tone, True, Qt.AlignmentFlag.AlignHCenter)
@@ -967,7 +960,7 @@ class ChangesPanel(QWidget):
         r = QRectF(self.rect()).adjusted(0, 0, -1, -1)
         _box(p, r, T.CARD, T.LINE, K.r_panel)
         rows = self.rows()
-        title = _("Zmiany ({n})").format(n=len(rows))
+        title = _("Przypisania ({n})").format(n=len(rows))        # arrows only; the PC editor counts every change
         _text(p, QRectF(px(18), px(8), r.width() - px(36), px(40)), title, K.text + 1, T.FG, True)
         y = float(px(54))
         room = int((r.bottom() - px(92) - y) // px(62)) - (sh.step == TARGET)      # above the two hints, less the pending preview
@@ -1048,7 +1041,7 @@ class ConsoleShell(QWidget):
 
     def rescale(self) -> None:
         """The fixed sizes for the current scale (full screen on / off); everything inside them is painted at that scale."""
-        for w, h in ((self.footer, K.footer), (self.header, HEADER_H), (self.bar, BAR_H), (self.strip, T.PC.pad_strip),
+        for w, h in ((self.footer, K.footer), (self.header, HEADER_H), (self.bar, BAR_H), (self.strip, K.pad_strip),
                      (self.tabbar, TABS_H), (self.crumb, CRUMB_H), (self.desc, DESC_H)):
             w.setFixedHeight(px(h))
         self.changes.setFixedWidth(px(CHANGES_W))
@@ -1134,7 +1127,7 @@ class ConsoleShell(QWidget):
         lay = QVBoxLayout(page)
         lay.setContentsMargins(px(14), px(10), px(14), px(10))
         lay.setSpacing(px(8))
-        self.strip = PadStrip(len(self.win.strip.tiles))
+        self.strip = PadStrip(len(self.win.strip.tiles), console=True)
         for t in self.strip.tiles:
             t.clicked.connect(self.win.select_pad)
         lay.addWidget(self.strip)
@@ -1400,7 +1393,7 @@ class ConsoleShell(QWidget):
             return
         sel = self.row_list.sel
         section = next((r.text for r in reversed(rows[:sel + 1]) if r.kind == "title"), "")
-        path = f"{cat.name}  ›  {_sentence(section)}" if section else cat.name
+        path = f"{cat.name}  ›  {sentence(section)}" if section else cat.name
         if self.row_list.browse:
             total, at = len(rows), sel + 1
         else:
