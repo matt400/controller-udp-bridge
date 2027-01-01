@@ -6,6 +6,7 @@ in a column on the left, a frame floating over the pad drawing (the live preview
 shows the sender device's battery.
 """
 import html
+import re
 from dataclasses import dataclass
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, cast
@@ -19,8 +20,12 @@ from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QCheckBox, QComboBox, Q
                                QStylePainter, QToolTip, QVBoxLayout, QWidget, QWidgetItem)
 
 import rx_qt_battery as batt
+import rx_qt_tokens as T
 from rx_qt_style import ACCENT, ACCENT_HI, BAD, CARD_HI, CHARGE, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
 
+# words a section heading keeps as written here when it is turned into ordinary text (see ``sentence``)
+NAMES = {n.upper(): n for n in ("DSU", "LAN", "PS", "TV", "PC", "HD", "HID", "UAC", "HMAC", "USB", "Bluetooth", "Windows", "Steam",
+                                "HIDMaestro")}
 ROW_MIN_H = 42                  # px at scale 1: every row of the PC editor (list, switch, slider) is at least this tall,
                                 # so a column of mixed rows lines up
 
@@ -156,6 +161,12 @@ def _add_tip(target: QWidget, text: str) -> None:
     target.setToolTip(plain_tip("\n\n".join(notes)))
 
 
+def sentence(heading: str) -> str:
+    """A section heading written in capitals as ordinary text ("SIEĆ I SERWER DSU" -> "Sieć i serwer DSU"), names kept as they are."""
+    text = re.sub(r"\w+", lambda m: NAMES.get(m[0].upper(), m[0].lower()), heading)
+    return text[:1].upper() + text[1:]
+
+
 def group(title: str, *items: QWidget | QLayout | Note) -> QFrame:
     """A settings window section: a frame with a title and its content (widgets or layouts) one under another.
 
@@ -168,7 +179,9 @@ def group(title: str, *items: QWidget | QLayout | Note) -> QFrame:
     lay.setContentsMargins(14, 12, 14, 14)
     lay.setSpacing(10)
     if title:
-        lay.addWidget(label(title, "h2", wrap=True))      # a long title wraps instead of widening the column
+        head = label(sentence(title), "h2", wrap=True)     # a long title wraps instead of widening the column
+        head.setProperty("page", True)
+        lay.addWidget(head)
     last: list[QWidget] = []
     for it in items:
         if isinstance(it, Note):
@@ -287,6 +300,79 @@ def left(widget: QWidget) -> QHBoxLayout:
     return row
 
 
+class _OptionLayout(_PairLayout):
+    """The caption on the left, the control at its own width on the right; the control under the caption when both do not fit."""
+
+    MARGINS = (12, 6, 10, 6)     # left, top, right, bottom [px at scale 1]
+    CAPTION_W = 130              # a caption beside its control never gets narrower than this (it wraps) [px at scale 1]
+
+    def __init__(self, caption: QWidget, control: QWidget, stacked: bool) -> None:
+        """``stacked`` keeps the control under the caption, as wide as the row (a path, a list, the screen map)."""
+        super().__init__(caption, control)
+        self._stacked = stacked
+
+    def _frame(self) -> tuple[int, int]:
+        """The horizontal and the vertical margins together."""
+        left, top, right, bottom = map(px, self.MARGINS)
+        return left + right, top + bottom
+
+    def _stacked_at(self, width: int) -> bool:
+        """Whether the control goes under the caption in ``width`` (without the margins)."""
+        caption = min(px(self.CAPTION_W), self._items[0].sizeHint().width())
+        return self._stacked or bool(width < caption + self.GAP + self._items[1].sizeHint().width())
+
+    def _beside(self, width: int) -> int:
+        """The width left for the caption next to the control."""
+        return int(width - self.GAP - self._items[1].sizeHint().width())
+
+    def heightForWidth(self, width: int) -> int:
+        """The height in the direction chosen for ``width``, never less than a switch row."""
+        a, b = self._items
+        across, down = self._frame()
+        inner = width - across
+        if self._stacked_at(inner):
+            need = self._height(a, inner) + px(6) + self._height(b, inner)
+        else:
+            need = max(self._height(a, self._beside(inner)), b.sizeHint().height())
+        return max(px(ROW_MIN_H), need + down)
+
+    def sizeHint(self) -> QSize:
+        """Side by side, or the stack."""
+        across, _down = self._frame()
+        a, b = self._items[0].sizeHint(), self._items[1].sizeHint()
+        width = max(a.width(), b.width()) if self._stacked else a.width() + self.GAP + b.width()
+        return QSize(width + across, self.heightForWidth(width + across))
+
+    def minimumSize(self) -> QSize:
+        """The wider of the two: narrower than that they cannot go, but they can stack."""
+        across, _down = self._frame()
+        return QSize(max(it.minimumSize().width() for it in self._items) + across, px(ROW_MIN_H))
+
+    def setGeometry(self, rect: QRect) -> None:
+        """Place both, centred on the row's middle line when side by side."""
+        QLayout.setGeometry(self, rect)
+        a, b = self._items
+        left, top, right, bottom = map(px, self.MARGINS)
+        r = rect.adjusted(left, top, -right, -bottom)
+        if self._stacked_at(r.width()):
+            ha = self._height(a, r.width())
+            a.setGeometry(QRect(r.x(), r.y(), r.width(), ha))
+            width = r.width() if self._stacked else min(r.width(), b.sizeHint().width())
+            b.setGeometry(QRect(r.x(), r.y() + ha + px(6), width, r.height() - ha - px(6)))
+            return
+        beside, size = self._beside(r.width()), b.sizeHint()
+        a.setGeometry(QRect(r.x(), r.y(), beside, r.height()))
+        b.setGeometry(QRect(r.x() + r.width() - size.width(), r.y() + (r.height() - size.height()) // 2, size.width(), size.height()))
+
+
+def option(caption: str, control: QWidget, stacked: bool = False) -> QFrame:
+    """One option of the settings window: a row like ToggleRow's, the caption on the left and the control on the right."""
+    row = QFrame()
+    row.setObjectName("row")
+    row.setLayout(_OptionLayout(label(caption, wrap=True), control, stacked))
+    return row
+
+
 def field(caption: str, widget: QWidget) -> QWidget:
     """A small caption above a widget (as in the browser editor)."""
     w = QWidget()
@@ -345,13 +431,13 @@ class Switch(QCheckBox):
             track = QColor(MUTED if on else LINE)
             track.setAlphaF(0.6)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(QPen(QColor(ACCENT_HI), 1.5) if self.hasFocus() else Qt.PenStyle.NoPen)
+        p.setPen(QPen(QColor(T.WHITE), 2) if self.hasFocus() else Qt.PenStyle.NoPen)
         p.setBrush(track)
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         d = r.height() - 6
         x = r.right() - 3 - d if on else r.left() + 3
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#ffffff") if live else QColor(DIM))
+        p.setBrush(QColor(T.WHITE) if live else QColor(DIM))
         p.drawEllipse(QRectF(x, r.top() + 3, d, d))
 
 
@@ -540,7 +626,7 @@ class SliderRow(QFrame):
         """A slider over lo..hi (display units) in steps of `step`; `fmt` replaces the unit in the value text."""
         super().__init__()
         self.lo, self.step, self.unit, self.fmt = lo, step, unit, fmt   # fmt(v) -> the value text (instead of unit)
-        self.title, self.val = label(caption, None if inline else "dim", wrap=True), label("", "val")
+        self.title, self.val = label(caption, None, wrap=True), label("", "val")
         self.hi = hi
         self._loaded: float | None = None       # the value from set() until the slider moves: it can lie between two steps
         self.slider = _Slider(Qt.Orientation.Horizontal)
@@ -561,9 +647,10 @@ class SliderRow(QFrame):
             row.addWidget(self.slider)
             row.addWidget(self.val)
             return
+        self.setObjectName("row")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(2)
+        lay.setContentsMargins(px(12), px(6), px(12), px(6))
+        lay.setSpacing(px(2))
         top = QHBoxLayout()
         top.addWidget(self.title, 1)
         top.addWidget(self.val)
@@ -836,7 +923,13 @@ class SideTabs(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(px(14))
         lay.addWidget(self._nav_area)
-        lay.addWidget(self._stack, 1)
+        self._title = label("", "title")           # the name of the page over it: which of the twelve tabs this is
+        right = QVBoxLayout()
+        right.setContentsMargins(0, px(8), 0, 0)
+        right.setSpacing(px(2))
+        right.addWidget(self._title)
+        right.addWidget(self._stack, 1)
+        lay.addLayout(right, 1)
 
     def addTab(self, page: QWidget, icon: QIcon, text: str) -> int:
         """Append a tab (the first one becomes the current one) -> its index."""
@@ -856,6 +949,7 @@ class SideTabs(QWidget):
         self._stack.addWidget(page)
         if index == 0:
             b.setChecked(True)
+            self._title.setText(text)
         return index
 
     def count(self) -> int:
@@ -873,6 +967,7 @@ class SideTabs(QWidget):
         self._buttons[i].setChecked(True)
         if i != self._stack.currentIndex():
             self._stack.setCurrentIndex(i)
+            self._title.setText(self.tabText(i))
             self.currentChanged.emit(i)
 
     def page(self, i: int) -> QWidget:

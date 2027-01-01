@@ -31,7 +31,7 @@
   gra jest na wierzchu (zostaje przy alt-tab, wraca po zamknięciu gry), więc gra czyta pada - z remapem - bez Steam Input. Ta sama opcja może też
   ustawić DualSense'a albo DualShocka 4 niezależnie od trzymanego pada i działa także w profilu pada (wtedy to własny rodzaj pada
   w każdym programie). Jest też **szybkim przełącznikiem** bez grzebania w ustawieniach: przełącznik
-  **Fizyczny / PS / Xbox** na pasku profilu w oknie, wiersz „Gra widzi pada jako” na stronie pada w układzie Console (R1 na ekranie
+  **Jak fizyczny / PS / Xbox** na pasku profilu w oknie, wiersz „Gra widzi pada jako” na stronie pada w układzie Console (R1 na ekranie
   remapu przełącza go po kolei) oraz **PS + D-pad w górę** (Xbox 360) / **w dół** (jak pad) na samym padzie, gdy touchpad nie jest
   myszką (przy włączonej myszce te dwa kierunki zostają czułością myszy). Zmienia używany profil i od razu go zapisuje; master może
   go zarezerwować („Typ wirtualnego pada”). Czego pad nie ma, tego nie ma: pady Xbox i inne nie mają żyroskopu, touchpada, lightbara, spustów adaptacyjnych, haptyki ani
@@ -65,7 +65,7 @@
     utrata pakietów i Hz w podpowiedzi;
   - nad dużym padem: linia mówiąca, jaka gra działa i jakiego profilu używa dla niej pad (z przyciskiem tworzącym profil, gdy gra
     go nie ma), a pod nią edytowany profil (i czy teraz obowiązuje), jaki pad widzi gra oraz ikony edycji i nowego profilu gry; pod nim remapy jako kolorowe chipy (każdy w kolorze swojej strzałki) i
-    przełącznik Wynik / Fizycznie / Test / Szczegóły (**Szczegóły** = wszystko, co wiadomo o padzie, na jednej stronie: adres, firmware, bateria, wirtualny pad, łącze i opóźnienie). **Edytuj**, kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
+    przełącznik Po zmianach / Wejście / Test / Szczegóły (**Szczegóły** = wszystko, co wiadomo o padzie, na jednej stronie: adres, firmware, bateria, wirtualny pad, łącze i opóźnienie). **Edytuj**, kliknięcie części pada (albo chipa) otwiera edytor profilu w panelu po
     prawej (utworzenie profilu gry otwiera go tam od razu); Test też otwiera tam swój panel. Nad oknem pojawia się powiadomienie,
     gdy pad sam przełączy się na profil gry (**Cofnij**: profil tej gry nie włącza się już sam na tym padzie, do restartu
     receivera albo wybrania go w oknie) oraz gdy na wierzch wejdzie gra bez profilu na podłączonym padzie
@@ -120,7 +120,7 @@
     w podpowiedzi. Aktualizacja, restart i zakończenie nadal wymagają drugiego kliknięcia (czerwony przycisk, pytanie
     w podpowiedzi). Pigułka nadajnika jest w rogu sceny z padem;
   - **Ustawienia** (ikona zębatki, drugie kliknięcie wraca) otwierają się jako strona głównego okna - pasek ikon i pasek
-    padów zostają - z sekcjami w jednej do trzech kolumn zależnie od szerokości i przełącznikami zamiast pól wyboru;
+    padów zostają - z sekcjami w jednej lub dwóch kolumnach zależnie od szerokości i przełącznikami zamiast pól wyboru;
     Zapisz / Anuluj jak dotąd. Opisy opcji są podpowiedziami (najedź na wiersz; mówi o tym linijka na dole), listy pokazują wartość po prawej.
     W pełnym ekranie (tryb TV) zostają osobnym oknem, sterowanym padem, z opisami jako linijkami pod opcjami;
   - wiersze **edytora** są zwarte: przełącznik albo suwak z wartością w jednym wierszu, długie objaśnienia w podpowiedziach,

@@ -187,7 +187,7 @@ narrow = page.pills.width()
 win.apply_scale(1.35)
 check(page.pills.width() == round(narrow * 1.35), "the pills grow with the scale, so none is dropped")
 sh = win.cshell
-check([w.maximumHeight() for w in (sh.footer, sh.strip, sh.bar)] == [px(T.CONSOLE.footer), px(T.PC.pad_strip), px(62)],
+check([w.maximumHeight() for w in (sh.footer, sh.strip, sh.bar)] == [px(T.CONSOLE.footer), px(T.CONSOLE.pad_strip), px(62)],
       "the Console layout's fixed heights grow with it: the tiles' lines do not run into each other")
 win.apply_scale(1.0)
 narrow = [w.maximumWidth() for w in (sh.cat_list, sh.changes, sh.test_side, win.rail)]

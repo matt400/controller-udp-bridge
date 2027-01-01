@@ -20,20 +20,36 @@ TRACK_OFF: Final = "#333a4d"       # an empty slider / progress track, a switch 
 LINE_HI: Final = "#7d869e"         # the border of a button glyph, a hovered scroll bar
 FG: Final = "#eef0f6"
 DIM: Final = "#8b91a4"
-MUTED: Final = "#5a6072"           # disabled text
+MUTED: Final = "#5a6072"           # disabled text only (2.5:1 on a row): anything to be read is DIM or brighter
 WHITE: Final = "#ffffff"           # the Console focus ring, text on the accent
 
 # ---------- accent and state ----------
-BLUE: Final = "#4c8dff"
-BLUE_HI: Final = "#6ea2ff"
+# blue = a choice, a value or an action; cyan = only what belongs to a remap (arrows, the assignment steps, a pressed control)
+BLUE: Final = "#4c8dff"            # lines, icons and marks; too light to carry white text (3.2:1)
+BLUE_HI: Final = "#6ea2ff"         # blue text (a value, a link)
+BLUE_FILL: Final = "#2b6be0"       # the fill under white text: a main button, the chosen segment or tab (4.9:1)
+BLUE_FILL_HI: Final = "#245cc4"    # ... hovered: darker, so the text only gets easier to read
 CYAN: Final = "#35d6ff"
+VIOLET: Final = "#a78bfa"          # Bluetooth latency, the trigger effect badge
+TEAL: Final = "#34d3c9"            # the sender: its latency segment, its log entries
 OK: Final = "#3ecf8e"
 WARN: Final = "#ffb547"
 BAD: Final = "#ff6b6b"
+BAD_FILL: Final = "#d93a3f"        # the fill of an armed "are you sure?" button: a darker red, so the white label stays readable
+BAD_FILL_HI: Final = "#b92d32"     # ... hovered
 CHARGE: Final = "#5bc0ff"
 SELECTED: Final = "#23395f"        # the chosen entry of a menu or category list
 FOCUS: Final = "#253757"           # the fill of the focused row (Console) and a hovered segment
 WARN_BG: Final = "#2c2312"
+WARN_LINE: Final = "#5c4a12"
+OK_BG: Final = "#1c3a30"           # a finished step
+CYAN_BG: Final = "#10283a"         # the bar that waits for a button press
+
+# ---------- pad symbols and axes ----------
+TRIANGLE: Final = "#4cd08a"
+CIRCLE: Final = BAD
+CROSS: Final = "#5b9bff"
+SQUARE: Final = "#e58bd2"
 
 # ---------- typography ----------
 # Roboto ships in receiver/fonts (OFL) and is registered by load_fonts(); if the files are missing the chain falls back
@@ -96,7 +112,7 @@ class Metrics:
 
 PC: Final = Metrics(text=13, row=36, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=1, pad_strip=72, side=76,
                     editor=460, editor_wide=804, footer=42)
-CONSOLE: Final = Metrics(text=19, row=52, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=4, pad_strip=58, side=296,
+CONSOLE: Final = Metrics(text=19, row=52, gap=10, r_ctl=8, r_row=10, r_card=12, r_panel=16, focus_ring=4, pad_strip=64, side=296,
                          editor=390, editor_wide=700, footer=54)
 
 

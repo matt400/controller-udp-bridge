@@ -1,5 +1,5 @@
 """Window: the settings page shows only options - the explanations are tooltips (a ``note`` in a section), the line at the
-bottom says so; three columns at 1280 px; a pair of fields stacks in a narrow column; a list shows its value on the right;
+bottom says so; two columns at 1280 px; a pair of fields stacks in a narrow column; a list shows its value on the right;
 Tab walks the embedded page and the pad's D-pad walks the window form (full screen)."""
 import os, sys, time, warnings
 sys.path.insert(0, os.path.dirname(__file__))
@@ -74,12 +74,12 @@ for text in (_("Zmiana języka działa po restarcie receivera."), _("0 ms wyłą
     check(any(text in t for t in tips), f"the description is a tooltip: {text[:40]}")
     check(not [lb for lb in dlg.findChildren(QLabel) if lb.text() == text and lb.isVisibleTo(dlg)], f"... and no longer a visible line: {text[:40]}")
 
-# three columns at 1280 px wherever there are three sections to place
+# two columns at 1280 px wherever there are sections for both
 for i in range(dlg.tabs.count()):
     dlg.tabs.setCurrentIndex(i); pump(60)
     for cols in (c for c in dlg.findChildren(Columns) if c.isVisible()):
-        if len(cols._items) >= 3:
-            check(len(cols._cols) == 3, f"tab {i}: {len(cols._items)} sections in three columns at 1280 px ({len(cols._cols)})")
+        if len(cols._items) >= 2:
+            check(len(cols._cols) == 2, f"tab {i}: {len(cols._items)} sections in two columns at 1280 px ({len(cols._cols)})")
 
 # ---------- keyboard: Tab walks the page and stays in it ----------
 dlg.tabs.setCurrentIndex(0); pump()

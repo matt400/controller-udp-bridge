@@ -1,4 +1,4 @@
-"""Receiver window: Helpers shared by the tabs of the settings window (the page flows its sections in 1-3 columns)."""
+"""Receiver window: Helpers shared by the tabs of the settings window (the page flows its sections in one or two columns)."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -17,11 +17,12 @@ from rx_settings import DEFAULT_PAD
 
 
 COLUMN_W = 300           # a column of sections is never narrower than this [px at scale 1] (nor than its widest section needs)
-MAX_COLUMNS = 3
+MAX_COLUMNS = 2
+CONTENT_W = 1200         # the sections never get wider than this together: a caption stays near its control on a wide window
 
 
 class Columns(QWidget):
-    """The sections of a tab in one to three columns, as many as fit: each section goes to the column that is shortest so far.
+    """The sections of a tab in one or two columns, as many as fit: each section goes to the column that is shortest so far.
 
     The count follows the width (and the widest section's minimum width), so a narrow window shows one column as before.
     Sections keep their order; only a change of the count moves them (not every resize).
@@ -40,7 +41,8 @@ class Columns(QWidget):
     def _count(self) -> int:
         """How many columns fit the current width."""
         need = max([px(COLUMN_W), *(w.minimumSizeHint().width() for w in self._items)])
-        return int(max(1, min(MAX_COLUMNS, len(self._items), (self.width() + px(12)) // (need + px(12)))))
+        room = min(self.width(), px(CONTENT_W))
+        return int(max(1, min(MAX_COLUMNS, len(self._items), (room + px(12)) // (need + px(12)))))
 
     def _flow(self, n: int) -> None:
         """Distribute the sections over ``n`` columns."""
@@ -69,6 +71,7 @@ class Columns(QWidget):
     def resizeEvent(self, e: QResizeEvent) -> None:
         """The width changed: a different number of columns may fit."""
         super().resizeEvent(e)
+        self._row.setContentsMargins(0, 12, max(6, self.width() - px(CONTENT_W)), 4)
         self._refit()
 
     def event(self, e: QEvent) -> bool:

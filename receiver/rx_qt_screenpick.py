@@ -12,16 +12,18 @@ from PySide6.QtWidgets import QButtonGroup, QPushButton, QVBoxLayout, QWidget
 
 import rx_display
 from rx_display import Monitor
+import rx_qt_tokens as T
 from rx_i18n import _
-from rx_qt_style import ACCENT, ACCENT_HI, LINE, TRACK
+from rx_qt_style import ACCENT_HI, LINE, TRACK
 from rx_qt_widgets import ToggleRow
 
 MAP_HEIGHT = 150
 GAP = 6                           # px between two neighbouring rectangles
 OFF_SIZE = (1920, 1080)           # the drawn size of a screen outside the desktop
 STYLE = (f"QPushButton {{ background: {TRACK}; border: 2px solid {LINE}; border-radius: 8px; padding: 2px; }}"
-         f"QPushButton:hover, QPushButton:focus {{ border-color: {ACCENT_HI}; }}"
-         f"QPushButton:checked {{ background: {ACCENT}; border-color: {ACCENT_HI}; color: #ffffff; font-weight: 600; }}"
+         f"QPushButton:hover {{ border-color: {ACCENT_HI}; }}"
+         f"QPushButton:checked {{ background: {T.BLUE_FILL}; border-color: {T.BLUE_FILL}; color: {T.WHITE}; font-weight: 600; }}"
+         f"QPushButton:focus {{ border: 2px solid {T.WHITE}; }}"
          "QPushButton[off=\"true\"] { border-style: dashed; }")
 
 

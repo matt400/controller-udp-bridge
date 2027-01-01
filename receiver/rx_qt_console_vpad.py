@@ -19,7 +19,7 @@ from rx_config import C, MAX_PADS
 from rx_qt_icons import icon
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, ToggleRow, button, field, group, label, note)
+from rx_qt_widgets import (Combo, ToggleRow, button, group, label, note, option)
 from rx_settings import (PADS_COUNT, SLOT_GRACE_MS, SLOT_MODES, UiConfig, VpadConfig)
 from rx_qt_console_util import row_of, TabBase
 
@@ -70,22 +70,23 @@ class VpadTab(TabBase):
                                 "użytkownika. Wymaga uprawnień administratora i .NET 10: receiver pobiera przypiętą wersję sam "
                                 "i uruchamia się jako administrator. Bez HIDMaestro nie powstaje żaden wirtualny pad.")),
                         self.vpad_auto,
-                        field(_("Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)"), self.vpad_dll),
+                        option(_("Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)"), self.vpad_dll,
+                               stacked=True),
                         self.vpad_limits, self.vpad_now,
                         row_of(self.vpad_check, self.vpad_deps, self.vpad_net, self.vpad_admin, self.vpad_restart))
         self.pads_mode = Combo([("dynamic", _("Dynamiczna: podłączone i znane pady")), ("fixed", _("Stała: zawsze te same sloty"))])
         self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
         self.pads_count = NumberInput(*PADS_COUNT)       # not capped by the running slots: Save would lower the stored number
-        self.pads_count_row = field(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
+        self.pads_count_row = option(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
         self.slot_count = NumberInput(1, MAX_PADS)
         self.slot_note = label("", "dim", wrap=True)
         shown = group(_("PADY W OKNIE"),
-                      field(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
+                      option(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
                       self.slot_note,
                       note(_("Dynamiczna: pasek u góry okna pokazuje podłączone pady, a przygaszone - znane, które nie są teraz "
                               "podłączone. Stała: zawsze widać też pierwsze sloty, nawet puste; podłączony pad spoza tej liczby "
                               "też się pojawia. Działa od razu po zapisaniu.")),
-                      field(_("Liczba padów"), self.pads_mode),
+                      option(_("Liczba padów"), self.pads_mode),
                       self.pads_count_row)
         kind = group(_("RODZAJ PADA W GRZE"),
                      self.vpad_mirror,
@@ -93,8 +94,8 @@ class VpadTab(TabBase):
                              "Switch Pro) jako Xbox 360 - gra pokazuje właściwe ikony przycisków. Wyłączone: zawsze DualSense.")))
         order = group(_("KOLEJNOŚĆ GRACZY"),
                       self.vpad_fixed,
-                      field(_("Sposób"), self.vpad_mode),
-                      field(_("Czekanie na pad 1 przed padem zastępczym"), self.vpad_grace),
+                      option(_("Sposób"), self.vpad_mode),
+                      option(_("Czekanie na pad 1 przed padem zastępczym"), self.vpad_grace),
                       note(_("Gry i Steam numerują pady wg kolejności podłączenia. Gdy pad 2 włączy się pierwszy, "
                               "czeka ~1 s na pad 1: pady włączone razem powstają po kolei bez żadnego dodatkowego urządzenia "
                               "(Steam Input nic nie widzi). Dopiero gdy pad 1 jest spóźniony, slot 1 dostaje pad zastępczy, "

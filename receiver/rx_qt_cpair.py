@@ -118,7 +118,7 @@ class PairCard(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(T.TRACK_OFF))
             p.drawRoundedRect(bar, px(9), px(9))
-            p.setBrush(QColor(T.CYAN))
+            p.setBrush(QColor(T.BLUE))
             p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(1.0, s.progress)), bar.height()), px(9), px(9))
         if s.steps:
             self._steps(p, s.steps, QRectF(inner.left(), top + px(160), inner.width(), px(STEP_PX)))
@@ -143,7 +143,7 @@ class PairCard(QWidget):
         for i, (text, done) in enumerate(steps):
             box = QRectF(left + i * (w + gap), r.top(), w, w)
             p.setPen(QColor(T.LINE_HI))
-            p.setBrush(QColor(T.TRACK_OFF if done else T.BLUE))
+            p.setBrush(QColor(T.TRACK_OFF if done else T.BLUE_FILL))
             p.drawRoundedRect(box, px(16), px(16))
             size = px(K.text + 12) if "\n" not in text else px(K.text - 2) * k       # a line for each kind of pad
             p.setFont(T.ui_font(size, QFont.Weight.Bold))

@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, NamedTuple
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
 import cfgspec
@@ -23,9 +23,9 @@ import rx_settings
 import rx_state as S
 from proto import CFGR_NO_KEY, CFGR_OFF
 from rx_i18n import _
-from rx_qt_style import set_prop
+from rx_qt_style import px, set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import Combo, Switch, button, group, label, note, note_line, pair, plain_tip
+from rx_qt_widgets import ROW_MIN_H, Combo, Switch, button, group, label, note, note_line, pair, plain_tip
 
 REFRESH_MS = 700
 
@@ -181,18 +181,21 @@ class _Row:
         self.panel = panel
         self.control = self._make_control()
         self.badge = label("", "dim", wrap=True)
+        self.badge.hide()
         self.badge.setProperty("cskip", True)        # the Console layout lists the setting itself, not its badge and reset button
         self.reset = button(_("Z pliku konfiguracji"), small=True)
         self.reset.setProperty("cskip", True)
         self.reset.clicked.connect(lambda: panel.reset(name))
         top = QHBoxLayout()
         top.setSpacing(10)
-        top.addWidget(label(info.title, wrap=True), 3)
-        top.addWidget(self.control, 2)
+        top.addWidget(label(info.title, wrap=True), 1)
+        top.addWidget(self.control)
         top.addWidget(self.reset)
-        self.widget = QWidget()
+        self.widget = QFrame()
+        self.widget.setObjectName("row")
+        self.widget.setMinimumHeight(px(ROW_MIN_H))
         lay = QVBoxLayout(self.widget)
-        lay.setContentsMargins(0, 0, 0, 6)
+        lay.setContentsMargins(px(12), px(6), px(10), px(6))
         lay.setSpacing(2)
         lay.addLayout(top)
         lay.addWidget(note_line(info.text))
@@ -256,7 +259,8 @@ class SenderCfgPanel:
         self.status = label("", wrap=True)
         self.refresh_btn = button(_("Odczytaj z nadajnika"), small=True)
         self.refresh_btn.clicked.connect(self._reread)
-        self.reset_all_btn = button(_("Wszystko z pliku konfiguracji"), small=True)
+        self.reset_all_btn = button(_("Wszystko z pliku"), small=True)
+        self.reset_all_btn.setToolTip(_("Wszystkie ustawienia z tej zakładki wracają do wartości z sender.toml"))
         self.reset_all_btn.setProperty("cedits", True)        # the Console layout: sent on Save, so pressing it leaves unsaved changes
         self.reset_all_btn.clicked.connect(lambda: self.reset())
         self._gen = -1
@@ -377,6 +381,7 @@ class SenderCfgPanel:
         elif name in rx_sender_cfg.unsent_resets:
             parts.append(_("zapisane - czeka na nadajnik"))
         r.badge.setText(" · ".join(parts))
+        r.badge.setVisible(bool(parts))          # an empty line would leave a gap under the row
         r.reset.setVisible(name in self.pending or (row is not None and row.remote and name not in self.dropped
                                                           and name not in rx_sender_cfg.unsent_resets))
 

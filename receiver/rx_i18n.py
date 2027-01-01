@@ -390,7 +390,7 @@ EN: Final[dict[str, str]] = {
     "Odrzucono przeterminowane pakiety nadajnika (powtórzone nagranie albo problem z zegarem)":
         "Expired sender packets rejected (a replayed recording or a clock problem)",
     # ---------- main window ----------
-    "Wynik": "Result",
+    "Po zmianach": "Remapped",
     "Dostępna aktualizacja: {n}": "Update available: {n}",
     "Adres nadajnika: {ip}": "Sender address: {ip}",
     "Nadajnik ma inną wersję ({s}) niż receiver ({r}) - Aktualizuj pobierze tę samą na obu":
@@ -400,7 +400,7 @@ EN: Final[dict[str, str]] = {
     "{n} zmiany": "{n} changes",
     "{n} zmian": "{n} changes",
     "Aktualizacja nie powiodła się: {err}": "Update failed: {err}",
-    "Fizycznie": "Physical",
+    "Wejście": "Input",
     "Pad {n}": "Pad {n}",
     "Wyłącz": "Power off",
     "Wyłączyć?": "Turn off?",
@@ -560,7 +560,8 @@ EN: Final[dict[str, str]] = {
     "pad master": "master pad",
     "zwykły pad": "ordinary pad",
     "ładuje się": "charging",
-    "Fizyczny": "Physical",
+    "Jak fizyczny": "Same as pad",
+    "Pad w grze": "Pad in game",
     "PS": "PS",
     "Xbox": "Xbox",
     "Firmware": "Firmware",
@@ -597,6 +598,7 @@ EN: Final[dict[str, str]] = {
     "Dostępność": "Accessibility",
     "Zmiany": "Changes",
     "Zmiany ({n})": "Changes ({n})",
+    "Przypisania ({n})": "Remaps ({n})",
     "Zapisz": "Save",
     "Zapisz profil do remap.json (Ctrl+S)": "Write the profile to remap.json (Ctrl+S)",
     "Cofnij": "Revert",
@@ -1286,9 +1288,9 @@ EN: Final[dict[str, str]] = {
         "Invalid broadcast address - enter e.g. 192.168.1.255 or leave it empty.",
     # ---------- Test view ----------
     "Test": "Test",
-    "Wynik = to, co dostaje gra po remapowaniu. Fizycznie = to, co robi sam pad. Test = przyciski, spusty, gałki, "
+    "Po zmianach = to, co dostaje gra po remapowaniu. Wejście = to, co robi sam pad. Test = przyciski, spusty, gałki, "
     "touchpad i ruch na żywo, dryf gałek, kalibracja żyroskopu.":
-        "Result = what the game gets after remapping. Physical = what the pad itself does. Test = buttons, triggers, "
+        "Remapped = what the game gets after remapping. Input = what the pad itself does. Test = buttons, triggers, "
         "sticks, touchpad and motion live, stick drift, gyro calibration.",
     "Naciskaj przyciski, ruszaj gałkami, dotykaj touchpada - wszystko widać na żywo.":
         "Press buttons, move the sticks, touch the touchpad - everything shows live.",
@@ -1896,7 +1898,9 @@ EN: Final[dict[str, str]] = {
     "Port pada i port serwera DSU muszą być różne.": "The pad port and the DSU server port must differ.",
     "USTAWIENIA NADAJNIKA": "SENDER SETTINGS",
     "Odczytaj z nadajnika": "Read from the sender",
-    "Wszystko z pliku konfiguracji": "Everything back to the config file",
+    "Wszystko z pliku": "Reset to config file",
+    "Wszystkie ustawienia z tej zakładki wracają do wartości z sender.toml":
+        "Every setting on this tab goes back to its value in sender.toml",
     "Z pliku konfiguracji": "Back to the config file",
     ("Zmiany stosują się na nadajniku od razu, bez restartu, i zostają po jego restarcie (plik "
      "remote_cfg.json na nadajniku; sender.toml nie jest ruszany). Wymagają klucza HMAC po obu stronach i "

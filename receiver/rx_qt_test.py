@@ -26,6 +26,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWi
 
 import rx_drift as D
 import rx_profiles as P
+import rx_qt_tokens as T
 import rx_state as S
 import rx_testmode as testmode
 from proto import CAL_FEW, CAL_MOVED, CAL_OK, CAL_RUNNING, CAL_STATUS, CALF_STORED
@@ -34,13 +35,13 @@ from rx_i18n import _
 from rx_qt_icons import icon
 from rx_qt_panels import _vbox, scrolled
 from rx_qt_selftest import SelfTestBox
-from rx_qt_style import ACCENT, BORDER, DIM, FG, LINE, MUTED, OK, TRACK, WARN, px, set_prop
+from rx_qt_style import ACCENT, ACCENT_HI, BAD, BORDER, DIM, FG, LINE, OK, TRACK, WARN, px, set_prop
 from rx_qt_tokens import signed, ui_font
 from rx_qt_widgets import Columns, ConfirmButton, SegmentBar, ToggleRow, button, card as card_box, label
 from rx_shape import unit
 
 CHART_S = 5.0
-AXES = (("X", "#ff6b6b"), ("Y", OK), ("Z", "#5b9bff"))
+AXES = (("X", BAD), ("Y", OK), ("Z", T.CROSS))
 CAL_S = 3                       # gyro calibration from the window [s]
 CAL_WAIT_S = 3.0                # on top of the calibration time: how long we wait for the sender's answer
 QUERY_S = 2.0                   # no calibration state (a lost packet) - ask the sender again every this many seconds
@@ -146,7 +147,7 @@ class MotionChart(QWidget):
         scale = f"±{rng:g} {self.unit}"
         sx = r.right() - px(8) - fm.horizontalAdvance(scale)
         if sx >= x:                     # in a narrow panel the scale would overlap the values: it is dropped then
-            p.setPen(QColor(MUTED))
+            p.setPen(QColor(DIM))
             p.drawText(QPointF(sx, r.top() + px(14)), scale)
 
 
@@ -263,7 +264,7 @@ class StickScope(QWidget):
                 p.setBrush(QColor(255, 255, 255, 25 + 120 * j // TRAIL))
                 p.drawEllipse(self._pt(c, rad, x, y), px(2), px(2))
             x, y = self.stick_pos[name]
-            p.setPen(QPen(QColor("#ffffff"), 1.5))
+            p.setPen(QPen(QColor(T.WHITE), 1.5))
             p.setBrush(QColor(ACCENT))
             p.drawEllipse(self._pt(c, rad, x, y), px(5), px(5))
             self._texts(p, c, rad, name)
@@ -284,8 +285,8 @@ class StickScope(QWidget):
         line(bottom + px(16 * k), f"X {signed(x, 3)}  Y {signed(y, 3)}", FG)
         drift = self.drift.get(name)
         text = _("Dryf {v}").format(v=_("b/d") if drift is None else pct(drift, 1))
-        line(bottom + px(33 * k), text, MUTED if drift is None else WARN)
-        line(bottom + px(50 * k), _("Strefa martwa {v}").format(v=pct(self.dz.get(name, 0.0))), ACCENT if self.dz.get(name) else MUTED)
+        line(bottom + px(33 * k), text, DIM if drift is None else WARN)
+        line(bottom + px(50 * k), _("Strefa martwa {v}").format(v=pct(self.dz.get(name, 0.0))), ACCENT_HI if self.dz.get(name) else DIM)
 
     def _pt(self, c: QPointF, rad: float, x: float, y: float) -> QPointF:
         """A unit-range position -> a point on the scaled plate (the direction kept, the radius square-rooted)."""

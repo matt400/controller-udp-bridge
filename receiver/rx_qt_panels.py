@@ -28,7 +28,7 @@ from rx_gstick_io import runner
 from rx_qt_widgets import (Collapsible, Columns, Combo, ConfirmButton, Segmented, SliderRow, ToggleRow, button, icon_button, input_items,
                            label, left, plain_tip, setting_row)
 
-VPAD_CHOICES: Final = {"auto": "Fizyczny", "ds5": "PS", "x360": "Xbox"}   # the quick switch (translated where shown)
+VPAD_CHOICES: Final = {"auto": "Jak fizyczny", "ds5": "PS", "x360": "Xbox"}   # the quick switch (translated where shown)
 NONE = "__none"
 # trigger effect mode -> (name, tooltip); "inherit" only in a game profile
 FX_MODES = {
@@ -114,7 +114,7 @@ class ProfileBar(QWidget):
         self.combo.setMaximumWidth(px(300))
         self.combo.changed.connect(lambda key: self.selected.emit(key))
         self.state = label("", None)                # a small pill: is this profile in force right now (tooltip: why)
-        self.state.setObjectName("chip")
+        self.state.setProperty("role", "grade")     # a badge, not a framed box as tall as the buttons beside it
         self.edit_btn = icon_button("edit", _("Edytuj") + " - " + _(
             "Otwiera edytor profilu: przyciski, spusty, gyro, wibracje, dostępność i lista zmian"), 18)
         self.edit_btn.clicked.connect(self.edit)
@@ -125,7 +125,7 @@ class ProfileBar(QWidget):
         self.remove.confirmed.connect(self.delete)
         row.addWidget(label(_("Edytujesz"), "dim"))
         row.addWidget(self.combo)
-        row.addWidget(self.state)
+        row.addWidget(self.state, 0, Qt.AlignmentFlag.AlignVCenter)
         row.addStretch(1)
         self.left = row
         self._build_now()
@@ -168,6 +168,8 @@ class ProfileBar(QWidget):
         game = QHBoxLayout(self.game)
         game.setContentsMargins(0, 0, 0, 0)
         game.setSpacing(px(8))
+        self.game_cap = label(_("Pad w grze"), "dim")
+        game.addWidget(self.game_cap)
         game.addWidget(self.vpad)
         game.addSpacing(px(4))
         game.addWidget(self.edit_btn)
@@ -247,8 +249,9 @@ class ProfileBar(QWidget):
             self.grid.setColumnStretch(0, 1)
 
     def _need(self) -> int:
-        """The width one row needs: the profile controls and the "game sees" choice."""
-        return int(self.left.sizeHint().width() + self.game.sizeHint().width() + px(40))
+        """The width one row needs: the profile controls and the "game sees" choice, without its caption."""
+        cap = self.game_cap.sizeHint().width() + px(8)
+        return int(self.left.sizeHint().width() + self.game.sizeHint().width() + px(30) - (0 if self.game_cap.isHidden() else cap))
 
     def minimumSizeHint(self) -> QSize:
         """As narrow as the form with the "game sees" choice on its own row."""
@@ -257,7 +260,10 @@ class ProfileBar(QWidget):
     def resizeEvent(self, e: QResizeEvent) -> None:
         """One row while it fits, two rows when it does not."""
         super().resizeEvent(e)
-        self._arrange(self.width() < self._need())
+        need = self._need()
+        self._arrange(self.width() < need)
+        # the caption goes first when the bar is narrow (the switch has a tooltip); on a row of its own there is room for it
+        self.game_cap.setVisible(self._compact or self.width() >= need + self.game_cap.sizeHint().width() + px(8))
 
     def set_state(self, text: str, level: str, tip: str) -> None:
         """The pill by the profile: is it in force right now (level: ok / warn); ``tip`` says why in full."""
