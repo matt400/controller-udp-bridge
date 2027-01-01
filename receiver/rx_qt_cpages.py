@@ -11,8 +11,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from functools import partial
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
 
 import rx_bt
 import rx_buttons as B
@@ -24,11 +24,9 @@ import rx_events
 import rx_master
 import rx_profiles as P
 import rx_qt_padart as art
-import rx_settings
 import rx_shortcuts
 import rx_state as S
 import rx_status as ST
-from rx_config import C
 from proto import BT_ADAPTER, BT_ADAPTER_USE, BT_LIST, BTA_AUTO, BTR_NONE, BTR_OK, BTR_RUNNING, BTS_OFF, BTS_OK
 from rx_i18n import _
 from rx_qt_bt import ACTION, ADAPTER_MODES, ADAPTER_TIPS, CTRL_KIND
@@ -38,11 +36,15 @@ if TYPE_CHECKING:
     from PySide6.QtWidgets import QWidget
 
     from rx_qt import MainWindow
+    from rx_qt_scenes import Look
 
 TABS: Final = ("pad", "pads", "settings", "diag", "bt", "keys", "log", "system")
 LOG_ROWS: Final = 200                      # how many log lines the Log tab lists (the newest first)
-SETTINGS_PAGES: Final = ("Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka i głośnik", "Wake-on-LAN", "Pady", "Nadajnik",
-                         "Ogólne", "Okno", "Kopie", "Bezpieczeństwo")     # the order of the tabs of the settings window
+# the categories of the settings window in its order: (the mark, the name - shorter than there where the column is narrow)
+SETTINGS_PAGES: Final = (("console", "Tryb konsoli"), ("wake", "Budzenie komputera"), ("pads", "Pady i gracze"),
+                         ("master", "Master i skróty"), ("touch", "Touchpad i mysz"), ("light", "Światło pada"),
+                         ("feel", "Wibracje i dźwięk"), ("win", "Okno i start"),
+                         ("upd", "Aktualizacje i kopie"), ("net", "Sieć i ochrona"), ("sender", "Nadajnik"))
 
 
 def tab_names() -> tuple[str, ...]:
@@ -63,7 +65,9 @@ def _selected_glyphs(win: MainWindow) -> dict[str, str]:
 
 @dataclass(slots=True)
 class Row:
-    """One row of the column: info (text only), title (a heading), button, toggle, value, pick (a value + button) or text.
+    """One row of the column: info (text only), title (a heading), button, toggle, value, pick (a value + button), text or scene.
+
+    A scene is a situation of the console mode. In the settings a text may hold pad buttons ("[PS]", see rx_qt_glyphs).
 
     A text row is a text box of the settings: its text in a chip, cross types into it.
     """
@@ -88,6 +92,10 @@ class Row:
     glyphs: tuple[tuple[str, str], ...] = ()     # value: coloured symbols (symbol, colour) drawn in the chip instead of the text
     key: str = ""                    # what the row is about when its text changes or repeats (a device's address)
     near: tuple[str, ...] = ()       # the rows (by ``ident``) that take the selection when this one is gone, the first that is there
+    look: Look | None = None         # scene: the map of its result
+    result: tuple[str, str] = ("", "")           # scene: the picture and the sound in words
+    options: tuple[tuple[str, Look | None, bool], ...] = ()     # scene: the options as cards (name, map, chosen)
+    number: bool = False             # value: counted up and down (- / +), not picked from a list (< / >)
     field: QWidget | None = None     # text: the settings window's text box the row edits (not part of sig: the value is)
 
     def focusable(self) -> bool:
@@ -101,7 +109,7 @@ class Row:
     def sig(self) -> tuple[object, ...]:
         """What a repaint depends on (the shell compares it to skip an unchanged refresh)."""
         return (self.kind, self.text, self.value, self.on, self.tone, hash(self.plot), self.keys, self.big, self.head, self.chip,
-                self.meta, self.bars, self.glyphs, self.desc, self.act is None, self.adj is None)
+                self.meta, self.bars, self.glyphs, self.desc, self.look, self.result, self.options, self.act is None, self.adj is None)
 
 
 @dataclass(slots=True)
@@ -113,6 +121,7 @@ class Cat:
     act: Callable[[], object] | None = None
     browse: bool = False             # the rows are all info lines: up / down scroll through them
     grid: bool = False               # the right side is the pad overview instead of rows
+    icon: str = ""                   # settings: the mark before the name (rx_qt_glyphs.ICONS)
     slot: int | None = None          # a category that belongs to a pad slot (choosing it selects that pad)
 
     @property
@@ -288,44 +297,6 @@ def _dialog_rows(win: MainWindow, index: int) -> list[Row]:
     return rx_qt_cdlg.rows(win, index)
 
 
-def _cycle(options: tuple[str, ...], cur: str, step: int) -> str:
-    """The option ``step`` places after ``cur`` (wraps around)."""
-    return options[(options.index(cur) + step) % len(options)] if cur in options else options[0]
-
-
-def _set_ui(win: MainWindow, **kw: Any) -> None:
-    """Change window preferences and persist them (same path as the settings window)."""
-    ok, msg = rx_settings.update(C.SETTINGS_PATH, ui=replace(rx_settings.cur.ui, **kw))
-    if not ok:
-        win.note(msg, "bad")
-        return
-    import rx_qt_cdlg
-    rx_qt_cdlg.sync_ui(win)
-
-
-def _ui_row(win: MainWindow, label: str, key: str, options: tuple[str, ...], names: dict[str, str], desc: str = "") -> Row:
-    """A ``‹ value ›`` row over one choice of the window preferences."""
-    cur = str(getattr(rx_settings.cur.ui, key))
-    return Row("value", label, value=names.get(cur, cur), desc=desc,
-               adj=lambda step: _set_ui(win, **{key: _cycle(options, cur, step)}))
-
-
-def _window_rows(win: MainWindow) -> list[Row]:
-    """The window preferences as big rows: the layout the console mode picks, the pad strip, the language."""
-    ui = rx_settings.cur.ui
-    views = {"console": _("Console (duże elementy, sterowanie padem)"), "pc": _("PC (mysz)"), "keep": _("Bez zmiany układu")}
-    rows = [_ui_row(win, _("Przy włączeniu trybu konsoli"), "console_view", rx_settings.CONSOLE_VIEWS, views),
-            _ui_row(win, _("Pasek padów"), "pads_mode", rx_settings.PADS_MODES,
-                    {"dynamic": _("połączone i znane"), "fixed": _("stała liczba")}),
-            _ui_row(win, _("Język"), "lang", ("pl", "en"), {"pl": "Polski", "en": "English"},
-                    desc=_("Zmiana działa po ponownym uruchomieniu receivera."))]
-    if ui.pads_mode == "fixed":
-        lo, hi = rx_settings.PADS_COUNT
-        rows.insert(2, Row("value", _("Liczba padów"), value=str(ui.pads_count),
-                           adj=lambda step: _set_ui(win, pads_count=min(hi, max(lo, ui.pads_count + step)))))
-    return rows
-
-
 _BT_TONE: Final = {"ok": "ok", "scan": "ok", "warn": "warn", "bad": "bad"}      # the Bluetooth icon's level -> the info line's tone
 
 
@@ -443,8 +414,7 @@ def categories(win: MainWindow, tab: str) -> list[Cat]:
         cats.append(Cat(_("Test wejść"), act=lambda: win.cshell.open_home("test")))
         return cats
     if tab == "settings":
-        return [Cat(_("Widok i okno"), rows=partial(_window_rows, win))] + [
-            Cat(_(name), rows=partial(_dialog_rows, win, i)) for i, name in enumerate(SETTINGS_PAGES)]
+        return [Cat(_(name), rows=partial(_dialog_rows, win, i), icon=icon) for i, (icon, name) in enumerate(SETTINGS_PAGES)]
     if tab == "diag":
         return [Cat(_("Sieć"), rows=_diag_net, browse=True)] + [
             Cat(rx_events.pad_name(i), rows=partial(_diag_pad, i), browse=True, slot=i) for i in _shown(win)]

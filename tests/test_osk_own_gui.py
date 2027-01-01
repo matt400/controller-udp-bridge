@@ -114,7 +114,9 @@ win.set_ui_mode("console"); pump(200)
 sh = win.cshell
 sh.open_tabs(); sh.set_tab(pages.TABS.index("settings")); pump(150)
 dlg = rx_qt_cdlg.model(win)
-sh.cat_list.sel = 1 + pages.SETTINGS_PAGES.index("Ogólne")
+sh.cat_list.sel = [icon for icon, _name in pages.SETTINGS_PAGES].index("net")
+dlg.net_fold.setProperty("cskip", False)           # the one-line boxes are folded, and left out on the TV: shown for this test
+dlg.net_fold.set_open(True)
 sh.focus = "rows"
 sh._show_cat(); pump()
 rl = sh.row_list

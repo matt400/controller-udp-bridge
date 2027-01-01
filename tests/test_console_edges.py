@@ -1,6 +1,6 @@
 """Receiver: console mode - a restart during the test run, an empty list of allowed programs blocks nothing.
     python3 tests/test_console_edges.py receiver"""
-import os, sys, time
+import os, sys, time, types
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_console
@@ -45,6 +45,8 @@ check(c.on, "the pad's silence does not cut the Test short")
 c._revert = (0.0, c.cfg)
 c._tick()
 check(not c.on and c._revert is None, "the Test ends on its own")
+c = K.Console(K.ConsoleConfig(pad_lost="off"))
+K.ctl = c
 c._apply(True)
 check(switching[-1] == (True, True), "an ordinary switch counts as on at once")
 c._since -= c.cfg.timeout_s + 1
@@ -109,7 +111,7 @@ verify(); verify()
 check(len(warned) == 1 and "niedostępny" in warned[0] and len(c._verify) == 1, f"said once, the later checks go on: {warned}")
 monitors.append(K.rx_display.Monitor("PICKED", "", False))
 picked = []
-K.rx_display.show_only = picked.append
+K.rx_display.show = lambda ids: picked.extend(ids)
 verify()
 check(picked == ["PICKED"] and "Windows" not in warned[-1] and len(warned) == 2, f"it woke up: the picture goes there, with the right reason: {warned[1:]}")
 c._apply(True)
@@ -117,6 +119,163 @@ monitors[:] = [K.rx_display.Monitor("PICKED", "", True), K.rx_display.Monitor("O
 K._screens = lambda: 2
 verify()
 check("Windows" in warned[-1], "more screens on: Windows restored its layout")
+
+# ---------- the TV is asleep / unplugged: its resolution must not land on the monitor ----------
+def switched_on(screen, connected):
+    """Switch on with these screens connected; -> (the controller, [what was done])."""
+    monitors[:] = connected
+    done.clear()
+    c = K.Console(K.ConsoleConfig(tv_screen=screen, audio_tv="TV"))
+    c._apply(True)
+    return c
+
+
+done = []
+MON, TV = K.rx_display.Monitor("MON", "", True), K.rx_display.Monitor("TV", "", False)
+
+
+def only(ids):
+    if missing := [i for i in ids if all(m.id != i for m in monitors)]:
+        raise LookupError(missing)
+    done.append(("only", *ids))
+
+
+K.rx_display.show, K._screens = only, lambda: 1
+K._display, K._audio = lambda m: done.append(("display", m)), lambda n: done.append(("audio", n))
+K._tv_mode = lambda *a: done.append(("mode", *a))
+for screen, shown in (("", ("display", "tv")), ("TV", ("only", "TV"))):
+    c = switched_on(screen, [MON])
+    check(not [d for d in done if d[0] == "mode"], f"pick {screen!r}: no TV -> the monitor keeps its resolution: {done}")
+    c._verify = [0.0, 0.0]
+    c._tick()
+    check(len(c._verify) == 1, "still no TV: a later check goes on")
+    done.clear()
+    monitors.append(TV)
+    c._tick()
+    check(done == [shown, ("mode", 2560, 1440, 200), ("audio", "TV")], f"pick {screen!r}: the TV woke up -> picture, resolution, sound: {done}")
+    switched_on(screen, [MON, TV])
+    check(done == [shown, ("mode", 2560, 1440, 200), ("audio", "TV")], f"pick {screen!r}: the TV is there from the start: {done}")
+
+# ---------- the way back: what was lit and which output played before the mode ----------
+lit = {"now": (("MON", "SIDE"), False), "sound": "{speakers}"}
+K.rx_display.layout = lambda: lit["now"]
+K.rx_audio.default_output_ids = lambda: {"eMultimedia": lit["sound"]}
+C.CONSOLE_PATH = os.path.join(TMP, "edges_console.json")
+SIDE = K.rx_display.Monitor("SIDE", "Side", True, 1920)
+PREV = os.path.join(TMP, "console_prev.json")
+NO_MODE = {"tv_width": 0, "tv_height": 0, "tv_scale": 0}
+
+
+def fresh(**kw):
+    """A controller over a monitor, a side screen and a TV."""
+    monitors[:] = [MON, SIDE, K.rx_display.Monitor("TV", "LG TV", True, 3840)]
+    lit["now"] = (("MON", "SIDE"), False)
+    if os.path.exists(PREV):
+        os.remove(PREV)
+    done.clear()
+    return K.Console(K.ConsoleConfig(**{"tv_screen": "TV", **NO_MODE, **kw}))
+
+
+c = fresh()
+c._apply(True)
+check(done == [("only", "TV"), ("audio", "LG TV")], f"on: the play screen alone, its own output found by its name: {done}")
+check(K.remembered() == K.Before(("MON", "SIDE"), False, "{speakers}"), f"the way back is kept in a file: {K.remembered()}")
+lit["now"], lit["sound"] = (("TV",), False), "{tv}"
+c._apply(True)
+check(K.remembered().screens == ("MON", "SIDE"), "a second ON does not take the TV for the layout from before")
+done.clear()
+c._apply(False)
+check(done == [("only", "MON", "SIDE"), ("audio", "{speakers}")], f"off: the same screens and the same output as before: {done}")
+check(K.remembered() is None, "off: nothing to go back to any more")
+lit["sound"] = "{speakers}"
+
+c = fresh()
+c._apply(True)
+done.clear()
+dead = K.Console(c.cfg)                    # the receiver was killed with the mode on and started again
+dead._startup()
+check(done == [("only", "MON", "SIDE"), ("audio", "{speakers}")] and K.remembered() is None, f"a start after a crash goes back too: {done}")
+done.clear()
+dead._startup()
+check(done == [], f"an ordinary start changes nothing: {done}")
+
+c = fresh()
+lit["now"] = (("TV",), False)
+c._apply(True)
+done.clear()
+c._apply(False)
+check(done[0] == ("display", "extend"), f"only the play screen was lit before: that is no way back, every screen goes on: {done}")
+c = fresh()
+lit["now"] = (("MON", "TV"), True)
+c._apply(True)
+done.clear()
+c._apply(False)
+check(done[0] == ("display", "clone"), f"mirrored screens are mirrored again: {done}")
+
+# ---------- the pad is lost (e.g. it switched itself off when idle) ----------
+for lost in K.PAD_LOST:
+    c = fresh(pad_lost=lost, off_sound="PC", lost_screens=("SIDE",), lost_sound="USB")
+    c._apply(True)
+    c._verify.clear()
+    done.clear()
+    c._since -= c.cfg.timeout_s + 1
+    c._tick()
+    expected = {"stay": [], "off": [("only", "MON", "SIDE"), ("audio", "PC")], "own": [("only", "SIDE"), ("audio", "USB")]}[lost]
+    check(c.on == (lost == "stay") and done == expected, f"pad_lost={lost}: on={c.on}, {done}")
+
+
+# ---------- each situation has its own picture and sound ----------
+def scene(job, **kw):
+    """What one job of the worker does with these settings while the mode is on."""
+    c = fresh(**kw)
+    c._apply(True)
+    done.clear()
+    job(c)
+    return list(done)
+
+
+off = lambda c: c._apply(False)
+check(scene(off, off_picture="pick", off_screens=("SIDE", "TV"), off_sound="tv") == [("only", "SIDE", "TV"), ("audio", "LG TV")], f"off: {done}")
+check(scene(off, off_picture="pick", off_screens=("TV",), off_sound="keep") == [("only", "TV")], f"off, still on the TV, sound kept: {done}")
+check(scene(off, off_picture="pick", off_screens=("GONE", "MON"), off_sound="keep") == [("only", "MON")], f"a chosen screen is gone: the others: {done}")
+check(scene(off, off_picture="pick", off_screens=("GONE",), off_sound="keep") == [("display", "extend")],
+      f"all chosen screens are gone: every screen, never none that can be seen: {done}")
+check(scene(lambda c: c._apply(True), on_sound="Headphones") == [("only", "TV"), ("audio", "Headphones")], f"on, another output: {done}")
+K.ctl = None
+
+
+def shutdown(c):
+    """The job power_off queues, run here."""
+    c._jobs = types.SimpleNamespace(put=lambda job: job())         # no worker thread in this test
+    c.power_off("x")
+
+
+check(scene(shutdown, off_picture="pick", off_screens=("TV",)) == [("only", "MON", "SIDE"), ("audio", "{speakers}")],
+      f"a shutdown never leaves the picture and sound on the TV for the next start: {done}")
+check(scene(shutdown, startup_mode="pick", startup_screens=("MON",), startup_sound="PC") == [("only", "MON"), ("audio", "PC")],
+      f"... and has the chosen start ready: {done}")
+
+# ---------- saved settings count at once ----------
+c = fresh()
+c._jobs = types.SimpleNamespace(put=lambda job: job())
+c.reconfigure(K.replace(c.cfg, toggle_button="share", tv_screen="SIDE"))
+check(c.cfg.toggle_button == "share" and not c._trigger and done == [], f"the mode is off: nothing moves: {done}")
+c._apply(True)
+done.clear()
+c.reconfigure(K.replace(c.cfg, double_click_ms=700))
+check(done == [], f"on, a change that does not concern the picture: {done}")
+c.reconfigure(K.replace(c.cfg, tv_screen="TV"))
+check(done[0] == ("only", "TV") and c.on, f"on, another play screen: it goes there: {done}")
+
+
+def trial(c):
+    """A Test with its end."""
+    c._test(c.cfg)
+    c._revert = (0.0, c._revert[1])
+    c._tick()
+
+
+check(scene(trial, off_picture="pick", off_screens=("TV",))[-2:] == [("only", "MON", "SIDE"), ("audio", "{speakers}")], f"a Test never ends on the TV only: {done}")
 K.ev.warn = real_warn
 K.ctl = saved_ctl
 

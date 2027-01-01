@@ -60,6 +60,15 @@ def _key(widget: QWidget, key: Qt.Key) -> None:
         QApplication.sendEvent(widget, QKeyEvent(kind, key, Qt.KeyboardModifier.NoModifier))
 
 
+def _next_option(b: QAbstractButton, key: Qt.Key) -> bool:
+    """Pick the neighbour of a button whose group allows one choice, as the arrow keys do; False when there is none that way."""
+    group = b.group()
+    if group is None or not group.exclusive() or not b.isChecked():
+        return False
+    _key(b, key)
+    return QApplication.focusWidget() is not b
+
+
 def _focusable(w: QWidget, root: QWidget, scope: QWidget | None = None) -> bool:
     """Whether widget w can take focus by Tab in window `root` (and, optionally, lies inside `scope`)."""
     return (w.window() is root and w.isVisible() and w.isEnabled()
@@ -278,7 +287,8 @@ class PadNav:
     def _direction(self, root: QWidget, fw: QWidget | None, name: str, scope: QWidget | None = None) -> None:
         """A D-pad direction.
 
-        Left / right adjust sliders, tabs, the pad drawing, number fields and combo boxes; up / down scroll item views and shortcut lists;
+        Left / right adjust sliders, tabs, the pad drawing, number fields, combo boxes and a row of options (only the chosen one of
+        those can be reached by Tab); up / down go through the settings categories, item views and shortcut lists;
         everything else (and the edges) moves the focus in the focus chain.
         """
         side = name in ("dpad_left", "dpad_right")
@@ -294,6 +304,8 @@ class PadNav:
             if i != fw.currentIndex():
                 fw.setCurrentIndex(i)
                 fw.activated.emit(i)
+            return
+        if isinstance(fw, QAbstractButton) and (side or fw.property("nav")) and _next_option(fw, ARROW[name]):
             return
         if isinstance(fw, QAbstractItemView) and not side:
             _key(fw, ARROW[name])

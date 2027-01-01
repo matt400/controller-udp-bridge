@@ -83,13 +83,13 @@ sh.pair_poll()
 
 # the Pair row stays selected: another try is one press away
 sh.open_tabs(); sh.set_tab(pages.TABS.index("settings"))
-sh.cat_list.select(len(sh.cats) - 1); sh._show_cat(); sh.focus = "rows"
-sh.row_list.select(next(i for i, r in enumerate(sh.row_list.rows) if r.text == _("Sparuj z nadajnikiem")))
+sh.cat_list.select([icon for icon, _name in pages.SETTINGS_PAGES].index("net")); sh._show_cat(); sh.focus = "rows"
+sh.row_list.select(next(i for i, r in enumerate(sh.row_list.rows) if r.text == _("Połączenie z nadajnikiem")))
 for phase in (rx_pairing.HELLO, rx_pairing.ARMED, rx_pairing.FAILED):
     shown["st"] = rx_pairing.Status(phase, seq if phase == rx_pairing.ARMED else (), 0, peer="192.168.1.5")
     win.settings_model()._pair_state()
     sh.refresh(2.0); sh.pair_poll()
-check(sh.row_list.current().text == _("Sparuj z nadajnikiem"), f"after a pairing the Pair row is selected: {sh.row_list.current().text}")
+check(sh.row_list.current().text == _("Połączenie z nadajnikiem"), f"after a pairing the Pair row is selected: {sh.row_list.current().text}")
 
 C.KEY = b""
 shown["st"] = rx_pairing.Status()

@@ -70,6 +70,77 @@ def _focus_qss(k: float) -> str:
     return "\n".join(rules) + "\n"
 
 
+def _form_qss(k: float) -> str:
+    """The settings page (everything inside ``#form``): bigger type and 44 px controls, one card per section."""
+    def p(n: float) -> str:
+        return f"{round(n * k)}px"
+    ring = f"2px solid {T.WHITE}"
+    return f"""
+#form QLabel, #form QPushButton, #form QComboBox, #form QLineEdit, #form QPlainTextEdit {{ font-size: {p(15)}; color: {FG}; }}
+#form QLabel[role="h1"] {{ font-size: {p(28)}; font-weight: 700; }}
+#form QLabel[role="h2"] {{ font-size: {p(18)}; font-weight: 600; letter-spacing: 0px; }}
+#form QLabel[role="h3"] {{ font-size: {p(16)}; font-weight: 600; }}
+#form QLabel[role="name"] {{ font-weight: 500; }}
+#form QLabel[role="lead"] {{ color: {T.SOFT}; }}
+#form QLabel[role="desc"], #form QLabel[role="dim"] {{ font-size: {p(14)}; color: {T.SOFT}; }}
+#form QLabel[role="desc"][level="warn"], #form QLabel[role="lead"][level="warn"] {{ color: {WARN}; }}
+#form QLabel[role="desc"][level="bad"], #form QLabel[role="lead"][level="bad"], #form QLabel[role="save"][level="bad"] {{ color: {BAD}; }}
+#form QLabel[role="navgroup"] {{ font-size: {p(14)}; font-weight: 500; color: {T.SOFT}; }}
+#form QLabel[role="save"] {{ color: {T.LIGHT}; }}
+#form QLabel[role="save"][level="warn"] {{ color: {WARN}; }}
+#form QLabel[role="value"] {{ font-weight: 500; }}
+#form QLabel:disabled {{ color: {MUTED}; }}
+#formnav {{ background: {CARD}; border: none; border-right: 1px solid {BORDER}; }}
+#formfoot {{ background: {BG}; border: none; border-top: 1px solid {BORDER}; }}
+QFrame#formcard {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {p(14)}; }}
+#form QPushButton {{ min-height: {p(42)}; padding: 0 {p(16)}; border: 1px solid {T.EDGE}; border-radius: {p(10)}; background: {TRACK};
+                     font-weight: 500; }}
+#form QPushButton:hover:!disabled {{ border-color: {ACCENT_HI}; }}
+#form QPushButton:disabled {{ color: {MUTED}; border-color: {BORDER}; }}
+#form QPushButton[primary="true"] {{ background: {T.BLUE_FILL}; border-color: {T.BLUE_FILL}; color: {T.WHITE}; font-weight: 600;
+                                     padding: 0 {p(22)}; }}
+#form QPushButton[primary="true"]:hover {{ background: {T.BLUE_FILL_HI}; }}
+#form QPushButton[primary="true"]:disabled {{ background: {TRACK}; color: {MUTED}; border-color: {BORDER}; }}
+#form QPushButton[armed="true"] {{ background: {ARMED}; border-color: {ARMED}; color: {T.WHITE}; }}
+#form QPushButton[quiet="true"] {{ border-color: {TRACK}; padding: 0 {p(14)}; }}
+#form QPushButton[link="true"] {{ min-height: 0; padding: 0; border: none; background: none; color: {T.BLUE_TEXT}; font-weight: 400;
+                                  text-decoration: underline; text-align: left; }}
+#form QPushButton[stepper="true"] {{ min-height: {p(42)}; padding: 0; background: {BG}; border-radius: {p(8)}; font-weight: 400; }}
+#form QPushButton[tile="true"] {{ min-height: 0; padding: 0; border-color: {BORDER}; }}
+#form QPushButton[tile="true"]:hover:!checked {{ border-color: {T.EDGE}; }}
+#form QPushButton[tile="true"]:checked {{ background: {T.SELECTED}; border-color: {ACCENT_HI}; }}
+#form QPushButton[tile="true"][on="card"]:!checked {{ background: {CARD}; }}
+#form QPushButton[fold="true"] {{ min-height: {p(50)}; padding: 0; border-color: {BORDER}; border-radius: {p(14)};
+                                  background: transparent; }}
+#form QPushButton[nav="true"] {{ min-height: {p(42)}; padding: 0 {p(11)}; border: 1px solid transparent; background: transparent;
+                                 color: {T.LIGHT}; font-weight: 400; }}
+#form QPushButton[nav="true"]:hover:!checked {{ background: {TRACK}; }}
+#form QPushButton[nav="true"]:checked {{ background: {T.SELECTED}; border-color: {T.SELECTED}; color: {T.WHITE}; font-weight: 600; }}
+#form QFrame#choice {{ background: {BG}; border: none; border-radius: {p(10)}; }}
+#form QFrame#choice[on="page"] {{ background: {CARD}; }}
+#form QPushButton[seg="true"] {{ min-height: {p(42)}; padding: 0; border: 1px solid transparent; border-radius: {p(8)};
+                                 background: transparent; color: {FG}; font-weight: 400; }}
+#form QPushButton[seg="true"]:hover:!checked {{ background: {TRACK}; }}
+#form QPushButton[seg="true"]:checked {{ background: {T.BLUE_FILL}; border-color: {T.BLUE_FILL}; color: {T.WHITE}; font-weight: 400; }}
+#form QPushButton[seg="true"]:checked:disabled {{ background: {T.TRACK_OFF}; border-color: {T.TRACK_OFF}; color: {DIM}; }}
+#form QComboBox, #form QLineEdit {{ min-height: {p(42)}; padding: 0 {p(10)}; border: 1px solid {T.EDGE}; border-radius: {p(8)};
+                                    background: {BG}; }}
+#form QComboBox:hover, #form QLineEdit:hover {{ border-color: {ACCENT_HI}; }}
+#form QComboBox:disabled, #form QLineEdit:disabled {{ color: {MUTED}; border-color: {BORDER}; }}
+#form QPlainTextEdit {{ padding: {p(8)} {p(10)}; border: 1px solid {T.EDGE}; border-radius: {p(8)}; background: {BG}; }}
+#form QLineEdit[bare="true"] {{ padding: 0; border-color: transparent; background: transparent; font-weight: 500; }}
+#form QLineEdit[bare="true"]:hover:!disabled {{ border-color: {T.EDGE}; }}
+#form QLineEdit[bad="true"] {{ border-color: {BAD}; }}
+#form QPushButton:focus, #form QComboBox:focus, #form QLineEdit:focus, #form QPlainTextEdit:focus, #form QLineEdit[bare="true"]:focus,
+#form QPushButton[tile="true"]:focus, #form QPushButton[nav="true"]:focus, #form QPushButton[seg="true"]:focus {{ border: {ring}; }}
+#form QPushButton:focus, #form QComboBox:focus, #form QLineEdit:focus, #form QPushButton[nav="true"]:focus,
+#form QPushButton[seg="true"]:focus, #form QPushButton[stepper="true"]:focus {{ min-height: {p(40)}; }}
+#form QPushButton[tile="true"]:focus {{ min-height: 0; }}
+#form QPushButton[fold="true"]:focus {{ min-height: {p(48)}; }}
+#form QPushButton[link="true"]:focus {{ min-height: 0; border: none; color: {T.WHITE}; }}
+"""
+
+
 def qss(k: float = 1.0) -> str:
     """The whole application stylesheet with every pixel size multiplied by `k` (the TV-mode scale)."""
     def p(n: float) -> str:
@@ -174,6 +245,7 @@ QPushButton#fold:hover {{ color: {FG}; }}
 QFrame#segment {{ background: {TRACK}; border: 1px solid {LINE}; border-radius: {p(10)}; }}
 QPushButton[seg="true"] {{ background: transparent; border: 2px solid transparent; border-radius: {p(7)}; padding: {p(3)} {p(10)};
                           color: {DIM}; }}
+QFrame#row QFrame#segment {{ background: {BG}; }}
 QFrame#segment[subtle="true"] {{ background: transparent; border-color: {BORDER}; }}
 QFrame#segment[subtle="true"] QPushButton[seg="true"]:checked {{ background: {T.SELECTED}; color: {FG}; }}
 QPushButton[seg="true"]:hover:!checked {{ color: {FG}; background: {T.FOCUS}; }}
@@ -238,7 +310,7 @@ QMenu {{ background: {CARD_HI}; border: 1px solid {LINE}; padding: {p(4)}; borde
 QMenu::item {{ padding: {p(6)} {p(18)}; border-radius: {p(6)}; }}
 QMenu::item:selected {{ background: {TRACK}; }}
 QMessageBox {{ background: {CARD}; }}
-{_focus_qss(k)}"""
+{_focus_qss(k)}{_form_qss(k)}"""
 
 
 def apply_theme(app: QApplication, k: float = 1.0) -> None:

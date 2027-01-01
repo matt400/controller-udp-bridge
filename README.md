@@ -81,7 +81,7 @@ On postmarketOS, install with `doas apk add python3 py3-evdev bluez git` and use
 
 ### 4. Secure the link
 
-Settings → Security → **Pair with the sender**, hold **Create + Options** on the pad and press the buttons shown.
+Settings → Network and security → **Pair**, hold **Create + Options** on the pad and press the buttons shown.
 
 ## Updating
 

@@ -1,23 +1,22 @@
 """Receiver: small window widgets.
 
 A slider with a value (also inline in a row), a button with confirmation, an animated progress ring, a switch and
-its row (``ToggleRow``, ``setting_row`` for any control, ``card`` for a framed block with a heading), a collapsible "Advanced" section, tabs
-in a column on the left, a frame floating over the pad drawing (the live previews), a latency segment bar, the sender pill that
+its row (``ToggleRow``, ``setting_row`` for any control, ``card`` for a framed block with a heading), a collapsible "Advanced" section, a
+frame floating over the pad drawing (the live previews), a latency segment bar, the sender pill that
 shows the sender device's battery.
 """
 import html
 import re
-from dataclasses import dataclass
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QDeadlineTimer
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap,
                            QResizeEvent, QWheelEvent)
 from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLayoutItem,
-                               QPushButton, QScrollArea, QSizePolicy, QSlider, QStackedWidget, QStyle, QStyleOptionComboBox,
-                               QStylePainter, QToolTip, QVBoxLayout, QWidget, QWidgetItem)
+                               QPushButton, QSizePolicy, QSlider, QStyle, QStyleOptionComboBox, QStylePainter, QToolTip,
+                               QVBoxLayout, QWidget, QWidgetItem)
 
 import rx_qt_battery as batt
 import rx_qt_tokens as T
@@ -122,79 +121,15 @@ def icon_label(name: str, size: int = 22) -> QLabel:
     return lb
 
 
-@dataclass(frozen=True, slots=True)
-class Note:
-    """The explanation of an option: not a visible line but the tooltip of the row above it (see ``note``)."""
-
-    text: str
-
-
-def note(text: str) -> Note:
-    """An option description for ``group``: it becomes the tooltip of the row before it (of the whole section when it comes first).
-
-    The same text is also built as a hidden line in its old place: a pad has no mouse to hover with, so the window form
-    used in full screen and in the Console layout shows these lines (``show_notes``) and nothing is lost there.
-    """
-    return Note(text)
-
-
-def note_line(text: str) -> QLabel:
-    """The hidden line of a description (see ``note``); ``show_notes`` shows it where hovering is not possible."""
-    lb = label(text, "dim", wrap=True)
-    lb.setProperty("note", True)
-    lb.hide()
-    return lb
-
-
-def show_notes(root: QWidget) -> None:
-    """Show the description lines under ``root`` (the window form that is driven by a pad, not by hovering)."""
-    for lb in root.findChildren(QLabel):
-        if lb.property("note"):
-            lb.show()
-
-
-def _add_tip(target: QWidget, text: str) -> None:
-    """Append ``text`` to the tooltip of ``target``; the raw texts are kept so the tooltip is rebuilt as plain text each time."""
-    notes: list[str] = target.property("notes") or []
-    notes = [*notes, text]
-    target.setProperty("notes", notes)
-    target.setToolTip(plain_tip("\n\n".join(notes)))
+def set_desc(w: QWidget, text: str) -> None:
+    """The explanation of ``w`` that is already visible next to it: kept for the Console layout, which shows one at a time."""
+    w.setProperty("cdesc", text)
 
 
 def sentence(heading: str) -> str:
     """A section heading written in capitals as ordinary text ("SIEĆ I SERWER DSU" -> "Sieć i serwer DSU"), names kept as they are."""
     text = re.sub(r"\w+", lambda m: NAMES.get(m[0].upper(), m[0].lower()), heading)
     return text[:1].upper() + text[1:]
-
-
-def group(title: str, *items: QWidget | QLayout | Note) -> QFrame:
-    """A settings window section: a frame with a title and its content (widgets or layouts) one under another.
-
-    A ``note`` is not drawn: its text is the tooltip of the item before it (all widgets of a layout), or of the whole section
-    when it comes first, so the page shows only the options and the explanation appears on hover.
-    """
-    box = QFrame()
-    box.setObjectName("group")
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(14, 12, 14, 14)
-    lay.setSpacing(10)
-    if title:
-        head = label(sentence(title), "h2", wrap=True)     # a long title wraps instead of widening the column
-        head.setProperty("page", True)
-        lay.addWidget(head)
-    last: list[QWidget] = []
-    for it in items:
-        if isinstance(it, Note):
-            for w in last or [box]:
-                _add_tip(w, it.text)
-            lay.addWidget(note_line(it.text))
-        elif isinstance(it, QWidget):
-            lay.addWidget(it)
-            last = [it]
-        else:
-            lay.addLayout(it)
-            last = [w for item in map(it.itemAt, range(it.count())) if item is not None and (w := item.widget()) is not None]
-    return box
 
 
 def card(title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
@@ -206,6 +141,15 @@ def card(title: str, frame: QFrame | None = None) -> tuple[QFrame, QVBoxLayout]:
     lay.setSpacing(px(8))
     lay.addWidget(label(title, "h2"))
     return box, lay
+
+
+def left(widget: QWidget) -> QHBoxLayout:
+    """A widget (e.g. a small button) at its natural width, at the left edge - not stretched over the whole row."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.addWidget(widget)
+    row.addStretch(1)
+    return row
 
 
 class _PairLayout(QLayout):
@@ -286,20 +230,6 @@ class _PairLayout(QLayout):
         b.setGeometry(QRect(rect.x() + half + self.GAP, rect.y(), half, self._height(b, half)))
 
 
-def pair(a: QWidget, b: QWidget) -> QLayout:
-    """Two fields side by side, equal width (one under the other in a narrow column)."""
-    return _PairLayout(a, b)
-
-
-def left(widget: QWidget) -> QHBoxLayout:
-    """A widget (e.g. a small button) at its natural width, at the left edge - not stretched over the whole row."""
-    row = QHBoxLayout()
-    row.setContentsMargins(0, 0, 0, 0)
-    row.addWidget(widget)
-    row.addStretch(1)
-    return row
-
-
 class _OptionLayout(_PairLayout):
     """The caption on the left, the control at its own width on the right; the control under the caption when both do not fit."""
 
@@ -363,14 +293,6 @@ class _OptionLayout(_PairLayout):
         beside, size = self._beside(r.width()), b.sizeHint()
         a.setGeometry(QRect(r.x(), r.y(), beside, r.height()))
         b.setGeometry(QRect(r.x() + r.width() - size.width(), r.y() + (r.height() - size.height()) // 2, size.width(), size.height()))
-
-
-def option(caption: str, control: QWidget, stacked: bool = False) -> QFrame:
-    """One option of the settings window: a row like ToggleRow's, the caption on the left and the control on the right."""
-    row = QFrame()
-    row.setObjectName("row")
-    row.setLayout(_OptionLayout(label(caption, wrap=True), control, stacked))
-    return row
 
 
 def field(caption: str, widget: QWidget) -> QWidget:
@@ -887,113 +809,6 @@ class Collapsible(QWidget):
         self.body.setVisible(on)
         self.head.setText(("▾  " if on else "▸  ") + self._title)
         self.toggled.emit(on)
-
-
-class SideTabs(QWidget):
-    """Tabs in a column on the left (horizontal text, one under another) with the pages stacked on the right.
-
-    A QTabWidget on the West side turns the text sideways; this has the few QTabWidget methods the settings window uses
-    (addTab, count, currentIndex, setCurrentIndex, indexOf, tabText, tabIcon, currentChanged), so it is a drop-in.
-    The tabs are buttons, so a keyboard / pad (TV mode) moves between them like between any buttons.
-    """
-
-    currentChanged = Signal(int)      # noqa: N815 - the QTabWidget signal name, so the settings window code stays as it was
-    NAV_W = 196
-
-    def __init__(self) -> None:
-        """An empty column of tabs next to an empty stack of pages."""
-        super().__init__()
-        self._buttons: list[QPushButton] = []
-        self._group = QButtonGroup(self)
-        self._stack = QStackedWidget()
-        self._nav = QVBoxLayout()
-        self._nav.setContentsMargins(0, 0, px(10), 0)    # room for the column's scroll bar
-        self._nav.setSpacing(4)
-        self._nav.addStretch(1)
-        nav = QWidget()
-        nav.setLayout(self._nav)
-        # the tab column scrolls on a short window: twelve tabs set a minimum height that pushed the log below the window edge
-        self._nav_area = QScrollArea()
-        self._nav_area.setWidgetResizable(True)
-        self._nav_area.setFrameShape(QFrame.Shape.NoFrame)
-        self._nav_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._nav_area.setFixedWidth(px(self.NAV_W))
-        self._nav_area.setWidget(nav)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(px(14))
-        lay.addWidget(self._nav_area)
-        self._title = label("", "title")           # the name of the page over it: which of the twelve tabs this is
-        right = QVBoxLayout()
-        right.setContentsMargins(0, px(8), 0, 0)
-        right.setSpacing(px(2))
-        right.addWidget(self._title)
-        right.addWidget(self._stack, 1)
-        lay.addLayout(right, 1)
-
-    def addTab(self, page: QWidget, icon: QIcon, text: str) -> int:
-        """Append a tab (the first one becomes the current one) -> its index."""
-        b = QPushButton(text)
-        b.setIcon(icon)
-        b.setIconSize(QSize(px(20), px(20)))
-        b.setCheckable(True)
-        b.setProperty("nav", "true")
-        b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        index = len(self._buttons)
-        b.clicked.connect(lambda _c=False, i=index: self.setCurrentIndex(i))
-        b.installEventFilter(self)                 # a tab reached by the keyboard / pad is scrolled into view
-        self._group.addButton(b)
-        self._buttons.append(b)
-        self._nav.insertWidget(index, b)           # above the stretch that keeps the tabs at the top
-        self._stack.addWidget(page)
-        if index == 0:
-            b.setChecked(True)
-            self._title.setText(text)
-        return index
-
-    def count(self) -> int:
-        """The number of tabs."""
-        return len(self._buttons)
-
-    def currentIndex(self) -> int:
-        """The index of the shown page."""
-        return self._stack.currentIndex()
-
-    def setCurrentIndex(self, i: int) -> None:
-        """Show page `i`, check its tab and emit `currentChanged` when it differs from the shown one."""
-        if not 0 <= i < len(self._buttons):
-            return
-        self._buttons[i].setChecked(True)
-        if i != self._stack.currentIndex():
-            self._stack.setCurrentIndex(i)
-            self._title.setText(self.tabText(i))
-            self.currentChanged.emit(i)
-
-    def page(self, i: int) -> QWidget:
-        """The page of tab `i`."""
-        return cast(QWidget, self._stack.widget(i))
-
-    def indexOf(self, page: QWidget) -> int:
-        """The index of the tab holding `page`, -1 when there is none."""
-        return self._stack.indexOf(page)
-
-    def tabText(self, i: int) -> str:
-        """The caption of tab `i`."""
-        text: str = self._buttons[i].text()
-        return text
-
-    def eventFilter(self, obj: QObject, e: QEvent) -> bool:
-        """A tab button that gets the focus is scrolled into the visible part of the column."""
-        if e.type() == QEvent.Type.FocusIn and isinstance(obj, QWidget):
-            self._nav_area.ensureWidgetVisible(obj, 0, px(8))
-        handled: bool = super().eventFilter(obj, e)
-        return handled
-
-    def tabIcon(self, i: int) -> QIcon:
-        """The icon of tab `i`."""
-        icon: QIcon = self._buttons[i].icon()
-        return icon
 
 
 class CornerFrame(QFrame):

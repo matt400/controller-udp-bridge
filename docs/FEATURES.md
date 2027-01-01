@@ -5,16 +5,16 @@
 - **Virtual pads through HIDMaestro** - a DualSense, a DualShock 4 or an Xbox 360 pad, with buttons, sticks, triggers,
   touchpad, gyro, game rumble and the lightbar colour, plus everything the DualSense adds: adaptive trigger effects,
   player LEDs and the mute LED set by the game, the mute button as a button, game HD haptics and the pad's speaker
-  (opt-in, the composite pad). HIDMaestro is the only backend: it needs administrator rights and .NET 10 (Settings → Pads
+  (opt-in, the composite pad). HIDMaestro is the only backend: it needs administrator rights and .NET 10 (Settings → Pads and players
   copies the install command). It downloads itself from GitHub - the version pinned in `receiver/hm_pin.json` (a fixed link, the
   SHA-256 of every file checked), so a release the author publishes later is never installed on its own; the pin moves with
   a receiver update (only the DLL and its dependencies from the release zip, via HTTP Range), and the receiver starts as
-  administrator (UAC; autostart task with highest privileges). An own `HIDMaestro.Core.dll` (Settings → Pads) is used
-  at once when no HIDMaestro is loaded yet, otherwise after a receiver restart (the Pads tab has a button for it); keep it in a folder only administrators can change (the receiver folder), otherwise
-  Settings → Security warns: the DLL is loaded as administrator and has no pinned hash. The pad card (touchpad icon) shows what kind of pad the slot is.
+  administrator (UAC; autostart task with highest privileges). An own `HIDMaestro.Core.dll` (Settings → Pads and players) is used
+  at once when no HIDMaestro is loaded yet, otherwise after a receiver restart (the Pads and players page has a button for it); keep it in a folder only administrators can change (the receiver folder), otherwise
+  Settings → Network and security warns: the DLL is loaded as administrator and has no pinned hash. The pad card (touchpad icon) shows what kind of pad the slot is.
 
   When HIDMaestro cannot work (still downloading, no .NET 10, no administrator rights, a driver error) or refuses to create a
-  pad, there is no virtual pad and no fallback: the pad card shows "No virtual pad" with the reason, Settings → Pads names it,
+  pad, there is no virtual pad and no fallback: the pad card shows "No virtual pad" with the reason, Settings → Pads and players names it,
   and the event log gets an error. The pad tries again on its next connection, or at once after HIDMaestro finishes
   downloading or .NET 10 is installed. Meanwhile the settings window greys out what needs HIDMaestro - game haptics and the
   speaker (their test buttons keep working) and the driver's touchpad - and says why.
@@ -25,7 +25,7 @@
   live); the Xbox X / Y buttons land on square / triangle by position; a D-pad or triggers that are buttons (Switch Pro) become a hat and
   full triggers. The sender tells the receiver what the pad is (the `padkind` packet), and the virtual pad follows it - **DualSense → DualSense**,
   **DualShock 4 → DS4**, **Xbox / other → Xbox 360** (all three through HIDMaestro), so a game shows the right button icons. The Xbox 360 pad
-  reaches XInput through HIDMaestro's XUSB companion, and XInput rumble comes back from it. Settings → Pads → "Pad type in the game" turns it
+  reaches XInput through HIDMaestro's XUSB companion, and XInput rumble comes back from it. Settings → Pads and players → "Kind of pad in a game" turns it
   off (always a DualSense). A game that reads only XInput pads (e.g. A Way Out) does not see a virtual DualSense on its own; the
   **Rumble** tab of its game profile → "The game sees the pad as: Xbox 360" makes the virtual pad an Xbox 360 pad while that game
   is in front (kept over alt-tab, given back when the game exits), so the game reads the pad - remap included - without Steam Input.
@@ -40,21 +40,21 @@
   never through the DualSense HID report.
 - **DSU server (Cemuhook)** with motion and touch for emulators (Cemu, Yuzu/Ryujinx, Dolphin) on this PC; an emulator
   on another device needs `dsu_bind = "0.0.0.0"`.
-- **Who handles the touchpad** (Settings → Mouse): the receiver (default, described below) or the **HIDMaestro driver**,
+- **Who handles the touchpad** (Settings → Touchpad and mouse): the receiver (default, described below) or the **HIDMaestro driver**,
   which creates a Windows precision touchpad - cursor speed, taps, scrolling and gestures then come from
-  Windows Settings → Touchpad, and the sliders of the Mouse tab do not apply. If the driver touchpad
-  cannot be created, the receiver handles it and the tab says why. A newer HIDMaestro on GitHub is announced under the header; it
+  Windows Settings → Touchpad, and the sliders of that page do not apply. If the driver touchpad
+  cannot be created, the receiver handles it and the page says why. A newer HIDMaestro on GitHub is announced under the header; it
   is installed only once the project's pin moves.
 - **Touchpad as mouse:** cursor, tap = left button, two-finger scrolling, two-finger tap = right button.
   Toggle: PS + touchpad click. A physical click doesn't move the cursor: movement from the last ~80 ms before the
   click is undone, the cursor stays still for ~150 ms after pressing and releasing, and dragging with the click held
-  starts only after a clear finger movement. Sensitivity and these timings: Settings → Mouse (takes effect immediately).
+  starts only after a clear finger movement. Sensitivity and these timings: Settings → Touchpad and mouse (takes effect immediately).
   The cursor (touchpad and gyro) goes through a virtual HID mouse from HIDMaestro, so it also works on the UAC prompt and
   in windows that ignore simulated input (e.g. the EA app); while HIDMaestro does not work the pad does not move the cursor.
 - **One window for everything** (PySide6, tray icon):
   - on top, a strip with one tile per pad: its picture, battery and pad → game latency; up to four pads get full tiles,
     more get compact ones (and the strip scrolls when they do not fit). Which tiles show is a setting (Settings →
-    Pads): **dynamic** - the connected pads and, dimmed, the known ones that are not connected, or **fixed** - the first N slots always (a connected pad beyond them shows
+    Pads and players): **dynamic** - the connected pads and, dimmed, the known ones that are not connected, or **fixed** - the first N slots always (a connected pad beyond them shows
     too). Every tile has a line with the profile in use and how it was chosen (**auto** = the foreground game's profile, **manual** = chosen by
     hand until the window changes) and a status dot: green = it works on the pad, amber (pulsing) = the sender has not answered yet, so the
     remap works but trigger and lightbar effects wait, grey = the pad is not connected; the tooltip explains the choice (foreground window,
@@ -101,7 +101,7 @@
   - **trigger effects** (adaptive triggers) L2 / R2 in the profile: **resistance** (strength 1-8, from which point of
     travel), a **click** like a gun trigger (point at 20-70 % of travel and strength) or **vibration** (from which
     point, strength, frequency). A game going through a virtual DS4 can't send this, so the sender sets it with a HID
-    report. A game profile can override them or leave them "As in the pad profile"; in Settings → Master they can be
+    report. A game profile can override them or leave them "As in the pad profile"; in Settings → Master and shortcuts they can be
     reserved for the master only;
   - **trigger effects from games**: a game with DualSense support sets them on the virtual DualSense (HIDMaestro), and
     the receiver passes them to the pad unchanged (every mode the game sends). On a trigger with an effect in the
@@ -142,7 +142,7 @@
   - **full screen = TV mode:** a larger interface (readable from the couch) and controlling the window with the pad
     while the window is active: D-pad - navigation, ✕ - select, ○ - back / leave full screen, L1 / R1 - previous / next
     pad, PS held - regular shortcuts;
-  - **Console layout** (the PC / Console badge in the side menu, **Settings → Console mode → Window view**, or
+  - **Console layout** (the PC / Console badge in the side menu, **Settings → Console mode → Layout of this window**, or
     **PS + Options held 1.5 s** to go back; System → "Turn off console mode (TV)" ends the TV mode): big elements for the couch, made for the pad (the mouse and the keyboard work too). Home = the pad almost
     full screen. A remap takes two steps: the D-pad or the left stick walks the pad's buttons and ✕ picks one, then the same walk points at
     what it should act as, with a preview on the pad: ✕ confirms, ○ cancels, □ = no change, △ = disabled, L1 = press the button that
@@ -151,7 +151,7 @@
     D-pad, the explanation under the list; ✕ on a text box opens the on-screen keyboard, a physical one types too); **Options** saves. Long
     pages show the path (category › section, row n / N) and a scroll bar; the footer lists only the buttons the selected row answers
     to, and while a change is unsaved it says so and asks to repeat the tab key before dropping it.
-    Pairing with the sender (Settings → Security → Pair) and the calibrations on a pad's rows (Pads tab: measure stick drift,
+    Pairing with the sender (Settings → Network and security → Pair) and the calibrations on a pad's rows (Pads tab: measure stick drift,
     calibrate the gyroscope; the dead zones are applied at once) take the whole screen as a card with the instruction, the
     sequence to press or a progress bar; ○ (or Esc / a click) cancels a calibration (the sender may still finish and store a gyro calibration it has begun), a pairing is cancelled with the mouse or
     Esc because the pad's buttons are its answer.
@@ -259,14 +259,18 @@
 
   | | Display (`SetDisplayConfig`, fallback `DisplaySwitch.exe`) | Sound | Notification |
   |---|---|---|---|
-  | ON | only the screen picked in Settings (`tv_screen`; automatic = `/external`), on the TV 2560×1440 and 200 % scaling (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | "Console mode on" |
-  | OFF | both screens (`/extend`) | `audio_pc` | "Console mode off" |
-  | no packets from the pad for `timeout_s` | as OFF | as OFF | as OFF |
-  | PC shutdown / sleep (master action, Start, Big Picture) | as OFF, before shutting down | as OFF | none |
-  | receiver start (autostart at logon) | `startup_mode`: `extend` (both screens) or `internal` | `audio_pc` | none |
+  | ON | only the screen picked in Settings (`tv_screen`; nothing picked = `/external`), on the TV 2560×1440 and 200 % scaling (`tv_width`, `tv_height`, `tv_scale`) | `on_sound` | "Console mode on" |
+  | OFF (double R2, the tray icon, the System tab) | `off_picture` (the layout from before the mode by default) | `off_sound` (the output from before by default) | "Console mode off" |
+  | the pad disconnects, also by itself when idle (`pad_lost` = `stay`, default) | unchanged | unchanged | none |
+  | no packets from the pad for `timeout_s` with `pad_lost` = `off` | as OFF | as OFF | as OFF |
+  | the same with `pad_lost` = `own` | `lost_picture` | `lost_sound` | as OFF |
+  | PC shutdown / sleep (master action, Start, Big Picture) | as at receiver start, before shutting down | as at receiver start | none |
+  | receiver start (autostart at logon) | `startup_mode` (unchanged by default) | `startup_sound` | none |
 
-  At start both screens are active by default, so you're never left without a picture. Closing the receiver normally
-  with console mode on returns to extend, as does shutting down Windows (Windows remembers the screen layout - without
+  Any number of screens and sound outputs works: Settings → Console mode numbers the connected ones (a button shows the numbers on
+  the screens themselves), and for each situation you pick which screens show the picture and where the sound plays. A small map
+  beside each situation shows the result.
+  Closing the receiver normally with console mode on works like OFF. Shutting down Windows sets the picture as at start (Windows remembers the screen layout - without
   this, after a start the picture, including the login screen, would be on the TV only). A display, sound or
   notification command error goes to the log and doesn't stop anything.
 - **Minimise the game from the pad** (console mode only): a double touchpad click (pads without a touchpad - Xbox and
@@ -275,7 +279,7 @@
   brings the game back. It works like Alt+Tab, but to a known window: the target takes the foreground, a game in
   exclusive fullscreen minimises itself on losing focus, any other one is minimised explicitly. In the touchpad mouse
   mode it minimises only while a game is in the foreground (the second click is swallowed); on the desktop a double
-  click stays a mouse double click, so returning to the game there is up to the taskbar / Alt+Tab. Master only by default (Settings → Master → "Minimise the game");
+  click stays a mouse double click, so returning to the game there is up to the taskbar / Alt+Tab. Master only by default (Settings → Master and shortcuts → "Hiding the game");
   if Steam Big Picture takes the foreground back after the minimise (a game started from it), the target is shown
   again; if a game crashes when it loses focus, run it borderless.
 - **On-screen keyboard** (console mode only; desktop and browser): when the keyboard focus lands in a text field
@@ -302,7 +306,7 @@
 
   Characters are sent as Unicode (Polish letters without changing the keyboard layout); nothing is sent when the focus
   moved to another field or window in the meantime. Typed text is never logged or shown (password fields included).
-  Master only by default (Settings → Master → "On-screen keyboard"), never without pairing; off in Settings → Console
+  Master only by default (Settings → Master and shortcuts → "On-screen keyboard"), never without pairing; off in Settings → Console
   mode (`keyboard` in `console.json`). `osk_debug = true` in `receiver.toml` logs the verdict for every focused control.
 - **Master pad** (e.g. when kids are playing): selected features work on one pad only - console mode, system
   actions, long PS, PS in a game / Steam, screenshot, profile change, mouse, sensitivity. Another pad gets a red
@@ -323,35 +327,44 @@
   be used for actions. When the master isn't connected: anyone can (default) or nobody.
   The swap changes only which pad feeds which virtual pad - nothing is re-plugged, so the game keeps its player assignment.
   Rumble, lightbar and trigger effects follow the player. It ends by itself when a pad connects or leaves.
-- **Settings** (tray icon → Settings, or the button in the window), tabs in a column on the left:
-  - **Console mode:** you pick the pad button by pressing it on the pad, times are number fields, audio devices are
-    lists of active Windows outputs, "Test" turns the mode on for 10 s with the values from the window. Changing console
-    mode saves `console.json` and restarts the receiver (unsaved remap profile changes are lost);
-  - **Mouse:** sensitivity and touchpad click stabilisation;
-  - **Master:** the master pad, what only it is allowed, action buttons. Mouse and master take effect immediately,
-    without a restart (`settings.json`);
-  - **Lightbar:** colour per pad / default, mode, blinking, low battery threshold (immediately). The pad list sits at the top of the tab with a **Default settings** checkbox: on = you edit what pads without their own setting get, off = you edit the chosen pad (its first change makes a copy of the defaults; the reset button next to the list drops the pad's own setting);
-  - **Haptics and speaker:** game HD haptics and the pad's speaker per pad (same pad bar at the top) - enable, strength / volume, speaker equalizer, test (strength, volume and equalizer immediately, enable on the pad's reconnect);
-  - **Wake-on-LAN:** enable, the button paired with PS, hold time, MAC and broadcast (empty = automatic);
-  - **Pads:** which pad cards the window shows - dynamic (connected and known) or a fixed number of slots (1-8, takes effect
-    immediately); the slot count (1-8, 4 by default, after a restart; `pads` in `receiver.toml` / `--pads` override it; DSU serves
-    pads 1-4 and XInput games see at most 4 Xbox pads) - plus HIDMaestro (download,
-    own DLL, .NET 10, what works now and why not), the kind of pad in the game and the fixed player order;
-  - **Window:** the screen the window appears on (always centred; when the screen is missing - on an available one),
-    window filling the screen, window with a chosen resolution, or full screen (also F11 and the side menu button), language: Polski / English (takes effect after a restart).
-    After switching screens (console mode, TV resolution / scaling) the window returns to the centre and fits the
-    screen (shrunk on the TV, back to its own size on the monitor). A pad connecting brings the window to the front -
-    but not during a game (the same program list as in Console mode);
-  - **Backups:** backups of the settings files (`settings.json`, `console.json`, `remap.json`, `padcal.json`, `gyrostick.json`, `pads.json`) made on update (last 5, in
-    `receiver/backups/`) or manually. "Restore" (two clicks) first saves a backup of the current files - so it can be
-    undone too - and then restarts the receiver;
-  - **Security:** what to fix (no HMAC key, DSU reachable from the network, receiver or Python folder writable
-    without administrator rights), **Copy a new key** (random key to the clipboard) and **Secure folder**
-    ([SECURITY.md](SECURITY.md)).
-- **Lightbar** (Settings → Lightbar), separately for each pad (MAC) or as the default for all:
+- **Settings** (tray icon → Settings, or the button in the window): categories in three groups at the left; every option has its
+  description under its name, rarely used ones wait folded under "Advanced". The bar at the bottom counts the unsaved changes,
+  **Undo changes** brings the saved values back. Almost everything works right after Save; only the language, ports and addresses, the
+  start of the window and the number of pads need a restart (it is asked for by itself). The Console layout lists the same options as
+  big rows, without the folded ones.
+  - From the couch
+    - **Console mode:** which screen you play on, four situations (you turn the mode on / off, the pad disconnects, the computer
+      starts) with their picture, sound and a map of the result, the pad button, the programs in which switching is allowed, the
+      on-screen keyboard. "Try" turns the mode on for 10 s with the values from the window;
+    - **Waking the computer:** Wake-on-LAN from the pad: enable, the button paired with PS, hold time; folded: MAC and broadcast
+      (empty = automatic);
+  - Pads
+    - **Pads and players:** how many pads can play (1-8, 4 by default, after a restart; `pads` in `receiver.toml` / `--pads`
+      override it; DSU serves pads 1-4 and XInput games see at most 4 Xbox pads), the players' fixed places, profiles that follow the
+      game, the kind of pad in a game, the pad strip of the window; folded: waiting times and HIDMaestro (download, own DLL,
+      .NET 10, what works now and why not);
+    - **Master and shortcuts:** the master pad, what only it is allowed, what PS and PS + buttons do;
+    - **Touchpad and mouse:** who serves the touchpad, cursor and scrolling speed; folded: click stabilisation;
+    - **Pad light** and **Vibration and pad sound:** for all pads or for one - the buttons at the top choose whose settings you edit;
+      the first change of a pad gives it settings of its own, "Remove its own" drops them;
+  - Program
+    - **Window and start:** language: Polski / English, the screen the window appears on (always centred; when the screen is
+      missing - on an available one), filling the screen, a chosen size or full screen (also F11 and the side menu button), what
+      shows after the start. After switching screens (console mode, TV resolution / scaling) the window returns to the centre and
+      fits the screen. A pad connecting brings the window to the front - but not during a game (the same program list as in
+      Console mode);
+    - **Updates and backups:** the update channel of the computer and of the sender; backups of the settings files (`settings.json`,
+      `console.json`, `remap.json`, `padcal.json`, `gyrostick.json`, `pads.json`) made on update (last 5, in `receiver/backups/`) or
+      manually. "Restore" (two clicks) first saves a backup of the current files - so it can be undone too - and then restarts the
+      receiver;
+    - **Network and security:** pairing with the sender, **Secure** for the program folder, and on top what to fix (no HMAC
+      key, DSU reachable from the network, receiver or Python folder writable without administrator rights); folded: ports,
+      addresses, **Copy a new key** ([SECURITY.md](SECURITY.md));
+    - **Sender:** the sender's own settings (below).
+- **Lightbar** (Settings → Pad light), separately for each pad (MAC) or as the default for all:
   - **the game has priority only in a game** - outside a game (desktop, Steam / Big Picture, launchers - the same
     program list as in Console mode) your own colour always shows, even when Steam sets its own; in a game the game's
-    colour replaces yours. The **"A game can change the colour"** option off = always the colour from settings. The
+    colour replaces yours. The **"The game may change the colour"** option off = always the colour from settings. The
     first colour from the PC goes to the event log;
   - **solid colour** mode (colour picker; empty = `idle_lightbar`) or **colour by battery** (red at the threshold →
     yellow → green from 80 %);
@@ -360,12 +373,12 @@
   - shortcut confirmations (master's gold flash, profile, mouse) are always on top;
   - the **low battery threshold** is shared with the warning on the pad card and the notification (`low_batt` from
     toml is only the initial value).
-- **Intensity** (Settings → Haptics and speaker, per pad or as the default): at 100 % the pad gets what the game sends.
+- **Intensity** (Settings → Vibration and pad sound, per pad or as the default): at 100 % the pad gets what the game sends.
   **Vibration intensity** (rumble and game haptics) scales the signal on the PC, **trigger effect intensity** (profile and game
   effects) lowers the power in the pad itself; 100 % down to 12.5 % in 8 steps, or off. These and the haptics strength and the speaker volume are the main
   values: the **Rumble** tab of a pad or game profile can give any of them its own value ("own value"), which applies while
   that profile is in use (a game profile inherits from the pad profile first). Leaving the game restores the main values.
-- **Game haptics (HD haptics)** (Settings → Haptics and speaker), opt-in, separately for each pad (MAC) or as the default; needs
+- **Game haptics (HD haptics)** (Settings → Vibration and pad sound), opt-in, separately for each pad (MAC) or as the default; needs
   a virtual DualSense and sender v13+:
   - a game that drives the DualSense voice coils renders the waveform as audio on channels 3-4 of a USB audio device. With
     this option the virtual pad is created from HIDMaestro's `dualsense-composite` profile (it has that device); the
@@ -378,7 +391,7 @@
     mode never lists it). Turning it on or off applies when the pad reconnects; if the composite pad cannot be created
     the pad works as before and the event log says why (no new attempt for 10 minutes or until the setting changes);
   - the sender must announce haptics (v13+, update it from the window); "Haptics" is also a master-only feature.
-- **Pad speaker** (Settings → Haptics and speaker), opt-in, separately for each pad (MAC) or as the default; needs
+- **Pad speaker** (Settings → Vibration and pad sound), opt-in, separately for each pad (MAC) or as the default; needs
   a virtual DualSense, sender v14+ and libopus on the sender (`libopus0` / `opus`):
   - the game's sound from the "Wireless Controller" output (channels 1-2) is mixed to mono and resampled 48 -> 45 kHz (the pad
     plays each frame over its 10.667 ms report period, so the sound keeps its pitch and tempo); the sender encodes it with Opus
@@ -405,7 +418,7 @@
     player LEDs show the driver's number. The kernel also toggles its own mute state on every press, so a program that wants the LED
     to show something else sets it after the press has arrived;
   - the pad's **microphone** is not supported (its audio is not sent to the PC).
-- **Wake-on-LAN from the pad** (Settings → Wake-on-LAN): when the PC doesn't respond (off / asleep), **PS + Options
+- **Wake-on-LAN from the pad** (Settings → Waking the computer): when the PC doesn't respond (off / asleep), **PS + Options
   held ~1 s** (button and time configurable) - the sender sends a magic packet. With the PC running the same combo goes
   to the receiver as usual (e.g. master pause), so nothing collides; long PS alone isn't suitable (that's how the pad
   is turned on). The pad confirms with a white flash and rumble, an error (e.g. unknown MAC) - with a red one.
@@ -434,12 +447,12 @@
   missing in kernel / pad not found / different sender version). The rumble button on the pad card checks whether rumble reaches
   the pad.
 - **Fixed player order:** the sender remembers which pad (MAC) was in which slot (`slots.json`), and the receiver
-  plugs in virtual pads in slot order. When pad 2 connects first, it waits for pad 1 (1 s by default, Settings → Pads): pads switched on together are
+  plugs in virtual pads in slot order. When pad 2 connects first, it waits for pad 1 (1 s by default, Settings → Pads and players): pads switched on together are
   created in order with no extra device, so Steam Input sees nothing unusual. Only if pad 1 is late, slot 1 gets a
   **placeholder pad** (a neutral virtual pad) that pad 1 takes over later without replugging; it goes away together with
-  the last pad from a higher slot. The alternative "wait" mode (Settings → Pads → Method) waits up to 6 s and never
+  the last pad from a higher slot. The alternative "wait" mode (Settings → Pads and players → When player 2 turns on first) waits up to 6 s and never
   creates a placeholder, but pad 2 can then end up as player 1.
-  Disabling: Settings → Pads → "Fixed player order". HIDMaestro also creates pads with a fixed slot identity (the same
+  Disabling: Settings → Pads and players → "Fixed player places". HIDMaestro also creates pads with a fixed slot identity (the same
   device paths after every plug-in).
 - **Sender settings from the window:** Settings → Sender changes the settings of `sender.toml` (pad limit, deadzones,
   packet rate, touchpad, rumble, haptics and speaker buffers, Opus, latency tweaks) with a description of each one. The

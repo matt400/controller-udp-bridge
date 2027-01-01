@@ -48,27 +48,14 @@ EN: Final[dict[str, str]] = {
     "Niezapisane zmiany przepadną: {options} zapisuje, to samo jeszcze raz odrzuca":
         "Unsaved changes will be lost: {options} saves, the same key again discards them",
     "Brak połączonego pada": "No pad connected",
-    "Pasek padów": "Pad strip",
-    "Widok i okno": "View and window",
     "Włącz pad przyciskiem PS  ·  {circle} → Bluetooth: szukaj nowych": "Turn the pad on with PS  ·  {circle} → Bluetooth: scan for new",
-    "Zmiana działa po ponownym uruchomieniu receivera.": "Takes effect after the receiver restarts.",
-    "stała liczba": "fixed count",
-    "połączone i znane": "connected and known",
     "Bateria {b}  ·  opóźnienie pad → gra {ms}": "Battery {b}  ·  pad → game latency {ms}",
-    "Bez zmiany układu": "Do not change the layout",
-    "Console (duże elementy, sterowanie padem)": "Console (big elements, pad control)",
-    "Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
-    "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System.":
-        "Which layout the window takes when the console mode (the TV) switches on. When it switches off the "
-        "window goes back to the previous one. You can change the layout at any time: with the PC / Console "
-        "plate (mouse) or the System tab.",
     "Każdy przycisk zostanie przypisany  ·  bez naciśnięcia anuluje się po 5 s":
         "Every button will be bound  ·  with no press it cancels after 5 s",
     "Krótka wibracja i mignięcie lightbara.": "A short rumble and a lightbar blink.",
     "Na pewno? Naciśnij {cross} jeszcze raz": "Sure? Press {cross} again",
     "Naciśnij przycisk, który ma zastąpić {x}": "Press the button that should replace {x}",
     "Opóźnienie sieci (ping)": "Network latency (ping)",
-    "PC (mysz)": "PC (mouse)",
     "Pad  ›  Przyciski": "Pad  ›  Buttons",
     "cofnij zaznaczoną": "undo the selected one",
     "przywróć wszystkie": "restore all",
@@ -97,7 +84,6 @@ EN: Final[dict[str, str]] = {
     "Przełącz na układ Console (duże elementy, sterowanie padem)": "Switch to the Console layout (big elements, pad control)",
     "Przełącza okno na układ myszy. Skrót: PS + {options} przez 1,5 s.":
         "Switches the window to the mouse layout. Shortcut: PS + {options} held 1.5 s.",
-    "Przy włączeniu trybu konsoli": "When the console mode switches on",
     "Przyciski": "Buttons",
     "Przypisz naciśnięciem": "Bind by pressing",
     "Skanowanie na chwilę odbiera radio podłączonym padom (skoki opóźnienia).":
@@ -140,7 +126,6 @@ EN: Final[dict[str, str]] = {
     "Zmierz dryf gałek": "Measure stick drift",
     "Żyroskop": "Gyroscope",
     "Utracone pakiety": "Lost packets",
-    "WIDOK OKNA": "WINDOW VIEW",
     "Wróć do trybu PC": "Back to PC mode",
     "Wyłącz tryb konsoli (TV)": "Turn off console mode (TV)",
     "z okna": "from the window",
@@ -167,21 +152,10 @@ EN: Final[dict[str, str]] = {
     "Który przycisk ma robić coś innego?": "Which button should do something else?",
     "gałka lub d-pad: wskaż na padzie  ·  {x} wybierz": "stick or D-pad: point on the pad  ·  {x} to choose",
     "gałka lub d-pad: inny cel": "stick or D-pad: another target",
-    "Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga wirtualnego pada USB (profil "
-    "composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: pierwsze włączenie instaluje sterownik jądra "
-    "(usbip-win2), a Windows dodaje urządzenie dźwiękowe „Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).":
-        "Games with DualSense haptics (audio on channels 3-4) send it to the pad through the sender. It needs a virtual USB pad "
-        "(the composite profile) and a sender version with haptics. It is off by default: the first use installs a kernel driver "
-        "(usbip-win2) and Windows adds a \"Wireless Controller\" sound device (the default audio output stays as it is).",
     "{pad}: rodzaj pada: {kind}": "{pad}: pad type: {kind}",
     "inny pad": "other pad",
-    "Wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox → Xbox 360)":
-        "Virtual pad matches the physical one (DualShock 4 → DS4, Xbox → Xbox 360)",
-    "RODZAJ PADA W GRZE": "PAD TYPE IN THE GAME",
-    "HAPTYKA GRY": "GAME HAPTICS",
     "Haptyka gry jest tylko dla pada master (Ustawienia → Master).": "Game haptics are for the master pad only (Settings → Master).",
     "Haptyka gry (HD haptics)": "Game haptics (HD haptics)",
-    "Haptyka gry (HD haptics) na tym padzie": "Game haptics (HD haptics) on this pad",
     "Pad nie jest podłączony.": "The pad is not connected.",
     "Wątek {name} uległ awarii i startuje ponownie: {err}": "The {name} thread failed and is restarting: {err}",
     "Nieoczekiwany błąd w oknie: {err}": "Unexpected error in the window: {err}",
@@ -200,12 +174,8 @@ EN: Final[dict[str, str]] = {
         "fix that kind whatever pad is held.",
     "Self-test wymaga sparowania z nadajnikiem (Ustawienia → Bezpieczeństwo).":
         "The self-test needs pairing with the sender (Settings \u2192 Security).",
-    "Próba": "Test",
-    "Test haptyki": "Test haptics",
     "Ton próbny wysłany do pada.": "Test tone sent to the pad.",
     "Jingiel wysłany do pada.": "Jingle sent to the pad.",
-    "Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu.":
-        "Turning it on or off applies when the pad reconnects; the strength applies at once.",
     "{pad}: Windows przełączył domyślne wyjście dźwięku na pada - przywrócono poprzednie":
         "{pad}: Windows switched the default audio output to the pad - the previous one was restored",
     "{pad}: gra daje haptykę - pominięta (haptyka gry tylko dla pada master)":
@@ -213,29 +183,11 @@ EN: Final[dict[str, str]] = {
     "{pad}: haptyka gry - nie udało się utworzyć pada USB (composite): {err} - pad działa bez haptyki":
         "{pad}: game haptics - the USB (composite) pad could not be created: {err} - the pad works without haptics",
     "{pad}: pad z haptyką gry (HD haptics przez nadajnik)": "{pad}: pad with game haptics (HD haptics through the sender)",
-    "Haptyka i głośnik": "Haptics and speaker",
-    "GŁOŚNIK PADA": "PAD SPEAKER",
     "Głośnik pada (dźwięk gry)": "Pad speaker (game sound)",
-    "Głośnik pada (dźwięk gry) na tym padzie": "Pad speaker (game sound) on this pad",
     "Głośność": "Volume",
-    "Test głośnika": "Test speaker",
-    "Korektor (equalizer)": "Equalizer",
     "Płaski": "Flat",
     "Głos": "Voice",
     "Bas": "Bass",
-    "Własny": "Custom",
-    "Korektor działa na dźwięk gry przed wysłaniem na głośnik pada i ma to samo ustawienie własne / domyślne co pad. "
-    "Test głośnika gra z pokazanymi ustawieniami.":
-        "The equalizer shapes the game's sound before it goes to the pad's speaker and uses the same own / default setting as the pad. "
-        "Test speaker plays with the settings shown.",
-    "Dźwięk gry z wyjścia „Wireless Controller” (kanały 1-2) gra na głośniku pada przez nadajnik (Bluetooth, kodek Opus). "
-    "Potrzebuje tego samego wirtualnego pada USB co haptyka, nadajnika w wersji z głośnikiem i biblioteki libopus na nadajniku. "
-    "Jest wyłączony domyślnie. Ustawienia pada wyżej (własne lub domyślne) dotyczą też głośnika.":
-        "The game's sound from the \"Wireless Controller\" output (channels 1-2) plays on the pad's speaker through the sender "
-        "(Bluetooth, Opus codec). It needs the same virtual USB pad as haptics, a sender version with the speaker and the libopus "
-        "library on the sender. It is off by default. The pad settings above (own or default) apply to the speaker as well.",
-    "Zmiana włączenia działa po ponownym połączeniu pada; głośność - od razu.":
-        "Turning it on or off applies when the pad reconnects; the volume applies at once.",
     "Głośnik pada jest tylko dla pada master (Ustawienia → Master).": "The pad speaker is for the master pad only (Settings → Master).",
     "{pad}: gra daje dźwięk - pominięty (głośnik pada tylko dla pada master)":
         "{pad}: the game sends sound - skipped (the pad speaker is for the master pad only)",
@@ -247,8 +199,6 @@ EN: Final[dict[str, str]] = {
     "- zaktualizuj nadajnik":
         "Signed packets in the old format (v2) rejected: an old sender version or a replayed recording - update the "
         "sender",
-    "BEZPIECZEŃSTWO": "SECURITY",
-    "Bezpieczeństwo": "Security",
     "Brak klucza HMAC: mysz z touchpada, akcje systemowe padów, tryb konsoli i dźwięk do pada są wyłączone, a "
     "nadajnik odrzuca z sieci aktualizację, wyłączanie padów i ustawienia Wake-on-LAN. Sparuj nadajnik poniżej albo "
     "ustaw ten sam klucz (key) w receiverze i w nadajniku.":
@@ -256,14 +206,6 @@ EN: Final[dict[str, str]] = {
         "sender refuses update, pad power-off and Wake-on-LAN settings from the network. Pair the sender below, or set the same key on the "
         "receiver and the sender.",
     # pairing with the sender (rx_qt_console_safety, rx_pairing)
-    "PAROWANIE Z NADAJNIKIEM": "PAIRING WITH THE SENDER",
-    "Sparuj z nadajnikiem": "Pair with the sender",
-    "Zamiast przepisywać klucz: receiver i nadajnik uzgadniają go przez sieć, a Ty potwierdzasz go na padzie sekwencją "
-    "przycisków, którą widać tylko tutaj. Ktoś w sieci jej nie zna, więc nie podszyje się pod żadną stronę. Na czas "
-    "parowania pady nie sterują grą ani oknem.":
-        "Instead of typing a key: the receiver and the sender agree on one over the network, and you confirm it on a pad "
-        "with a button sequence shown only here. Nobody else on the network knows it, so they cannot pose as either side. "
-        "While pairing, the pads control neither the game nor the window.",
     "przytrzymaj razem, aż pad mrugnie na niebiesko": "hold both until the pad flashes blue",
     "Łączenie z nadajnikiem…": "Connecting to the sender…",
     "Na dowolnym padzie przytrzymaj {arm} - potem pojawi się tu sekwencja przycisków.":
@@ -346,8 +288,6 @@ EN: Final[dict[str, str]] = {
         "Settings \u2192 Security \u2192 \u201cSecure folder\u201d.",
     "Folder zabezpieczony - zapis tylko dla administratorów": "Folder secured - only administrators can write to it",
     "Kopiuj nowy klucz": "Copy a new key",
-    "Losowy klucz HMAC do schowka - wpisz go jako key w receiver.toml i w sender.toml":
-        "A random HMAC key to the clipboard - put it as key in receiver.toml and in sender.toml",
     "Nie udało się zabezpieczyć folderu: {err}": "Could not secure the folder: {err}",
     "Potrzebne uprawnienia administratora": "Administrator rights needed",
     "Plik klucza parowania ({file}) mogą odczytać programy uruchomione bez uprawnień administratora: każdy z nich mógłby "
@@ -364,26 +304,16 @@ EN: Final[dict[str, str]] = {
     "Zainstaluj Pythona dla wszystkich użytkowników (Program Files).":
         "Python is installed for this user only ({dir}) - its files can also be replaced without privileges. Install "
         "Python for all users (Program Files).",
-    "Receiver działa jako administrator i przyjmuje polecenia z sieci. Klucz HMAC (key, ten sam po obu stronach) "
-    "podpisuje pakiety i chroni przed powtórzeniem nagranych; bez niego mysz, akcje systemowe padów, tryb konsoli i "
-    "dźwięk do pada są wyłączone (gry działają). Szczegóły: docs/SECURITY.md.":
-        "The receiver runs as administrator and accepts commands from the network. The HMAC key (key, the same on both "
-        "sides) signs packets and blocks replayed recordings; without it the mouse, the pads' system actions, the console "
-        "mode and the pad audio are off (games work). Details: docs/SECURITY.md.",
     "Serwer DSU jest dostępny z sieci (dsu_bind): każdy w sieci lokalnej widzi ruchy i przyciski padów, a podrobiony "
     "adres zamienia serwer w źródło ruchu do dowolnego hosta. Ustaw dsu_bind = \"127.0.0.1\", jeśli emulator działa "
     "na tym komputerze, albo dsu_allow na adres urządzenia z emulatorem.":
         "The DSU server is reachable from the network (dsu_bind): anyone on the local network sees pad motion and "
         "buttons, and a forged address turns the server into a traffic source aimed at any host. Set dsu_bind = "
         "\"127.0.0.1\" if the emulator runs on this PC, or dsu_allow to the address of the device with the emulator.",
-    "Zabezpiecz folder": "Secure folder",
     "Autostart bez uprawnień administratora: folder receivera (albo Python lub własny DLL) może zmienić "
     "zwykły użytkownik, więc start pyta przez UAC. Użyj Ustawienia → Bezpieczeństwo → „Zabezpiecz folder”.":
         "Autostart without administrator rights: a regular user can change the receiver folder (or Python, or an own DLL), "
         "so the start asks through UAC. Use Settings \u2192 Security \u2192 \u201cSecure folder\u201d.",
-    "Zapis w folderze receivera tylko dla administratorów (receiver dalej zapisuje ustawienia i się aktualizuje)":
-        "Only administrators can write to the receiver folder (the receiver still saves settings and updates itself)",
-    "✓ Nie wykryto problemów.": "✓ No problems found.",
     "Nie udało się skopiować klucza do schowka - spróbuj ponownie.": "Could not copy the key to the clipboard - try again.",
     "✓ Nowy klucz w schowku - wpisz go jako key w receiver.toml i w sender.toml, potem uruchom oba programy ponownie.":
         "✓ New key in the clipboard - put it as key in receiver.toml and in sender.toml, then restart both programs.",
@@ -501,12 +431,6 @@ EN: Final[dict[str, str]] = {
     "Touchpad jako mysz": "Touchpad as mouse",
     "Receiver (gesty receivera)": "Receiver (receiver gestures)",
     "Sterownik HIDMaestro (touchpad Windows)": "HIDMaestro driver (Windows touchpad)",
-    "OBSŁUGA TOUCHPADA": "TOUCHPAD HANDLING",
-    "Touchpad w trybie myszy obsługuje": "In mouse mode the touchpad is handled by",
-    "Kursor, stuknięcia, przewijanie i gesty obsługuje Windows: Ustawienia → Bluetooth i urządzenia → Touchpad. Poniższe "
-    "suwaki i PS + ↑ / ↓ dotyczą tylko obsługi receivera.":
-        "Windows handles the cursor, taps, scrolling and gestures: Settings → Bluetooth & devices → Touchpad. The sliders "
-        "below and PS + ↑ / ↓ only apply to the receiver's own handling.",
     "brak HIDMaestro.Core.dll": "HIDMaestro.Core.dll is missing",
     "Sterownik HIDMaestro jest niedostępny - touchpad obsługuje receiver. Powód: {why}":
         "The HIDMaestro driver is unavailable - the receiver handles the touchpad. Reason: {why}",
@@ -733,125 +657,33 @@ EN: Final[dict[str, str]] = {
     "{n} pkt/s": "{n} pkt/s",
     # ---------- settings window ----------
     "Tryb konsoli": "Console mode",
-    "Mysz": "Mouse",
-    "Master": "Master",
     "tylko master": "master only",
     "Okno": "Window",
-    "Przetestuj": "Test",
     "Tekst": "Text",
     "Edytuj": "Edit",
     "Klawiatura": "Keyboard",
     "Gotowe": "Done",
     "{cross} otwiera pole do wpisania tekstu (z klawiaturą ekranową w trybie konsoli).":
         "{cross} opens the field for typing (with the on-screen keyboard in console mode).",
-    "Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie.": "Option descriptions: hover over a row to see the explanation.",
-    "Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego":
-        "Turns console mode on for a few seconds with the values from this window, then back to extended mode",
-    "Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem a telewizorem. "
-    "Brak sygnału z pada przez ustawiony czas wraca do trybu rozszerzonego (oba ekrany).":
-        "Double-pressing the chosen pad button switches the screen and sound between the monitor and the TV. "
-        "No signal from the pad for the set time returns to extended mode (both screens).",
-    "Przycisk pada (podwójne kliknięcie)": "Pad button (double press)",
-    "Wybierz na padzie": "Pick on the pad",
-    "Naciśnij przycisk na padzie… (klik = anuluj)": "Press a button on the pad… (click = cancel)",
-    "Odstęp między kliknięciami": "Time between presses",
-    "Auto-OFF po braku sygnału z pada": "Auto-OFF after no signal from the pad",
-    "Dźwięk po włączeniu (TV)": "Sound when on (TV)",
-    "Dźwięk po wyłączeniu (komputer)": "Sound when off (computer)",
-    "Odśwież listę urządzeń": "Refresh device list",
-    "— nie zmieniaj dźwięku —": "— don't change sound —",
     "{name} (niedostępne)": "{name} (unavailable)",
-    "Rozdzielczość TV po włączeniu": "TV resolution when on",
-    "Skalowanie TV": "TV scaling",
-    "— bez zmiany —": "— no change —",
-    "Ekran przy starcie receivera": "Screen when the receiver starts",
-    "Rozszerz: oba ekrany aktywne": "Extend: both screens active",
-    "Tylko monitor": "Monitor only",
-    "Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
-    "w grze podwójne kliknięcie nic nie robi, a włączenie po połączeniu mastera czeka na wyjście z gry. "
-    "Pusta lista = bez blokady.":
-        "Switching works only while one of these programs is in the foreground (one per line) - in a game the "
-        "double press does nothing and turning on after the master connects waits until you leave the game. "
-        "Empty list = no blocking.",
-    "Dozwolone programy (pulpit, Steam, launchery)": "Allowed programs (desktop, Steam, launchers)",
     "Przywróć domyślną listę": "Restore default list",
-    "Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane zmiany "
-    "profilu (Zapisz w oknie głównym) zostaną utracone.":
-        "Changing console mode or language restarts the receiver (pads disappear for a moment). Unsaved profile "
-        "changes (Save in the main window) are lost.",
-    "Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie.":
-        "Touchpad as a mouse (PS + touchpad click toggles). Changes apply right after saving.",
-    "Czułość kursora": "Cursor sensitivity",
-    "Kursor stoi po wciśnięciu i puszczeniu kliku": "Cursor holds still after press and release",
-    "Cofnij ruch sprzed kliknięcia (docisk palca przesuwa kursor)":
-        "Undo movement before the click (pressing the finger moves the cursor)",
     "godz.": "h",
     "To nie jest poprawna wartość. Zakres: {r}": "That is not a valid value. Range: {r}",
     "Poprawiono do zakresu {r}": "Corrected to the range {r}",
-    "Przeciąganie z wciśniętym klikiem zaczyna się po (jednostki touchpada)":
-        "Dragging with the click held starts after (touchpad units)",
-    "Domyślne": "Defaults",
-    "0 ms wyłącza daną poprawkę. Gdy kursor wciąż ucieka przy kliknięciu - zwiększ oba czasy; gdy przeciąganie "
-    "(np. okna) rusza za późno - zmniejsz ostatni suwak.":
-        "0 ms turns a fix off. If the cursor still moves when clicking - raise both times; if dragging "
-        "(e.g. a window) starts too late - lower the last slider.",
-    "Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
-    "pada w oknie głównym albo przytrzymanie PS + R3 na padzie, gdy master nie jest połączony.":
-        "The master is one pad with extra rights (e.g. when kids play). Quick change: the crown on the pad card "
-        "in the main window or holding PS + R3 on the pad while the master is not connected.",
     "Pad master": "Master pad",
-    "TYLKO MASTER MOŻE": "ONLY THE MASTER CAN",
-    "Gdy master nie jest podłączony": "When the master is not connected",
-    "AKCJE: PS + PRZYCISK": "ACTIONS: PS + BUTTON",
-    "  (przytrzymaj)": "  (hold)",
-    "Przycisk z kombinacji nie trafia do gry. Akcje z dopiskiem \"przytrzymaj\" wymagają trzymania ok. 1 s "
-    "(krótka wibracja = trzymaj dalej). Wyłączenie PC daje 10 s na \"shutdown /a\".":
-        "The combo button does not reach the game. Actions marked \"hold\" need about 1 s (a short rumble = keep "
-        "holding). Shutting down the PC gives 10 s for \"shutdown /a\".",
-    "— brak mastera (każdy pad może wszystko) —": "— no master (every pad can do everything) —",
-    "Pad {n}  ·  {key}": "Pad {n}  ·  {key}",
-    "{key}  (niepodłączony)": "{key}  (not connected)",
-    "Ekran, na którym pojawia się okno DualSense bridge": "Screen the DualSense bridge window opens on",
-    "Okno otwiera się (z ikony w zasobniku, przy starcie) na środku wybranego ekranu. Gdy tego ekranu nie ma "
-    "(np. monitor wyłączony w trybie konsoli), okno zostaje na dostępnym ekranie.":
-        "The window opens (from the tray icon, at start) in the middle of the chosen screen. If that screen is "
-        "missing (e.g. the monitor is off in console mode), the window stays on an available screen.",
-    "Tam, gdzie okno było ostatnio": "Where the window was last",
-    "Ekran {n}: {name}  ({w}×{h}){prim}": "Screen {n}: {name}  ({w}×{h}){prim}",
-    "  · główny": "  · primary",
     "{key} (teraz niepodłączony)": "{key} (not connected now)",
-    "Wygląd okna": "Window mode",
-    "Okno na cały ekran roboczy": "Window filling the screen",
-    "Okno o wybranej rozdzielczości": "Window with a chosen resolution",
-    "Rozdzielczość okna": "Window resolution",
     "Pełny ekran": "Full screen",
     "Język": "Language",
     "Ten sam przycisk przypisano do dwóch akcji mastera.": "The same button is assigned to two master actions.",
     "Nie udało się zapisać {path}: {err}": "Could not save {path}: {err}",
-    "✓ Zapisano - działa od razu.": "✓ Saved - works right away.",
     "Nie można odczytać urządzeń audio: {err} (pip install pycaw)": "Cannot read audio devices: {err} (pip install pycaw)",
     "Tryb konsoli nie działa w tym uruchomieniu.": "Console mode is not running in this session.",
-    "Test: TV i dźwięk TV na {s} s, potem powrót do trybu rozszerzonego.":
-        "Test: TV and TV sound for {s} s, then back to extended mode.",
     # ---------- master pad / mouse (rx_settings) ----------
     "Tryb konsoli (ekran i dźwięk)": "Console mode (screen and sound)",
     "Minimalizacja gry (tryb konsoli)": "Minimise the game (console mode)",
     "Klawiatura ekranowa (tryb konsoli)": "On-screen keyboard (console mode)",
     "usuń": "delete", "spacja": "space", "zamknij": "close", "wielkie": "shift", "symbole": "symbols",
     "{keys} wpisz z gałki · przytrzymaj: ą ę ś…": "{keys} type the stick key · hold: ą ę ś…",
-    "Minimalizacja gry z pada": "Minimise the game from the pad",
-    "Klawiatura ekranowa w polach tekstowych": "On-screen keyboard in text fields",
-    "KLAWIATURA EKRANOWA": "ON-SCREEN KEYBOARD",
-    "Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola tekstowego (pulpit, "
-    "przeglądarka), i znika, gdy je opuści.":
-        "With console mode on, a pad-driven keyboard appears when the focus enters a text field (desktop, browser) and "
-        "disappears when it leaves.",
-    "MINIMALIZACJA GRY": "MINIMISE THE GAME",
-    "Przy włączonym trybie konsoli podwójne kliknięcie touchpada (pady bez touchpada: Share / View) "
-    "minimalizuje grę i pokazuje wybrany ekran; to samo ponownie wraca do gry. Kto może: Ustawienia → Master.":
-        "With the console mode on, a double touchpad click (pads without a touchpad: Share / View) minimises the game "
-        "and shows the chosen screen; the same again returns to the game. Who may: Settings → Master.",
-    "Zamiast gry pokaż": "Show instead of the game",
     "Okno receivera": "Receiver window",
     "Pulpit": "Desktop",
     "Minimalizacja gry - błąd: {err}": "Minimise the game - error: {err}",
@@ -892,31 +724,52 @@ EN: Final[dict[str, str]] = {
     "wyłączanie komputera": "shutting down the PC",
     "usypianie komputera": "putting the PC to sleep",
     "wyłączanie Windows": "Windows shutting down",
+    # ---------- console mode tab: devices and situations (rx_qt_console, rx_qt_scenes) ----------
+    "Dźwięk": "Sound",
+    "Obraz": "Picture",
+    "Wybrany wcześniej ekran": "The screen picked earlier",
+    "Włączasz tryb konsoli": "You turn console mode on",
+    "Wyłączasz tryb konsoli": "You turn console mode off",
+    "Pad się rozłączy": "The pad disconnects",
+    "Startuje komputer": "The computer starts",
+    "Obraz: {picture}. Dźwięk: {sound}.": "Picture: {picture}. Sound: {sound}.",
+    "bez zmian": "unchanged",
+    "Nie zmieniaj": "Don't change",
+    "Nic nie zmieniaj": "Change nothing",
+    "To samo, co przy wyłączaniu": "The same as when turning off",
+    "Wybiorę osobno": "I'll choose separately",
+    "Poczekaj, czy pad nie wróci": "Wait for the pad to come back",
+    "Pad może wyłączyć się sam, gdy go nie używasz.": "The pad may switch itself off when you don't use it.",
+    "Pad wyłącza się sam po {n} min bez ruchu.": "The pad switches itself off after {n} min without use.",
+    "Nieużywany pad nie wyłącza się sam.": "An unused pad does not switch itself off.",
+    "Zmień ten czas": "Change this time",
+    "Przycisk na padzie": "Pad button",
+    "Dwa szybkie naciśnięcia włączają i wyłączają tryb konsoli.": "Two quick presses turn console mode on and off.",
+    "Włącz, gdy połączy się pad master": "Turn on when the master pad connects",
+    "Bez ustawionego mastera: gdy połączy się pierwszy pad.": "Without a master set: when the first pad connects.",
+    "Programy, przy których wolno przełączać": "Programs that allow switching",
+    "Wygląd tego okna": "Layout of this window",
+    "Duży układ obsłużysz padem z kanapy.": "The big layout is made for the pad, from the couch.",
+    "Duży, na pada": "Big, for the pad",
+    "Klawiatura ekranowa": "On-screen keyboard",
+    "Nic nie rób": "Do nothing",
+    "Zaawansowane": "Advanced",
+    "Większe litery i ikony Windows z daleka.": "Larger Windows text and icons from a distance.",
+    "Najdłuższa przerwa między naciśnięciami": "Longest pause between presses",
+    "Zwiększ, jeśli podwójne naciśnięcie nie zawsze działa.": "Increase it if the double press does not always work.",
+    "Wypróbuj na {s} s": "Try for {s} s",
+    "z ikony w zasobniku": "from the tray icon",
     # ---------- window layout (sections, buttons) ----------
-    "PRZEŁĄCZANIE": "SWITCHING",
-    "TELEWIZOR I DŹWIĘK": "TV AND SOUND",
-    "Ekran trybu konsoli (po włączeniu zostaje tylko on)": "Console mode screen (the only one left on)",
-    "Automatycznie (drugi ekran, jak w Windows)": "Automatic (second screen, as in Windows)",
     "niepodłączony": "not connected",
-    "poza pulpitem": "not in use",
     "Tryb konsoli: wybrany ekran jest niedostępny - przełączam na drugi ekran":
         "Console mode: the picked screen is unavailable - switching to the second screen",
+    "Tryb konsoli: nie wykryto telewizora - obraz zostaje na obecnym ekranie":
+        "Console mode: no TV detected - the picture stays on the current screen",
+    "Tryb konsoli: telewizor jest już dostępny - przełączam": "Console mode: the TV is available now - switching",
     "Tryb konsoli: Windows przywrócił swój układ ekranów - ponowne przełączenie na TV":
         "Console mode: Windows restored its screen layout - switching to the TV again",
     "Tryb konsoli: obraz nie jest na wybranym ekranie - ponowne przełączenie":
         "Console mode: the picture is not on the picked screen - switching again",
-    "BLOKADA W GRZE": "IN-GAME LOCK",
-    "KURSOR": "CURSOR",
-    "KLIKNIĘCIE": "CLICK",
-    "OKNO": "WINDOW",
-    "JĘZYK": "LANGUAGE",
-    "PAD MASTER": "MASTER PAD",
-    "Włącz po połączeniu pada master (bez mastera: pierwszego pada)":
-        "Turn on when the master pad connects (no master: the first pad)",
-    "Wyłączasz go tym samym podwójnym kliknięciem; zostaje wyłączony do następnego połączenia mastera.":
-        "Turn it off with the same double press; it stays off until the master connects again.",
-    "Zmiana języka działa po restarcie receivera.": "The language changes after the receiver restarts.",
-    "Przejęcie na padzie: PS + R3 przez {s} s": "Take over on the pad: PS + R3 for {s} s",
     "Wibracja": "Rumble",
     "Wibracje": "Rumble",
     # ---------- rumble ----------
@@ -1063,15 +916,6 @@ EN: Final[dict[str, str]] = {
     "Usuń wszystkie": "Remove all",
     "Usunąć wszystkie?": "Remove all?",
     # ---------- settings backups ----------
-    "Kopie": "Backups",
-    "KOPIE USTAWIEŃ": "SETTINGS BACKUPS",
-    "Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json, "
-    "gyrostick.json i pads.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
-    "też da się je cofnąć - a potem uruchamia receiver od nowa.":
-        "Before every update the receiver copies settings.json, console.json, remap.json, padcal.json, gyrostick.json "
-        "and pads.json (the last {n} are kept). Restoring first backs up the current files - so it can be undone too - and then restarts "
-        "the receiver.",
-    "Zrób kopię teraz": "Back up now",
     "{pad}: {exe} ustawia efekty spustów - pominięte (efekty spustów tylko dla pada master)":
         "{pad}: {exe} sets trigger effects - ignored (trigger effects are master pad only)",
     "{pad}: {exe} ustawia efekty spustów - idą do pada (spust z efektem w profilu zostaje z profilu)":
@@ -1079,8 +923,6 @@ EN: Final[dict[str, str]] = {
     "Nie ma jeszcze żadnej kopii.": "No backups yet.",
     "Przywróć": "Restore",
     "Przywrócić?": "Restore?",
-    "Zastępuje bieżące ustawienia tymi z kopii i uruchamia receiver od nowa":
-        "Replaces the current settings with the ones from the backup and restarts the receiver",
     "Nie udało się zrobić kopii: {err}": "Could not create a backup: {err}",
     "✓ Kopia zapisana.": "✓ Backup saved.",
     "Nie ma jeszcze plików ustawień do skopiowania.": "There are no settings files to back up yet.",
@@ -1128,19 +970,11 @@ EN: Final[dict[str, str]] = {
     "Autostart nadal ma uprawnienia administratora - nie udało się ich odebrać: {err}":
         "Autostart still has administrator rights - taking them away failed: {err}",
     "Pady": "Pads",
-    "Uruchom ponownie jako administrator": "Restart as administrator",
-    "Stała kolejność graczy": "Fixed player order",
-    "WIRTUALNE PADY": "VIRTUAL PADS",
-    "Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)":
-        "Own HIDMaestro.Core.dll (file or folder; empty = downloaded automatically)",
-    "Pobieraj HIDMaestro automatycznie (GitHub, przypięta wersja)":
-        "Download HIDMaestro automatically (GitHub, pinned version)",
     "HIDMaestro: sprawdzanie / pobieranie…": "HIDMaestro: checking / downloading…",
     "HIDMaestro {v} pobrany": "HIDMaestro {v} downloaded",
     " (przypięta wersja: {v})": " (pinned version: {v})",
     "Pobieranie HIDMaestro: {err}": "HIDMaestro download: {err}",
     "automatycznie": "automatic",
-    "Kopiuj polecenie instalacji .NET 10": "Copy the .NET 10 install command",
     " (od ostatniego zgłoszenia jeszcze: {n})": " (and {n} more since the last report)",
     "Receiver działa jako administrator, ale bez -E -s: Python wczytał pakiety z profilu użytkownika i zmienne PYTHON*, "
     "które może zmienić każdy program. Uruchom go ponownie przyciskiem w oknie albo z autostartu (te dodają -E -s same).":
@@ -1153,32 +987,12 @@ EN: Final[dict[str, str]] = {
         ".NET 10 is missing - HIDMaestro needs it. Install it with the command (button below) or from {url}.",
     "HIDMaestro {v} pobrany - zadziała po restarcie receivera": "HIDMaestro {v} downloaded - takes effect after a receiver restart",
     "Uruchom ponownie, by użyć HIDMaestro {v}": "Restart to use HIDMaestro {v}",
-    "Pierwszy start z nową wersją HIDMaestro instaluje jej sterownik - trwa to chwilę.":
-        "The first start with a new HIDMaestro version installs its driver - it takes a moment.",
     "Wersje HIDMaestro, które nie zadziałały: {v}": "HIDMaestro versions that did not work: {v}",
-    "Zainstaluj zależności": "Install dependencies",
-    "Instaluje biblioteki receivera z receiver\\requirements.txt (sprawdzone wersje i SHA-256) tam, gdzie widzi je receiver "
-    "działający jako administrator.":
-        "Installs the receiver's libraries from receiver\\requirements.txt (pinned versions and SHA-256) where a receiver "
-        "running as administrator sees them.",
     "Instalowanie zależności (pip)…": "Installing dependencies (pip)…",
     "✓ Zależności zainstalowane - wirtualne pady powstają teraz": "✓ Dependencies installed - virtual pads are being created now",
     "Sprawdź teraz": "Check now",
-    "KOLEJNOŚĆ GRACZY": "PLAYER ORDER",
-    "Gry i Steam numerują pady wg kolejności podłączenia. Gdy pad 2 włączy się pierwszy, czeka ~1 s na pad 1: pady "
-    "włączone razem powstają po kolei bez żadnego dodatkowego urządzenia (Steam Input nic nie widzi). Dopiero gdy pad 1 "
-    "jest spóźniony, slot 1 dostaje pad zastępczy, który pad 1 potem przejmuje. Tryb „czekaj” nie tworzy zastępczego, ale "
-    "pad 2 może wtedy zostać graczem 1. Który fizyczny pad to pad 1 / 2, pamięta nadajnik (slots.json, wg MAC).":
-        "Games and Steam number pads in the order they connect. When pad 2 turns on first, it waits ~1 s for pad 1: pads "
-        "switched on together are created in order with no extra device (Steam Input sees nothing). Only if pad 1 is late "
-        "does slot 1 get a placeholder pad, which pad 1 takes over later. The wait mode never creates a placeholder, but "
-        "pad 2 may then become player 1. The sender remembers which physical pad is pad 1 / 2 (slots.json, by MAC).",
-    "Sposób": "Method",
-    "Czekanie na pad 1 przed padem zastępczym": "Wait for pad 1 before using a placeholder pad",
     "Pad zastępczy tylko gdy pad 1 nie dołączy w ~1 s": "Placeholder pad only if pad 1 does not join within ~1 s",
     "Czekaj do 6 s na pad 1 (bez pada zastępczego)": "Wait up to 6 s for pad 1 (no placeholder pad)",
-    "Teraz: {kinds}": "Now: {kinds}",
-    "Teraz: żaden wirtualny pad nie jest podłączony": "Now: no virtual pad is plugged in",
     "Receiver działa bez uprawnień administratora - HIDMaestro nie utworzy padów.":
         "The receiver runs without administrator rights - HIDMaestro cannot create pads.",
     "Nadajnik online ({ip})": "Sender online ({ip})",
@@ -1215,21 +1029,8 @@ EN: Final[dict[str, str]] = {
     "Zdarzenie nadajnika {code}: {arg}": "Sender event {code}: {arg}",
     # ---------- lightbar ----------
     "Lightbar": "Lightbar",
-    "NISKA BATERIA": "LOW BATTERY",
-    "Próg niskiej baterii": "Low battery threshold",
-    "Ten sam próg ma ostrzeżenie na karcie pada i powiadomienie z zasobnika. Ładujący się pad nie miga.":
-        "The pad card warning and the tray notification use the same threshold. A charging pad doesn't blink.",
-    "KOLOR LIGHTBARA": "LIGHTBAR COLOUR",
-    "Poza grą (pulpit, Steam, launchery - lista w Trybie konsoli) zawsze świeci ten kolor. W grze może go zastąpić "
-    "kolor gry, chyba że wyłączysz „Gra może zmienić kolor”. Miganie przy niskiej baterii działa zawsze, a potwierdzenia "
-    "(np. złoty błysk mastera) są na wierzchu.":
-        "Outside a game (desktop, Steam, launchers - the list in Console mode) this colour always shows. In a game the "
-        "game's colour can replace it, unless you turn off \"A game can change the colour\". Low battery blinking always "
-        "works, and confirmations (e.g. the master's gold flash) are on top.",
     "Aktualizacja nie odpowiada (git) - spróbuj ponownie albo uruchom update.bat":
         "The update isn't responding (git) - try again or run update.bat",
-    "Gra może zmienić kolor (tylko w trakcie gry; wyłączone = zawsze ten kolor)":
-        "A game can change the colour (only while playing; off = always this colour)",
     "{pad}: gra ustawiła kolor lightbara {hex} - ma pierwszeństwo przed kolorem z ustawień "
     "(Ustawienia → Lightbar → „Gra może zmienić kolor”)":
         "{pad}: the game set the lightbar colour {hex} - it takes priority over the colour from "
@@ -1240,49 +1041,12 @@ EN: Final[dict[str, str]] = {
     "{pad}: program na PC ustawił kolor lightbara {hex} - pominięty (zawsze kolor z ustawień)":
         "{pad}: a program on the PC set the lightbar colour {hex} - ignored (always the colour from settings)",
     "Pad": "Pad",
-    "Ustawienia domyślne": "Default settings",
-    "Włączone: edytujesz ustawienia, które dostają pady bez własnego. Wyłączone: edytujesz wybrany pad.":
-        "On: you edit the settings that pads without their own one get. Off: you edit the chosen pad.",
-    "Przywróć ustawienia domyślne dla tego pada": "Use the default settings for this pad again",
-    "Edytujesz ustawienia domyślne: dostają je pady bez własnego ustawienia.":
-        "You are editing the default settings: pads without their own setting get them.",
-    "Ten pad ma własne ustawienie.": "This pad has its own setting.",
-    "Ten pad używa ustawień domyślnych. Zmiana poniżej da mu własne ustawienie.":
-        "This pad uses the default settings. Changing anything below gives it its own setting.",
     "Kolor": "Colour",
     "Stały kolor": "Solid colour",
     "Kolor wg stanu baterii": "Colour by battery level",
-    "Wybierz kolor": "Pick a colour",
     "Kolor lightbara": "Lightbar colour",
-    "Kolor domyślny (idle_lightbar z receiver.toml)": "Default colour (idle_lightbar from receiver.toml)",
-    "  (domyślny)": "  (default)",
-    "Miganie na czerwono przy niskiej baterii (także w grze)": "Blink red on low battery (also in games)",
     # ---------- Wake-on-LAN ----------
     "Wake-on-LAN": "Wake-on-LAN",
-    "WAKE-ON-LAN": "WAKE-ON-LAN",
-    "Budzenie komputera z pada": "Wake the computer from the pad",
-    "Gdy komputer nie odpowiada (wyłączony / uśpiony), przytrzymanie tej kombinacji na padzie wysyła z nadajnika magic "
-    "packet. Przy działającym komputerze kombinacja idzie do receivera jak zwykle (np. pauza mastera), więc nic nie "
-    "koliduje. Pad potwierdza wysłanie białym błyskiem, błąd - czerwonym.":
-        "When the computer doesn't respond (off / asleep), holding this combination on the pad makes the sender send a "
-        "magic packet. While the computer is running, the combination goes to the receiver as usual (e.g. the master's "
-        "pause), so nothing clashes. The pad confirms with a white flash, an error with a red one.",
-    "Kombinacja na padzie": "Combination on the pad",
-    "Przytrzymanie": "Hold",
-    "ADRESY": "ADDRESSES",
-    "MAC karty sieciowej komputera": "Computer network card MAC",
-    "Adres broadcast": "Broadcast address",
-    "Puste = automatycznie: nadajnik zapamiętuje MAC komputera z tablicy ARP nadajnika, póki komputer działa, i wysyła "
-    "na broadcast swojej sieci. Komputer musi mieć włączony Wake-on-LAN w BIOS / UEFI i we właściwościach karty "
-    "sieciowej (najlepiej przewodowej).":
-        "Empty = automatic: the sender remembers the computer's MAC from the sender's ARP table while the computer is "
-        "running, and sends to its network's broadcast. Wake-on-LAN must be enabled in the BIOS / UEFI and in the "
-        "network card properties (preferably wired).",
-    "auto: {v}": "auto: {v}",
-    "Nadajnik nie podał jeszcze adresów (offline albo starsza wersja - Aktualizuj).":
-        "The sender hasn't reported its addresses yet (offline or an older version - Update).",
-    "Nadajnik użyje: MAC {mac}, broadcast {bcast}.": "The sender will use: MAC {mac}, broadcast {bcast}.",
-    "nieznany - wpisz go albo uruchom receiver, gdy nadajnik działa": "unknown - enter it, or run the receiver while the sender is running",
     "Zły adres MAC - wpisz np. aa:bb:cc:dd:ee:ff albo zostaw puste.":
         "Invalid MAC address - enter e.g. aa:bb:cc:dd:ee:ff or leave it empty.",
     "Zły adres broadcast - wpisz np. 192.168.1.255 albo zostaw puste.":
@@ -1604,22 +1368,7 @@ EN: Final[dict[str, str]] = {
     "Obrót: poziomo {x:+.0f}°/s  pionowo {y:+.0f}°/s": "Rotation: horizontal {x:+.0f}°/s  vertical {y:+.0f}°/s",
     "Prawa gałka (wyjście): X {x:+.0f}%  Y {y:+.0f}%": "Right stick (output): X {x:+.0f}%  Y {y:+.0f}%",
     "Kursor: {x:+.0f} / {y:+.0f} px/s": "Cursor: {x:+.0f} / {y:+.0f} px/s",
-    "PADY W OKNIE": "PADS IN THE WINDOW",
-    "Liczba padów": "Number of pads",
-    "Dynamiczna: podłączone i znane pady": "Dynamic: connected and known pads",
-    "Stała: zawsze te same sloty": "Fixed: always the same slots",
-    "Liczba padów, które są zawsze widoczne": "Number of pads that are always shown",
-    "Dynamiczna: pasek u góry okna pokazuje podłączone pady, a przygaszone - znane, które nie są teraz podłączone. Stała: "
-    "zawsze widać też pierwsze sloty, nawet puste; podłączony pad spoza tej liczby też się pojawia. Działa od razu po zapisaniu.":
-        "Dynamic: the strip at the top of the window shows the connected pads and, dimmed, the known ones that are not connected "
-        "now. Fixed: the first slots are always shown as well, even empty ones; a connected pad beyond that number appears too. "
-        "Takes effect right after saving.",
-    "Liczba slotów (najwięcej padów naraz)": "Slot count (most pads at once)",
     "Ustawione przez {source} - tutaj nie da się tego zmienić.": "Set by {source} - it cannot be changed here.",
-    "Działa po restarcie receivera. Nadajnik ma własny limit (zakładka Nadajnik). Serwer DSU obsługuje tylko pady 1-4, "
-    "a gry XInput widzą najwyżej 4 pady Xbox.":
-        ("Applies after a receiver restart. The sender has its own limit (Sender tab). The DSU server serves only pads 1-4, "
-         "and XInput games see at most 4 Xbox pads."),
     "Więcej niż 4 pady Xbox: gry XInput mogą nie widzieć któregoś z nich.":
         "More than 4 Xbox pads: XInput games may not see one of them.",
     "Ponad 4 pady Xbox - gra może go nie widzieć": "Over 4 Xbox pads - a game may not see it",
@@ -1673,253 +1422,13 @@ EN: Final[dict[str, str]] = {
     "połączony od {t}": "connected for {t}",
     "ponowne połączenia: {n}": "reconnects: {n}",
     "Połączony od {t}": "Connected since {t}",
-    "Największa liczba padów": "Maximum number of pads",
-    ("Ile padów nadajnik obsługuje naraz (sloty 1-8). Kolejny pad ponad limit jest ignorowany. "
-     "Zmniejszenie nie rozłącza padów, które już grają."):
-        ("How many pads the sender serves at once (slots 1-8). A pad over the limit is ignored. Lowering it "
-         "does not disconnect pads that are already playing."),
-    "Przejmij pada na wyłączność": "Grab the pad exclusively",
-    ("Nadajnik przejmuje urządzenie wejściowe pada na wyłączność, więc system nadajnika (np. telefonu) nie"
-     " reaguje na jego przyciski. Wyłącz, jeśli pad ma też sterować samym nadajnikiem."):
-        ("The sender takes the pad's input device exclusively, so the sender's own system (e.g. a phone) does "
-         "not react to its buttons. Turn it off if the pad should also control the sender itself."),
-    "Przejmij panel dotykowy na wyłączność": "Grab the touchpad exclusively",
-    "To samo dla panelu dotykowego pada: bez tego system nadajnika porusza własnym kursorem.":
-        "The same for the pad's touchpad: without it the sender's system moves its own cursor.",
-    "Wyłącz bezczynnego pada po": "Switch an idle pad off after",
-    ("Po tylu minutach bez dotknięcia gałek i przycisków nadajnik rozłącza pada (Bluetooth), żeby nie "
-     "wyczerpał baterii. 0 = nigdy."):
-        ("After this many minutes without a touch of the sticks or buttons the sender disconnects the pad "
-         "(Bluetooth) so its battery does not run down. 0 = never."),
-    "Odczyt baterii pada co": "Read the pad battery every",
-    ("Jak często nadajnik pyta o poziom baterii pada. Rzadziej = mniej ruchu, wolniejsza reakcja ikony "
-     "baterii."):
-        ("How often the sender asks for the pad's battery level. Less often = less traffic, a slower battery "
-         "icon."),
-    "Zapasowe skanowanie padów co": "Fallback pad scan every",
-    ("Nowy pad jest wykrywany od razu (inotify na /dev/input); to skanowanie łapie tylko to, co "
-     "powiadomienie przegapiło."):
-        ("A new pad is detected at once (inotify on /dev/input); this scan only catches what the notification "
-         "missed."),
     "Martwa strefa gałek": "Stick deadzone",
-    ("Wychylenie gałki poniżej tej wartości (w jednostkach 0-255 wokół środka) nadajnik wysyła jako "
-     "środek. Duża strefa ukrywa dryf, ale też drobne ruchy. Dotyczy od razu padów, które już grają."):
-        ("A stick deflection below this value (in 0-255 units around the centre) is sent as the centre. A "
-         "large zone hides drift but also small movements. Applies at once to pads that are already playing."),
-    "Próg szumu żyroskopu": "Gyro noise threshold",
-    ("Zmiany odczytu żyroskopu mniejsze niż ta wartość nie wywołują nowego pakietu ruchu (nieruchomy pad "
-     "nie zalewa sieci szumem). 0 = wysyłaj każdą zmianę."):
-        ("Gyro changes smaller than this value do not produce a new motion packet (a pad lying still does not "
-         "flood the network with noise). 0 = send every change."),
-    "Próg szumu akcelerometru": "Accelerometer noise threshold",
-    "To samo dla akcelerometru. 0 = wysyłaj każdą zmianę.": "The same for the accelerometer. 0 = send every change.",
-    "Kalibracja żyroskopu przy starcie": "Gyro calibration at start",
-    ("Jak długo nadajnik mierzy spoczynkowy odczyt żyroskopu, gdy pad się połączy (pad musi leżeć "
-     "nieruchomo). Pad skalibrowany z okna odbiornika pomija ten krok. 0 = bez kalibracji. Dotyczy "
-     "kolejnego połączenia pada."):
-        ("How long the sender measures the resting gyro reading when a pad connects (the pad must lie still). "
-         "A pad calibrated from the receiver window skips this step. 0 = no calibration. Applies to the next "
-         "pad connection."),
-    "Największa zmiana odczytu uznana za spoczynek": "Largest change of the reading taken as rest",
-    ("Jeśli podczas kalibracji odczyt żyroskopu waha się bardziej, pad uznany jest za ruszany i kalibracja "
-     "przepada (zostaje poprzednia korekta). Dotyczy następnej kalibracji."):
-        ("If the gyro reading varies more than this during calibration, the pad is considered moved and the calibration is"
-         " discarded (the previous correction stays). Applies to the next calibration."),
-    "Automatyczna korekta dryfu żyroskopu": "Automatic gyro drift correction",
-    ("Gdy pad leży nieruchomo, nadajnik na bieżąco poprawia zerowy odczyt żyroskopu, żeby kamera w grze "
-     "nie uciekała."):
-        ("While the pad lies still the sender keeps correcting the gyro's zero reading so the in-game camera "
-         "does not drift."),
-    "Czas bezruchu przed korektą": "Stillness time before correcting",
-    "Tak długo pad musi leżeć nieruchomo, zanim zacznie się korekta dryfu.":
-        "How long the pad must lie still before the drift correction starts.",
-    "Zakres uznawany za bezruch": "Range counted as stillness",
-    "Odczyty żyroskopu w tym zakresie liczą się jako bezruch dla korekty dryfu.":
-        "Gyro readings within this range count as stillness for the drift correction.",
-    "Pakiet podtrzymujący co": "Keep-alive packet every",
-    ("Gdy nic się nie zmienia, nadajnik i tak wysyła stan pada co tyle sekund: odbiornik wie, że pad żyje,"
-     " a zgubiony pakiet jest szybko nadrabiany. Mniej = pewniej, więcej ruchu sieciowego."):
-        ("When nothing changes the sender still sends the pad state this often: the receiver knows the pad is "
-         "alive and a lost packet is made up quickly. Less = safer, more network traffic."),
-    "Najmniejszy odstęp pakietów stanu": "Smallest gap between state packets",
-    ("Najczęściej co tyle sekund idzie pakiet stanu (0,001 s = 1000 Hz). Pierwsza zmiana po ciszy wychodzi"
-     " od razu, zmiany w oknie łączą się w jeden pakiet. Większy odstęp oszczędza sieć i procesor kosztem "
-     "opóźnienia gałek. 0 = bez limitu."):
-        ("A state packet goes out at most this often (0.001 s = 1000 Hz). The first change after silence goes "
-         "out at once, changes inside the window merge into one packet. A larger gap saves network and CPU at "
-         "the cost of stick latency. 0 = no limit."),
-    "Najmniejszy odstęp pakietów ruchu": "Smallest gap between motion packets",
-    "To samo dla żyroskopu i akcelerometru; próbki z okna są uśredniane. 0 = bez limitu.":
-        "The same for gyro and accelerometer; the samples inside the window are averaged. 0 = no limit.",
-    "Stuknięcie w panel = klik": "Tap on the pad = click",
-    "Krótkie stuknięcie palcem w panel dotykowy jest klikiem myszy (gdy panel steruje myszą).":
-        "A short tap on the touchpad is a mouse click (when the touchpad drives the mouse).",
-    "Najdłuższe stuknięcie": "Longest tap",
-    "Dłuższy dotyk nie jest stuknięciem, tylko przytrzymaniem.": "A longer touch is not a tap but a hold.",
-    "Największy ruch podczas stuknięcia": "Largest movement during a tap",
-    "Dotyk, w którym palec przesunął się dalej (w jednostkach panelu 1920x1080), nie jest stuknięciem.":
-        "A touch where the finger moved farther (in touchpad units, 1920x1080) is not a tap.",
-    "Łączenie dotyku (DS4 / DSU)": "Touch coalescing (DS4 / DSU)",
-    "Dotyk dla pada DS4 i serwera DSU wychodzi najwyżej raz na tyle milisekund. 0 = każda zmiana.":
-        ("Touch for the DS4 pad and the DSU server goes out at most once per this many milliseconds. 0 = every"
-         " change."),
-    "Próg szumu dotyku": "Touch noise threshold",
-    "Zmiany położenia palca mniejsze niż ta wartość są ignorowane (szum czujnika).":
-        "Finger position changes smaller than this value are ignored (sensor noise).",
-    "Ruch przed startem kursora": "Movement before the cursor starts",
-    "Kursor myszy rusza dopiero po tak dużym przesunięciu palca, więc stuknięcie nie drży.":
-        "The mouse cursor only starts moving after the finger travels this far, so a tap does not jitter.",
     "Gesty dwoma palcami": "Two-finger gestures",
-    "Dwa palce = przewijanie, stuknięcie dwoma palcami = prawy przycisk myszy.":
-        "Two fingers = scrolling, a two-finger tap = the right mouse button.",
-    ("Którędy nadajnik wysyła wibracje do pada: auto = sterownik evdev i raport HID naraz, evdev albo "
-     "hidraw osobno, off = wyłączone. Dotyczy kolejnego połączenia pada."):
-        ("How the sender delivers rumble to the pad: auto = the evdev driver and a HID report at once, evdev "
-         "or hidraw alone, off = no rumble. Applies to the next pad connection."),
-    "Wibracje podczas haptyki": "Rumble during haptics",
-    ("Gdy gra gra haptykę i jednocześnie wibruje silnikami: haptyka ma pierwszeństwo (silniki czekają) "
-     "albo wibracja (haptyka pauzuje). Dotyczy kolejnego połączenia pada."):
-        ("When a game plays haptics and rumbles the motors at the same time: haptics win (the motors wait) or "
-         "rumble wins (haptics pause). Applies to the next pad connection."),
-    "Bufor haptyki": "Haptics buffer",
-    ("Bufor przed padem (Bluetooth), 10-200 ms. Większy = mniej przerw w haptyce, większe opóźnienie. "
-     "Zmiana działa od następnego strumienia haptyki."):
-        ("Buffer before the pad (Bluetooth), 10-200 ms. Larger = fewer haptics dropouts, more delay. Applies "
-         "from the next haptics stream."),
-    "Bufor głośnika pada": "Pad speaker buffer",
-    ("Bufor przed głośnikiem pada, 20-200 ms. Większy = mniej przerw, większe opóźnienie. Zmiana działa od"
-     " następnego strumienia dźwięku."):
-        ("Buffer before the pad's speaker, 20-200 ms. Larger = fewer dropouts, more delay. Applies from the "
-         "next sound stream."),
     "Głośność głośnika pada": "Pad speaker volume",
-    ("Głośność sprzętowa głośnika pada, 0-255 (osobno od siły dźwięku z odbiornika). Zmiana działa od "
-     "następnego strumienia dźwięku."):
-        ("The hardware volume of the pad's speaker, 0-255 (separate from the sound level set in the receiver)."
-         " Applies from the next sound stream."),
-    "Bajtów Opus na ramkę 10 ms": "Opus bytes per 10 ms frame",
-    ("Jakość dźwięku wysyłanego na głośnik: 80 = 64 kbit/s. Więcej = lepszy dźwięk i więcej ruchu "
-     "Bluetooth. Zmiana działa od następnego strumienia dźwięku."):
-        ("Quality of the sound sent to the speaker: 80 = 64 kbit/s. More = better sound and more Bluetooth "
-         "traffic. Applies from the next sound stream."),
     "Tryb Opus": "Opus mode",
-    ("hybrid daje czysty głos na padzie; celt to stary tryb (spadek poziomu na brzegu każdej ramki, "
-     "robotyczny głos). Zmiana działa od następnego strumienia dźwięku."):
-        ("hybrid gives a clean voice on the pad; celt is the old mode (a level dip at every frame edge, a "
-         "robotic voice). Applies from the next sound stream."),
-    "Wysiłek kodera Opus": "Opus encoder effort",
-    ("0-10: niżej = mniej procesora w nadajniku (np. w telefonie), -1 = automatycznie. Zmiana działa od "
-     "następnego strumienia dźwięku."):
-        ("0-10: lower = less CPU on the sender (e.g. a phone), -1 = automatic. Applies from the next sound "
-         "stream."),
-    "Priorytet czasu rzeczywistego": "Real-time priority",
-    ("Nadajnik działa w SCHED_FIFO z tym priorytetem (1-99); 0 = zwykły planista. Wymaga uprawnień roota "
-     "na nadajniku; bez nich zmiana jest zapisana, ale nie działa."):
-        ("The sender runs as SCHED_FIFO with this priority (1-99); 0 = the normal scheduler. Needs root on the"
-         " sender; without it the change is saved but has no effect."),
     "Tryb małego opóźnienia": "Low-latency mode",
-    "Bez głębokiego uśpienia procesora i na najszybszych rdzeniach (wymaga roota na nadajniku).":
-        "No deep CPU sleep and the fastest cores (needs root on the sender).",
-    "Najdłuższe wybudzenie procesora": "Longest CPU wake-up",
-    ("Dla trybu małego opóźnienia: ile najwyżej µs może trwać wybudzenie procesora (głębokie stany "
-     "uśpienia potrafią do ok. 6,5 ms)."):
-        ("For the low-latency mode: the longest CPU wake-up allowed, in µs (deep sleep states take up to ~6.5 "
-         "ms)."),
-    "PADY I OSZCZĘDZANIE ENERGII": "PADS AND POWER SAVING",
-    "GAŁKI I ŻYROSKOP": "STICKS AND GYRO",
-    "CZĘSTOŚĆ PAKIETÓW": "PACKET RATE",
-    "PANEL DOTYKOWY": "TOUCHPAD",
-    "WIBRACJE, HAPTYKA I GŁOŚNIK": "RUMBLE, HAPTICS AND SPEAKER",
-    "MAŁE OPÓŹNIENIA SYSTEMU (wymaga roota na nadajniku)": "LOW SYSTEM LATENCY (needs root on the sender)",
-    "automatycznie (evdev i hidraw naraz)": "automatic (evdev and hidraw at once)",
-    "tylko sterownik evdev": "the evdev driver only",
-    "tylko raport HID (hidraw)": "the HID report only (hidraw)",
-    "wyłączone": "off",
-    "haptyka ma pierwszeństwo": "haptics win",
-    "wibracja ma pierwszeństwo": "rumble wins",
-    "hybrid (czysty głos)": "hybrid (clean voice)",
-    "celt (stary tryb)": "celt (old mode)",
-    "stable: tylko podpisane wydania": "stable: signed releases only",
-    "main: gałąź main, bez weryfikacji": "main: the main branch, unverified",
-    "Kanał aktualizacji nadajnika": "Sender update channel",
-    "AKTUALIZACJE": "UPDATES",
-    "Dokąd prowadzi przycisk Aktualizuj na nadajniku (działa jako root): stable = tylko najnowsze wydanie v* podpisane kluczem z "
-    "common/allowed_signers, main = gałąź main bez weryfikacji podpisu. Dotyczy następnej aktualizacji.":
-        "Where the Update button on the sender (it runs as root) leads: stable = only the newest release v* signed with a key from "
-        "common/allowed_signers, main = the main branch with no signature check. Applies to the next update.",
-    "Ogólne": "General",
-    "stable: tylko podpisane wydania (zalecane)": "stable: signed releases only (recommended)",
-    "main: gałąź main, bez weryfikacji podpisu": "main: the main branch, signature not checked",
-    "nic": "nothing",
-    "Zrzut ekranu (Win + PrtScr)": "Screenshot (Win + PrtScr)",
-    "Profil wybierany automatycznie według gry na pierwszym planie": "Pick the profile automatically by the game in the foreground",
-    "Potwierdzenia na padzie (krótka wibracja i błysk lightbara przy skrótach)":
-        "Confirmations on the pad (a short rumble and lightbar flash on shortcuts)",
-    "Powiadomienie w zasobniku o niskiej baterii": "Tray notification on low battery",
-    "PS jako klawisz skrótów (krótkie PS trafia do gry dopiero po puszczeniu)":
-        "PS as the shortcut key (a short PS reaches the game on release)",
-    "Przytrzymanie PS robi": "Holding PS does",
-    "Czas przytrzymania PS": "PS hold time",
-    "PS + Share robi": "PS + Share does",
-    "Reset stanu pada (przyciski „zawieszone”) po ciszy dłuższej niż": "Reset the pad state (stuck buttons) after silence longer than",
-    "Usunięcie wirtualnego pada po ciszy dłuższej niż": "Remove the virtual pad after silence longer than",
-    "Wi-Fi potrafi zająć sekundę - krótsza cisza niż reset stanu nic nie zmienia.":
-        "Wi-Fi can stall for a second - silence shorter than the state reset changes nothing.",
-    "Szybkość przewijania dwoma palcami": "Two-finger scroll speed",
-    "Przewijanie naturalne (treść idzie za palcami)": "Natural scrolling (the content follows the fingers)",
     "Port pada (UDP)": "Pad port (UDP)",
-    "Adres, na którym receiver słucha pada (0.0.0.0 = każda sieć)": "Address the receiver listens for the pad on (0.0.0.0 = every network)",
-    "Port serwera DSU (UDP)": "DSU server port (UDP)",
-    "Adres serwera DSU (127.0.0.1 = tylko ten komputer)": "DSU server address (127.0.0.1 = this computer only)",
-    "Najwięcej klientów DSU naraz": "Most DSU clients at once",
-    "Dozwolone adresy klientów DSU (po przecinku)": "Allowed DSU client addresses (comma separated)",
-    "puste = każdy": "empty = any",
-    "Okno zawsze na wierzchu": "Keep the window always on top",
-    "Minimalizuj do zasobnika systemowego": "Minimise to the system tray",
-    "Pokaż okno od razu po starcie": "Show the window right after the start",
-    "Nie twórz okna ani ikony, dopóki nie połączy się pad": "Do not create the window or icon until a pad connects",
-    "Zmiana działa po restarcie receivera.": "The change counts after a receiver restart.",
-    "Kanał aktualizacji receivera": "Receiver update channel",
-    "Dokąd prowadzi przycisk Aktualizuj na tym komputerze: stable przechodzi tylko na najnowsze wydanie v* podpisane kluczem z "
-    "common/allowed_signers, main na gałąź main bez weryfikacji podpisu. Kanał nadajnika ustawia się osobno, w zakładce Nadajnik. "
-    "Działa od następnego sprawdzenia.":
-        "Where the Update button on this computer leads: stable moves only to the newest release v* signed with a key from "
-        "common/allowed_signers, main to the main branch with no signature check. The sender's channel is set separately, in the "
-        "Sender tab. Applies from the next check.",
-    "SKRÓTY I POTWIERDZENIA": "SHORTCUTS AND CONFIRMATIONS",
-    "BRAK SYGNAŁU": "NO SIGNAL",
-    "PRZEWIJANIE PANELEM DOTYKOWYM": "TOUCHPAD SCROLLING",
-    "SIEĆ I SERWER DSU": "NETWORK AND DSU SERVER",
-    "OKNO PRZY STARCIE": "WINDOW AT START",
-    "Adres i port, na których receiver słucha pada, oraz serwer DSU dla emulatorów. Port pada musi być taki sam w nadajniku (port w "
-    "sender.toml). Zmiany adresów i portów działają po restarcie receivera; limit klientów i lista dozwolonych adresów DSU - od razu.":
-        "The address and port the receiver listens for the pad on, and the DSU server for emulators. The pad port must be the same "
-        "on the sender (port in sender.toml). Address and port changes count after a receiver restart; the client limit and the list "
-        "of allowed DSU addresses apply at once.",
-    "Adres IPv4 w zakładce Ogólne jest nieprawidłowy ({err}).": "An IPv4 address in the General tab is not valid ({err}).",
     "Port pada i port serwera DSU muszą być różne.": "The pad port and the DSU server port must differ.",
-    "USTAWIENIA NADAJNIKA": "SENDER SETTINGS",
-    "Odczytaj z nadajnika": "Read from the sender",
-    "Wszystko z pliku": "Reset to config file",
-    "Wszystkie ustawienia z tej zakładki wracają do wartości z sender.toml":
-        "Every setting on this tab goes back to its value in sender.toml",
-    "Z pliku konfiguracji": "Back to the config file",
-    ("Zmiany stosują się na nadajniku od razu, bez restartu, i zostają po jego restarcie (plik "
-     "remote_cfg.json na nadajniku; sender.toml nie jest ruszany). Wymagają klucza HMAC po obu stronach i "
-     "protokołu v3. Tu są tylko ustawienia, których nie ma w innych zakładkach; adres, port, klucz i "
-     "ścieżki plików ustawia się wyłącznie na nadajniku."):
-        ("Changes apply on the sender at once, without a restart, and survive its restart (remote_cfg.json on "
-         "the sender; sender.toml is not touched). They need the HMAC key on both sides and protocol v3. Only "
-         "settings that are not in other tabs are here; the address, port, key and file paths are set on the "
-         "sender only."),
-    "w pliku nadajnika: {v}": "in the sender's file: {v}",
-    "zmienione tutaj": "changed here",
-    "zmienione tutaj - zapisz, żeby wysłać": "changed here - save to send",
-    "zapisane - czeka na nadajnik": "saved - waiting for the sender",
-    "zadziała od razu": "applies at once",
-    "zadziała od następnego strumienia dźwięku": "applies from the next sound stream",
-    "zadziała po ponownym połączeniu pada": "applies after the pad reconnects",
-    "tak": "yes",
-    "nie": "no",
     "Nadajnik offline - ustawienia zostaną wysłane, gdy wróci.":
         "The sender is offline - the settings will be sent when it is back.",
     ("Zmiana ustawień nadajnika wymaga klucza HMAC w odbiorniku i protokołu v3 (klucz w obu miejscach, ten"
@@ -1933,7 +1442,6 @@ EN: Final[dict[str, str]] = {
      "dotarła."):
         ("No answer from the sender - an older version does not know these packets, or the answer has not "
          "arrived yet."),
-    "Nadajnik zgłosił {n} z {total} ustawień.": "The sender reported {n} of {total} settings.",
     "Nadajnik zna {n} z {total} ustawień - pozostałe wymagają nowszej wersji nadajnika (kliknij Aktualizuj).":
         "The sender knows {n} of {total} settings - the others need a newer sender version (click Update).",
     "Nadajnik odrzucił wartość ustawienia {name}": "The sender rejected the value of the setting {name}",
@@ -1975,32 +1483,17 @@ EN: Final[dict[str, str]] = {
     "HIDMaestro jest jeszcze pobierany": "HIDMaestro is still being downloaded",
     "HIDMaestro nie działa": "HIDMaestro does not work",
     "HIDMaestro nie działa: {why}": "HIDMaestro does not work: {why}",
-    "HIDMaestro tworzy natywne pady (DualSense, DualShock 4, Xbox 360) sterownikiem w trybie użytkownika. Wymaga uprawnień "
-    "administratora i .NET 10: receiver pobiera przypiętą wersję sam i uruchamia się jako administrator. Bez HIDMaestro nie "
-    "powstaje żaden wirtualny pad.":
-        "HIDMaestro creates native pads (DualSense, DualShock 4, Xbox 360) with a user-mode driver. It needs administrator rights "
-        "and .NET 10: the receiver downloads the pinned version itself and runs as administrator. Without HIDMaestro no virtual "
-        "pad is created.",
     "HIDMaestro {v} pobrany - wirtualne pady powstają teraz": "HIDMaestro {v} downloaded - creating the virtual pads now",
-    "Włączone: pad DualSense widać w grze jako DualSense, DualShock 4 jako DS4, a pady Xbox (i inne, np. Switch Pro) jako "
-    "Xbox 360 - gra pokazuje właściwe ikony przycisków. Wyłączone: zawsze DualSense.":
-        "On: a DualSense shows up in games as a DualSense, a DualShock 4 as a DS4 and Xbox pads (and others, e.g. Switch Pro) as "
-        "an Xbox 360 pad - the game shows the right button icons. Off: always a DualSense.",
     "{pad}: brak wirtualnego pada - {err}. Następne połączenie pada spróbuje ponownie.":
         "{pad}: no virtual pad - {err}. The pad's next connection tries again.",
     "{pad}: błąd wirtualnego pada: {err}": "{pad}: virtual pad error: {err}",
     "{why}\nPad spróbuje ponownie przy następnym połączeniu.": "{why}\nThe pad tries again on its next connection.",
     "✓ .NET 10 zainstalowany - wirtualne pady powstają teraz": "✓ .NET 10 installed - creating the virtual pads now",
     # feedback intensity: main settings (Haptics and speaker) and profile overrides (editor -> Vibration)
-    "INTENSYWNOŚĆ": "INTENSITY",
     "Intensywność wibracji (rumble i haptyka)": "Vibration intensity (rumble and haptics)",
     "Intensywność efektów spustów": "Trigger effect intensity",
     "Intensywność wibracji: {v}": "Vibration intensity: {v}",
     "Intensywność efektów spustów: {v}": "Trigger effect intensity: {v}",
-    "100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
-    "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).":
-        "100% = as the game sends it; each step down is 12.5% less. Vibration covers rumble and game haptics. "
-        "Game profiles can change it while the game runs (profile editor -> Rumble).",
     "{pad}: gra używa haptyki HD": "{pad}: the game uses HD haptics",
     "{pad}: gra używa zwykłych wibracji (rumble)": "{pad}: the game uses classic rumble",
     "Efekty spustów są wyłączone (intensywność efektów spustów: wył.).": "Trigger effects are off (trigger effect intensity: off).",
@@ -2015,4 +1508,447 @@ EN: Final[dict[str, str]] = {
     "Bez „własnej” wartości działa ustawienie z Ustawień (Haptyka i głośnik). Profile gier mogą je zmienić na czas gry.":
         "Without an \"own value\" the setting from Settings (Haptics and speaker) applies. Game profiles can change it while "
         "the game runs.",
+    "0.0.0.0 oznacza każdą sieć, także VPN.": "0.0.0.0 means every network, a VPN too.",
+    "1. Na którym ekranie grasz": "1. Which screen you play on",
+    "100 % to tyle, ile wysyła gra. 0 % wyłącza.": "100 % is what the game sends. 0 % turns it off.",
+    "127.0.0.1 oznacza tylko ten komputer.": "127.0.0.1 means this computer only.",
+    "2. Co się dzieje z obrazem i dźwiękiem": "2. What happens with the picture and sound",
+    "3. Kiedy się przełącza": "3. When it switches",
+    "4. W trybie konsoli": "4. In console mode",
+    "Adres IPv4 jest nieprawidłowy ({err}).": "The IPv4 address is not valid ({err}).",
+    "Adres MAC komputera": "MAC address of the computer",
+    "Adres dla emulatorów": "Address for emulators",
+    "Adres rozgłoszeniowy (broadcast)": "Broadcast address",
+    "Adresy po przecinku. Puste: bez wyjątków.": "Addresses separated by commas. Empty: no exceptions.",
+    "Aktualizacje": "Updates",
+    "Aktualizacje i kopie": "Updates and backups",
+    "Automatycznie": "Automatic",
+    "Bajty Opus na 10 ms.": "Opus bytes per 10 ms.",
+    "Bez zmiany": "No change",
+    "Bezruch to zmiana poniżej": "Stillness is a change below",
+    "Biblioteki programu": "Program libraries",
+    "Brak niezapisanych zmian": "No unsaved changes",
+    "Budzenie komputera": "Waking the computer",
+    "Budzenie z pada": "Waking from the pad",
+    "Cały ekran z paskiem zadań": "Whole screen with the taskbar",
+    "Chowa grę i pokazuje wybrane okno. Drugi raz wraca do gry.":
+        "Hides the game and shows the chosen window. The second time it goes back to the game.",
+    "Chowanie gry": "Hiding the game",
+    "Chroni przed „zawieszonym” przyciskiem, gdy sieć się zatnie.": "Guards against a \"stuck\" button when the network stutters.",
+    "Co mogą wtedy pozostałe pady.": "What the other pads may do then.",
+    "Co pokazuje światło": "What the light shows",
+    "Co się dzieje z obrazem i dźwiękiem": "What happens with the picture and sound",
+    "Cofnij ruch tuż przed kliknięciem": "Undo movement just before a click",
+    "Cofnij zmiany": "Undo changes",
+    "Czekaj na pada": "Wait for a pad",
+    "Docisk palca lekko przesuwa kursor. To go cofa.": "Pressing down shifts the cursor a little. This takes it back.",
+    "Dokładna haptyka DualSense.": "Precise DualSense haptics.",
+    "Dokładna haptyka w grach z obsługą DualSense. Od następnego połączenia pada.":
+        "Precise haptics in games with DualSense support. From the next connection of the pad.",
+    "Dokładność kodowania": "Encoding precision",
+    "Domyślnie pad dostaje dokładnie to, co wysyła gra.": "By default the pad gets exactly what the game sends.",
+    "Dozwolone inne komputery": "Other allowed computers",
+    "Drugi ekran Windows": "Windows' second screen",
+    "DualShock 4 jako DS4, Xbox i inne jako Xbox 360.": "DualShock 4 as DS4, Xbox and others as Xbox 360.",
+    "Dwoma palcami.": "With two fingers.",
+    "Działa na pulpicie, w Steamie i w launcherach z listy (programów: {n}).":
+        "Works on the desktop, in Steam and in the launchers on the list (programs: {n}).",
+    "Działa przy stałej liczbie miejsc.": "Counts with a fixed number of places.",
+    "Działa przy stałym kolorze.": "Counts with a solid colour.",
+    "Działa przy włączonych wibracjach HD.": "Counts while HD vibration is on.",
+    "Działa przy „Wybrany rozmiar”.": "Counts with \"Chosen size\".",
+    "Działa w trybie małego opóźnienia.": "Counts in the low latency mode.",
+    "Dłużej oznacza mniej przypadkowych pobudek.": "Longer means fewer accidental wake-ups.",
+    "Dźwięk gry w padzie": "Game sound in the pad",
+    "Dźwięk gry w padzie.": "Game sound in the pad.",
+    "Dźwięk po rozłączeniu pada": "Sound after the pad disconnects",
+    "Edytuj listę": "Edit the list",
+    "Efekty spustów": "Trigger effects",
+    "Film leci dalej.": "The film goes on.",
+    "Fioletowy": "Violet",
+    "Folder programu": "Program folder",
+    "Game Bar": "Game Bar",
+    "Game Bar albo Big Picture.": "Game Bar or Big Picture.",
+    "Gdy ekranu nie ma, okno pojawi się na dostępnym.": "When the screen is missing, the window opens on one that is there.",
+    "Gdy gra wysyła oba rodzaje wibracji": "When a game sends both kinds of vibration",
+    "Gdy gracz 2 włączy się pierwszy": "When player 2 turns on first",
+    "Gdy grają dwa pady.": "When two pads play.",
+    "Gdy master jest wyłączony": "When the master is off",
+    "Gdy nic nie naciskasz.": "While you press nothing.",
+    "Gdy pad leży nieruchomo, kamera przestaje uciekać.": "When the pad lies still, the camera stops drifting.",
+    "Gdy pad się rozłączy": "When the pad disconnects",
+    "Gotowe ustawienie": "Ready-made setting",
+    "Gra może zmienić kolor": "The game may change the colour",
+    "Gra zobaczy wtedy odłączony pad.": "The game then sees the pad unplugged.",
+    "Gracze": "Players",
+    "Granatowy": "Navy blue",
+    "Granie z kanapy: obraz i dźwięk idą na wybrany ekran. Tu ustawiasz, co dzieje się w każdej sytuacji.":
+        "Playing from the couch: picture and sound go to the chosen screen. Here you set what happens in each "
+        "situation.",
+    "Gry Xbox widzą najwyżej 4. Zmiana wymaga ponownego uruchomienia.": "Xbox games see 4 at most. The change needs a restart.",
+    "Góra": "Treble",
+    "Głośnik pada": "Pad speaker",
+    "Głośnik w padzie": "Speaker in the pad",
+    "Głośność głośnika w padzie": "Volume of the speaker in the pad",
+    "HIDMaestro z GitHuba, wersja sprawdzona z tym programem.": "HIDMaestro from GitHub, the version tested with this program.",
+    "Hybrid daje czysty głos. CELT to stary tryb.": "Hybrid gives a clean voice. CELT is the old mode.",
+    "Ile czekać na pad 1": "How long to wait for pad 1",
+    "Ile emulatorów naraz": "Emulators at once",
+    "Ile miejsc pokazywać": "Places to show",
+    "Ile padów może grać naraz": "Pads that can play at once",
+    "Ile padów może grać, w jakiej kolejności i jak widzą je gry.": "How many pads can play, in what order, and how games see them.",
+    "Ile padów obsługuje": "Pads it serves",
+    "Inny: wybierz na padzie": "Another: choose on the pad",
+    "Inny: {key}": "Another: {key}",
+    "Jak długo trzymać": "How long to hold",
+    "Jak gra widzi pada": "How a game sees the pad",
+    "Jak kółko myszy": "Like a mouse wheel",
+    "Jak w laptopie.": "As on a laptop.",
+    "Jak w telefonie": "Like on a phone",
+    "Jak wygląda to okno i co robi po włączeniu komputera.": "What this window looks like and what it does after the computer starts.",
+    "Jak wysyłać wibracje": "How to send vibration",
+    "Jakość dźwięku": "Sound quality",
+    "Jeden próg dla wszystkich padów i wszystkich ostrzeżeń.": "One threshold for all pads and all warnings.",
+    "Każdy pad": "Any pad",
+    "Kiedy": "When",
+    "Kiedy [PS] liczy się jako przytrzymany": "When [PS] counts as held",
+    "Kierunek przewijania": "Scroll direction",
+    "Klucz do wpisania ręcznie": "Key to type in by hand",
+    "Kolor baterii przechodzi od zielonego do czerwonego.": "The battery colour goes from green to red.",
+    "Kolor paska świetlnego i ostrzeżenie o słabej baterii.": "The colour of the light bar and the low battery warning.",
+    "Kolor światła": "Light colour",
+    "Kopiuj polecenie": "Copy the command",
+    "Korektor głośnika": "Speaker equalizer",
+    "Krzyżyk": "Cross",
+    "Krótka wibracja i błysk światła.": "A short vibration and a flash of the light.",
+    "Krótkie [PS] trafia do gry dopiero po puszczeniu.": "A short [PS] reaches the game only on release.",
+    "Kto może sterować tym komputerem i przez jaką sieć.": "Who can control this computer, and through which network.",
+    "Kto może tego używać": "Who may use it",
+    "Kto obsługuje touchpad": "Who serves the touchpad",
+    "Który pad jest masterem": "Which pad is the master",
+    "Kursor i przewijanie": "Cursor and scrolling",
+    "Kursor rusza po ruchu o": "The cursor moves after a movement of",
+    "Kursor stoi chwilę po wciśnięciu i puszczeniu.": "The cursor stands still for a moment after a press and a release.",
+    "Kółko": "Circle",
+    "Lewa strzałka to palce, prawa to treść na ekranie.": "The left arrow is your fingers, the right one the content on the screen.",
+    "Lista jest pusta: przełącza się zawsze, także w grze.": "The list is empty: it always switches, in a game too.",
+    "Lista, z którą zaczyna program.": "The list the program starts with.",
+    "Master i skróty": "Master and shortcuts",
+    "Master to jeden pad z dodatkowymi prawami, na przykład gdy grają dzieci.":
+        "The master is one pad with extra rights, for example when children play.",
+    "Menu i nakładka.": "Menu and overlay.",
+    "Miejsce gracza 1 musi być zajęte, żeby numery się zgadzały.": "Player 1's place must be taken for the numbers to match.",
+    "Migaj na czerwono": "Blink red",
+    "Mniej pakietów, trochę później.": "Fewer packets, a little later.",
+    "Mogą wszystko": "May do everything",
+    "Możesz też kliknąć koronę na karcie pada.": "You can also click the crown on the pad card.",
+    "Na którym ekranie się otwiera": "Which screen it opens on",
+    "Naciśnij przycisk na padzie…": "Press a button on the pad…",
+    "Nadajnik jeszcze go nie zna. Wpisz go albo uruchom ten program, gdy nadajnik działa.":
+        "The sender does not know it yet. Type it in, or run this program while the sender is on.",
+    "Nadajnik wysyła sygnał, gdy komputer nie odpowiada.": "The sender sends a signal when the computer does not answer.",
+    "Najczęściej zmieniane": "Changed most often",
+    "Najdłuższe wybudzanie procesora": "Longest processor wake-up",
+    "Najkrótszy odstęp pakietów przycisków": "Shortest gap between button packets",
+    "Najkrótszy odstęp pakietów ruchu": "Shortest gap between motion packets",
+    "Najnowsze": "Newest",
+    "Największa liczba połączeń.": "The largest number of connections.",
+    "Nic": "Nothing",
+    "Nie przełączaj w trakcie gry": "Do not switch during a game",
+    "Nie rusza kursorem na nadajniku.": "It does not move the cursor on the sender.",
+    "Nie używaj": "Not used",
+    "Nie więcej, niż ustawisz w „Pady i gracze”.": "No more than you set in \"Pads and players\".",
+    "Niebieski": "Blue",
+    "Niesparowany. Potwierdzasz sekwencją przycisków na padzie.": "Not paired. You confirm with a button sequence on the pad.",
+    "Nigdy": "Never",
+    "Niski środek": "Low mids",
+    "Nowa kopia": "New copy",
+    "Nowa wersja sterownika": "New driver version",
+    "Np. Cemu i Dolphin.": "E.g. Cemu and Dolphin.",
+    "Numery są na ekranach…": "The numbers are on the screens…",
+    "Oba przyciski naraz.": "Both buttons together.",
+    "Obraz po rozłączeniu pada": "Picture after the pad disconnects",
+    "Od następnego połączenia pada.": "From the next connection of the pad.",
+    "Odczytaj": "Read",
+    "Odłącz pada od gry po ciszy": "Unplug the pad from the game after silence of",
+    "Okno i start": "Window and start",
+    "Okno nie chowa się za innymi.": "The window does not hide behind others.",
+    "Opór i klik w [l2] i [r2].": "Resistance and click in [l2] and [r2].",
+    "Opór, klik i drgania.": "Resistance, click and vibration.",
+    "Opóźnienia": "Latency",
+    "Ostrzegaj poniżej": "Warn below",
+    "Oszczędza baterię. 0 oznacza nigdy. Co potem z obrazem i dźwiękiem: Tryb konsoli.":
+        "Saves the battery. 0 means never. What then happens with picture and sound: Console mode.",
+    "Otwiera wybrane okno.": "Opens the chosen window.",
+    "Pad może mieć własne ustawienia.": "A pad can have settings of its own.",
+    "Pad może obudzić komputer": "The pad can wake the computer",
+    "Pad musi wtedy leżeć.": "The pad must lie still then.",
+    "Pad wyłącza się sam": "The pad switches itself off",
+    "Pad zagra krótki dźwięk.": "The pad plays a short sound.",
+    "Pad zawibruje przez chwilę.": "The pad vibrates for a moment.",
+    "Pady i bateria": "Pads and battery",
+    "Pady i gracze": "Pads and players",
+    "Pady tylko dla tego programu": "Pads only for this program",
+    "Pasek padów w oknie": "Pad strip in the window",
+    "Pauza, zamknięcie gry, uśpienie.": "Pause, closing the game, sleep.",
+    "Pełny ekran włączysz też klawiszem F11.": "F11 turns full screen on as well.",
+    "Pierwszeństwo programu": "Program priority",
+    "Pierwszy start instaluje ją, trwa to chwilę.": "The first start installs it, which takes a moment.",
+    "Pisanie padem.": "Typing with the pad.",
+    "Po jednym w linii. Pusta lista: przełączaj zawsze, także w grze.": "One per line. An empty list: always switch, in a game too.",
+    "Po rozłączeniu pada": "After the pad disconnects",
+    "Po tym czasie jego miejsce zajmuje pad zastępczy.": "After this time a stand-in pad takes its place.",
+    "Po tym czasie otwiera się wybrane okno.": "After this time the chosen window opens.",
+    "Po uruchomieniu": "After the start",
+    "Po {n} min bez ruchu": "After {n} min without use",
+    "Pobieraj sterownik padów sam": "Download the pad driver automatically",
+    "Poczekaj na pad 1 (do 6 s)": "Wait for pad 1 (up to 6 s)",
+    "Podwójny klik touchpada w grze": "Double touchpad click in a game",
+    "Podwójny klik touchpada.": "Double touchpad click.",
+    "Podłączone i znane": "Connected and known",
+    "Pojawia się, gdy wejdziesz w pole tekstowe.": "Appears when you enter a text field.",
+    "Pokaż numery na ekranach": "Show the numbers on the screens",
+    "Pokaż powiadomienie w Windows": "Show a Windows notification",
+    "Pokaż to, co jest na nim zapisane.": "Show what is stored on it.",
+    "Pomiar żyroskopu po połączeniu": "Gyroscope measurement after connecting",
+    "Pomijaj drgania akcelerometru do": "Ignore accelerometer jitter up to",
+    "Pomijaj drgania palca do": "Ignore finger jitter up to",
+    "Pomijaj drgania żyroskopu do": "Ignore gyroscope jitter up to",
+    "Poprawiaj po bezruchu przez": "Correct after stillness of",
+    "Poprawiaj żyroskop sam": "Correct the gyroscope automatically",
+    "Port dla emulatorów (DSU)": "Port for emulators (DSU)",
+    "Potrzebny sterownikowi. Zainstalowany.": "Needed by the driver. Installed.",
+    "Potwierdzaj skróty na padzie": "Confirm shortcuts on the pad",
+    "Powiększenie w trybie konsoli": "Scaling in console mode",
+    "Powyżej 100 % dźwięk może być zniekształcony.": "Above 100 % the sound can be distorted.",
+    "Poziom sprzętowy, od 0 do 255.": "Hardware level, from 0 to 255.",
+    "Połączenie z nadajnikiem": "Connection with the sender",
+    "Procesor nadajnika nie zasypia w trakcie gry.": "The sender's processor does not sleep during a game.",
+    "Program": "Program",
+    "Program działa dalej. Zakończysz go z menu ikony.": "The program keeps running. You quit it from the icon's menu.",
+    "Przeciąganie zaczyna się po ruchu o": "Dragging starts after a movement of",
+    "Przed każdą aktualizacją robi się sama.": "Made automatically before every update.",
+    "Przejęcie roli na padzie": "Taking over the role on the pad",
+    "Przewijanie i prawy klik.": "Scrolling and right click.",
+    "Przełączanie obrazu i dźwięku.": "Switching the picture and sound.",
+    "Przy automatycznej poprawce.": "With the automatic correction.",
+    "Przy pomiarze po połączeniu.": "With the measurement after connecting.",
+    "Przy zegarze.": "Next to the clock.",
+    "Przycisk [PS]": "The [PS] button",
+    "Przyciski nie sterują samym nadajnikiem.": "The buttons do not control the sender itself.",
+    "Przygaszone to znane pady, które są teraz wyłączone.": "Dimmed ones are known pads that are off now.",
+    "Przyjmuj pady tylko z sieci": "Accept pads only from the network",
+    "Przytrzymaj [PS] + [r3] przez {s} s, gdy master jest wyłączony.": "Hold [PS] + [r3] for {s} s while the master is off.",
+    "Przytrzymaj [PS] i": "Hold [PS] and",
+    "Przytrzymaj około 1 s.": "Hold for about 1 s.",
+    "Przytrzymaj około 1 s. Masz 10 s na anulowanie.": "Hold for about 1 s. You have 10 s to cancel.",
+    "Przytrzymanie [PS]": "Holding [PS]",
+    "Przywróć układ": "Restore the layout",
+    "Przywróć z kopii": "Restore from a copy",
+    "Puste: nadajnik wyliczy go sam.": "Empty: the sender works it out.",
+    "Puste: nadajnik zapamięta go sam.": "Empty: the sender remembers it.",
+    "Puste: używaj pobranego.": "Empty: use the downloaded one.",
+    "Puść wciśnięte przyciski po ciszy": "Release held buttons after silence of",
+    "Rodzaj pada w grze": "Kind of pad in a game",
+    "Rozdzielczość w trybie konsoli": "Resolution in console mode",
+    "Ruch palca przy stuknięciu": "Finger movement during a tap",
+    "Rysunek pokazuje wynik: świecą ekrany z obrazem, fale oznaczają dźwięk z ekranu.":
+        "The drawing shows the result: screens with a picture are lit, waves mark sound from a screen.",
+    "Share": "Share",
+    "Sieć i bezpieczeństwo": "Network and security",
+    "Sieć i ochrona": "Network and security",
+    "Siła efektów spustów": "Trigger effect strength",
+    "Siła wibracji": "Vibration strength",
+    "Siła wibracji HD": "HD vibration strength",
+    "Skróty [PS] + przycisk": "[PS] + button shortcuts",
+    "Sparowany. Potwierdzasz sekwencją przycisków na padzie.": "Paired. You confirm with a button sequence on the pad.",
+    "Sparuj ponownie": "Pair again",
+    "Sprawdzaj baterię co": "Check the battery every",
+    "Sprawdzone": "Verified",
+    "Sprawdzone wersje z listy receivera. Bez nich sterownik się nie uruchomi.":
+        "Tested versions from the receiver's list. The driver does not start without them.",
+    "Sprawdzone: tylko podpisane wydania. Najnowsze: bez sprawdzania podpisu.":
+        "Verified: signed releases only. Newest: without checking the signature.",
+    "Sprawdź": "Check",
+    "Sprawdź głośnik": "Check the speaker",
+    "Sprawdź te ustawienia": "Check these settings",
+    "Sprawdź wibracje": "Check the vibration",
+    "Stan baterii": "Battery state",
+    "Stała liczba miejsc": "Fixed number of places",
+    "Stałe miejsca graczy": "Fixed player places",
+    "Sterownik HIDMaestro": "HIDMaestro driver",
+    "Sterownik działa tylko w programie uruchomionym jako administrator.": "The driver works only in a program run as administrator.",
+    "Stuknięcie trwa najwyżej": "A tap lasts at most",
+    "Stuknięcie w touchpad to klik": "A tap on the touchpad is a click",
+    "Suwaki niżej zmieniają je na własne.": "The sliders below change it to your own.",
+    "Sygnał „jestem” co": "\"I am here\" signal every",
+    "Szukaj nowych padów co": "Look for new pads every",
+    "Szybkość kursora": "Cursor speed",
+    "Szybkość przewijania": "Scrolling speed",
+    "Słaba bateria": "Low battery",
+    "Taki jak w ręce": "Same as in your hand",
+    "Taki sam jak na nadajniku.": "The same as on the sender.",
+    "Także w grze.": "In a game too.",
+    "Tam, gdzie ostatnio": "Where it was last",
+    "Te ustawienia dotyczą": "These settings are for",
+    "Te ustawienia dotyczą:": "These settings are for:",
+    "Ten czas zmienisz w zakładce": "You change this time in the category",
+    "Ten komputer": "This computer",
+    "Ten pad ma własne ustawienia.": "This pad has its own settings.",
+    "Ten pad wróci do ustawień dla wszystkich padów": "This pad goes back to the settings for all pads",
+    "Ten program": "This program",
+    "Ten sam pad jest zawsze graczem 1, bez względu na kolejność włączenia.":
+        "The same pad is always player 1, whatever the order they are turned on.",
+    "Ten sam, co przed trybem konsoli": "The same as before console mode",
+    "To samo dla urządzenia, z którym łączą się pady.": "The same for the device the pads connect to.",
+    "Touchpad i mysz": "Touchpad and mouse",
+    "Touchpad pada może ruszać kursorem. Włączasz to przez [PS] + klik touchpada.":
+        "The pad's touchpad can move the cursor. [PS] + touchpad click turns it on.",
+    "Touchpad tylko dla tego programu": "Touchpad only for this program",
+    "Trwa test: {name}…": "Testing: {name}…",
+    "Tryb konsoli: wybrane ekrany są niedostępne - włączam wszystkie":
+        "Console mode: the chosen screens are not available - lighting all of them",
+    "Trzecia opcja: bez okna i ikony, dopóki nie włączysz pada.": "The third option: no window and no icon until you turn a pad on.",
+    "Tu grasz, {size}": "You play here, {size}",
+    "Tylko evdev": "evdev only",
+    "Tylko grać": "Only play",
+    "Tylko hidraw": "hidraw only",
+    "Tylko ikona przy zegarze": "Only the icon next to the clock",
+    "Tylko master": "Master only",
+    "Tylko w trakcie gry. Na pulpicie i w Steamie zostaje Twój kolor.":
+        "Only during a game. On the desktop and in Steam your colour stays.",
+    "Tylko zapas. Nowy pad i tak jest widoczny od razu.": "Only a backup. A new pad is seen at once anyway.",
+    "Tylko {name}": "Only {name}",
+    "Układ ekranów. Grasz na: {name}": "Screen layout. You play on: {name}",
+    "Uprawnienia administratora": "Administrator rights",
+    "Uruchom z {v}": "Start with {v}",
+    "Urządzenie, z którym łączą się pady. Zmiany działają od razu i zostają na nadajniku.":
+        "The device the pads connect to. Changes work at once and stay on the sender.",
+    "Ustawiana tylko na ekranie, na którym grasz.": "Set only on the screen you play on.",
+    "Ustawienia początkowe": "Initial settings",
+    "Ustawienia z nadajnika": "Settings from the sender",
+    "Usuń własne": "Remove its own",
+    "Uznaj, że pad leży, gdy zmiana jest poniżej": "The pad counts as still when the change is below",
+    "Używa wspólnych. Zmiana niżej da mu własne.": "It uses the common ones. A change below gives it its own.",
+    "Używają ich pady bez własnych ustawień.": "Used by pads without settings of their own.",
+    "Wersje obu części programu i powrót do wcześniejszych ustawień.":
+        "Versions of both parts of the program, and the way back to earlier settings.",
+    "Wibracje HD": "HD vibration",
+    "Wibracje HD z gry": "HD vibration from the game",
+    "Wibracje i dźwięk": "Vibration and sound",
+    "Wibracje i dźwięk pada": "Vibration and pad sound",
+    "Wielkość okna": "Window size",
+    "Windows ma własne gesty i ustawienia touchpada. Suwaki z tej strony wtedy nie działają.":
+        "Windows has touchpad gestures and settings of its own. The sliders on this page do not work then.",
+    "Większa bardziej obciąża nadajnik.": "A higher one loads the sender more.",
+    "Większa wartość: mniej przypadkowych przeciągnięć.": "A larger value: fewer accidental drags.",
+    "Większy liczy się jako przesunięcie.": "A larger one counts as a move.",
+    "Większy: mniej przerw, większe opóźnienie.": "Larger: fewer gaps, more delay.",
+    "Większy: mniej trzasków, większe opóźnienie.": "Larger: fewer crackles, more delay.",
+    "Wszystko z tej strony wraca do sender.toml.": "Everything on this page goes back to sender.toml.",
+    "Wybierz kopię": "Choose a copy",
+    "Wybierz u góry podłączony pad.": "Choose a connected pad at the top.",
+    "Wybrane ekrany": "Chosen screens",
+    "Wybrany rozmiar": "Chosen size",
+    "Wykryte ekrany: {n}. Nazwy podaje Windows, a numery odpowiadają mapie.":
+        "Screens found: {n}. Windows gives the names; the numbers match the map.",
+    "Wysoki środek": "High mids",
+    "Wysyła Esc.": "Sends Esc.",
+    "Wyłącz nieużywanego pada po": "Turn an unused pad off after",
+    "Własne": "Custom",
+    "Własny plik HIDMaestro.Core.dll": "Your own HIDMaestro.Core.dll file",
+    "Własny…": "Custom…",
+    "Włącz uśpiony lub wyłączony komputer przyciskami na padzie (Wake-on-LAN).":
+        "Wake a sleeping or switched-off computer with buttons on the pad (Wake-on-LAN).",
+    "Włącza tryb konsoli na chwilę, potem wraca.": "Turns console mode on for a moment, then goes back.",
+    "Włączasz grę, a pad sam dostaje jej profil.": "You start a game and the pad gets its profile.",
+    "Włączone": "On",
+    "Z ekranu, na którym grasz": "From the screen you play on",
+    "Z kanapy": "From the couch",
+    "Zabezpiecz": "Secure",
+    "Zabezpieczony: zwykłe programy nie mogą go zmienić.": "Secured: ordinary programs cannot change it.",
+    "Zadziała od następnego dźwięku.": "Counts from the next sound.",
+    "Zadziała po ponownym połączeniu pada.": "Counts after the pad reconnects.",
+    "Zagraj": "Play",
+    "Zainstalowany i aktualny.": "Installed and up to date.",
+    "Zainstaluj": "Install",
+    "Zajmij miejsce gracza 1": "Take player 1's place",
+    "Zależy od nadajnika": "Depends on the sender",
+    "Zamiast parowania. Ten sam klucz musi być na nadajniku.": "Instead of pairing. The sender must have the same key.",
+    "Zamknięcie chowa okno do ikony": "Closing hides the window to the icon",
+    "Zapas dźwięku": "Sound buffer",
+    "Zapas wibracji HD": "HD vibration buffer",
+    "Zapisane, czeka na nadajnik.": "Saved, waiting for the sender.",
+    "Zapisuje obraz z gry.": "Saves a picture of the game.",
+    "Zaraz po starcie": "Right after the start",
+    "Zastąpi obecne ustawienia i uruchomi program ponownie.": "Replaces the current settings and restarts the program.",
+    "Zatrzymaj kursor przy kliknięciu": "Hold the cursor during a click",
+    "Zawibruj": "Vibrate",
+    "Zawsze DualSense": "Always DualSense",
+    "Zawsze na wierzchu": "Always on top",
+    "Zielony": "Green",
+    "Zmiana profilu": "Changing the profile",
+    "Zmiana rodzaju pada w grze": "Changing the kind of pad in a game",
+    "Zmiana wymaga ponownego uruchomienia.": "The change needs a restart.",
+    "Zmieniaj profil razem z grą": "Change the profile with the game",
+    "Zmienisz ją też na padzie: [PS] + [ud].": "You can also change it on the pad: [PS] + [ud].",
+    "Zmień tylko, gdy pad nie wibruje.": "Change only when the pad does not vibrate.",
+    "Zostaje na {name}": "Stays on {name}",
+    "Zrzut ekranu": "Screenshot",
+    "Zrzut ekranu (Game Bar)": "Screenshot (Game Bar)",
+    "Zrzut ekranu (Windows)": "Screenshot (Windows)",
+    "Zrób kopię": "Make a copy",
+    "Zwiększ, jeśli postać sama się rusza.": "Raise it if the character moves by itself.",
+    "Zwykłe i HD naraz. Pierwszeństwo mają:": "Ordinary and HD at once. First come:",
+    "Zwykłe wibracje": "Ordinary vibration",
+    "Zwykły": "Ordinary",
+    "[PS] + [lr].": "[PS] + [lr].",
+    "[PS] + [share]": "[PS] + [share]",
+    "[PS] + [share].": "[PS] + [share].",
+    "[PS] + [ud], w trybie myszy.": "[PS] + [ud], in the mouse mode.",
+    "[PS] + [ud].": "[PS] + [ud].",
+    "[PS] + klik touchpada.": "[PS] + touchpad click.",
+    "[PS] + … pauzuje grę": "[PS] + … pauses the game",
+    "[PS] + … usypia komputer": "[PS] + … puts the computer to sleep",
+    "[PS] + … wyłącza komputer": "[PS] + … shuts the computer down",
+    "[PS] + … zamienia graczy 1 i 2": "[PS] + … swaps players 1 and 2",
+    "[PS] + … zamyka grę": "[PS] + … closes the game",
+    "[PS] działa jako klawisz skrótów": "[PS] works as a shortcut key",
+    "[PS] w grze i w Steamie": "[PS] in a game and in Steam",
+    "barwa dźwięku": "tone of the sound",
+    "bez wyjątków": "no exceptions",
+    "dźwięk": "sound",
+    "ekrany {n}": "screens {n}",
+    "gdy kursor ucieka przy klikaniu": "when the cursor slips while clicking",
+    "inny przycisk": "another button",
+    "następna sytuacja": "next situation",
+    "następne ustawienie": "next setting",
+    "obraz": "picture",
+    "opcji: {n}": "options: {n}",
+    "porty, adresy, emulatory (DSU)": "ports, addresses, emulators (DSU)",
+    "przełącz": "toggle",
+    "strzałka w górę lub w dół": "up or down arrow",
+    "strzałka w lewo lub w prawo": "left or right arrow",
+    "ten sam, co przed trybem konsoli": "the same as before console mode",
+    "teraz bez obrazu": "no picture now",
+    "tylko {name}": "only {name}",
+    "układ sprzed trybu konsoli": "the layout from before console mode",
+    "wszystkie ekrany": "all screens",
+    "wybierz": "select",
+    "wymaga uprawnień root na nadajniku": "needs root rights on the sender",
+    "zakładki": "categories",
+    "zapisz": "save",
+    "zmień": "change",
+    "{key} (niepodłączony)": "{key} (not connected)",
+    "{n} zmian do zapisania": "{n} changes to save",
+    "{n} zmiana do zapisania": "{n} change to save",
+    "{n} zmiany do zapisania": "{n} changes to save",
+    "Łącz odczyty touchpada co": "Combine touchpad readings every",
+    "Środek": "Mids",
+    "Światło pada": "Pad light",
+    "Żyroskop i touchpad": "Gyroscope and touchpad",
+    "✓ Folder programu jest zabezpieczony.": "✓ The program folder is secured.",
+    ",": ".",
+    "0 wysyła każdą zmianę.": "0 sends every change.",
+    "0 wyłącza.": "0 turns it off.",
 }

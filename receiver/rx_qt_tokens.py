@@ -21,12 +21,17 @@ LINE_HI: Final = "#7d869e"         # the border of a button glyph, a hovered scr
 FG: Final = "#eef0f6"
 DIM: Final = "#8b91a4"
 MUTED: Final = "#5a6072"           # disabled text only (2.5:1 on a row): anything to be read is DIM or brighter
+SOFT: Final = "#a3a9bb"            # a description in the settings (7.4:1 on a card)
+LIGHT: Final = "#c6cbd9"           # a second line that matters, a category that is not chosen
+EDGE: Final = "#3a4258"            # the border of a control in the settings
+SWITCH_OFF: Final = "#4a5268"      # a big switch that is off
 WHITE: Final = "#ffffff"           # the Console focus ring, text on the accent
 
 # ---------- accent and state ----------
 # blue = a choice, a value or an action; cyan = only what belongs to a remap (arrows, the assignment steps, a pressed control)
 BLUE: Final = "#4c8dff"            # lines, icons and marks; too light to carry white text (3.2:1)
 BLUE_HI: Final = "#6ea2ff"         # blue text (a value, a link)
+BLUE_TEXT: Final = "#8db4ff"       # a link, the border of a lit screen, the marks beside a caption
 BLUE_FILL: Final = "#2b6be0"       # the fill under white text: a main button, the chosen segment or tab (4.9:1)
 BLUE_FILL_HI: Final = "#245cc4"    # ... hovered: darker, so the text only gets easier to read
 CYAN: Final = "#35d6ff"

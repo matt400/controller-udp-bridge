@@ -28,12 +28,12 @@ win.open_settings(); pump()
 d = win.settings_dlg
 
 # ---------- the pairing block follows the sender ----------
-check(not d.pair_btn.isEnabled() and "offline" in d.pair_text.text(), "no sender: pairing cannot start, with the reason")
+check(not d.pair_btn.isEnabled() and "offline" in d.pair_row.desc.text(), "no sender: pairing cannot start, with the reason")
 feed(T_IDENT, 0, A.encode()); feed(T_IDENT, 1, B.encode()); state(0); state(1)
 S.peer, S.peer_since, S.last_pkt = ("10.0.0.2", 5005), time.monotonic() - 60, time.monotonic()
 check(rx_pairing.refusal() is None, "the sender is there now")
 qwait_for(lambda: d.pair_btn.isEnabled(), 3.0)
-check(d.pair_btn.isEnabled() and not d.pair_text.text(), "the open page allows pairing without being reopened")
+check(d.pair_btn.isEnabled() and "offline" not in d.pair_row.desc.text(), "the open page allows pairing without being reopened")
 key, C.KEY = C.KEY, b""
 win.close_settings(); win.open_settings()
 check("HMAC" in d.sec_now.text(), "opening the page again re-checks the findings")
@@ -66,7 +66,7 @@ rx_hm_update.refresh = refresh
 rx_settings.apply(replace(rx_settings.cur, mouse=replace(rx_settings.cur.mouse, sens=0.42),
                           ui=replace(rx_settings.cur.ui, pads_mode="fixed", pads_count=C.NUM_PADS + 2)))
 d.reload(); d._save()
-check(rx_settings.cur.mouse.sens == 0.42 and "0.42" in d.sens.val.text(), f"an untouched slider keeps the value: {rx_settings.cur.mouse.sens}")
+check(rx_settings.cur.mouse.sens == 0.42 and "0,42" in d.sens.val.text(), f"an untouched slider keeps the value: {rx_settings.cur.mouse.sens}")
 check(rx_settings.cur.ui.pads_count == C.NUM_PADS + 2, "the pad count is not lowered to the running slots")
 d.sens.slider.setValue(d.sens.slider.value() + 1)
 check(abs(d.sens.value() - 0.45) < 1e-9, "a moved slider is on its steps again")
@@ -74,6 +74,7 @@ check(abs(d.sens.value() - 0.45) < 1e-9, "a moved slider is on its steps again")
 # ---------- a language change whose console.json write failed ----------
 d.reload()
 d.lang.set_data("en" if rx_i18n.lang == "pl" else "pl")
+d.auto_on.setChecked(not d.auto_on.isChecked())        # console.json is written only when the console mode changed
 save, restarts[:] = rx_console.save, []
 
 

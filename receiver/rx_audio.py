@@ -12,12 +12,16 @@ watch_default_output() tells it when that happens (IMMNotificationClient), so it
 from __future__ import annotations
 
 import contextlib
+import re
 import time
 from collections.abc import Callable, Iterable, Iterator
 from typing import Final
 
 POLL_S: Final = 0.5           # how often to look for a device that has not appeared yet
 ROLES: Final = ("eConsole", "eMultimedia", "eCommunications")   # same as "Set as default" in the Windows sound settings
+# "LG TV (2- NVIDIA High Definition Audio)": the number Windows puts in when it sees the adapter as a new one (another port, a driver
+# reinstall); it can come and go for the same device
+ADAPTER_NUMBER: Final = re.compile(r"\(\d+\s*-\s*")
 CONTROLLER_ENDPOINT: Final = "wireless controller"     # the USB product name of a DualSense: "Speakers (Wireless Controller)"
 
 
@@ -62,13 +66,37 @@ def list_outputs(controllers: bool = False) -> list[tuple[str, str]]:
 
 
 def find(name: str, devices: Iterable[tuple[str, str]]) -> str | None:
-    """Find a device id by name: an exact case-insensitive match first, otherwise the only device whose name contains the text."""
+    """Find a device id by what the settings store: a name, or the id itself where two outputs share one name.
+
+    In turn: the id, the exact name (case-insensitive), the only device with that name apart from the adapter number Windows
+    adds ("(2- NVIDIA ...)"), the only device whose name contains the text.
+    """
+    devices = list(devices)
+    if any(dev_id == name for dev_id, _n in devices):
+        return name
     want = name.casefold()
     exact = [dev_id for dev_id, n in devices if n.casefold() == want]
     if exact:
         return exact[0]
+    bare = ADAPTER_NUMBER.sub("(", want)
+    same = [dev_id for dev_id, n in devices if ADAPTER_NUMBER.sub("(", n.casefold()) == bare]
+    if len(same) == 1:
+        return same[0]
     partial = [dev_id for dev_id, n in devices if want in n.casefold()]
     return partial[0] if len(partial) == 1 else None
+
+
+def choices(devices: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Return [(what to store, label)] for a list to pick from: the name, and for outputs sharing a name the id, numbered."""
+    devices = list(devices)
+    names = [n for _id, n in devices]
+    out: list[tuple[str, str]] = []
+    for k, (dev_id, n) in enumerate(devices):
+        if names.count(n) == 1:
+            out.append((n, n))
+        else:
+            out.append((dev_id, f"{n} [{names[:k].count(n) + 1}]"))
+    return out
 
 
 def set_default(name: str, wait_s: float = 6.0) -> None:

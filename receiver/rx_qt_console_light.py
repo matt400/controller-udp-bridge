@@ -5,65 +5,53 @@ from typing import Any
 
 from rx_i18n import _
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QHBoxLayout, QLayout, QLineEdit,
-                               QWidget)
+from PySide6.QtWidgets import QColorDialog, QLineEdit, QWidget
 
 import rx_lightbar
 import rx_settings
 import rx_state as S
 from rx_config import C
-from rx_qt_icons import icon
-from rx_qt_padscope import PadScope
-from rx_qt_style import set_prop
+from rx_qt_form import Choice, Fold, Row, Toggle, fit_width, page_body, section
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, ToggleRow, button, group, icon_button, icon_label, input_items,
-                           label, note, option)
-from rx_settings import (DEFAULT_PAD, LIGHT_MODES, LOW_PCT, WOL_BUTTONS, WOL_HOLD_MS, LightbarConfig,
+from rx_qt_padscope import PadScope
+from rx_settings import (DEFAULT_PAD, LOW_PCT, WOL_BUTTONS, WOL_HOLD_MS, LightbarConfig,
                          PadLight, WolConfig)
-from rx_qt_console_util import TabBase, wrap
+from rx_qt_console_util import TabBase
 
 
 SCOPE_LIGHT = "scope_lightbar"       # receiver_ui.ini key: the entry picked last on the tab
-LUMA_DARK_TEXT = 380      # R + G + B above this (of 765) is a light colour: the button text turns black
+COLOURS = {"#1e7bff": "Niebieski", "#22b04b": "Zielony", "#8b3fd9": "Fioletowy"}       # the samples besides the default one
 
 
 class LightWolTabs(TabBase):
     """The Lightbar and Wake-on-LAN tabs of the settings window."""
 
-    def _light_tab(self) -> list[QWidget | QLayout]:
-        """The Lightbar tab: the low battery threshold and the per-pad colour / mode / blinking / game override."""
+    def _light_page(self) -> QWidget:
+        """The colour of the light bar (per pad or for all) and the low battery warning."""
         self._lights: dict[str, PadLight] = {}
         self._color, self._light_key, self._loading = "", self._saved_scope(SCOPE_LIGHT), False
-        self.low_pct = NumberInput(*LOW_PCT, 1, "%", presets=(10, 20, 30))
-        low = group(_("NISKA BATERIA"),
-                    option(_("Próg niskiej baterii"), self.low_pct),
-                    note(_("Ten sam próg ma ostrzeżenie na karcie pada i powiadomienie z zasobnika. Ładujący się pad "
-                            "nie miga.")))
         self.light_scope = PadScope()
         self.light_scope.changed.connect(self._light_scope_changed)
         self.light_scope.reset.connect(self._reset_light_pad)
-        self.light_mode =Combo([(k, _(v), "lightbar") for k, v in LIGHT_MODES.items()])
+        self.light_mode = Choice([("solid", _("Stały kolor"), "light_solid"), ("battery", _("Stan baterii"), "light_battery")])
         self.light_mode.changed.connect(self._light_edited)
-        self.light_color = button("", small=True)
-        self.light_color.setToolTip(_("Wybierz kolor"))
-        self.light_color.clicked.connect(self._pick_color)
-        reset_color = icon_button("reset", _("Kolor domyślny (idle_lightbar z receiver.toml)"), 16)
-        reset_color.clicked.connect(lambda: self._set_color(""))
-        colors = QHBoxLayout()
-        colors.setSpacing(8)
-        colors.addWidget(self.light_color, 1)
-        colors.addWidget(reset_color)
-        self.light_blink = ToggleRow(_("Miganie na czerwono przy niskiej baterii (także w grze)"))
-        self.light_blink.toggled.connect(self._light_edited)
-        self.light_game = ToggleRow(_("Gra może zmienić kolor (tylko w trakcie gry; wyłączone = zawsze ten kolor)"))
+        default = rx_lightbar.rgb_hex(C.IDLE_RGB)
+        self.light_color = Choice([("", f"[{default}]\u00a0" + _("Granatowy"))]
+                                  + [(rgb, f"[{rgb}]\u00a0" + _(name)) for rgb, name in COLOURS.items()] + [("own", _("Własny…"))])
+        self.light_color.changed.connect(self._colour_picked)
+        self.light_game = Toggle(_("Gra może zmienić kolor"), _("Tylko w trakcie gry. Na pulpicie i w Steamie zostaje Twój kolor."))
         self.light_game.toggled.connect(self._light_edited)
-        pad = group(_("KOLOR LIGHTBARA"),
-                    note(_("Poza grą (pulpit, Steam, launchery - lista w Trybie konsoli) zawsze świeci ten kolor. W grze "
-                            "może go zastąpić kolor gry, chyba że wyłączysz „Gra może zmienić kolor”. Miganie przy niskiej "
-                            "baterii działa zawsze, a potwierdzenia (np. złoty błysk mastera) są na wierzchu.")),
-                    option(_("Tryb"), self.light_mode), option(_("Kolor"), wrap(colors)),
-                    self.light_game, self.light_blink)
-        return [group("", self.light_scope), pad, low]
+        self.low_pct = NumberInput(*LOW_PCT, 5, "%", plain=True)
+        self.light_blink = Toggle(_("Migaj na czerwono"), _("Także w grze."))
+        self.light_blink.toggled.connect(self._light_edited)
+        return page_body(_("Światło pada"), _("Kolor paska świetlnego i ostrzeżenie o słabej baterii."), self.light_scope,
+                         section(_("Kolor"),
+                                 Row(_("Co pokazuje światło"), _("Kolor baterii przechodzi od zielonego do czerwonego."), self.light_mode,
+                                     stacked=True),
+                                 Row(_("Kolor"), _("Działa przy stałym kolorze."), self.light_color), self.light_game),
+                         section(_("Słaba bateria"),
+                                 Row(_("Ostrzegaj poniżej"), _("Jeden próg dla wszystkich padów i wszystkich ostrzeżeń."), self.low_pct),
+                                 self.light_blink, self.g_low_notify))
 
     def _light_scope_changed(self, key: str) -> None:
         """The user flipped "Default settings" or picked another pad on the Lightbar tab: remember it and show that entry."""
@@ -102,25 +90,31 @@ class LightWolTabs(TabBase):
             self._pick_light_pad(key)
 
     def _light_enable(self) -> None:
-        """The colour button works only in the solid mode."""
+        """The colour counts only in the solid mode."""
         self.light_color.setEnabled(self.light_mode.currentData() == "solid")
 
     def _set_color(self, hex_color: str, store: bool = True) -> None:
-        """Set the chosen colour (empty = the default) and paint the button with it; store=False skips recording the edit."""
+        """Show the chosen colour ("" = the default of receiver.toml); ``store=False`` skips recording the edit."""
         self._color = hex_color
-        rgb = rx_lightbar.hex_rgb(hex_color) if hex_color else C.IDLE_RGB
-        text = rx_lightbar.rgb_hex(rgb) + ("" if hex_color else _("  (domyślny)"))
-        fg = "#000000" if sum(rgb) > LUMA_DARK_TEXT else "#ffffff"
-        self.light_color.setText(text)
-        self.light_color.setStyleSheet(f"background: {rx_lightbar.rgb_hex(rgb)}; color: {fg};")
+        known = hex_color in self.light_color.buttons
+        self.light_color.buttons["own"].label(_("Własny…") if known else f"[{hex_color}]\u00a0" + _("Własny…"))
+        self.light_color.set_data(hex_color if known else "own")
         if store:
             self._light_edited()
             self.setProperty("cdirty", True)         # the Console layout warns about unsaved changes (rx_qt_cdlg)
 
+    def _colour_picked(self, key: object) -> None:
+        """A sample was chosen, or "own": then the colour dialog opens (closed without a colour = the one from before)."""
+        if key != "own":
+            self._set_color(str(key))
+            return
+        self._pick_color()
+        self._set_color(self._color, store=False)
+
     def _pick_color(self) -> None:
         """Open the colour dialog and apply the picked colour."""
         start = QColor(*(rx_lightbar.hex_rgb(self._color) if self._color else C.IDLE_RGB))
-        c = QColorDialog.getColor(start, self, _("Kolor lightbara"))
+        c = QColorDialog.getColor(start, self, _("Kolor światła"))
         if c.isValid():
             self._set_color(c.name())
 
@@ -134,58 +128,41 @@ class LightWolTabs(TabBase):
         self.light_scope.show_state(True)
         self._light_enable()
 
-    def _wol_tab(self) -> list[QWidget | QLayout]:
-        """The Wake-on-LAN tab: enable, the pad combination and hold time, and the MAC / broadcast addresses."""
-        self.wol_on = ToggleRow(_("Budzenie komputera z pada"))
-        self.wol_on.setIcon(icon("wake"))
-        self.wol_btn = Combo(input_items(WOL_BUTTONS, text=True))
-        self.wol_hold = NumberInput(*WOL_HOLD_MS, 100, "ms", presets=(500, 1000, 2000))
-        combo = QHBoxLayout()
-        combo.setSpacing(8)
-        combo.addWidget(icon_label("ps"))
-        plus = label("+")
-        plus.setProperty("cskip", True)              # the Console layout: the row's caption is the field's, not the "+"
-        combo.addWidget(plus)
-        combo.addWidget(self.wol_btn, 1)
-        self.wol_mac, self.wol_bcast = QLineEdit(), QLineEdit()
-        self.wol_mac.setPlaceholderText("auto")
-        self.wol_bcast.setPlaceholderText("auto")
-        self.wol_seen = label("", "dim", wrap=True)
-        how = group(_("WAKE-ON-LAN"),
-                    note(_("Gdy komputer nie odpowiada (wyłączony / uśpiony), przytrzymanie tej kombinacji na padzie wysyła "
-                            "z nadajnika magic packet. Przy działającym komputerze kombinacja idzie do receivera jak zwykle "
-                            "(np. pauza mastera), więc nic nie koliduje. Pad potwierdza wysłanie białym błyskiem, błąd - czerwonym.")),
-                    self.wol_on,
-                    option(_("Kombinacja na padzie"), wrap(combo)), option(_("Przytrzymanie"), self.wol_hold))
-        addr = group(_("ADRESY"),
-                     option(_("MAC karty sieciowej komputera"), self.wol_mac), option(_("Adres broadcast"), self.wol_bcast),
-                     self.wol_seen,
-                     note(_("Puste = automatycznie: nadajnik zapamiętuje MAC komputera z tablicy ARP nadajnika, póki komputer "
-                             "działa, i wysyła na broadcast swojej sieci. Komputer musi mieć włączony Wake-on-LAN w BIOS / UEFI "
-                             "i we właściwościach karty sieciowej (najlepiej przewodowej).")))
-        return [how, addr]
+    def _wake_page(self) -> QWidget:
+        """Waking the computer from the pad: the switch, the buttons and the time; the addresses are folded."""
+        self.wol_on = Toggle(_("Pad może obudzić komputer"), _("Nadajnik wysyła sygnał, gdy komputer nie odpowiada."))
+        first = ("options", "triangle", "square", "circle", "cross", "l1", "r1")
+        self.wol_btn = Choice([(b, f"[{b}]") for b in (*first, *(b for b in WOL_BUTTONS if b not in first))], pad=8)
+        self.wol_hold = NumberInput(WOL_HOLD_MS[0] / 1000, WOL_HOLD_MS[1] / 1000, 0.5, "s", 2, plain=True)
+        self.wol_mac, self.wol_bcast = fit_width(QLineEdit(), 220), fit_width(QLineEdit(), 220)
+        for field in (self.wol_mac, self.wol_bcast):
+            field.setPlaceholderText(_("automatycznie"))
+        self.wol_mac_row = Row(_("Adres MAC komputera"), _("Puste: nadajnik zapamięta go sam."), self.wol_mac)
+        self.wol_bcast_row = Row(_("Adres rozgłoszeniowy (broadcast)"), _("Puste: nadajnik wyliczy go sam."), self.wol_bcast)
+        self.wol_fold = Fold(_("Zaawansowane"), self.wol_mac_row, self.wol_bcast_row)
+        return page_body(_("Budzenie komputera"), _("Włącz uśpiony lub wyłączony komputer przyciskami na padzie (Wake-on-LAN)."),
+                         section(_("Budzenie z pada"), self.wol_on, Row(_("Przytrzymaj [PS] i"), _("Oba przyciski naraz."), self.wol_btn),
+                                 Row(_("Jak długo trzymać"), _("Dłużej oznacza mniej przypadkowych pobudek."), self.wol_hold)),
+                         self.wol_fold)
 
     def _load_wol(self, w: WolConfig) -> None:
         """Fill the Wake-on-LAN tab from a WolConfig."""
         self.wol_on.setChecked(w.enabled)
         self.wol_btn.set_data(w.button)
-        self.wol_hold.setValue(w.hold_ms)
+        self.wol_hold.setValue(w.hold_ms / 1000)
         self.wol_mac.setText(w.mac)
         self.wol_bcast.setText(w.bcast)
         self._wol_seen()
 
     def _wol_seen(self) -> None:
-        """What the sender detected by itself (the build3 packet) - a hint in the empty fields."""
+        """What the sender detected by itself (the build3 packet): in the empty fields, a missing MAC as a warning."""
         seen = S.sender_wol
         mac, bcast = seen if seen else ("", "")
-        self.wol_mac.setPlaceholderText(_("auto: {v}").format(v=mac) if mac else "auto")
-        self.wol_bcast.setPlaceholderText(_("auto: {v}").format(v=bcast) if bcast else "auto")
-        if seen is None:
-            self.wol_seen.setText(_("Nadajnik nie podał jeszcze adresów (offline albo starsza wersja - Aktualizuj)."))
-        else:
-            self.wol_seen.setText(_("Nadajnik użyje: MAC {mac}, broadcast {bcast}.").format(
-                mac=mac or _("nieznany - wpisz go albo uruchom receiver, gdy nadajnik działa"), bcast=bcast or "255.255.255.255"))
-        set_prop(self.wol_seen, "level", "warn" if seen is not None and not mac else "")
+        self.wol_mac.setPlaceholderText(mac or _("automatycznie"))
+        self.wol_bcast.setPlaceholderText(bcast or _("automatycznie"))
+        missing = seen is not None and not mac
+        self.wol_mac_row.describe(_("Nadajnik jeszcze go nie zna. Wpisz go albo uruchom ten program, gdy nadajnik działa.") if missing else
+                                  _("Puste: nadajnik zapamięta go sam."), "warn" if missing else "")
 
     def _collect_wol(self) -> WolConfig:
         """-> WolConfig, or a ValueError naming the field."""
@@ -198,4 +175,4 @@ class LightWolTabs(TabBase):
         except ValueError:
             raise ValueError(_("Zły adres broadcast - wpisz np. 192.168.1.255 albo zostaw puste.")) from None
         return WolConfig(enabled=self.wol_on.isChecked(), mac=mac, bcast=bcast, button=self.wol_btn.currentData(),
-                         hold_ms=self.wol_hold.value())
+                         hold_ms=round(self.wol_hold.value() * 1000))

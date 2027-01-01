@@ -223,8 +223,9 @@ rx_hm_update.refresh_status = lambda: rx_hm_update.Status(version=rx_hm_update.P
 win.open_settings()
 pump(150)
 dlg = win.settings_dlg
-for tab, name in ((0, "settings_console"), (2, "settings_master"), (6, "settings_pads"), (7, "settings_sender")):
-    dlg.tabs.setCurrentIndex(tab)
+for page, name in ((dlg.console_page, "settings_console"), (dlg.master_page, "settings_master"), (dlg.pads_page, "settings_pads"),
+                  (dlg.sender_page, "settings_sender")):
+    dlg.tabs.setCurrentIndex(dlg.tabs.indexOf(page))
     pump()
     save(dlg, name)
 

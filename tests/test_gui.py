@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel
 
 C.cfg["tray"] = False
 import rx_editor, rx_games, rx_qt, rx_qt_style
+rx_qt.WARM_DELAY_MS = 3_600_000       # no settings form built in the background: it would stall the timed steps below
 win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
 app = QApplication.instance()
 win.resize(1160, 720); win.show()

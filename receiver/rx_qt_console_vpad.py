@@ -1,4 +1,4 @@
-"""Receiver window: the Pads tab of the settings window: HIDMaestro (download, DLL, state), the kind of pad, fixed player order."""
+"""Receiver window: the Pads and players page: how many pads, the order of players, what a game sees, the driver (HIDMaestro)."""
 from __future__ import annotations
 
 import importlib
@@ -6,8 +6,7 @@ import threading
 
 from rx_i18n import _
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QApplication, QLayout, QLineEdit,
-                               QWidget)
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
 
 import rx_vpad
 import rx_settings
@@ -16,99 +15,89 @@ import rx_hm_update
 import rx_update
 import rx_winapi
 from rx_config import C, MAX_PADS
-from rx_qt_icons import icon
-from rx_qt_style import set_prop
+from rx_qt_form import Choice, Fold, Row, Toggle, fit_width, page_body, section
+from rx_qt_glyphs import KeyLabel
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, ToggleRow, button, group, label, note, option)
-from rx_settings import (PADS_COUNT, SLOT_GRACE_MS, SLOT_MODES, UiConfig, VpadConfig)
-from rx_qt_console_util import row_of, TabBase
+from rx_qt_style import set_prop
+from rx_qt_widgets import Combo, button
+from rx_settings import PADS_COUNT, SLOT_GRACE_MS, UiConfig, VpadConfig
+from rx_qt_console_util import TabBase
 
 
 class VpadTab(TabBase):
-    """The Pads tab of the settings window: HIDMaestro, the kind of pad, fixed player order."""
+    """The Pads and players page."""
 
-    def _vpad_tab(self) -> list[QWidget | QLayout]:
-        """The Pads tab: HIDMaestro download / path, the current state, the kind of pad and the fixed player order."""
-        self.vpad_dll = QLineEdit()
-        self.vpad_dll.setPlaceholderText(_("automatycznie"))
-        self.vpad_now = label("", "dim", wrap=True)
-        self.vpad_limits = label("", "dim", wrap=True)
-        self.vpad_admin = button(_("Uruchom ponownie jako administrator"), small=True)
-        self.vpad_admin.setIcon(icon("shield"))
-        self.vpad_admin.clicked.connect(self.elevate.emit)
-        self.vpad_restart = button("", small=True)
-        self.vpad_restart.setIcon(icon("update"))
-        self.vpad_restart.setToolTip(_("Pierwszy start z nową wersją HIDMaestro instaluje jej sterownik - trwa to chwilę."))
-        self.vpad_restart.clicked.connect(self.restart.emit)
-        self.vpad_fixed = ToggleRow(_("Stała kolejność graczy"))
-        self.vpad_mode = Combo([(k, _(v)) for k, v in SLOT_MODES.items()])
-        self.vpad_grace = NumberInput(*SLOT_GRACE_MS, 100, "ms", presets=(500, 1000, 2000))
+    def _pads_page(self) -> QWidget:
+        """The players, what a game sees, and the driver (folded: it takes care of itself; what is wrong with it shows on top)."""
+        self.slot_count = NumberInput(1, MAX_PADS, plain=True)
+        self.slot_row = Row(_("Ile padów może grać naraz"), "", self.slot_count)
+        self.vpad_fixed = Toggle(_("Stałe miejsca graczy"), _("Ten sam pad jest zawsze graczem 1, bez względu na kolejność włączenia."))
+        self.vpad_mode = Combo([("placeholder", _("Zajmij miejsce gracza 1")), ("hold", _("Poczekaj na pad 1 (do 6 s)"))])
+        self.vpad_grace = NumberInput(SLOT_GRACE_MS[0] / 1000, SLOT_GRACE_MS[1] / 1000, 0.5, "s", 2, plain=True)
         self.vpad_mode.changed.connect(lambda _v: self._vpad_state())
         self.vpad_fixed.toggled.connect(lambda _on: self._vpad_state())
-        self.vpad_mirror = ToggleRow(_("Wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox → Xbox 360)"))
-        self.vpad_auto = ToggleRow(_("Pobieraj HIDMaestro automatycznie (GitHub, przypięta wersja)"))
+        self.vpad_mirror = Choice([(True, _("Taki jak w ręce")), (False, _("Zawsze DualSense"))])
+        self.pads_mode = Combo([("dynamic", _("Podłączone i znane")), ("fixed", _("Stała liczba miejsc"))])
+        self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
+        self.pads_count = NumberInput(*PADS_COUNT, plain=True)       # not capped by the running slots: Save would lower the stored number
+        self.vpad_limits = KeyLabel("", "lead")
+        set_prop(self.vpad_limits, "level", "warn")
+        return page_body(_("Pady i gracze"), _("Ile padów może grać, w jakiej kolejności i jak widzą je gry."), self.vpad_limits,
+                         section(_("Gracze"), self.slot_row, self.vpad_fixed,
+                                 Row(_("Gdy gracz 2 włączy się pierwszy"), _("Miejsce gracza 1 musi być zajęte, żeby numery się zgadzały."),
+                                     self.vpad_mode),
+                                 self.g_game_profiles),
+                         section(_("Jak gra widzi pada"),
+                                 Row(_("Rodzaj pada w grze"), _("DualShock 4 jako DS4, Xbox i inne jako Xbox 360."), self.vpad_mirror),
+                                 Row(_("Pasek padów w oknie"), _("Przygaszone to znane pady, które są teraz wyłączone."), self.pads_mode),
+                                 Row(_("Ile miejsc pokazywać"), _("Działa przy stałej liczbie miejsc."), self.pads_count)),
+                         self._driver_fold())
+
+    def _driver_fold(self) -> Fold:
+        """Timeouts and the driver; the buttons of a broken driver show only while they help."""
+        self.vpad_dll = fit_width(QLineEdit(), 220)
+        self.vpad_dll.setPlaceholderText(_("automatycznie"))
+        self.vpad_auto = Toggle(_("Pobieraj sterownik padów sam"), _("HIDMaestro z GitHuba, wersja sprawdzona z tym programem."))
         self.vpad_auto.toggled.connect(lambda _on: self._vpad_state())
-        self.vpad_check = button(_("Sprawdź teraz"), small=True)
-        self.vpad_check.setIcon(icon("update"))
+        self.vpad_check = button(_("Sprawdź teraz"))
         self.vpad_check.clicked.connect(lambda: self._hm_check())
-        self.vpad_net = button(_("Kopiuj polecenie instalacji .NET 10"), small=True)
-        self.vpad_net.setIcon(icon("update"))
+        self.vpad_now = Row(_("Sterownik HIDMaestro"), "", self.vpad_check)
+        self.vpad_net = button(_("Kopiuj polecenie"))
         self.vpad_net.clicked.connect(self._net_copy)
+        self.vpad_net_row = Row(".NET 10", "", self.vpad_net)
         self._net_msg = ""
-        self.vpad_deps = button(_("Zainstaluj zależności"), small=True)
-        self.vpad_deps.setIcon(icon("update"))
-        self.vpad_deps.setToolTip(_("Instaluje biblioteki receivera z receiver\\requirements.txt (sprawdzone wersje i SHA-256) "
-                                    "tam, gdzie widzi je receiver działający jako administrator."))
+        self.vpad_deps = button(_("Zainstaluj"))
         self.vpad_deps.clicked.connect(self._deps_install)
+        self.vpad_deps_row = Row(_("Biblioteki programu"), _("Sprawdzone wersje z listy receivera. Bez nich sterownik się nie uruchomi."),
+                                 self.vpad_deps)
+        self.vpad_admin = button(_("Uruchom ponownie"))
+        self.vpad_admin.clicked.connect(self.elevate.emit)
+        self.vpad_admin_row = Row(_("Uprawnienia administratora"), _("Sterownik działa tylko w programie uruchomionym jako administrator."),
+                                  self.vpad_admin)
+        self.vpad_restart = button("")
+        self.vpad_restart.clicked.connect(self.restart.emit)
+        self.vpad_restart_row = Row(_("Nowa wersja sterownika"), _("Pierwszy start instaluje ją, trwa to chwilę."), self.vpad_restart)
         self._deps_msg = ""
         self._deps_busy = False
         self._hm_busy = False
         self._hm_timer = QTimer(self, interval=500)
         self._hm_timer.timeout.connect(self._vpad_state)
-        hidmaestro = group(_("WIRTUALNE PADY"),
-                        note(_("HIDMaestro tworzy natywne pady (DualSense, DualShock 4, Xbox 360) sterownikiem w trybie "
-                                "użytkownika. Wymaga uprawnień administratora i .NET 10: receiver pobiera przypiętą wersję sam "
-                                "i uruchamia się jako administrator. Bez HIDMaestro nie powstaje żaden wirtualny pad.")),
-                        self.vpad_auto,
-                        option(_("Własna HIDMaestro.Core.dll (plik albo folder; puste = pobrana automatycznie)"), self.vpad_dll,
-                               stacked=True),
-                        self.vpad_limits, self.vpad_now,
-                        row_of(self.vpad_check, self.vpad_deps, self.vpad_net, self.vpad_admin, self.vpad_restart))
-        self.pads_mode = Combo([("dynamic", _("Dynamiczna: podłączone i znane pady")), ("fixed", _("Stała: zawsze te same sloty"))])
-        self.pads_mode.changed.connect(lambda _v: self._pads_view_state())
-        self.pads_count = NumberInput(*PADS_COUNT)       # not capped by the running slots: Save would lower the stored number
-        self.pads_count_row = option(_("Liczba padów, które są zawsze widoczne"), self.pads_count)
-        self.slot_count = NumberInput(1, MAX_PADS)
-        self.slot_note = label("", "dim", wrap=True)
-        shown = group(_("PADY W OKNIE"),
-                      option(_("Liczba slotów (najwięcej padów naraz)"), self.slot_count),
-                      self.slot_note,
-                      note(_("Dynamiczna: pasek u góry okna pokazuje podłączone pady, a przygaszone - znane, które nie są teraz "
-                              "podłączone. Stała: zawsze widać też pierwsze sloty, nawet puste; podłączony pad spoza tej liczby "
-                              "też się pojawia. Działa od razu po zapisaniu.")),
-                      option(_("Liczba padów"), self.pads_mode),
-                      self.pads_count_row)
-        kind = group(_("RODZAJ PADA W GRZE"),
-                     self.vpad_mirror,
-                     note(_("Włączone: pad DualSense widać w grze jako DualSense, DualShock 4 jako DS4, a pady Xbox (i inne, np. "
-                             "Switch Pro) jako Xbox 360 - gra pokazuje właściwe ikony przycisków. Wyłączone: zawsze DualSense.")))
-        order = group(_("KOLEJNOŚĆ GRACZY"),
-                      self.vpad_fixed,
-                      option(_("Sposób"), self.vpad_mode),
-                      option(_("Czekanie na pad 1 przed padem zastępczym"), self.vpad_grace),
-                      note(_("Gry i Steam numerują pady wg kolejności podłączenia. Gdy pad 2 włączy się pierwszy, "
-                              "czeka ~1 s na pad 1: pady włączone razem powstają po kolei bez żadnego dodatkowego urządzenia "
-                              "(Steam Input nic nie widzi). Dopiero gdy pad 1 jest spóźniony, slot 1 dostaje pad zastępczy, "
-                              "który pad 1 potem przejmuje. Tryb „czekaj” nie tworzy zastępczego, ale pad 2 może wtedy "
-                              "zostać graczem 1. Który fizyczny pad to pad 1 / 2, pamięta nadajnik (slots.json, wg MAC).")))
-        return [shown, hidmaestro, kind, order]
+        self.vpad_fold = Fold(_("Zaawansowane"),
+                              Row(_("Ile czekać na pad 1"), _("Po tym czasie jego miejsce zajmuje pad zastępczy."), self.vpad_grace),
+                              Row(_("Puść wciśnięte przyciski po ciszy"), _("Chroni przed „zawieszonym” przyciskiem, gdy sieć się zatnie."),
+                                  self.g_stale),
+                              Row(_("Odłącz pada od gry po ciszy"), _("Gra zobaczy wtedy odłączony pad."), self.g_unplug),
+                              self.vpad_auto,
+                              Row(_("Własny plik HIDMaestro.Core.dll"), _("Puste: używaj pobranego."), self.vpad_dll),
+                              self.vpad_now, self.vpad_net_row, self.vpad_deps_row, self.vpad_admin_row, self.vpad_restart_row)
+        return self.vpad_fold
 
     def _load_vpad(self, v: VpadConfig) -> None:
         """Fill the Pads tab from a VpadConfig."""
         self.vpad_dll.setText(v.hm_dll)
         self.vpad_fixed.setChecked(v.fixed_slots)
         self.vpad_mode.set_data(v.slot_mode)
-        self.vpad_grace.setValue(v.slot_grace_ms)
+        self.vpad_grace.setValue(v.slot_grace_ms / 1000)
         self.vpad_mirror.setChecked(v.mirror)
         self.vpad_auto.setChecked(v.hm_auto)
         self._load_slot_count(v)
@@ -119,10 +108,9 @@ class VpadTab(TabBase):
         source = C.PADS_SOURCE
         self.slot_count.setValue(C.NUM_PADS if source else v.slot_count)
         self.slot_count.setEnabled(not source)
-        self.slot_note.setText(
+        self.slot_row.describe(
             _("Ustawione przez {source} - tutaj nie da się tego zmienić.").format(source=source) if source else
-            _("Działa po restarcie receivera. Nadajnik ma własny limit (zakładka Nadajnik). Serwer DSU obsługuje tylko "
-              "pady 1-4, a gry XInput widzą najwyżej 4 pady Xbox."))
+            _("Gry Xbox widzą najwyżej 4. Zmiana wymaga ponownego uruchomienia."))
 
     def _slots_changed(self, v: VpadConfig) -> bool:
         """True when the saved slot count is not the running one and a restart would apply it."""
@@ -136,7 +124,7 @@ class VpadTab(TabBase):
 
     def _pads_view_state(self) -> None:
         """The number of pads is asked for only in the fixed mode."""
-        self.pads_count_row.setVisible(self.pads_mode.currentData() == "fixed")
+        self.pads_count.setEnabled(self.pads_mode.currentData() == "fixed")
 
     def _hm_check(self) -> None:
         """Download the pinned HIDMaestro in the background if it is not on disk (minutes); the state is refreshed every 0.5 s.
@@ -204,20 +192,20 @@ class VpadTab(TabBase):
         fixed = self.vpad_fixed.isChecked()
         self.vpad_mode.setEnabled(fixed)
         self.vpad_grace.setEnabled(fixed and self.vpad_mode.currentData() == "placeholder")
-        used = sorted({rx_vpad.LABELS[k] for k in rx_vpad.kinds if k})
-        lines = [_("Teraz: {kinds}").format(kinds=", ".join(used)) if used else _("Teraz: żaden wirtualny pad nie jest podłączony")]
+        lines: list[str] = []
         st = rx_hm_update.refresh_status() if not rx_hm_update.status.busy else rx_hm_update.status
         busy = self._hm_busy or st.busy
         lines += self._hm_download_lines(st, busy)
         if bad := rx_hm_update.bad_versions():
             lines.append(_("Wersje HIDMaestro, które nie zadziałały: {v}").format(v=", ".join(sorted(bad))))
         need_net = rx_hm.need_dotnet()
-        lines += self._net_lines(need_net)
-        self.vpad_net.setVisible(need_net)
+        net = self._net_lines(need_net)
+        self.vpad_net_row.describe("\n".join(net) or _("Potrzebny sterownikowi. Zainstalowany."), "warn" if need_net else "")
+        self.vpad_net.setEnabled(need_net)
         need_deps = rx_hm.pythonnet_missing()
         if self._deps_msg and (need_deps or self._deps_busy or self._deps_msg.startswith("✓")):
             lines.append(self._deps_msg)
-        self.vpad_deps.setVisible(need_deps)
+        self.vpad_deps_row.setVisible(need_deps)
         self.vpad_deps.setEnabled(not self._deps_busy)
         busy = busy or self._deps_busy
         if not busy:
@@ -235,24 +223,21 @@ class VpadTab(TabBase):
         need_admin = not rx_winapi.is_admin()
         if need_admin:
             lines.append(_("Receiver działa bez uprawnień administratora - HIDMaestro nie utworzy padów."))
-        self.vpad_now.setText("\n".join(lines))
-        set_prop(self.vpad_now, "level", "warn" if need_admin or why or over else "")
-        self.vpad_admin.setVisible(need_admin)
+        self.vpad_now.describe("\n".join(lines) or _("Zainstalowany i aktualny."), "warn" if need_admin or why or over else "")
+        self.vpad_admin_row.setVisible(need_admin)
         again = rx_hm_update.restart_tag()
-        self.vpad_restart.setVisible(bool(again))
-        self.vpad_restart.setText(_("Uruchom ponownie, by użyć HIDMaestro {v}").format(v=again))
+        self.vpad_restart_row.setVisible(bool(again))
+        self.vpad_restart.setText(_("Uruchom z {v}").format(v=again))
 
     @staticmethod
     def _hm_download_lines(st: rx_hm_update.Status, busy: bool) -> list[str]:
-        """The HIDMaestro download state as status lines: checking / downloading, the downloaded version, the last error."""
-        lines = []
+        """The state of the HIDMaestro download worth a line: running, a newer version known, the last error."""
         if busy:
-            lines.append(_("HIDMaestro: sprawdzanie / pobieranie…"))
-        elif st.version:
-            newer = st.latest and rx_hm_update.version_tuple(st.latest) > rx_hm_update.version_tuple(st.version)
-            lines.append(_("HIDMaestro {v} pobrany").format(v=st.version)
-                         + (_(" (przypięta wersja: {v})").format(v=st.latest) if newer else ""))
-        if st.error and not busy:
+            return [_("HIDMaestro: sprawdzanie / pobieranie…")]
+        lines = []
+        if st.version and st.latest and rx_hm_update.version_tuple(st.latest) > rx_hm_update.version_tuple(st.version):
+            lines.append(_("HIDMaestro {v} pobrany").format(v=st.version) + _(" (przypięta wersja: {v})").format(v=st.latest))
+        if st.error:
             lines.append(_("Pobieranie HIDMaestro: {err}").format(err=st.error))
         return lines
 
@@ -266,7 +251,7 @@ class VpadTab(TabBase):
     def _collect_vpad(self) -> VpadConfig:
         """-> the VpadConfig described by the Pads tab."""
         return VpadConfig(fixed_slots=self.vpad_fixed.isChecked(),
-                          slot_mode=self.vpad_mode.currentData(), slot_grace_ms=self.vpad_grace.value(),
+                          slot_mode=self.vpad_mode.currentData(), slot_grace_ms=round(self.vpad_grace.value() * 1000),
                           hm_dll=self.vpad_dll.text().strip(), hm_auto=self.vpad_auto.isChecked(), mirror=self.vpad_mirror.isChecked(),
                           # a locked field shows the toml / --pads value - the saved choice stays for when that is removed
                           slot_count=rx_settings.cur.vpad.slot_count if C.PADS_SOURCE else self.slot_count.value())

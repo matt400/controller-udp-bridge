@@ -75,23 +75,24 @@ ok("pad strip: dynamic only connected, fixed count always, a message when empty"
 win.show(); pump(100)
 win.open_settings(); dlg = win.settings_dlg; pump()
 tabs = dlg.tabs
-assert tabs.count() == 12 and tabs.tabText(6) == "Pady"
+assert tabs.count() == 11 and tabs.tabText(2) == "Pady i gracze"
 btns = tabs._buttons
 assert len({b.x() for b in btns}) == 1 and all(a.y() < b.y() for a, b in itertools.pairwise(btns)), "tabs one under another on the left"
-assert btns[0].x() < tabs._stack.x(), "tabs left of the content"
+left_edge = lambda w: w.mapTo(tabs, w.rect().topLeft()).x()
+assert left_edge(btns[0]) < left_edge(tabs._stack), "tabs left of the content"
 assert all(not b.text().startswith(" ") and b.text() for b in btns)
-tabs.setCurrentIndex(6); pump()
-assert tabs.currentIndex() == 6 and btns[6].isChecked() and not btns[0].isChecked()
+tabs.setCurrentIndex(2); pump()
+assert tabs.currentIndex() == 2 and btns[2].isChecked() and not btns[0].isChecked()
 assert dlg.size().width() > 860 or dlg.minimumWidth() >= 720, "the settings window is wider than before"
 ui(pads_mode="dynamic", pads_count=2); dlg.reload(); pump()
-assert dlg.pads_mode.currentData() == "dynamic" and not dlg.pads_count_row.isVisibleTo(dlg)
+assert dlg.pads_mode.currentData() == "dynamic" and not dlg.pads_count.isEnabled()
 dlg.pads_mode.set_data("fixed"); dlg._pads_view_state()
-assert dlg.pads_count_row.isVisibleTo(dlg), "the pad count asked only in fixed mode"
+assert dlg.pads_count.isEnabled(), "the pad count asked only in fixed mode"
 dlg.pads_count.setValue(2)
 dlg.save_btn.click(); pump()
 assert (rx_settings.cur.ui.pads_mode, rx_settings.cur.ui.pads_count) == ("fixed", 2) and rx_settings.cur.ui.lang == "pl"
 assert json.load(open(C.SETTINGS_PATH))["ui"]["pads_mode"] == "fixed", "saved to settings.json"
-win.slow_tick(); pump()
+win.close_settings(); win.slow_tick(); pump()
 assert win.strip.tiles[1].isVisible(), "the change works at once, without a restart"
 ok("settings: vertical tabs on the left, pad mode saved and applied at once")
 

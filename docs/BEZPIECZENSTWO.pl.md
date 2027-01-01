@@ -15,7 +15,7 @@ Gry działają: wejście z padów trafia do wirtualnych padów, razem z PS w grz
 mapowania. Wyłączone jest wszystko, co wychodzi poza grę:
 - receiver: mysz z touchpada i żyroskopu (także na oknie UAC), skróty PS i akcje pada master (uśpienie, wyłączenie,
   zamknięcie gry, zamiana graczy), przejęcie mastera przez PS + R3, tryb konsoli i minimalizacja gry, dźwięk gry i haptyka HD wysyłane do pada;
-- okno receivera w trybie TV: pad steruje tylko paskiem parowania i blokiem parowania w Ustawienia → Bezpieczeństwo;
+- okno receivera w trybie TV: pad steruje tylko paskiem parowania i blokiem parowania w Ustawienia → Sieć i bezpieczeństwo;
 - nadajnik: aktualizacja, wyłączanie padów i ustawienia Wake-on-LAN / zdarzeń do dziennika z sieci są odrzucane
   (Wake-on-LAN z pada działa z ostatnio zapisanymi ustawieniami); z operacji Bluetooth działają tylko lista, skan,
   parowanie i łączenie - rozłączanie, usuwanie, zasilanie i wybór kontrolera odpowiadają „wymaga sparowania”.
@@ -40,7 +40,7 @@ się jako nadajnik - jego adres, „online” w oknie - tylko ze świeżym znacz
 
 ## Parowanie (najprościej)
 
-Zostaw `key` puste po obu stronach i sparuj w oknie: Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**. Do tego
+Zostaw `key` puste po obu stronach i sparuj w oknie: Ustawienia → Sieć i bezpieczeństwo → **Sparuj**. Do tego
 czasu pasek na ekranie głównym mówi, że parowanie jest wymagane (albo że klucze się różnią); jego przycisk **Sparuj
 teraz** je zaczyna.
 
@@ -97,7 +97,7 @@ nowy klucz.
 
 ## Ręczne ustawienie klucza
 
-1. Wygeneruj: Ustawienia → Bezpieczeństwo → **Kopiuj nowy klucz** (klucz jest oznaczony tak, żeby historia schowka
+1. Wygeneruj: Ustawienia → Sieć i bezpieczeństwo → Zaawansowane → **Kopiuj nowy klucz** (klucz jest oznaczony tak, żeby historia schowka
    Windows i schowek w chmurze go nie zatrzymały) albo `python -c "import secrets; print(secrets.token_hex(24))"`.
 2. Receiver: `key = "..."` w `receiver.toml` (albo zmienna środowiskowa `PADKEY`). W przeciwieństwie do klucza z
    parowania (zaszyfrowanego, czytelnego tylko dla administratorów) klucz wpisany tutaj zostaje jawnym tekstem, który
@@ -108,7 +108,7 @@ nowy klucz.
 
 Klucz wpisany ręcznie musi być losowy i długi: każdy podpisany pakiet to HMAC treści, którą widzi każdy w sieci, więc
 jeden podsłuchany pakiet wystarczy, żeby zgadywać offline tak szybko, jak pozwala sprzęt atakującego. Obie strony
-szacują przy starcie siłę ręcznego klucza i ostrzegają (log oraz Ustawienia → Bezpieczeństwo w oknie) poniżej około 128
+szacują przy starcie siłę ręcznego klucza i ostrzegają (log oraz Ustawienia → Sieć i bezpieczeństwo w oknie) poniżej około 128
 bitów - 32 cyfr szesnastkowych albo 22 znaków base64 URL-safe - albo przy mniej niż 8 różnych znakach. Klucz nadal
 działa; zmień go. Rozciąganie słabego klucza funkcją wyprowadzania klucza by tu nie pomogło (klucz z 4 cyfr to wciąż
 10 000 prób), więc rozwiązaniem jest losowy klucz albo parowanie, którego klucz ma 256 losowych bitów.
@@ -131,13 +131,13 @@ wersji nie jest już używany i można go usunąć.
   go mogą tylko SYSTEM i Administratorzy, więc program uruchomiony bez podniesionych uprawnień nie odczyta klucza i nie
   podszyje się pod nadajnik. Klucz w środku jest zaszyfrowany DPAPI dla tego komputera, więc kopia pliku (backup,
   synchronizowany folder) jest bezużyteczna gdzie indziej. Plik zapisany przez starszą wersję albo taki, który stracił te
-  uprawnienia (**Zabezpiecz folder** je resetuje), receiver przepisuje tak przy starcie jako administrator - bez
+  uprawnienia (**Zabezpiecz** w oknie je resetuje), receiver przepisuje tak przy starcie jako administrator - bez
   ponownego parowania. Receiver uruchomiony bez uprawnień administratora dalej zapisuje i używa klucza, a Ustawienia →
-  Bezpieczeństwo zgłaszają, że plik jest czytelny. Nie dotyczy to klucza wpisanego ręcznie w `receiver.toml`: ten plik
+  Sieć i bezpieczeństwo zgłaszają, że plik jest czytelny. Nie dotyczy to klucza wpisanego ręcznie w `receiver.toml`: ten plik
   ma uprawnienia folderu.
 - **Folder receivera.** Receiver (i zadanie autostartu z najwyższymi uprawnieniami) uruchamia kod ze swojego folderu
   jako administrator. Jeśli folder należy do Twojego zwykłego konta, każdy uruchomiony przez Ciebie program może ten kod
-  zmienić. Ustawienia → Bezpieczeństwo → **Zabezpiecz folder** oddaje folder Administratorom (zwykli użytkownicy
+  zmienić. Ustawienia → Sieć i bezpieczeństwo → Folder programu → **Zabezpiecz** oddaje folder Administratorom (zwykli użytkownicy
   tylko czytają); receiver dalej zapisuje ustawienia i się aktualizuje. Gdy receiver działa z klona gita, obejmuje to
   całe repozytorium razem z `.git`: aktualizacja uruchamia tam git jako administrator, więc `.git` zapisywalny dla
   Ciebie (hooki, konfiguracja) uruchomiłby kod jako administrator przy następnym sprawdzeniu aktualizacji. Sprawdzany jest
@@ -146,7 +146,7 @@ wersji nie jest już używany i można go usunąć.
   nie uruchamia gita (brak sprawdzania aktualizacji, przycisk Aktualizuj wyjaśnia dlaczego), aż go zabezpieczysz. Nie
   zostawia też żadnego zadania, które uruchamia go jako administrator bez okna UAC: zadanie autostartu wraca do zwykłych
   uprawnień, a zadanie startu na żądanie jest usuwane, więc każdy start pyta przez UAC (zadanie autostartu, którego
-  receivera już nie ma, np. po przeniesieniu folderu, zaczyna wskazywać na ten uruchomiony); po **Zabezpiecz folder**
+  receivera już nie ma, np. po przeniesieniu folderu, zaczyna wskazywać na ten uruchomiony); po **Zabezpiecz**
   zadania odzyskują uprawnienia. Podnoszone jest tylko zadanie, które uruchamia własny skrypt tego receivera, i zawsze z jego
   Pythonem: zadanie bez uprawnień o tej nazwie może zapisać każdy program. Python zainstalowany „tylko dla tego użytkownika” i własny DLL HIDMaestro w folderze, w którym
   możesz pisać, mają ten sam problem (i ten sam skutek) - zainstaluj Pythona dla wszystkich użytkowników.
@@ -154,7 +154,7 @@ wersji nie jest już używany i można go usunąć.
   autostartu i DualSenseBridgeAdmin, pip) dostaje `-E -s`: bez zmiennych `PYTHON*` i bez pakietów z Twojego profilu
   (`%APPDATA%\Python`), które może zmienić każdy Twój program. Zadanie utworzone przez starszą wersję dostaje te flagi
   przy następnym starcie jako administrator; receiver uruchomiony ręcznie jako administrator bez nich jest zgłaszany w
-  Ustawienia → Bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
+  Ustawienia → Sieć i bezpieczeństwo. `update.bat` uruchamia Pythona z tymi samymi flagami, więc uruchomiony jako
   administrator też nie wczytuje modułów z Twojego `PYTHONPATH`, i pełną ścieżką, nigdy `python` z `PATH` ani z
   bieżącego folderu: interpreter zapisany przez receiver przy ostatnim starcie jako administrator
   (`receiver\interpreter.txt`, ten sam, którego używa każdy start z uprawnieniami), a bez niego `py.exe` z folderu
@@ -163,10 +163,10 @@ wersji nie jest już używany i można go usunąć.
   z `PATH` ani z Twojego profilu: z `C:\Program Files` albo z folderu zapisanego przez Git for Windows w rejestrze (np. na
   innym dysku), jeśli ani on, ani żaden folder nad nim nie może zmienić zwykły użytkownik. Folder na innym dysku często
   dziedziczy z katalogu głównego „Użytkownicy uwierzytelnieni: Modyfikacja”; taka instalacja jest odrzucana i pokazana
-  w Ustawienia → Bezpieczeństwo. Steam Big Picture (długie PS, minimalizacja do Steam) jest otwierany
+  w Ustawienia → Sieć i bezpieczeństwo. Steam Big Picture (długie PS, minimalizacja do Steam) jest otwierany
   przez Eksplorator, więc Steam startuje z Twoimi uprawnieniami, a nie jako administrator: obsługa `steam://` jest
   czytana z części rejestru, do której Twoje programy mogą pisać. .NET 10 nie jest instalowany przez receiver (winget leży w folderze, do
-  którego Twoje programy mogą pisać): Ustawienia → Pady kopiują polecenie instalacji do zwykłego terminala, potem
+  którego Twoje programy mogą pisać): Ustawienia → Pady i gracze kopiują polecenie instalacji do zwykłego terminala, potem
   **Sprawdź teraz** go wykrywa.
   Proces administratora dziedziczy też Twoje zmienne środowiskowe, które może zmienić każdy Twój program, więc
   receiver przy starcie usuwa te, przez które git, pip, .NET albo OpenSSL wczytałyby lub uruchomiły coś Twojego:
@@ -243,7 +243,7 @@ uprawnienia.
   cofania wersji, nic nie jest przepisywane), a tag wydania przesunięty na GitHubie jest odrzucany. Przejęte konto GitHub
   albo zły merge na `main` nie trafia więc do nikogo, dopóki ktoś z kluczem podpisującym go nie otaguje.
 - **Brak podpisanego wydania** (klucz jest w `common/allowed_signers`, ale żaden tag `v*` nie został opublikowany): kanał stable odmawia aktualizacji, a
-  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml` (albo w Ustawienia → Ogólne dla odbiornika
+  okno to mówi. Ustaw `update_channel = "main"` w `receiver.toml` i w `sender.toml` (albo w Ustawienia → Aktualizacje i kopie dla odbiornika
   i Ustawienia → Nadajnik dla nadajnika), żeby śledzić gałąź main jak dotąd (`git pull --ff-only`, **bez weryfikacji**) -
   świadomy wybór. Kanał nadajnika zmienia się jak jego pozostałe ustawienia (tylko protokół v3 z poprawnym HMAC): wybiera
   regułę aktualizacji, a kod nadal pochodzi z własnego zdalnego repozytorium git nadajnika.
@@ -271,7 +271,7 @@ widzi w sieci.
 | Podrobione wejście pada / polecenia bez klucza | fail-closed: działa tylko wejście do gry (zob. [Co działa bez klucza](#co-działa-bez-klucza)) |
 | Podrobione albo powtórzone pakiety z kluczem | HMAC-SHA256 każdego pakietu, znacznik świeżości protokołu v3, filtr dokładnych powtórzeń |
 | Nagrany ping odtworzony, gdy nadajnik zamilkł (żeby przejąć jego adres: poszłyby za nim wibracje, ustawienia i hello parowania) | ping liczy się jako nadajnik (adres, „online”) tylko ze świeżym znacznikiem; nieświeży dostaje tylko ponga na swój adres źródłowy |
-| Słaby ręczny klucz odgadnięty offline z jednego podsłuchanego pakietu | sprawdzenie siły przy starcie po obu stronach (~128 bitów), w logu i w Ustawienia → Bezpieczeństwo; parowanie daje 256 losowych bitów |
+| Słaby ręczny klucz odgadnięty offline z jednego podsłuchanego pakietu | sprawdzenie siły przy starcie po obu stronach (~128 bitów), w logu i w Ustawienia → Sieć i bezpieczeństwo; parowanie daje 256 losowych bitów |
 | Podsłuch w trakcie parowania | Diffie-Hellman: klucz nigdy nie podróżuje |
 | Ktoś pośrodku w trakcie parowania | zobowiązanie + sekwencja przycisków nadajnika (1 na 46 656 na wymianę, 3 wymiany na 2 min) |
 | Host podszywający się pod nadajnik w trakcie parowania (telefon wyłączony, jego adres przejęty) | własna sekwencja przycisków receivera: klucz czeka (nic nie zapisane, nic poza grą) aż zostanie wciśnięta w pakietach podpisanych tym kluczem; parowanie odmawiane przez 10 s po zmianie adresu nadajnika i bez żadnego pada; pakiety parowania tylko z adresu sesji; IP nadajnika przypięte i pokazane |

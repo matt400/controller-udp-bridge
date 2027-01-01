@@ -7,7 +7,7 @@ network. Without a key anyone on that network can send them packets, so both sid
 paired (or share a `key`). Game input is the exception: without a key anyone on the network can steer the pads in a game,
 which the window's pairing bar and the tray tooltip say until you pair. With `in_bind = "0.0.0.0"` (the default) the
 receiver listens on every network adapter, VPNs and public Wi-Fi included; once the sender is connected, Settings →
-Security names the PC's address on the sender's network to put in `in_bind` instead.
+Network and security names the PC's address on the sender's network to put in `in_bind` instead.
 
 ## What works without a key
 
@@ -15,7 +15,7 @@ Games keep working: pad input reaches the virtual pads, including PS in the game
 remap profile. Everything that reaches beyond the game is off:
 - receiver: the touchpad and gyro mouse (also on the UAC prompt), PS shortcuts and master pad actions (sleep, shutdown,
   close the game, swap players), taking the master over with PS + R3, the console mode and minimizing the game, the game's sound and HD haptics sent to the pad;
-- receiver window in TV mode: the pad reaches only the pairing bar and the pairing block in Settings → Security;
+- receiver window in TV mode: the pad reaches only the pairing bar and the pairing block in Settings → Network and security;
 - sender: update, pad power-off and the Wake-on-LAN / event log settings from the network are refused (Wake-on-LAN
   from the pad keeps its last saved settings); of the Bluetooth operations only list, scan, pair and connect run -
   disconnect, forget, power and the adapter choice answer "needs pairing". Pairing a new Bluetooth device needs
@@ -39,7 +39,7 @@ sender - its address, "online" in the window - only when its token is fresh; a r
 
 ## Pairing (the easy way)
 
-Leave `key` empty on both sides and pair from the window: Settings → Security → **Pair with the sender**. Until then a
+Leave `key` empty on both sides and pair from the window: Settings → Network and security → **Pair**. Until then a
 bar on the main screen says pairing is required (or that the keys differ); its **Pair now** button starts it.
 
 1. On any pad hold **Create + Options** until it flashes blue (an Xbox pad: View + Menu, a Switch Pro: Minus + Plus).
@@ -94,7 +94,7 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
 
 ## Setting a key by hand
 
-1. Generate one: Settings → Security → **Copy a new key** (the key is marked so that the Windows clipboard history and
+1. Generate one: Settings → Network and security → Advanced → **Copy a new key** (the key is marked so that the Windows clipboard history and
    the cloud clipboard do not keep it), or `python -c "import secrets; print(secrets.token_hex(24))"`.
 2. Receiver: `key = "..."` in `receiver.toml` (or the `PADKEY` environment variable). Unlike a paired key (encrypted,
    readable by administrators only), a key written there stays plain text that your programs can read; pairing is the
@@ -106,7 +106,7 @@ says which side has one). `pair_file = ""` switches pairing off. Pair again any 
 
 A key typed by hand must be random and long: every signed packet is an HMAC of content anyone on the network can see, so
 one captured packet is enough to try guesses offline, as fast as the attacker's hardware allows. Both sides estimate the
-strength of a hand-set key at startup and warn (the log, and Settings → Security in the window) below about 128 bits (32
+strength of a hand-set key at startup and warn (the log, and Settings → Network and security in the window) below about 128 bits (32
 hex digits or 22 URL-safe base64 characters) or with fewer than 8 different characters. The key still works; replace
 it. Stretching a weak key with a key-derivation function would not help here (a 4-digit key stays 10 000 guesses), so
 the fix is a random key or pairing, whose key is 256 random bits.
@@ -128,13 +128,13 @@ older version is no longer used and can be deleted.
 - **Paired key (`paired.json`).** On Windows the receiver writes it with its own permissions, not the folder's: only
   SYSTEM and Administrators can open it, so a program you start without elevation cannot read the key and pose as the
   sender. The key inside is encrypted with DPAPI for this PC, so a copy of the file (a backup, a synced folder) is useless
-  elsewhere. A file saved by an older version, or one that lost these permissions (**Secure folder** resets them), is
+  elsewhere. A file saved by an older version, or one that lost these permissions (**Secure** in the window resets them), is
   rewritten this way when the receiver starts as administrator - no need to pair again. A receiver running without
-  elevation still saves and uses the key, and Settings → Security says the file is readable. A key set by hand in
+  elevation still saves and uses the key, and Settings → Network and security says the file is readable. A key set by hand in
   `receiver.toml` is not covered: that file keeps the folder's permissions.
 - **Receiver folder.** The receiver (and the autostart task with highest privileges) runs code from its folder as
   administrator. If the folder belongs to your regular account, any program you run can change that code. Settings →
-  Security → **Secure folder** gives the folder to Administrators (read-only for regular users); the receiver still
+  Network and security → Program folder → **Secure** gives the folder to Administrators (read-only for regular users); the receiver still
   saves settings and updates itself. When the receiver runs from a git checkout this covers the whole repository
   including `.git`: the updater runs git as administrator there, so a `.git` you can write to (hooks, config) would
   run code as administrator at the next update check. The check looks at the owner **and** the permissions: a folder an
@@ -143,7 +143,7 @@ older version is no longer used and can be deleted.
   Update button explains why) until you secure it. It also keeps no task that starts it as administrator without a UAC
   prompt: the autostart task drops to normal privileges and the start-on-demand admin task is removed, so every start
   asks through UAC (an autostart task whose receiver is gone, e.g. after moving the folder, is pointed at the running one);
-  after **Secure folder** the tasks get their privileges back. Only a task that runs this receiver's own script is raised, and
+  after **Secure** the tasks get their privileges back. Only a task that runs this receiver's own script is raised, and
   always with this receiver's Python: any program can write a task without privileges under that name. Python installed "for this user only"
   and an own HIDMaestro DLL in a folder you can write to have the same problem (and the same effect) - install Python for
   all users.
@@ -151,7 +151,7 @@ older version is no longer used and can be deleted.
   DualSenseBridgeAdmin tasks, pip) gets `-E -s`: no `PYTHON*` variables and no packages from your user profile
   (`%APPDATA%\Python`), which any of your programs could change. A task made by an older version gets the flags at the
   next start as administrator; a receiver started by hand as administrator without them is reported in Settings →
-  Security. `update.bat` starts Python with the same flags, so running it as administrator does not load modules from
+  Network and security. `update.bat` starts Python with the same flags, so running it as administrator does not load modules from
   your `PYTHONPATH` either, and by full path, never `python` from `PATH` or the current folder: the interpreter the
   receiver recorded when it last ran as administrator (`receiver\interpreter.txt`, the same one every elevated start
   uses), or without it `py.exe` from the Windows folder - start the receiver as administrator once before using
@@ -159,10 +159,10 @@ older version is no longer used and can be deleted.
   updater running as administrator uses only Git installed for all users, never one from `PATH` or your profile: from
   `C:\Program Files`, or from the folder Git for Windows recorded in the registry (e.g. on another drive) when neither
   it nor any folder above it can be changed by an ordinary user. A folder on another drive often inherits "Authenticated
-  Users: Modify" from the drive root; such an install is refused and named in Settings → Security. Steam Big Picture (the long-PS action, minimizing to Steam) is opened through Explorer, so Steam starts with
+  Users: Modify" from the drive root; such an install is refused and named in Settings → Network and security. Steam Big Picture (the long-PS action, minimizing to Steam) is opened through Explorer, so Steam starts with
   your rights, not as administrator: the `steam://` handler is read from a part of the registry your programs can
   write. .NET 10 is not installed by the receiver (winget sits in a folder your programs can write to): Settings →
-  Pads copies the install command for an ordinary terminal, then **Check now** finds it.
+  Pads and players copies the install command for an ordinary terminal, then **Check now** finds it.
   An elevated process also inherits your environment variables, which any of your programs can change, so the
   receiver drops at startup those that would make git, pip, .NET or OpenSSL load or run something of yours: `GIT_*`,
   `GCM_*`, `PIP_*`, `DOTNET_*`, `COMPlus_*`, `CORECLR_*`, `PYTHONNET_*`, `OPENSSL_*`, `SSL_CERT_*` and a few more (their
@@ -234,7 +234,7 @@ The receiver runs as administrator and the sender as root, so the **Update** but
   rewritten), and a release tag that was moved on GitHub is refused. A taken-over GitHub account or a bad merge on
   `main` therefore reaches nobody until someone with the signing key tags it.
 - **No signed release yet** (the key is in `common/allowed_signers`, but no `v*` tag has been published): the stable channel refuses to update
-  and the window says so. Set `update_channel = "main"` in both `receiver.toml` and `sender.toml` (or in Settings → General
+  and the window says so. Set `update_channel = "main"` in both `receiver.toml` and `sender.toml` (or in Settings → Updates and backups
   for the receiver and Settings → Sender for the sender) to follow the main branch as before (`git pull --ff-only`,
   **unverified**) - an explicit choice. The sender's channel is changed like its other settings (protocol v3 with a valid
   HMAC only): it picks the update rule, while the code still comes from the sender's own git remote.
@@ -261,7 +261,7 @@ network `in_bind` lets in) that can send any UDP packet with any source address 
 | Forged pad input / commands without a key | fail-closed: only game input works (see [What works without a key](#what-works-without-a-key)) |
 | Forged or replayed packets with a key | HMAC-SHA256 on every packet, protocol v3 freshness token, exact-replay filter |
 | A recorded ping replayed after the sender went quiet (to take its address: rumble, settings and the pairing hello would follow) | a ping counts as the sender (address, "online") only with a fresh token; a stale one gets just a pong to its own source |
-| A weak hand-set key guessed offline from one captured packet | a strength check at startup on both sides (~128 bits), shown in the log and in Settings → Security; pairing gives 256 random bits |
+| A weak hand-set key guessed offline from one captured packet | a strength check at startup on both sides (~128 bits), shown in the log and in Settings → Network and security; pairing gives 256 random bits |
 | Passive listener during pairing | Diffie-Hellman: the key never travels |
 | Man in the middle during pairing | the commitment + the sender's button sequence (1 in 46 656 per exchange, 3 exchanges per 2 min) |
 | A host posing as the sender during pairing (the phone off, its address taken over) | the receiver's own button sequence: the key stays pending (nothing saved, no features beyond the game) until it is pressed in packets signed with that key; pairing refused for 10 s after the sender's address changes and before any pad; pairing packets only from the session's address; the sender's IP pinned and shown |

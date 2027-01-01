@@ -1,49 +1,33 @@
-"""Window: the settings page shows only options - the explanations are tooltips (a ``note`` in a section), the line at the
-bottom says so; two columns at 1280 px; a pair of fields stacks in a narrow column; a list shows its value on the right;
-Tab walks the embedded page and the pad's D-pad walks the window form (full screen)."""
+"""Window: the settings page - every option has its description in view, nothing is cut at 1280 px, the bottom bar counts the
+unsaved changes and undoes them; Tab walks the embedded page and the pad's D-pad walks the window form (full screen)."""
 import os, sys, time, warnings
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from rxenv import *
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 
 C.cfg["tray"] = False
 import rx_qt
 from proto import T_IDENT
 from rx_buttons import BIT, BUTTON_CODES
-from rx_i18n import _
-from rx_qt_console_util import Columns
-from rx_qt_widgets import Combo, group, note, pair, plain_tip
+from rx_qt_console import changes_text
+from rx_qt_form import Fold, Row, Slider, Toggle
+from rx_qt_glyphs import plain
+from rx_qt_widgets import Combo
 from chk import check, fails
 pump = lambda ms=40: QTest.qWait(ms)
 app = QApplication.instance() or QApplication([])
 
-# ---------- note(): the tooltip of the row before it, or of the whole section ----------
-a, b = QLabel("row a"), QLabel("row b")
-g = group("T", note("about the section"), a, note("about a"), note("more about a"), b)
-check(g.toolTip() == plain_tip("about the section"), "a note that comes first is the tooltip of the section")
-check(a.toolTip() == plain_tip("about a\n\nmore about a"), "notes after a row are its tooltip, joined")
-check(b.toolTip() == "", "a row without a note has no tooltip")
-check(not [lb for lb in g.findChildren(QLabel) if "about" in lb.text() and lb.isVisibleTo(g)], "a note is not drawn as a line")
-c1, c2 = QLabel("c1"), QLabel("c2")
-g2 = group("T", pair(c1, c2), note("about both"))
-check(c1.toolTip() == c2.toolTip() == plain_tip("about both"), "a note after a pair explains both fields")
 
-# ---------- pair(): side by side, stacked when narrow, height follows ----------
-host = QWidget()
-f1, f2 = QLabel("x" * 12), QLabel("y" * 12)
-lay = pair(f1, f2)
-host.setLayout(lay)
-host.resize(600, 200); host.show(); pump()
-check(f1.geometry().top() == f2.geometry().top() and f1.geometry().right() < f2.geometry().left(), "a wide pair is a row")
-need = lay.minimumSize().width()
-host.resize(need - 1 + 12, 200); pump()
-check(f2.geometry().top() > f1.geometry().top() and f1.geometry().left() == f2.geometry().left(),
-      "a pair that does not fit goes one under the other")
-check(lay.heightForWidth(need - 1) > lay.heightForWidth(600), "the stacked pair asks for more height")
-check(lay.minimumSize().width() <= max(f1.minimumSizeHint().width(), f2.minimumSizeHint().width()),
-      "the pair's minimum width is that of one field, so a section stays narrow")
+def in_fold(w: QWidget) -> bool:
+    """Whether the option is among the folded ones."""
+    while (w := w.parentWidget()) is not None:
+        if isinstance(w, Fold):
+            return True
+    return False
+
+
 
 # ---------- the page ----------
 feed(T_IDENT, 0, b"aa:aa:aa:aa:aa:0a"); state(0)
@@ -51,35 +35,33 @@ win = rx_qt.create_window(os.path.join(TMP, "ui.ini"))
 win.resize(1280, 720); win.show(); pump(150)
 win.open_settings(); pump(200)
 dlg = win.settings_dlg
-check(dlg.embedded and dlg.hint.text() == _("Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie."),
-      "the hint line about option descriptions is in the bottom row")
-dlg._status("saved", "ok"); check(not dlg.hint.isVisibleTo(dlg), "a status message takes the hint line's place")
-dlg._status("", ""); check(dlg.hint.isVisibleTo(dlg), "an empty status gives it back")
+check(dlg.embedded, "a page of the window")
 
-# a list shows its value on the left (the real, styled one: its box is a flat colour)
-dlg.tabs.setCurrentIndex(0); pump(100)
-cb = dlg.tv_scale
-cb.set_data(200)
-pump(60)
-img = cb.grab().toImage()
-bg = img.pixelColor(4, img.height() // 2)
-inked = lambda x0, x1: sum(1 for x in range(x0, x1) for y in range(8, img.height() - 8) if img.pixelColor(x, y) != bg)
-mid = img.width() // 2
-text_w = cb.fontMetrics().horizontalAdvance(cb.currentText())
-check(inked(8, 8 + text_w + 8) > 0 and inked(8 + text_w + 16, img.width() - 30) == 0, "a list shows its value at the left edge of the box")
-
-# the explanations moved to tooltips: none of the former visible lines is left in the section tabs
-tips = [w.toolTip() for w in dlg.findChildren(QWidget) if w.toolTip()]
-for text in (_("Zmiana języka działa po restarcie receivera."), _("0 ms wyłącza daną poprawkę.")):
-    check(any(text in t for t in tips), f"the description is a tooltip: {text[:40]}")
-    check(not [lb for lb in dlg.findChildren(QLabel) if lb.text() == text and lb.isVisibleTo(dlg)], f"... and no longer a visible line: {text[:40]}")
-
-# two columns at 1280 px wherever there are sections for both
+# every option says what it does in a line that is always there
 for i in range(dlg.tabs.count()):
-    dlg.tabs.setCurrentIndex(i); pump(60)
-    for cols in (c for c in dlg.findChildren(Columns) if c.isVisible()):
-        if len(cols._items) >= 2:
-            check(len(cols._cols) == 2, f"tab {i}: {len(cols._items)} sections in two columns at 1280 px ({len(cols._cols)})")
+    dlg.tabs.setCurrentIndex(i); pump(30)
+    rows = [w for w in dlg.tabs.page(i).findChildren(QWidget) if isinstance(w, (Row, Toggle, Slider))]
+    bare = [plain(w.title.raw) for w in rows if not w.desc.text() and not in_fold(w)]
+    check(rows and not bare, f"{dlg.tabs.tabText(i)}: {len(rows)} options, without a description: {bare}")
+    wide = dlg.tabs.page(i).horizontalScrollBar().maximum()
+    check(wide == 0, f"{dlg.tabs.tabText(i)}: nothing is cut at the right edge ({wide} px)")
+
+# the bar: a message takes the place of the count, an empty one gives it back
+dlg._status("saved", "ok")
+check(dlg.status.isVisibleTo(dlg) and not dlg.count_note.isVisibleTo(dlg), "a message takes the place of the count of changes")
+dlg._status("")
+check(dlg.count_note.isVisibleTo(dlg) and not dlg.status.isVisibleTo(dlg), "an empty one gives it back")
+
+# the count of changes, in words, and Undo
+check([changes_text(n) for n in (0, 1, 2, 5, 12, 22)] == ["Brak niezapisanych zmian", "1 zmiana do zapisania", "2 zmiany do zapisania",
+      "5 zmian do zapisania", "12 zmian do zapisania", "22 zmiany do zapisania"], f"{[changes_text(n) for n in (0, 1, 2, 5, 12, 22)]}")
+was = dlg.sens.value()
+dlg.sens.slider.setValue(dlg.sens.slider.value() + 2); dlg.keyboard.toggle(); dlg._count_changes()
+check(dlg.changes() == 2, f"two options changed: {dlg.count_note.text()}")
+dlg.keyboard.toggle(); dlg._count_changes()
+check(dlg.changes() == 1, "one put back by hand is no change")
+dlg.undo_btn.click(); pump()
+check(dlg.sens.value() == was and dlg.changes() == 0 and dlg.count_note.text() == changes_text(0), "Undo puts the rest back")
 
 # ---------- keyboard: Tab walks the page and stays in it ----------
 dlg.tabs.setCurrentIndex(0); pump()
@@ -113,13 +95,19 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     QApplication.setActiveWindow(w2)
 pump()
-check(any(lb.text() == _("Zmiana języka działa po restarcie receivera.") and not lb.isHidden() for lb in w2.findChildren(QLabel)),
-      "the window form (no hovering with a pad) keeps the descriptions as visible lines")
-check(not w2.hint.text(), "... and its bottom row does not ask to hover over a row")
 before = QApplication.focusWidget()
 press("dpad_down"); press("dpad_down")
 after = QApplication.focusWidget()
 check(after is not None and after is not before and w2.isAncestorOf(after), "D-pad down moves the focus inside the settings window")
+w2.tabs.setCurrentIndex(0); w2.tabs._buttons[0].setFocus()
+press("dpad_down")
+check(w2.tabs.currentIndex() == 1, "in the category column down picks the next category")
+press("dpad_right")
+check(w2.tabs.page(1).isAncestorOf(QApplication.focusWidget()), "right goes into its page")
+w2.wol_btn.buttons[w2.wol_btn.value()].setFocus()
+was = w2.wol_btn.value()
+press("dpad_right")
+check(w2.wol_btn.value() != was, f"in a row of options right picks the next one: {was} -> {w2.wol_btn.value()}")
 win.set_fullscreen(False); pump(100)
 
 print("FAILED" if fails else "SETTINGS HINTS GUI OK")

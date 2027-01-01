@@ -81,7 +81,7 @@ Na postmarketOS zainstaluj pakiety przez `doas apk add python3 py3-evdev bluez g
 
 ### 4. Zabezpiecz połączenie
 
-Ustawienia → Bezpieczeństwo → **Sparuj z nadajnikiem**, przytrzymaj na padzie **Create + Options** i wciśnij pokazane
+Ustawienia → Sieć i bezpieczeństwo → **Sparuj**, przytrzymaj na padzie **Create + Options** i wciśnij pokazane
 przyciski.
 
 ## Aktualizacja

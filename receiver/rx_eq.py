@@ -41,8 +41,8 @@ def band_name(hz: int) -> str:
 
 
 def db_text(v: float) -> str:
-    """A gain for the window: "+3 dB", "-6 dB", "0 dB"."""
-    return f"{v:+.0f} dB" if round(v) else "0 dB"
+    """A gain for the window: "+3 dB", "−6 dB", "0 dB"."""
+    return f"{v:+.0f} dB".replace("-", "\u2212") if round(v) else "0 dB"
 
 
 def clamp(gains: Sequence[int]) -> tuple[int, ...]:
