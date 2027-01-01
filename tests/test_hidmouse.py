@@ -1,11 +1,10 @@
-"""Receiver: the cursor as a HIDMaestro HID mouse - the SendInput fallback, the takeover, report order, wheel notches, merging.
+"""Receiver: the cursor as a HIDMaestro HID mouse - no cursor without it, report order, wheel notches, merging, retries.
     python3 tests/test_hidmouse.py receiver"""
 import os, sys, threading
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
 import rx_vpad, rx_mouse, rx_hidmouse as HM
 import rx_state as S
-import rx_winapi as W
 from chk import check, fails, wait_for
 from proto import MOUSE_TAP
 
@@ -17,11 +16,14 @@ class Ctrl:
         self.disposed = True
 
 
-sendinput, reports = [], []
-W.send_mouse = lambda *a, **k: sendinput.append(a)
-W.send_click = lambda *a: sendinput.append(("click", *a))
+reports = []
+HM.send = REAL_MOUSE_SEND
 rx_vpad.hm_backend = lambda: object()
-HM.create = lambda _b: HM.Device(Ctrl(), lambda _c, *r: reports.append(r))
+def working(_b: object) -> HM.Device:
+    return HM.Device(Ctrl(), lambda _c, *r: reports.append(r))
+
+
+HM.create = working
 
 
 def drained() -> list:
@@ -31,25 +33,22 @@ def drained() -> list:
     return out
 
 
-# ---------- no device yet: SendInput ----------
+# ---------- no device yet: mouse events are dropped ----------
 HM.sync()
-check(not HM.active(), "no pad connected: no device is created")
+check(HM.device is None, "no pad connected: no device is created")
 rx_mouse.mouse_rel(0, 20, 0, 0)
-rx_mouse.mouse_button(0, 1)                                     # the left button held through SendInput
-check(sendinput and not reports, f"without the device the cursor goes through SendInput: {sendinput}")
+rx_mouse.mouse_button(0, 1)                                     # pressed before the device exists ...
+check(not HM.queue and not reports, "without the device nothing is queued: a stale move must not play later")
 
-# ---------- a pad connects: the device takes over and lets go of SendInput's button ----------
-del sendinput[:]
+# ---------- a pad connects: the device exists and starts with no button down ----------
 S.alive[0] = True
 HM.sync()
-check(HM.active(), "a pad is connected: the device exists")
-check(sendinput == [(HM.LUP,)], f"the button SendInput held is released: {sendinput}")
-rx_mouse.reset(0)
-del sendinput[:]
+check(HM.device is not None, "a pad is connected: the device exists")
+rx_mouse.reset(0)                                               # ... and released with it
+check(drained() == [], "the release of a press the device never got sends nothing")
 
 rx_mouse.frozen[0] = 0.0
 rx_mouse.mouse_rel(0, 20, -10, 0)
-check(not sendinput, "with the device nothing goes through SendInput")
 got = drained()
 check(len(got) == 1 and got[0][4] == 0 and got[0][0] > 0 and got[0][1] < 0, f"a move is one report, no button: {got}")
 
@@ -98,20 +97,18 @@ HM.send(HM.MOVE, 5, 5)
 check(wait_for(lambda: (5, 5, 0, 0, 0) in reports), "the thread submits a queued report")
 dev = HM.device
 stop.set(); HM._wake.set(); t.join(2)
-check(not HM.active() and dev.ctrl.disposed and reports[-1] == (5, 5, 0, 0, 0),
-      "at the end: the device is removed, releasing its buttons is left to Dispose")
+check(HM.device is None and dev.ctrl.disposed, "at the end: the device is removed (HIDMaestro releases its buttons)")
 
-# ---------- a failed create: SendInput stays, with the reason ----------
+# ---------- a failed create: no cursor, with the reason ----------
 def broken(_b: object) -> None:
     raise RuntimeError("no driver")
 
 
 HM.create = broken
 HM.sync()
-check(not HM.active() and "no driver" in HM.error, "a failed create: SendInput stays, the reason is kept")
-del sendinput[:]
+check(HM.device is None and "no driver" in HM.error, "a failed create: the reason is kept")
 HM.send(HM.MOVE, 1, 1)
-check(sendinput == [(HM.MOVE, 1, 1, 0)], "and the cursor still moves through SendInput")
+check(not HM.queue, "and nothing is queued for a device that is not there")
 
 # ---------- a failed create is tried again like a virtual pad: next connection / retry_failed, not every round ----------
 calls = []
@@ -129,8 +126,34 @@ S.connected_at[0] = 123.0
 HM.sync(); HM.sync()
 check(len(calls) == 1 and "index in use" in HM.error, f"a pad connected: one new try: {calls}")
 rx_vpad.retry_failed()
-HM.create = lambda _b: HM.Device(Ctrl(), lambda _c, *r: reports.append(r))
+HM.create = working
 HM.sync()
-check(HM.active() and HM.error == "" and HM._failed_at is None, "after retry_failed (HIDMaestro fixed) the device is created")
+check(HM.device is not None and HM.error == "" and HM._failed_at is None, "after retry_failed (HIDMaestro fixed) the device is created")
+
+# ---------- a device that stops taking reports ----------
+def refusing(_b: object) -> HM.Device:
+    def refuse(*_a: object) -> None:
+        raise OSError("driver gone")
+    return HM.Device(Ctrl(), refuse)
+
+
+def fail_reports() -> None:
+    for _ in range(HM.FAILURES_MAX):
+        HM.send(HM.MOVE, 5, 0)
+        if HM.device is not None:
+            HM.drain(HM.device)
+
+
 HM.close()
+HM.create = refusing
+HM.sync()
+HM._created -= rx_vpad.STEADY_S                                 # it worked for a while before
+broken_device = HM.device
+fail_reports()
+check(HM.device is None and broken_device.ctrl.disposed and HM.error == "", "the device is given up and removed")
+HM.sync()
+check(HM.device is not None, "one that had worked is created again on the next round")
+fail_reports()
+HM.sync()
+check(HM.device is None and HM.error != "", "one that fails right after its creation waits for the next connection")
 sys.exit(1 if fails else 0)

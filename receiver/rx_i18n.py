@@ -513,8 +513,9 @@ EN: Final[dict[str, str]] = {
     "Touchpad ze sterownika niedostępny - działa obsługa receivera: {why}":
         "Driver touchpad unavailable - the receiver handles it: {why}",
     "sterownik przestał przyjmować raporty": "the driver stopped taking reports",
-    "Mysz ze sterownika niedostępna - kursor przez SendInput (nie działa m.in. na oknie UAC): {why}":
-        "Driver mouse unavailable - the cursor uses SendInput (it does not reach the UAC prompt, among others): {why}",
+    "Mysz ze sterownika niedostępna - pad nie steruje kursorem: {why}":
+        "Driver mouse unavailable - the pad cannot move the cursor: {why}",
+    "Pad nie steruje kursorem. Powód: {why}": "The pad cannot move the cursor. Reason: {why}",
     "Nowa wersja HIDMaestro: {v} (receiver używa przypiętej {p}) - przyjdzie z aktualizacją receivera":
         "New HIDMaestro version: {v} (the receiver uses the pinned {p}) - it arrives with a receiver update",
     "Haptyka i głośnik z gry wymagają HIDMaestro (pad USB composite) - {why}. Testy działają.":

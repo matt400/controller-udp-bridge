@@ -41,15 +41,15 @@
   emulator na innym urządzeniu wymaga `dsu_bind = "0.0.0.0"`.
 - **Kto obsługuje touchpad** (Ustawienia → Mysz): receiver (domyślnie, opis niżej) albo **sterownik HIDMaestro**,
   który tworzy precyzyjny touchpad Windows - szybkość kursora, stuknięcia, przewijanie i gesty pochodzą wtedy
-  z ustawień Windows → Touchpad, a suwaki zakładki Mysz nie działają. Dopóki HIDMaestro nie działa, obsługuje go
-  receiver, a zakładka mówi dlaczego. O nowszym HIDMaestro na GitHubie informuje pasek pod nagłówkiem;
+  z ustawień Windows → Touchpad, a suwaki zakładki Mysz nie działają. Gdy touchpada sterownika nie da się
+  utworzyć, obsługuje go receiver, a zakładka mówi dlaczego. O nowszym HIDMaestro na GitHubie informuje pasek pod nagłówkiem;
   instaluje się dopiero, gdy projekt przesunie przypiętą wersję.
 - **Touchpad jako mysz:** kursor, tap = lewy przycisk, przewijanie dwoma palcami, tap dwoma palcami = prawy przycisk.
   Przełączanie: PS + klik touchpada. Fizyczny klik nie przesuwa kursora: ruch z ostatnich ~80 ms przed kliknięciem
   jest cofany, przez ~150 ms po wciśnięciu i puszczeniu kursor stoi, a przeciąganie z wciśniętym klikiem zaczyna się
   dopiero po wyraźnym ruchu palca. Czułość i te czasy: Ustawienia → Mysz (działa od razu).
   Kursor (touchpad i żyroskop) idzie przez wirtualną mysz HID z HIDMaestro, więc działa też na oknie UAC i w oknach,
-  które ignorują symulowane wejście (np. aplikacja EA); dopóki HIDMaestro nie działa, kursor idzie przez SendInput.
+  które ignorują symulowane wejście (np. aplikacja EA); dopóki HIDMaestro nie działa, pad nie steruje kursorem.
 - **Jedno okno do wszystkiego** (PySide6, ikona w zasobniku):
   - u góry pasek z kafelkiem na każdy pad: jego rysunek, bateria i opóźnienie pad → gra; do czterech padów dostaje pełne
     kafelki, więcej - kompaktowe (a gdy się nie mieszczą, pasek się przewija). Które kafelki widać, ustawiasz w

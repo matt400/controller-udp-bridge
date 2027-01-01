@@ -1,11 +1,10 @@
 """Receiver as administrator: the definition of a scheduled task is not left in the user's %TEMP%, where an ordinary program
-could swap it before schtasks reads it; a bad-version mark that cannot be written does not stop the pads; the takeover by the
-driver's mouse is one step for a button pressed at the same moment.
+could swap it before schtasks reads it; a bad-version mark that cannot be written does not stop the pads.
     python3 tests/test_elevated_task_file.py receiver"""
-import os, subprocess, sys, tempfile, threading
+import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from rxenv import *
-import rx_autostart as A, rx_hidmouse as HM, rx_hm_update as U
+import rx_autostart as A, rx_hm_update as U
 from chk import check, fails
 
 # ---------- where the XML goes ----------
@@ -52,26 +51,4 @@ check(U.mark_bad(dlls[1], "boom") is None, "the mark cannot be written: reported
 U.write_json = real_write
 check(U.mark_bad(dlls[1], "boom") == "v91.0.0", "with a working disk it is marked")
 
-# ---------- the mouse takeover ----------
-HM._buttons = HM.LEFT
-held_during, order = [], []
-
-
-class Queue:
-    """The queue is emptied inside the takeover: another thread must not get the lock there."""
-
-    def clear(self):
-        t = threading.Thread(target=lambda: held_during.append(HM._lock.acquire(timeout=0.1) and (HM._lock.release() or True)))
-        t.start()
-        t.join()
-        order.append(HM.device)
-
-
-W.send_mouse = lambda flag, *_a, **_k: order.append(flag)
-real_queue, HM.queue, HM.device = HM.queue, Queue(), None
-device = object()
-HM._take_over(device)
-check(held_during == [False], "buttons are locked out until the device is in place")
-check(HM.device is device and HM._buttons == 0 and HM.LUP in order, "the device is in use, the button SendInput held is released")
-HM.queue, HM.device = real_queue, None
 sys.exit(1 if fails else 0)
