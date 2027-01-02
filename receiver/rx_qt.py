@@ -271,6 +271,9 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         self.main_stack.addWidget(work)
         self.main_stack.addWidget(self.diag_page)
         column.addWidget(self.main_stack, 1)
+        # the settings are a page of their own: the pads are chosen inside them
+        self.main_stack.currentChanged.connect(
+            lambda _i: self.strip.setVisible(not isinstance(self.main_stack.currentWidget(), ConsoleSettings)))
         body.addLayout(column, 1)
         self.log_panel = LogPanel()             # the event log: slides out from the bottom (the side menu icon), the height can be set
         self.split = QSplitter(Qt.Orientation.Vertical)
@@ -694,6 +697,9 @@ class MainWindow(UpdateFlow, ModeSwitch, ScreenPlacement):
         tray = QSystemTrayIcon(self.icons[False], self)
         menu = QMenu()
         menu.addAction(_("Pokaż okno"), self.bring_to_front)
+        off = menu.addAction(icon("tv"), _("Wyłącz tryb konsoli (TV)"), lambda: rx_console.switch_off(_("z ikony w zasobniku")))
+        # the way out without a pad (a dead battery with the picture on the TV only): listed only while the mode is on
+        menu.aboutToShow.connect(lambda: off.setVisible(rx_console.is_on()))
         menu.addAction(_("Ustawienia"), self._tray_settings)
         menu.addAction(icon("update"), _("Aktualizuj"), self.start_update)
         menu.addAction(icon("restart"), "Restart", self.restart)

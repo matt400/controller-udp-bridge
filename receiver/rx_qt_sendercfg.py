@@ -1,12 +1,12 @@
-"""Receiver window: the Sender tab - the sender's own settings (the ones from sender.toml) changed from here.
+"""Receiver window: the Sender page - the sender's own settings (the ones from sender.toml) changed from here.
 
 The sender applies a change at once (no restart) and keeps it in its remote_cfg.json; the receiver keeps the choice in
 settings.json (``sender.values``) and pushes it again when the sender comes online (rx_sender_cfg). Only what differs from the
 sender's sender.toml is stored, so "Back to the config file" simply drops the entry.
 
 The tab edits a local copy; Save in the settings window sends the differences (rx_net._settings_changed -> rx_sender_cfg.sync).
-Every row shows what the setting does, the value the sender reports from its sender.toml, and when a new value starts to count
-("now" / "from the next sound stream" / "when a pad connects"). Without an HMAC key and protocol v3 the sender refuses changes,
+Every row says what the setting does and, after a change, when it starts to count if that is not at once. Without an HMAC
+key and protocol v3 the sender refuses changes,
 so the tab says so instead of pretending.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, NamedTuple
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 from shiboken6 import isValid
 
 import cfgspec
@@ -23,244 +23,180 @@ import rx_settings
 import rx_state as S
 from proto import CFGR_NO_KEY, CFGR_OFF
 from rx_i18n import _
-from rx_qt_style import px, set_prop
+from rx_qt_form import Choice, Fold, Row, Toggle, page_body, section
+from rx_qt_glyphs import KeyLabel
 from rx_qt_number import NumberInput
-from rx_qt_widgets import ROW_MIN_H, Combo, Switch, button, group, label, note, note_line, pair, plain_tip
+from rx_qt_style import set_prop
+from rx_qt_widgets import Combo, button
 
 REFRESH_MS = 700
 
 
 class Info(NamedTuple):
-    """How a setting looks in the tab."""
+    """How a setting looks on the page."""
 
     title: str
-    unit: str              # suffix of the number field (" ms", " s", ...)
-    default: cfgspec.Value  # shown while the sender has not reported its own value
-    decimals: int          # fractional digits of a float field
-    text: str              # what it does, in full
+    text: str                       # one line about what it does ("" = the title says it all)
+    default: cfgspec.Value          # shown while the sender has not reported its own value
+    unit: str = ""
+    step: float = 1
+    decimals: int = 0
+    scale: float = 1                # shown = stored * scale (seconds shown as ms)
 
 
-def _choices() -> dict[str, dict[str, str]]:
-    """The texts of the choice settings."""
+def _choices() -> dict[str, dict[cfgspec.Value, str]]:
+    """The texts of the settings picked from a list."""
     return {
-        "rumble": {"auto": _("automatycznie (evdev i hidraw naraz)"), "evdev": _("tylko sterownik evdev"),
-                   "hidraw": _("tylko raport HID (hidraw)"), "off": _("wyłączone")},
-        "haptics_motors": {"haptics": _("haptyka ma pierwszeństwo"), "rumble": _("wibracja ma pierwszeństwo")},
-        "speaker_opus_mode": {"hybrid": _("hybrid (czysty głos)"), "celt": _("celt (stary tryb)")},
-        "update_channel": {"stable": _("stable: tylko podpisane wydania"), "main": _("main: gałąź main, bez weryfikacji")},
+        "rumble": {"auto": _("Automatycznie"), "hidraw": _("Tylko hidraw"), "evdev": _("Tylko evdev"), "off": _("Wyłączone")},
+        "haptics_motors": {"haptics": _("Wibracje HD"), "rumble": _("Zwykłe wibracje")},
+        "speaker_opus_mode": {"hybrid": "Hybrid", "celt": "CELT"},
+        "speaker_opus_complexity": {-1: _("Automatycznie"), **{n: str(n) for n in (0, 2, 4, 6, 8, 10)}},
+        "update_channel": {"stable": _("Sprawdzone"), "main": _("Najnowsze")},
     }
 
 
-def group_titles() -> list[tuple[str, tuple[str, ...]]]:
-    """The sections of the tab: (title, setting names in order)."""
+COMMON: tuple[str, ...] = ("idle_off_min", "max_pads", "stick_deadzone", "autobias", "tap_click")     # the open section, in order
+
+
+def folds() -> list[tuple[str, str, tuple[str, ...]]]:
+    """The folded sections: (title, hint, setting names in order)."""
     return [
-        (_("PADY I OSZCZĘDZANIE ENERGII"), ("max_pads", "grab_pad", "grab_touch", "idle_off_min", "battery_poll_s", "rescan_s")),
-        (_("GAŁKI I ŻYROSKOP"), ("stick_deadzone", "motion_deadband_gyro", "motion_deadband_acc", "calibrate_s",
-                                 "calibrate_max_range", "autobias", "autobias_s", "autobias_range")),
-        (_("CZĘSTOŚĆ PAKIETÓW"), ("heartbeat_s", "pad_min_dt", "motion_min_dt")),
-        (_("PANEL DOTYKOWY"), ("tap_click", "tap_max_s", "tap_max_move", "touch_coalesce_ms", "touch_deadzone",
-                               "touch_start_move", "gestures")),
-        (_("WIBRACJE, HAPTYKA I GŁOŚNIK"), ("rumble", "haptics_motors", "haptics_buffer_ms", "speaker_buffer_ms", "speaker_volume",
-                                           "speaker_opus_bytes", "speaker_opus_mode", "speaker_opus_complexity")),
-        (_("MAŁE OPÓŹNIENIA SYSTEMU (wymaga roota na nadajniku)"), ("rt_priority", "low_latency", "cpu_latency_us")),
-        (_("AKTUALIZACJE"), ("update_channel",)),
+        (_("Pady i bateria"), "", ("grab_pad", "grab_touch", "battery_poll_s", "rescan_s")),
+        (_("Żyroskop i touchpad"), "", ("motion_deadband_gyro", "motion_deadband_acc", "calibrate_s", "calibrate_max_range", "autobias_s",
+                                        "autobias_range", "tap_max_s", "tap_max_move", "touch_coalesce_ms", "touch_deadzone",
+                                        "touch_start_move", "gestures")),
+        (_("Wibracje i dźwięk"), "", ("rumble", "haptics_motors", "haptics_buffer_ms", "speaker_buffer_ms", "speaker_volume",
+                                      "speaker_opus_bytes", "speaker_opus_mode", "speaker_opus_complexity")),
+        (_("Opóźnienia"), _("wymaga uprawnień root na nadajniku"), ("low_latency", "rt_priority", "cpu_latency_us", "heartbeat_s",
+                                                                    "pad_min_dt", "motion_min_dt")),
     ]
 
 
 def infos() -> dict[str, Info]:
-    """Title, unit, default and the full description of every setting (built per call: the texts follow the window language)."""
+    """Title, description, default and number format of every setting (built per call: the texts follow the window language)."""
     i = Info
+    off, more = _("0 wysyła każdą zmianę."), _("Większy: mniej przerw, większe opóźnienie.")
     return {
-        "max_pads": i(_("Największa liczba padów"), "", 2, 0,
-                      _("Ile padów nadajnik obsługuje naraz (sloty 1-8). Kolejny pad ponad limit jest ignorowany. Zmniejszenie "
-                        "nie rozłącza padów, które już grają.")),
-        "grab_pad": i(_("Przejmij pada na wyłączność"), "", True, 0,
-                      _("Nadajnik przejmuje urządzenie wejściowe pada na wyłączność, więc system nadajnika (np. telefonu) nie "
-                        "reaguje na jego przyciski. Wyłącz, jeśli pad ma też sterować samym nadajnikiem.")),
-        "grab_touch": i(_("Przejmij panel dotykowy na wyłączność"), "", True, 0,
-                        _("To samo dla panelu dotykowego pada: bez tego system nadajnika porusza własnym kursorem.")),
-        "idle_off_min": i(_("Wyłącz bezczynnego pada po"), " min", 15.0, 1,
-                          _("Po tylu minutach bez dotknięcia gałek i przycisków nadajnik rozłącza pada (Bluetooth), żeby nie "
-                            "wyczerpał baterii. 0 = nigdy.")),
-        "battery_poll_s": i(_("Odczyt baterii pada co"), " s", 5.0, 1,
-                            _("Jak często nadajnik pyta o poziom baterii pada. Rzadziej = mniej ruchu, wolniejsza reakcja ikony "
-                              "baterii.")),
-        "rescan_s": i(_("Zapasowe skanowanie padów co"), " s", 2.0, 1,
-                      _("Nowy pad jest wykrywany od razu (inotify na /dev/input); to skanowanie łapie tylko to, co powiadomienie "
-                        "przegapiło.")),
-        "stick_deadzone": i(_("Martwa strefa gałek"), "", 3, 0,
-                            _("Wychylenie gałki poniżej tej wartości (w jednostkach 0-255 wokół środka) nadajnik wysyła jako "
-                              "środek. Duża strefa ukrywa dryf, ale też drobne ruchy. Dotyczy od razu padów, które już grają.")),
-        "motion_deadband_gyro": i(_("Próg szumu żyroskopu"), "", 128, 0,
-                                  _("Zmiany odczytu żyroskopu mniejsze niż ta wartość nie wywołują nowego pakietu ruchu (nieruchomy "
-                                    "pad nie zalewa sieci szumem). 0 = wysyłaj każdą zmianę.")),
-        "motion_deadband_acc": i(_("Próg szumu akcelerometru"), "", 16, 0,
-                                 _("To samo dla akcelerometru. 0 = wysyłaj każdą zmianę.")),
-        "calibrate_s": i(_("Kalibracja żyroskopu przy starcie"), " s", 1.0, 1,
-                         _("Jak długo nadajnik mierzy spoczynkowy odczyt żyroskopu, gdy pad się połączy (pad musi leżeć nieruchomo). "
-                           "Pad skalibrowany z okna odbiornika pomija ten krok. 0 = bez kalibracji. Dotyczy kolejnego połączenia "
-                           "pada.")),
-        "calibrate_max_range": i(_("Największa zmiana odczytu uznana za spoczynek"), "", 4096, 0,
-                                 _("Jeśli podczas kalibracji odczyt żyroskopu waha się bardziej, pad uznany jest za ruszany i kalibracja "
-                                   "przepada (zostaje poprzednia korekta). Dotyczy następnej kalibracji.")),
-        "autobias": i(_("Automatyczna korekta dryfu żyroskopu"), "", True, 0,
-                      _("Gdy pad leży nieruchomo, nadajnik na bieżąco poprawia zerowy odczyt żyroskopu, żeby kamera w grze nie "
-                        "uciekała.")),
-        "autobias_s": i(_("Czas bezruchu przed korektą"), " s", 1.0, 1,
-                        _("Tak długo pad musi leżeć nieruchomo, zanim zacznie się korekta dryfu.")),
-        "autobias_range": i(_("Zakres uznawany za bezruch"), "", 1024, 0,
-                            _("Odczyty żyroskopu w tym zakresie liczą się jako bezruch dla korekty dryfu.")),
-        "heartbeat_s": i(_("Pakiet podtrzymujący co"), " s", 0.05, 3,
-                         _("Gdy nic się nie zmienia, nadajnik i tak wysyła stan pada co tyle sekund: odbiornik wie, że pad żyje, "
-                           "a zgubiony pakiet jest szybko nadrabiany. Mniej = pewniej, więcej ruchu sieciowego.")),
-        "pad_min_dt": i(_("Najmniejszy odstęp pakietów stanu"), " s", 0.001, 4,
-                        _("Najczęściej co tyle sekund idzie pakiet stanu (0,001 s = 1000 Hz). Pierwsza zmiana po ciszy wychodzi od "
-                          "razu, zmiany w oknie łączą się w jeden pakiet. Większy odstęp oszczędza sieć i procesor kosztem opóźnienia "
-                          "gałek. 0 = bez limitu.")),
-        "motion_min_dt": i(_("Najmniejszy odstęp pakietów ruchu"), " s", 0.001, 4,
-                           _("To samo dla żyroskopu i akcelerometru; próbki z okna są uśredniane. 0 = bez limitu.")),
-        "tap_click": i(_("Stuknięcie w panel = klik"), "", True, 0,
-                       _("Krótkie stuknięcie palcem w panel dotykowy jest klikiem myszy (gdy panel steruje myszą).")),
-        "tap_max_s": i(_("Najdłuższe stuknięcie"), " s", 0.2, 2,
-                       _("Dłuższy dotyk nie jest stuknięciem, tylko przytrzymaniem.")),
-        "tap_max_move": i(_("Największy ruch podczas stuknięcia"), "", 40, 0,
-                          _("Dotyk, w którym palec przesunął się dalej (w jednostkach panelu 1920x1080), nie jest stuknięciem.")),
-        "touch_coalesce_ms": i(_("Łączenie dotyku (DS4 / DSU)"), " ms", 2, 0,
-                               _("Dotyk dla pada DS4 i serwera DSU wychodzi najwyżej raz na tyle milisekund. 0 = każda zmiana.")),
-        "touch_deadzone": i(_("Próg szumu dotyku"), "", 2, 0,
-                            _("Zmiany położenia palca mniejsze niż ta wartość są ignorowane (szum czujnika).")),
-        "touch_start_move": i(_("Ruch przed startem kursora"), "", 5, 0,
-                              _("Kursor myszy rusza dopiero po tak dużym przesunięciu palca, więc stuknięcie nie drży.")),
-        "gestures": i(_("Gesty dwoma palcami"), "", True, 0,
-                      _("Dwa palce = przewijanie, stuknięcie dwoma palcami = prawy przycisk myszy.")),
-        "rumble": i(_("Wibracje"), "", "auto", 0,
-                    _("Którędy nadajnik wysyła wibracje do pada: auto = sterownik evdev i raport HID naraz, evdev albo hidraw "
-                      "osobno, off = wyłączone. Dotyczy kolejnego połączenia pada.")),
-        "haptics_motors": i(_("Wibracje podczas haptyki"), "", "haptics", 0,
-                            _("Gdy gra gra haptykę i jednocześnie wibruje silnikami: haptyka ma pierwszeństwo (silniki czekają) "
-                              "albo wibracja (haptyka pauzuje). Dotyczy kolejnego połączenia pada.")),
-        "haptics_buffer_ms": i(_("Bufor haptyki"), " ms", 20, 0,
-                               _("Bufor przed padem (Bluetooth), 10-200 ms. Większy = mniej przerw w haptyce, większe opóźnienie. "
-                                 "Zmiana działa od następnego strumienia haptyki.")),
-        "speaker_buffer_ms": i(_("Bufor głośnika pada"), " ms", 30, 0,
-                               _("Bufor przed głośnikiem pada, 20-200 ms. Większy = mniej przerw, większe opóźnienie. Zmiana "
-                                 "działa od następnego strumienia dźwięku.")),
-        "speaker_volume": i(_("Głośność głośnika pada"), "", 100, 0,
-                            _("Głośność sprzętowa głośnika pada, 0-255 (osobno od siły dźwięku z odbiornika). Zmiana działa od "
-                              "następnego strumienia dźwięku.")),
-        "speaker_opus_bytes": i(_("Bajtów Opus na ramkę 10 ms"), "", 80, 0,
-                                _("Jakość dźwięku wysyłanego na głośnik: 80 = 64 kbit/s. Więcej = lepszy dźwięk i więcej ruchu "
-                                  "Bluetooth. Zmiana działa od następnego strumienia dźwięku.")),
-        "speaker_opus_mode": i(_("Tryb Opus"), "", "hybrid", 0,
-                               _("hybrid daje czysty głos na padzie; celt to stary tryb (spadek poziomu na brzegu każdej ramki, "
-                                 "robotyczny głos). Zmiana działa od następnego strumienia dźwięku.")),
-        "speaker_opus_complexity": i(_("Wysiłek kodera Opus"), "", -1, 0,
-                                     _("0-10: niżej = mniej procesora w nadajniku (np. w telefonie), -1 = automatycznie. Zmiana "
-                                       "działa od następnego strumienia dźwięku.")),
-        "rt_priority": i(_("Priorytet czasu rzeczywistego"), "", 10, 0,
-                         _("Nadajnik działa w SCHED_FIFO z tym priorytetem (1-99); 0 = zwykły planista. Wymaga uprawnień roota "
-                           "na nadajniku; bez nich zmiana jest zapisana, ale nie działa.")),
-        "low_latency": i(_("Tryb małego opóźnienia"), "", True, 0,
-                         _("Bez głębokiego uśpienia procesora i na najszybszych rdzeniach (wymaga roota na nadajniku).")),
-        "update_channel": i(_("Kanał aktualizacji nadajnika"), "", "stable", 0,
-                            _("Dokąd prowadzi przycisk Aktualizuj na nadajniku (działa jako root): stable = tylko najnowsze wydanie "
-                              "v* podpisane kluczem z common/allowed_signers, main = gałąź main bez weryfikacji podpisu. Dotyczy "
-                              "następnej aktualizacji.")),
-        "cpu_latency_us": i(_("Najdłuższe wybudzenie procesora"), " µs", 50, 0,
-                            _("Dla trybu małego opóźnienia: ile najwyżej µs może trwać wybudzenie procesora (głębokie stany "
-                              "uśpienia potrafią do ok. 6,5 ms).")),
+        "idle_off_min": i(_("Wyłącz nieużywanego pada po"),
+                          _("Oszczędza baterię. 0 oznacza nigdy. Co potem z obrazem i dźwiękiem: Tryb konsoli."), 15.0, "min", 5, 1),
+        "max_pads": i(_("Ile padów obsługuje"), _("Nie więcej, niż ustawisz w „Pady i gracze”."), 2),
+        "stick_deadzone": i(_("Martwa strefa gałek"), _("Zwiększ, jeśli postać sama się rusza."), 3),
+        "autobias": i(_("Poprawiaj żyroskop sam"), _("Gdy pad leży nieruchomo, kamera przestaje uciekać."), True),
+        "tap_click": i(_("Stuknięcie w touchpad to klik"), _("Jak w laptopie."), True),
+        "grab_pad": i(_("Pady tylko dla tego programu"), _("Przyciski nie sterują samym nadajnikiem."), True),
+        "grab_touch": i(_("Touchpad tylko dla tego programu"), _("Nie rusza kursorem na nadajniku."), True),
+        "battery_poll_s": i(_("Sprawdzaj baterię co"), "", 5.0, "s", 1, 1),
+        "rescan_s": i(_("Szukaj nowych padów co"), _("Tylko zapas. Nowy pad i tak jest widoczny od razu."), 2.0, "s", 1, 1),
+        "motion_deadband_gyro": i(_("Pomijaj drgania żyroskopu do"), off, 128, "", 16),
+        "motion_deadband_acc": i(_("Pomijaj drgania akcelerometru do"), off, 16, "", 4),
+        "calibrate_s": i(_("Pomiar żyroskopu po połączeniu"), _("Pad musi wtedy leżeć."), 1.0, "s", 0.5, 1),
+        "calibrate_max_range": i(_("Uznaj, że pad leży, gdy zmiana jest poniżej"), _("Przy pomiarze po połączeniu."), 4096, "", 256),
+        "autobias_s": i(_("Poprawiaj po bezruchu przez"), "", 1.0, "s", 0.5, 1),
+        "autobias_range": i(_("Bezruch to zmiana poniżej"), _("Przy automatycznej poprawce."), 1024, "", 128),
+        "tap_max_s": i(_("Stuknięcie trwa najwyżej"), "", 0.2, "s", 0.05, 2),
+        "tap_max_move": i(_("Ruch palca przy stuknięciu"), _("Większy liczy się jako przesunięcie."), 40, "", 5),
+        "touch_coalesce_ms": i(_("Łącz odczyty touchpada co"), _("Mniej pakietów, trochę później."), 2, "ms"),
+        "touch_deadzone": i(_("Pomijaj drgania palca do"), "", 2),
+        "touch_start_move": i(_("Kursor rusza po ruchu o"), "", 5),
+        "gestures": i(_("Gesty dwoma palcami"), _("Przewijanie i prawy klik."), True),
+        "rumble": i(_("Jak wysyłać wibracje"), _("Zmień tylko, gdy pad nie wibruje."), "auto"),
+        "haptics_motors": i(_("Gdy gra wysyła oba rodzaje wibracji"), _("Zwykłe i HD naraz. Pierwszeństwo mają:"), "haptics"),
+        "haptics_buffer_ms": i(_("Zapas wibracji HD"), more, 20, "ms", 5),
+        "speaker_buffer_ms": i(_("Zapas dźwięku"), _("Większy: mniej trzasków, większe opóźnienie."), 30, "ms", 5),
+        "speaker_volume": i(_("Głośność głośnika w padzie"), _("Poziom sprzętowy, od 0 do 255."), 100, "", 5),
+        "speaker_opus_bytes": i(_("Jakość dźwięku"), _("Bajty Opus na 10 ms."), 80, "B", 10),
+        "speaker_opus_mode": i(_("Tryb Opus"), _("Hybrid daje czysty głos. CELT to stary tryb."), "hybrid"),
+        "speaker_opus_complexity": i(_("Dokładność kodowania"), _("Większa bardziej obciąża nadajnik."), -1),
+        "low_latency": i(_("Tryb małego opóźnienia"), _("Procesor nadajnika nie zasypia w trakcie gry."), True),
+        "rt_priority": i(_("Pierwszeństwo programu"), _("0 wyłącza."), 10, "", 5),
+        "cpu_latency_us": i(_("Najdłuższe wybudzanie procesora"), _("Działa w trybie małego opóźnienia."), 50, "µs", 10),
+        "heartbeat_s": i(_("Sygnał „jestem” co"), _("Gdy nic nie naciskasz."), 0.05, "ms", 10, 0, 1000),
+        "pad_min_dt": i(_("Najkrótszy odstęp pakietów przycisków"), "", 0.001, "ms", 1, 1, 1000),
+        "motion_min_dt": i(_("Najkrótszy odstęp pakietów ruchu"), "", 0.001, "ms", 1, 1, 1000),
+        "update_channel": i(_("Nadajnik"), _("To samo dla urządzenia, z którym łączą się pady."), "stable"),
     }
 
 
+SEGMENTS: tuple[str, ...] = ("haptics_motors", "speaker_opus_mode", "update_channel")     # short choices: a rail instead of a list
+
+
 class _Row:
-    """One setting: a title, the control, the badge ("changed", "from the next stream"), a reset button and the description."""
+    """One setting: its row, and how a change of it counts ("saved, waits for the sender")."""
 
     def __init__(self, name: str, info: Info, panel: SenderCfgPanel) -> None:
         """Build the row's widgets for the setting ``name``."""
         self.name, self.spec, self.info = name, cfgspec.SPECS[cfgspec.BY_KEY[name]], info
         self.panel = panel
+        self._stored: cfgspec.Value | None = None      # the value shown, exactly as stored, until the user changes it
         self.control = self._make_control()
-        self.badge = label("", "dim", wrap=True)
-        self.badge.hide()
-        self.badge.setProperty("cskip", True)        # the Console layout lists the setting itself, not its badge and reset button
-        self.reset = button(_("Z pliku konfiguracji"), small=True)
-        self.reset.setProperty("cskip", True)
-        self.reset.clicked.connect(lambda: panel.reset(name))
-        top = QHBoxLayout()
-        top.setSpacing(10)
-        top.addWidget(label(info.title, wrap=True), 1)
-        top.addWidget(self.control)
-        top.addWidget(self.reset)
-        self.widget = QFrame()
-        self.widget.setObjectName("row")
-        self.widget.setMinimumHeight(px(ROW_MIN_H))
-        lay = QVBoxLayout(self.widget)
-        lay.setContentsMargins(px(12), px(6), px(10), px(6))
-        lay.setSpacing(2)
-        lay.addLayout(top)
-        lay.addWidget(note_line(info.text))
-        lay.addWidget(self.badge)
-        self.widget.setToolTip(plain_tip(info.text))        # the explanation shows on hover, as on the other settings pages
+        self.widget: Row | Toggle = self.control if isinstance(self.control, Toggle) else Row(info.title, info.text, self.control)
 
     def _make_control(self) -> QWidget:
-        """The control for the setting's kind: a switch, a number field or a list."""
+        """The control for the setting's kind: a switch, a number, a list or a rail."""
         spec, info = self.spec, self.info
         control: QWidget
         if spec.kind == cfgspec.KIND_BOOL:
-            control = Switch()
+            control = Toggle(info.title, info.text)
             control.toggled.connect(self._edited)
-        elif spec.kind == cfgspec.KIND_CHOICE:
-            names = _choices()[self.name]
-            control = Combo([(c, names[c]) for c in spec.choices])
+        elif self.name in (names := _choices()):
+            options = list(names[self.name].items())
+            control = Choice(options) if self.name in SEGMENTS else Combo(options)
             control.changed.connect(self._edited)
         else:
-            decimals = 0 if spec.kind == cfgspec.KIND_INT else info.decimals
-            step = 1.0 if decimals == 0 else 10.0 ** -max(decimals - 1, 0)
-            control = NumberInput(spec.lo, spec.hi, step, info.unit, decimals)
+            k = info.scale
+            control = NumberInput(spec.lo * k, spec.hi * k, info.step, info.unit, info.decimals, plain=True)
             control.changed.connect(self._edited)
         return control
 
     def value(self) -> cfgspec.Value:
-        """The value shown in the control."""
+        """The value of the control; one that was not touched comes back exactly as it was stored."""
+        if self._stored is not None:
+            return self._stored
         c = self.control
-        if isinstance(c, QCheckBox):
-            return bool(c.isChecked())
-        if isinstance(c, Combo):
-            return str(c.currentData())
+        if isinstance(c, Toggle):
+            return c.isChecked()
+        if isinstance(c, (Combo, Choice)):
+            picked: cfgspec.Value = c.currentData()
+            return picked
         assert isinstance(c, NumberInput)
-        number: int | float = c.value()
-        return number
+        number: float = c.value() / self.info.scale
+        return round(number) if self.spec.kind == cfgspec.KIND_INT else round(number, 6)
 
     def show(self, value: cfgspec.Value) -> None:
         """Put ``value`` into the control without raising an edit."""
         c = self.control
         c.blockSignals(True)
-        if isinstance(c, QCheckBox):
+        if isinstance(c, Toggle):
             c.setChecked(bool(value))
         elif isinstance(c, Combo):
+            if c.findData(value) < 0:              # a value between the listed ones, set in sender.toml
+                c.addItem(str(value), value)
+            c.set_data(value)
+        elif isinstance(c, Choice):
             c.set_data(value)
         elif isinstance(c, NumberInput):
-            c.setValue(float(value))
+            c.setValue(float(value) * self.info.scale)
         c.blockSignals(False)
+        self._stored = value
 
     def _edited(self, *_args: Any) -> None:
         """The user changed the control."""
+        self._stored = None
         self.panel.edited(self.name, self.value())
 
 
 class SenderCfgPanel:
-    """The Sender tab: ``sections()`` for the page, ``load`` / ``collect`` for the settings window, ``refresh`` on a timer."""
+    """The Sender page: ``page()`` builds it, ``load`` / ``collect`` for the settings window, ``refresh`` on a timer."""
 
     def __init__(self) -> None:
         """Build the rows; nothing is loaded yet."""
         self.pending: dict[str, cfgspec.Value] = {}
         self.dropped: set[str] = set()              # settings to give back to sender.toml on Save (the sender holds another value)
         self.rows = {name: _Row(name, info, self) for name, info in infos().items()}
-        self.status = label("", wrap=True)
-        self.refresh_btn = button(_("Odczytaj z nadajnika"), small=True)
+        self.status = KeyLabel("", "lead")
+        self.refresh_btn = button(_("Odczytaj"))
         self.refresh_btn.clicked.connect(self._reread)
-        self.reset_all_btn = button(_("Wszystko z pliku"), small=True)
-        self.reset_all_btn.setToolTip(_("Wszystkie ustawienia z tej zakładki wracają do wartości z sender.toml"))
+        self.reset_all_btn = button(_("Przywróć"))
         self.reset_all_btn.setProperty("cedits", True)        # the Console layout: sent on Save, so pressing it leaves unsaved changes
         self.reset_all_btn.clicked.connect(lambda: self.reset())
         self._gen = -1
@@ -270,19 +206,14 @@ class SenderCfgPanel:
         self.timer.setInterval(REFRESH_MS)
         self.timer.timeout.connect(self.refresh)
 
-    def sections(self) -> list[QWidget]:
-        """The page: the status box and one section per group of settings."""
-        bar = pair(self.refresh_btn, self.reset_all_btn)
-        head = group(_("USTAWIENIA NADAJNIKA"),
-                     note(_("Zmiany stosują się na nadajniku od razu, bez restartu, i zostają po jego restarcie (plik "
-                             "remote_cfg.json na nadajniku; sender.toml nie jest ruszany). Wymagają klucza HMAC po obu stronach "
-                             "i protokołu v3. Tu są tylko ustawienia, których nie ma w innych zakładkach; adres, port, klucz i "
-                             "ścieżki plików ustawia się wyłącznie na nadajniku.")),
-                     self.status, bar)
-        out: list[QWidget] = [head]
-        for title, names in group_titles():
-            out.append(group(title, *(self.rows[n].widget for n in names)))
-        return out
+    def page(self) -> QWidget:
+        """The Sender page: what is changed most often, then the folded sections."""
+        return page_body(_("Nadajnik"), _("Urządzenie, z którym łączą się pady. Zmiany działają od razu i zostają na nadajniku."),
+                         self.status,
+                         section(_("Najczęściej zmieniane"), *(self.rows[n].widget for n in COMMON),
+                                 Row(_("Ustawienia z nadajnika"), _("Pokaż to, co jest na nim zapisane."), self.refresh_btn),
+                                 Row(_("Ustawienia początkowe"), _("Wszystko z tej strony wraca do sender.toml."), self.reset_all_btn)),
+                         *(Fold(title, *(self.rows[n].widget for n in names), hint=hint) for title, hint, names in folds()))
 
     def load(self, cfg: rx_settings.SenderConfig) -> None:
         """Fill the tab from the stored choices."""
@@ -357,42 +288,17 @@ class SenderCfgPanel:
         self.rows[name].show(value)
 
     def _badge(self, name: str) -> None:
-        """The line under a row: the sender.toml value, whether a change is waiting, when it will count."""
+        """The description of a row, with a note while a saved change has not reached the sender or counts only later."""
         r, row = self.rows[name], S.sender_cfg.get(name)
-        parts: list[str] = []
-        if row is not None:
-            parts.append(_("w pliku nadajnika: {v}").format(v=self._text(name, row.base)))
-        if name in self.pending:
-            if row is not None and row.value == self.pending[name]:
-                parts.append(_("zmienione tutaj"))
-            elif rx_settings.cur.sender.values.get(name) == self.pending[name]:
-                parts.append(_("zapisane - czeka na nadajnik"))
-            else:
-                parts.append(_("zmienione tutaj - zapisz, żeby wysłać"))
-            when = r.spec.when
-            if when == cfgspec.WHEN_STREAM:
-                parts.append(_("zadziała od następnego strumienia dźwięku"))
-            elif when == cfgspec.WHEN_PAD:
-                parts.append(_("zadziała po ponownym połączeniu pada"))
-            else:
-                parts.append(_("zadziała od razu"))
-        elif name in self.dropped:
-            parts.append(_("zmienione tutaj - zapisz, żeby wysłać"))
-        elif name in rx_sender_cfg.unsent_resets:
-            parts.append(_("zapisane - czeka na nadajnik"))
-        r.badge.setText(" · ".join(parts))
-        r.badge.setVisible(bool(parts))          # an empty line would leave a gap under the row
-        r.reset.setVisible(name in self.pending or (row is not None and row.remote and name not in self.dropped
-                                                          and name not in rx_sender_cfg.unsent_resets))
-
-    def _text(self, name: str, value: cfgspec.Value) -> str:
-        """A value for people: the name of a choice, yes / no for a switch, the number with its unit."""
-        spec, info = self.rows[name].spec, self.rows[name].info
-        if spec.kind == cfgspec.KIND_BOOL:
-            return _("tak") if value else _("nie")
-        if spec.kind == cfgspec.KIND_CHOICE:
-            return _choices()[name].get(str(value), str(value))
-        return f"{value:g}{info.unit}"
+        note = ""
+        saved = rx_settings.cur.sender.values.get(name) == self.pending.get(name)
+        if name in rx_sender_cfg.unsent_resets or (name in self.pending and saved and (row is None or row.value != self.pending[name])):
+            note = _("Zapisane, czeka na nadajnik.")
+        elif name in self.pending and not saved and r.spec.when == cfgspec.WHEN_PAD:
+            note = _("Zadziała po ponownym połączeniu pada.")
+        elif name in self.pending and not saved and r.spec.when == cfgspec.WHEN_STREAM:
+            note = _("Zadziała od następnego dźwięku.")
+        r.widget.describe(" ".join(t for t in (r.info.text, note) if t))
 
     def _state_text(self) -> tuple[str, str]:
         """The status line and its colour role: why changes are impossible, or how many settings the sender reported."""
@@ -413,12 +319,13 @@ class SenderCfgPanel:
         if rx_sender_cfg.complete() and rx_sender_cfg.expected() < total:
             return _("Nadajnik zna {n} z {total} ustawień - pozostałe wymagają nowszej wersji nadajnika (kliknij Aktualizuj).").format(
                 n=rx_sender_cfg.expected(), total=total), "warn"
-        return _("Nadajnik zgłosił {n} z {total} ustawień.").format(n=len(S.sender_cfg), total=total), ""
+        return "", ""
 
     def refresh(self) -> None:
         """Bring the rows in line with what the sender reported (only when something arrived) and update the status line."""
         text, role = self._state_text()
         self.status.setText(text)
+        self.status.setVisible(bool(text))
         set_prop(self.status, "level", role)
         self.refresh_btn.setEnabled(rx_sender_cfg.can_send())
         gen = S.sender_cfg_gen

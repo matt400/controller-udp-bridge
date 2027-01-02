@@ -18,7 +18,8 @@ import rx_qt_tokens as T
 from chk import check, fails
 from proto import T_IDENT
 from rx_qt_style import px
-from rx_qt_widgets import Combo, button, option, sentence
+from rx_qt_form import Row
+from rx_qt_widgets import Combo, button, sentence
 
 pump = lambda ms=40: QTest.qWait(ms)
 
@@ -81,7 +82,7 @@ check(sentence(sentence("TELEWIZOR I DŹWIĘK (TV)")) == "Telewizor i dźwięk (
 
 # ---------- an option row: beside each other, or stacked when the row is narrow ----------
 pick = Combo([("x", "Console (duże elementy, sterowanie padem)")])
-opt = option("Przy włączeniu trybu konsoli", pick)
+opt = Row("Przy włączeniu trybu konsoli", "Co zobaczysz na ekranie.", pick)
 opt.resize(600, opt.heightForWidth(600))
 opt.show()
 pump()

@@ -1,4 +1,4 @@
-"""Settings window: the pad picked in the Lightbar / Haptics tabs (and "Default settings" switched off) survives a restart, and
+"""Settings window: the pad picked in the Lightbar / Haptics tabs survives a restart, and
 every value of the per-pad tabs makes it through settings.json and back.
     python3 tests/test_scope_memory_gui.py receiver"""
 import os, sys
@@ -40,12 +40,12 @@ def open_dialog() -> tuple[Owner, rx_qt_console.ConsoleSettings]:
 
 # ---------- first start: the defaults are shown ----------
 owner, d = open_dialog()
-check(d.hap_scope.use_default.isChecked() and d.light_scope.use_default.isChecked(), "first start: both tabs edit the defaults")
+check(d.hap_scope.key() == d.light_scope.key() == DEFAULT_PAD, "first start: both pages edit the settings of all pads")
 
-# ---------- the user unchecks "Default settings" on both tabs ----------
-d.hap_scope.use_default.setChecked(False)
-d.light_scope.use_default.setChecked(False)
-check(d._haptics_key == A and d._light_key == A, f"unchecked: the connected pad is edited ({d._haptics_key!r}, {d._light_key!r})")
+# ---------- the user picks a pad on both pages ----------
+d.hap_scope.pads.buttons[A].click()
+d.light_scope.pads.buttons[A].click()
+check(d._haptics_key == A and d._light_key == A, f"picked: the connected pad is edited ({d._haptics_key!r}, {d._light_key!r})")
 d.light_game.setChecked(False)
 d.spk_on.setChecked(True)
 d.spk_gain.setValue(135)
@@ -55,24 +55,22 @@ del d, owner
 # ---------- restart: new objects, settings.json and receiver_ui.ini from disk ----------
 rx_settings.apply(rx_settings.load(C.SETTINGS_PATH))
 owner, d = open_dialog()
-check(not d.hap_scope.use_default.isChecked() and not d.light_scope.use_default.isChecked(),
-      "after a restart \"Default settings\" stays unchecked on both tabs")
 check(d.hap_scope.key() == A and d.light_scope.key() == A, "after a restart the same pad is selected")
 check(d.spk_on.isChecked() and d.spk_gain.value() == 135 and not d.light_game.isChecked(), "the pad's own values came back too")
 
 # ---------- back to the defaults is remembered as well ----------
-d.hap_scope.use_default.setChecked(True)
+d.hap_scope.pads.buttons[DEFAULT_PAD].click()
 del d, owner
 owner, d = open_dialog()
-check(d.hap_scope.use_default.isChecked() and not d.light_scope.use_default.isChecked(),
+check(d.hap_scope.key() == DEFAULT_PAD and d.light_scope.key() == A,
       "the Haptics tab remembers the defaults, the Lightbar tab still the pad (separate memory)")
 
 # ---------- the picked pad (no entry of its own) is away for one opening of the settings, then back: selected again ----------
 rx_settings.apply(rx_settings.Settings())
 owner, d = open_dialog()
 for scope in (d.hap_scope, d.light_scope):
-    scope.use_default.setChecked(True)
-    scope.use_default.setChecked(False)
+    scope.pads.buttons[DEFAULT_PAD].click()
+    scope.pads.buttons[A].click()
 alive, S.alive[0] = S.alive[0], False
 wanted = S.want[0].is_set()
 S.want[0].clear()
@@ -87,12 +85,12 @@ check(d.hap_scope.key() == A and d.light_scope.key() == A, f"the pad is back: pi
 # ---------- a remembered pad that is gone: the defaults, not an empty or broken selection ----------
 QSettings(ini, QSettings.Format.IniFormat).setValue("scope_lightbar", "cc:cc:cc:cc:cc:09")
 owner, d = open_dialog()
-check(d.light_scope.use_default.isChecked() and d.light_scope.key() == DEFAULT_PAD, "an unknown remembered pad falls back to the defaults")
+check(d.light_scope.key() == DEFAULT_PAD, "an unknown remembered pad falls back to the defaults")
 
 # ---------- no main window (tests, embedding): nothing is remembered and nothing breaks ----------
 d = rx_qt_console.ConsoleSettings()
 d.reload()
-d.hap_scope.use_default.setChecked(False)
+d.hap_scope.pads.buttons[A].click()
 check(d._ui is None and d._saved_scope(rx_qt_console_haptics.SCOPE_HAPTICS) == DEFAULT_PAD, "without an owner window the entry is not stored")
 
 # ---------- every per-pad value survives settings.json ----------

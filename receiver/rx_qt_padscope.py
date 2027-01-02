@@ -1,89 +1,73 @@
-"""Receiver: the pad picker bar at the top of the per-pad settings tabs (Lightbar, Haptics and speaker).
+"""Receiver: the "these settings are for" bar at the top of the per-pad settings pages (light, vibration and sound).
 
-One row: the list of pads, the "Default settings" checkbox and a button that drops the pad's own setting; a hint line under
-it says what the fields below edit right now. The bar only chooses the entry ("*" = the defaults, or a pad key); the tab
+One button for all pads and one for each known pad. The bar only chooses the entry ("*" = the defaults, or a pad key); the page
 keeps the data and decides when an entry comes into being (a copy of the defaults, made on the first change).
 """
 from collections.abc import Sequence
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from rx_i18n import _
-from rx_qt_widgets import Combo, ToggleRow, icon_button, label
+from rx_qt_form import Choice
+from rx_qt_glyphs import KeyLabel
+from rx_qt_style import px
+from rx_qt_widgets import button, set_desc
 from rx_settings import DEFAULT_PAD
 
 
 class PadScope(QWidget):
-    """Which settings entry the tab edits: the defaults (checkbox on) or one pad (checkbox off, pad from the list)."""
+    """Which settings entry the page edits: the one for all pads, or one pad's own."""
 
     changed = Signal(str)      # DEFAULT_PAD or a pad key: the entry the fields should show now (user action only)
-    reset = Signal()           # the user wants the chosen pad to use the defaults again (its own entry is dropped)
+    reset = Signal()           # the user wants the chosen pad to use the common settings again (its own entry is dropped)
 
     def __init__(self) -> None:
-        """Build the row: pad list, "Default settings" checkbox, reset button, and the hint line."""
+        """Only "all pads" until the pads are known."""
         super().__init__()
-        self.pads = Combo()
-        self.pads.setProperty("ccaption", _("Pad"))     # the caption of the Console layout's row
-        self.pads.setProperty("cview", True)            # ... which only chooses what the page shows: no unsaved change
-        self.pads.changed.connect(self._picked)
-        self.use_default = ToggleRow(_("Ustawienia domyślne"))
-        self.use_default.setToolTip(_("Włączone: edytujesz ustawienia, które dostają pady bez własnego. Wyłączone: edytujesz wybrany pad."))
-        self.use_default.setProperty("cview", True)
-        self.use_default.toggled.connect(self._toggled)
-        self.drop = icon_button("reset", _("Przywróć ustawienia domyślne dla tego pada"), 16)
+        self._lay = QHBoxLayout(self)
+        self._lay.setContentsMargins(0, 0, 0, 0)
+        self._lay.setSpacing(px(16))
+        self.hint = KeyLabel("", "lead")
+        self.hint.setProperty("note", True)
+        self.drop = button(_("Usuń własne"))
+        self.drop.setToolTip(_("Ten pad wróci do ustawień dla wszystkich padów"))
         self.drop.setProperty("cedits", True)
         self.drop.clicked.connect(self.reset)
-        self.hint = label("", "dim", wrap=True)
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        row.addWidget(self.pads, 1)
-        row.addWidget(self.use_default)
-        row.addWidget(self.drop)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
-        lay.addLayout(row)
-        lay.addWidget(self.hint)
+        self._lay.addWidget(KeyLabel(_("Te ustawienia dotyczą:"), "name"))
+        self._lay.addWidget(self.hint, 1)
+        self._lay.addWidget(self.drop)
+        self.pads = self._choice([])
+        set_desc(self, _("Pad może mieć własne ustawienia."))
         self.show_state(False)
 
+    def _choice(self, items: Sequence[tuple[str, str]]) -> Choice:
+        """The buttons for the given pads, put in place of the old ones."""
+        pads = Choice([(DEFAULT_PAD, _("Wszystkie pady")), *items], pad=16)
+        pads.setProperty("on", "page")
+        pads.setProperty("cview", True)                 # only chooses what the page shows: no unsaved change
+        pads.setProperty("ccaption", _("Te ustawienia dotyczą"))
+        pads.changed.connect(lambda key: self.changed.emit(str(key)))
+        self._lay.insertWidget(1, pads)
+        return pads
+
     def key(self) -> str:
-        """The entry being edited: DEFAULT_PAD while the checkbox is on (or there is no pad to choose), else the chosen pad key."""
-        if self.use_default.isChecked() or self.pads.count() == 0:
-            return DEFAULT_PAD
-        return str(self.pads.currentData())
+        """The entry being edited: DEFAULT_PAD or a pad key."""
+        return str(self.pads.value())
 
     def set_pads(self, items: Sequence[tuple[str, str]], key: str) -> None:
-        """Replace the pad list ((key, text) pairs, no default entry) and select `key`; emits no signals.
-
-        A key that is not in the list (or DEFAULT_PAD) selects the defaults. With no pads at all the checkbox stays on and
-        locked, since there is nothing else to edit.
-        """
-        self.pads.set_items(items)
-        chosen = key if any(k == key for k, _t in items) else DEFAULT_PAD
-        self.pads.set_data(chosen)
-        self.use_default.blockSignals(True)
-        self.use_default.setChecked(chosen == DEFAULT_PAD)
-        self.use_default.blockSignals(False)
-        self.use_default.setEnabled(bool(items))
-        self.pads.setEnabled(bool(items) and chosen != DEFAULT_PAD)
+        """Replace the pads ((key, text) pairs) and choose ``key`` (an unknown one: all pads); emits no signals."""
+        if [(k, b.raw) for k, b in self.pads.buttons.items()][1:] != list(items):
+            self.pads.hide()
+            self.pads.deleteLater()
+            self.pads = self._choice(items)
+        self.pads.set_data(key)
 
     def show_state(self, own: bool) -> None:
-        """Update the hint and the reset button for the current entry; `own` = the chosen pad has its own entry."""
+        """Say whose settings these are; ``own`` = the chosen pad has its own entry."""
         if self.key() == DEFAULT_PAD:
-            text = _("Edytujesz ustawienia domyślne: dostają je pady bez własnego ustawienia.")
-        elif own:
-            text = _("Ten pad ma własne ustawienie.")
+            text = _("Używają ich pady bez własnych ustawień.")
         else:
-            text = _("Ten pad używa ustawień domyślnych. Zmiana poniżej da mu własne ustawienie.")
+            text = _("Ten pad ma własne ustawienia.") if own else _("Używa wspólnych. Zmiana niżej da mu własne.")
         self.hint.setText(text)
         self.drop.setVisible(self.key() != DEFAULT_PAD and own)
-
-    def _picked(self, _key: object) -> None:
-        """The user picked another pad in the list."""
-        self.changed.emit(self.key())
-
-    def _toggled(self, _on: bool) -> None:
-        """The user flipped "Default settings": the list is live only while the pad is edited."""
-        self.pads.setEnabled(not self.use_default.isChecked() and self.pads.count() > 0)
-        self.changed.emit(self.key())

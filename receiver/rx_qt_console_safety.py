@@ -1,11 +1,12 @@
-"""Receiver window: the Backups and Security tabs of the settings window (Security also holds pairing with the sender)."""
+"""Receiver window: the Updates and backups page, and the Network and security page (with pairing) of the settings window."""
 from __future__ import annotations
 
 import threading
+from typing import TYPE_CHECKING, Any
 
 from rx_i18n import _
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLayout, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 import pairing
 import rx_backup
@@ -13,11 +14,14 @@ import rx_pairing
 import rx_security
 import rx_update
 import rx_winapi
+from rx_config import keyless
 from rx_backup import Backup
-from rx_qt_icons import icon, pixmap
-from rx_qt_style import set_prop
-from rx_qt_widgets import (ConfirmButton, button, group, label, left, note)
-from rx_qt_console_util import row_of, TabBase
+from rx_qt_console_util import TabBase
+from rx_qt_form import Card, Fold, Row, page_body, section, stack
+from rx_qt_glyphs import KeyLabel
+from rx_qt_icons import pixmap
+from rx_qt_style import px, set_prop
+from rx_qt_widgets import ConfirmButton, button, label
 
 
 RESTORE_RESTART_MS = 1500     # after restoring a backup: the message is visible this long, then the receiver restarts
@@ -73,21 +77,45 @@ def _backup_reason(b: Backup) -> str:
 
 
 class SafetyTabs(TabBase):
-    """The Backups and Security tabs of the settings window."""
+    """The Updates and backups page and the Network and security page."""
 
-    def _backup_tab(self) -> list[QWidget | QLayout]:
-        """The Backups tab: the list of copies and a make-a-copy-now button."""
+    net_page: QWidget
+    console_page: QWidget
+    g_channel: Any
+    backup_list: QWidget
+
+    if TYPE_CHECKING:
+        def _network_fold(self) -> Fold:
+            """The ports and addresses (rx_qt_console_general)."""
+
+    def _updates_page(self) -> QWidget:
+        """Where updates come from on both sides, and the copies of the settings."""
         self.backup_rows = QVBoxLayout()
-        self.backup_rows.setSpacing(6)
-        now = button(_("Zrób kopię teraz"), small=True)
-        now.setIcon(icon("backup"))
+        self.backup_rows.setContentsMargins(0, 0, 0, 0)
+        self.backup_rows.setSpacing(px(8))
+        now = button(_("Zrób kopię"))
         now.clicked.connect(self._backup_now)
-        box = group(_("KOPIE USTAWIEŃ"),
-                    note(_("Przed każdą aktualizacją receiver kopiuje settings.json, console.json, remap.json, padcal.json, "
-                            "gyrostick.json i pads.json (zostaje {n} ostatnich). Przywrócenie najpierw zapisuje kopię bieżących plików - "
-                            "też da się je cofnąć - a potem uruchamia receiver od nowa.").format(n=rx_backup.KEEP)),
-                    self.backup_rows, left(now))
-        return [box]
+        self.backup_pick = button(_("Wybierz kopię"))
+        self.backup_pick.setProperty("cskip", True)        # the Console layout lists the copies right away
+        self.backup_pick.clicked.connect(lambda: self._show_backups(self.backup_list.isHidden()))
+        host = QWidget()
+        host.setLayout(self.backup_rows)
+        self.backup_list = Card(host)
+        self.backup_list.hide()
+        copies = section(_("Kopie ustawień"),
+                         Row(_("Nowa kopia"), _("Przed każdą aktualizacją robi się sama."), now),
+                         Row(_("Przywróć z kopii"), _("Zastąpi obecne ustawienia i uruchomi program ponownie."), self.backup_pick))
+        return page_body(_("Aktualizacje i kopie"), _("Wersje obu części programu i powrót do wcześniejszych ustawień."),
+                         section(_("Aktualizacje"),
+                                 Row(_("Ten komputer"), _("Sprawdzone: tylko podpisane wydania. Najnowsze: bez sprawdzania podpisu."),
+                                     self.g_channel),
+                                 self.sender_cfg.rows["update_channel"].widget),
+                         stack(10, copies, self.backup_list))
+
+    def _show_backups(self, on: bool) -> None:
+        """Open or close the list of copies."""
+        self.backup_list.setVisible(on)
+        self.backup_pick.setText(_("Gotowe") if on else _("Wybierz kopię"))
 
     def _load_backups(self) -> None:
         """The list of backups from the newest: the date, where it came from, the files; "Restore" needs a second click."""
@@ -104,24 +132,11 @@ class SafetyTabs(TabBase):
             self.backup_rows.addWidget(self._backup_row(b))
 
     def _backup_row(self, b: Backup) -> QWidget:
-        """One backup row: its time, origin and files, and a Restore button that needs a confirming click."""
-        from PySide6.QtWidgets import QFrame
-        row = QFrame()
-        row.setObjectName("row")
-        hl = QHBoxLayout(row)
-        hl.setContentsMargins(12, 8, 8, 8)
-        hl.setSpacing(10)
-        text = QVBoxLayout()
-        text.setSpacing(2)
-        text.addWidget(label(rx_backup.describe_time(b.time), "val"))
-        text.addWidget(label(_backup_reason(b) + "  ·  " + ", ".join(b.files), "dim", wrap=True))
-        hl.addLayout(text, 1)
-        restore = ConfirmButton(_("Przywróć"), _("Przywrócić?"), small=True)
-        restore.setToolTip(_("Zastępuje bieżące ustawienia tymi z kopii i uruchamia receiver od nowa"))
+        """One copy: its time and origin, and a Restore button that needs a confirming click."""
+        restore = ConfirmButton(_("Przywróć"), _("Przywrócić?"))
         restore.setProperty("ckey", b.name)            # the Console layout: which of the rows called "Restore" it is
         restore.confirmed.connect(lambda name=b.name: self._restore(name))
-        hl.addWidget(restore, 0, Qt.AlignmentFlag.AlignVCenter)
-        return row
+        return Row(rx_backup.describe_time(b.time), _backup_reason(b), restore)
 
     def _backup_now(self) -> None:
         """Make a manual backup and refresh the list."""
@@ -147,38 +162,36 @@ class SafetyTabs(TabBase):
             self.save_btn.setEnabled(False)       # Save before the restart would overwrite the files just restored
             QTimer.singleShot(RESTORE_RESTART_MS, self.saved.emit)   # the settings are read at startup
 
-    def _security_tab(self) -> list[QWidget | QLayout]:
-        """The Security tab: the findings of rx_security, the harden-folder button and a new HMAC key to the clipboard."""
-        self.sec_now = label("", wrap=True)
-        self.sec_harden = button(_("Zabezpiecz folder"), small=True)
-        self.sec_harden.setIcon(icon("shield"))
-        self.sec_harden.setToolTip(_("Zapis w folderze receivera tylko dla administratorów (receiver dalej zapisuje "
-                                     "ustawienia i się aktualizuje)"))
+    def _network_page(self) -> QWidget:
+        """The link with the sender, the program's folder, and the addresses (folded); what is wrong is said on top."""
+        self.sec_now = KeyLabel("", "lead")
+        set_prop(self.sec_now, "level", "warn")
+        self.sec_harden = button(_("Zabezpiecz"))
         self.sec_harden.clicked.connect(self._sec_harden)
-        key = button(_("Kopiuj nowy klucz"), small=True)
-        key.setIcon(icon("copy"))
-        key.setToolTip(_("Losowy klucz HMAC do schowka - wpisz go jako key w receiver.toml i w sender.toml"))
-        key.clicked.connect(self._sec_key)
-        box = group(_("BEZPIECZEŃSTWO"),
-                    note(_("Receiver działa jako administrator i przyjmuje polecenia z sieci. Klucz HMAC (key, ten sam po obu "
-                            "stronach) podpisuje pakiety i chroni przed powtórzeniem nagranych; bez niego mysz, akcje systemowe "
-                            "padów, tryb konsoli i dźwięk do pada są wyłączone (gry działają). Szczegóły: docs/SECURITY.md.")),
-                    self.sec_now, row_of(key, self.sec_harden))
-        self._sec_state()
-        return [box, self._pair_group()]
-
-    def _pair_group(self) -> QWidget:
-        """The pairing block: the button, what to do on the pad, the sequence as button icons and the progress."""
-        self.pair_btn = button(_("Sparuj z nadajnikiem"), small=True)
-        self.pair_btn.setIcon(icon("shield"))
+        self.sec_row = Row(_("Folder programu"), "", self.sec_harden)
+        fold = self._network_fold()
+        self.sec_key_btn.clicked.connect(self._sec_key)
+        self.net_fold = fold
+        self.pair_btn = button(_("Sparuj"))
         self.pair_btn.clicked.connect(self._pair_start)
-        self.pair_cancel = button(_("Anuluj"), small=True)
+        self.pair_row = Row(_("Połączenie z nadajnikiem"), "", self.pair_btn)
+        self.pair_steps = self._pair_steps()
+        self.pair_group = stack(0, self.pair_row, self.pair_steps)     # all a pad reaches without a key (rx_qt_tv.PadNav)
+        page = page_body(_("Sieć i bezpieczeństwo"), _("Kto może sterować tym komputerem i przez jaką sieć."), self.sec_now,
+                         section(_("Nadajnik"), self.pair_group, self.sec_row), fold)
+        self._sec_state()                       # only now: a label shown before it has a parent would open as a window
+        self._pair_state()
+        return page
+
+    def _pair_steps(self) -> QWidget:
+        """What shows while a pairing runs: what to do on the pad, the sequence as button icons, the progress, Cancel."""
+        self.pair_cancel = button(_("Przerwij"))
         self.pair_cancel.clicked.connect(self._pair_stop)
-        self.pair_text = label("", wrap=True)
+        self.pair_text = KeyLabel("", "name")
         self.pair_arm = QWidget()
         arm = QHBoxLayout(self.pair_arm)
         arm.setContentsMargins(0, 0, 0, 0)
-        arm.setSpacing(6)
+        arm.setSpacing(px(6))
         self.pair_arm_icons = [self._pair_icon(name) for name in ("share", "options")]   # PlayStation pads only
         for w in self.pair_arm_icons:
             arm.addWidget(w)
@@ -193,13 +206,13 @@ class SafetyTabs(TabBase):
         self._pair_timer.timeout.connect(self._pair_state)
         self._safety_timer = QTimer(self, interval=SAFETY_REFRESH_MS)     # runs while the settings are open (reload / showEvent)
         self._safety_timer.timeout.connect(self._safety_state)
-        box = group(_("PAROWANIE Z NADAJNIKIEM"),
-                    note(_("Zamiast przepisywać klucz: receiver i nadajnik uzgadniają go przez sieć, a Ty potwierdzasz "
-                            "go na padzie sekwencją przycisków, którą widać tylko tutaj. Ktoś w sieci jej nie zna, więc "
-                            "nie podszyje się pod żadną stronę. Na czas parowania pady nie sterują grą ani oknem.")),
-                    self.pair_text, self.pair_arm, self.pair_seq, row_of(self.pair_btn, self.pair_cancel))
-        self.pair_group = box                 # without a key the pad navigates only inside this block (rx_qt_tv.PadNav)
-        self._pair_state()
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, px(12), 0, px(12))
+        lay.setSpacing(px(10))
+        for w in (self.pair_text, self.pair_arm, self.pair_seq):
+            lay.addWidget(w)
+        lay.addWidget(self.pair_cancel, 0, Qt.AlignmentFlag.AlignLeft)
         return box
 
     @staticmethod
@@ -248,10 +261,8 @@ class SafetyTabs(TabBase):
         return box
 
     def show_pairing(self) -> None:
-        """Open on the Security tab and start pairing (the main window's pairing bar)."""
-        for i in range(self.tabs.count()):
-            if self.tabs.tabText(i) == _("Bezpieczeństwo"):
-                self.tabs.setCurrentIndex(i)
+        """Open on the Network page and start pairing (the main window's pairing bar)."""
+        self.tabs.setCurrentIndex(self.tabs.indexOf(self.net_page))
         if not rx_pairing.active():
             self._pair_start()
 
@@ -286,9 +297,8 @@ class SafetyTabs(TabBase):
             if st.phase == rx_pairing.DONE:
                 self._sec_state()          # the "no key" finding is gone
         why = rx_pairing.refusal()
-        self.pair_btn.setVisible(not running)
-        self.pair_btn.setEnabled(why is None)
-        self.pair_cancel.setVisible(running)
+        self.pair_btn.setEnabled(why is None and not running)
+        self.pair_steps.setVisible(running)
         self.pair_arm.setVisible(st.phase == rx_pairing.ARM)
         showing = st.phase in (rx_pairing.ARMED, rx_pairing.CONFIRM)
         self.pair_seq.setVisible(showing)
@@ -298,9 +308,13 @@ class SafetyTabs(TabBase):
         if showing:
             self._pair_sequence(st.sequence, st.presses, layouts)
         text, level = self._pair_message(st, why)
+        key = not keyless()
+        self.pair_btn.setText(_("Sparuj ponownie") if key else _("Sparuj"))
+        state = _("Sparowany. Potwierdzasz sekwencją przycisków na padzie.") if key else \
+            _("Niesparowany. Potwierdzasz sekwencją przycisków na padzie.")
+        self.pair_row.describe(state if running or not text else text, "" if running else level if level != "ok" else "")
         self.pair_text.setText(text)
         set_prop(self.pair_text, "level", level)
-        self.pair_text.setVisible(bool(text))
 
     @staticmethod
     def _pair_message(st: rx_pairing.Status, why: str | None) -> tuple[str, str]:
@@ -338,11 +352,14 @@ class SafetyTabs(TabBase):
         return (_pair_refusal_text(why), "warn") if why else ("", "")
 
     def _sec_state(self) -> None:
-        """Show the current security findings (or that none were found) and the harden button only when the folder issue exists."""
+        """Show the security findings on top of the page, and how the program's folder is protected."""
         found = rx_security.issues()
-        self.sec_now.setText("\n".join("• " + i.text for i in found) if found else _("✓ Nie wykryto problemów."))
-        set_prop(self.sec_now, "level", "warn" if found else "ok")
-        self.sec_harden.setVisible(any(i.code == "folder" for i in found))
+        other = [i.text for i in found if i.code != "folder"]
+        self.sec_now.setText("\n".join(other))
+        self.sec_now.setVisible(bool(other))
+        folder = next((i.text for i in found if i.code == "folder"), "")
+        self.sec_row.describe(folder or _("Zabezpieczony: zwykłe programy nie mogą go zmienić."), "warn" if folder else "")
+        self.sec_harden.setText(_("Zabezpiecz") if folder else _("Sprawdź"))
 
     def _sec_key(self) -> None:
         """Copy a freshly generated HMAC key to the clipboard, kept out of the clipboard history and the cloud clipboard.
@@ -357,7 +374,11 @@ class SafetyTabs(TabBase):
                        "oba programy ponownie."), "ok")
 
     def _sec_harden(self) -> None:
-        """Harden the receiver folder and show the result."""
+        """Harden the receiver folder and show the result; a folder that is safe already is only checked again."""
+        if not any(i.code == "folder" for i in rx_security.issues()):
+            self._sec_state()
+            self._status(_("✓ Folder programu jest zabezpieczony."), "ok")
+            return
         ok, msg = rx_security.harden()
         self._status(("✓ " if ok else "") + msg, "ok" if ok else "bad")
         if ok:

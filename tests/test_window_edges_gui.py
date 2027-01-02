@@ -93,9 +93,9 @@ resets = []
 rx_sender_cfg.reset = resets.append
 panel.load(rx_settings.SenderConfig())
 row = panel.rows[KEYS[0]]
-check(row.value() == 9 and row.reset.isVisibleTo(row.widget), "a value set from another computer is shown and can be reset")
-row.reset.click()
-check(row.value() == 3 and not row.reset.isVisibleTo(row.widget), "after the click: the sender.toml value")
+check(row.value() == 9, "a value set from another computer is shown")
+panel.reset(KEYS[0])
+check(row.value() == 3, "after a reset: the sender.toml value")
 panel.edited(KEYS[0], 5)
 panel.send_dropped()
 check(resets == [] and panel.collect().values == {KEYS[0]: 5}, "a new choice after the reset wins")

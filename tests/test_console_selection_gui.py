@@ -186,9 +186,10 @@ check(rl.sel == i + 1 and sh.desc.text() == rl.current().desc, "hovering a row s
 
 # ---------- a click on a line between the controls, another category ----------
 tab("settings")
-sh.cat_list.sel = 1
+sh.cat_list.sel = [icon for icon, _name in pages.SETTINGS_PAGES].index("feel")
 sh._show_cat()
 sh.focus = "rows"
+rl = sh.row_list                                  # the settings have a list of their own look
 for _k in range(40):
     sh._move(1)
 last, top = rl.sel, rl.top
@@ -220,13 +221,13 @@ tab("settings")
 cl = sh.cat_list
 for _k in range(len(sh.cats)):
     sh.pad_input("dpad_down")
-check(cl.top > 0 and cl.sel == len(sh.cats) - 1, "the settings categories scroll to the last one")
+check(cl.sel == len(sh.cats) - 1 < cl.top + cl.visible_rows(), "the last of the settings categories is on screen")
 sh.pad_input("r1")
 check(cl.top == 0, f"the short list of the next tab starts at its top, not scrolled out of sight ({cl.top})")
 sh.pad_input("l1")
 check(cl.top <= cl.sel < cl.top + cl.visible_rows(), "back: the remembered category is on screen")
 
-# ---------- a listing of the audio devices that fails after the press ----------
+# ---------- a listing of the audio devices that fails ----------
 def broken() -> list[tuple[str, str]]:
     time.sleep(0.2)
     raise OSError("no audio service")
@@ -243,18 +244,6 @@ tab("settings")
 assert listed(), "the listing did not end"
 sh.refresh(time.monotonic())
 check(sh._note() == "", f"opening the settings: the listing nobody asked for says nothing: {sh._note()!r}")
-sh.cat_list.select(next(i for i, c in enumerate(sh.cats) if c.name == "Tryb konsoli"))
-sh._show_cat(); sh._enter_rows()
-for _k in range(2):
-    rl.select(next(i for i, r in enumerate(rl.rows) if r.text == "Odśwież listę urządzeń"))
-    sh.flash = None
-    sh.pad_input("cross")
-    assert listed(), "the listing did not end"
-    sh.refresh(time.monotonic())
-    check("no audio service" in sh._note(), f"Refresh device list failed: the footer says so ({_k + 1}): {sh._note()!r}")
-sh.flash = None
-sh.refresh(time.monotonic())
-check(sh._note() == "", "... once per press")
 sh.open_home("remap")
 
 # ---------- leaving unsaved settings ----------
@@ -272,6 +261,7 @@ check(pages.TABS[sh.tab] == "diag", "twice in a row leaves")
 # ---------- System: the Update row stays selected while the update runs (an extra press must not leave the layout) ----------
 tab("system")
 sh.pad_input("cross")
+rl = sh.row_list
 at = next(i for i, r in enumerate(rl.rows) if r.text == "Aktualizuj")
 rl.select(at)
 win.update_ring.start(); win._set_progress(40)

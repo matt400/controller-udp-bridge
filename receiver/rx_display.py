@@ -8,8 +8,9 @@ apply_tv(w, h, scale) waits until one active display (the TV) is left after Disp
   scaling        DisplayConfigSetDeviceInfo with the undocumented type -4 (DPI_SCALE_SET) - the same as the
                  Settings -> Display window does. The scale is given relative to the one recommended for the display, so it is read first
                  (-3).
-list_monitors() / show_only() serve the screen picked for console mode: a monitor is identified by its device path
-(stable across restarts, unlike DISPLAY1 / DISPLAY2), and show_only leaves exactly that one active.
+list_monitors() / show() serve the screens picked for console mode: a monitor is identified by its device path (stable across
+restarts, unlike DISPLAY1 / DISPLAY2), and show() leaves exactly the given ones active. layout() tells which are active now, so
+the same set can be lit again later; Windows itself remembers where each of them stood.
 
 A setting that is already in effect is not changed (no picture flicker). No display / an unsupported mode -> an exception
 with a description (rx_console logs it and carries on).
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import ctypes
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -259,33 +260,40 @@ def active_sources() -> list[tuple[Any, int, str]]:
     return out
 
 
-def _connected(u: Any) -> tuple[dict[str, tuple[Any, str]], Any]:
-    """Return ({device path: (its path, friendly name)}, modes) of the connected screens, active or not.
+def _targets(u: Any) -> tuple[dict[str, tuple[list[Any], str]], Any]:
+    """Return ({device path: (its possible paths, friendly name)}, modes) of the connected screens, active or not.
 
-    QDC_ALL_PATHS lists every source -> target pair; per screen the active one is kept, else the first available.
+    QDC_ALL_PATHS lists every source -> target pair; a screen's active path comes first, then those it could use instead.
     """
     paths, modes = _query(u, QDC_ALL_PATHS)
-    targets: dict[tuple[int, int, int], Any] = {}
+    targets: dict[tuple[int, int, int], list[Any]] = {}
     for p in paths:
         t = p.targetInfo
-        key = (t.adapterId.LowPart, t.adapterId.HighPart, t.id)
-        if t.targetAvailable and (key not in targets or p.flags & PATH_ACTIVE):
-            targets[key] = p
-    out: dict[str, tuple[Any, str]] = {}
-    for p in targets.values():
+        if t.targetAvailable:
+            found = targets.setdefault((t.adapterId.LowPart, t.adapterId.HighPart, t.id), [])
+            found.insert(0 if p.flags & PATH_ACTIVE else len(found), p)
+    out: dict[str, tuple[list[Any], str]] = {}
+    for found in targets.values():
+        t = found[0].targetInfo
         info = TARGET_NAME()
-        info.header = HEADER(DEVICE_INFO_GET_TARGET_NAME, ctypes.sizeof(TARGET_NAME), p.targetInfo.adapterId, p.targetInfo.id)
+        info.header = HEADER(DEVICE_INFO_GET_TARGET_NAME, ctypes.sizeof(TARGET_NAME), t.adapterId, t.id)
         if u.DisplayConfigGetDeviceInfo(ctypes.byref(info)) or not info.monitorDevicePath:
             continue
-        out[info.monitorDevicePath] = (p, info.monitorFriendlyDeviceName)
+        out[info.monitorDevicePath] = (found, info.monitorFriendlyDeviceName)
     return out, modes
+
+
+def _source(p: Any) -> tuple[int, int, int]:
+    """The source (a desktop area of a graphics card) a path shows."""
+    s = p.sourceInfo
+    return s.adapterId.LowPart, s.adapterId.HighPart, s.id
 
 
 def list_monitors() -> list[Monitor]:
     """Return the connected screens: the active ones left to right, then those outside the desktop."""
-    found, modes = _connected(_user32())
+    found, modes = _targets(_user32())
     out: list[Monitor] = []
-    for path_id, (p, name) in found.items():
+    for path_id, ((p, *_others), name) in found.items():
         idx = p.sourceInfo.modeInfoIdx
         if p.flags & PATH_ACTIVE and idx < len(modes):
             m = modes[idx].u.sourceMode
@@ -295,28 +303,57 @@ def list_monitors() -> list[Monitor]:
     return sorted(out, key=lambda m: (not m.active, m.x, m.y, m.id))
 
 
-def show_only(monitor_id: str) -> None:
-    """Leave only this screen active; LookupError when it is not connected, OSError when Windows refuses.
+def layout() -> tuple[tuple[str, ...], bool]:
+    """Return (the ids of the active screens, whether they mirror one picture)."""
+    active = [(i, _source(found[0])) for i, (found, _name) in _targets(_user32())[0].items() if found[0].flags & PATH_ACTIVE]
+    return tuple(i for i, _s in active), len({s for _i, s in active}) < len(active)
 
-    First the layout Windows remembers for this screen alone (its resolution and refresh rate); a screen never used
-    alone has none, so then the path is supplied without modes and Windows picks them.
+
+def distinct(options: Sequence[Sequence[Hashable]]) -> list[int] | None:
+    """Pick one entry of every list so that no value repeats (the indexes, earlier entries preferred), or None when it cannot be done."""
+    def place(k: int, used: frozenset[Hashable]) -> list[int] | None:
+        if k == len(options):
+            return []
+        for i, value in enumerate(options[k]):
+            if value not in used and (rest := place(k + 1, used | {value})) is not None:
+                return [i, *rest]
+        return None
+    return place(0, frozenset())
+
+
+def show(ids: Iterable[str]) -> None:
+    """Leave exactly these screens active, each with its own part of the desktop.
+
+    First the layout Windows remembers for this set (positions, resolutions, refresh rates); a set never used before has none, so
+    then the paths are supplied without modes and Windows picks them.
+
+    Raises:
+        LookupError: One of the screens is not connected.
+        OSError: Windows refuses, or the graphics card cannot light that many at once.
     """
     u = _user32()
-    found = _connected(u)[0]
-    if monitor_id not in found:
-        raise LookupError(f"screen not connected: {monitor_id}")
-    if [i for i, (p, _) in found.items() if p.flags & PATH_ACTIVE] == [monitor_id]:
+    found = _targets(u)[0]
+    wanted = list(dict.fromkeys(ids))
+    if missing := [i for i in wanted if i not in found]:
+        raise LookupError(f"screen not connected: {', '.join(missing)}")
+    options = [found[i][0] for i in wanted]
+    active = [i for i, (paths, _name) in found.items() if paths[0].flags & PATH_ACTIVE]
+    if set(active) == set(wanted) and len({_source(paths[0]) for paths in options}) == len(wanted):
         return
-    path = (PATH_INFO * 1)(found[monitor_id][0])
-    path[0].flags |= PATH_ACTIVE
-    path[0].sourceInfo.modeInfoIdx = path[0].targetInfo.modeInfoIdx = MODE_IDX_INVALID
-    path[0].targetInfo.refreshNum = path[0].targetInfo.refreshDen = path[0].targetInfo.scanLineOrdering = 0
-    r = u.SetDisplayConfig(1, path, 0, None, SDC_APPLY | SDC_TOPOLOGY_SUPPLIED | SDC_ALLOW_PATH_ORDER_CHANGES)
+    picked = distinct([[_source(p) for p in paths] for paths in options])
+    if not wanted or picked is None:
+        raise OSError(f"no way to light {len(wanted)} screens at once")
+    arr = (PATH_INFO * len(wanted))(*(paths[k] for paths, k in zip(options, picked, strict=True)))
+    for p in arr:
+        p.flags |= PATH_ACTIVE
+        p.sourceInfo.modeInfoIdx = p.targetInfo.modeInfoIdx = MODE_IDX_INVALID
+        p.targetInfo.refreshNum = p.targetInfo.refreshDen = p.targetInfo.scanLineOrdering = 0
+    r = u.SetDisplayConfig(len(arr), arr, 0, None, SDC_APPLY | SDC_TOPOLOGY_SUPPLIED | SDC_ALLOW_PATH_ORDER_CHANGES)
     if r:
-        r = u.SetDisplayConfig(1, path, 0, None,
+        r = u.SetDisplayConfig(len(arr), arr, 0, None,
                                SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES | SDC_SAVE_TO_DATABASE)
     if r:
-        raise OSError(f"SetDisplayConfig(single screen) = {r}")
+        raise OSError(f"SetDisplayConfig({len(arr)} screens) = {r}")
 
 
 def set_topology(mode: str) -> None:

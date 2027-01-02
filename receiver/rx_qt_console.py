@@ -1,108 +1,105 @@
 """Receiver: the settings (the gear icon, or the tray): a page of the main window, in full screen a window of its own.
 
-Twelve tabs, in a column on the left (horizontal text, one under another):
+Eleven categories in a column at the left, in three groups:
 
-  Console mode  the pad button is chosen by pressing it on the pad (rx_console.arm_capture), the audio devices are a list of
-                active Windows outputs (rx_audio, Refresh); "Test" switches the console mode on for a few seconds
-                with the values from the window (not saved yet) and returns to extend by itself
-  Mouse         who serves the touchpad (receiver / HIDMaestro driver, rx_ptp), cursor sensitivity and click stabilisation
-  Master        the master pad, features only for it, "PS + button" actions (rx_settings.MasterConfig, rx_master)
-  Lightbar      the colour when a game set nothing (solid / by battery) and low battery blinking - per pad (MAC)
-                or the default for all; the low battery threshold (the same drives the warning on the pad card)
-  Haptics and speaker  intensities, game haptics, the pad's speaker and its equalizer - per pad or the default
-  Wake-on-LAN   PS + button held on the pad when the receiver does not answer -> the sender wakes the PC; the MAC
-                and broadcast typed in or automatic (detected by the sender - shown here)
-  Pads          which pad cards the window shows (connected and known / a fixed number, rx_settings.UiConfig); virtual pads:
-                HIDMaestro (download, the path to HIDMaestro.Core.dll, .NET 10, state), the kind of pad, the fixed order of players
-                (rx_settings.VpadConfig, rx_vpad); without administrator rights - a restart as administrator
-  Sender        the sender's own settings, changed over the network (rx_qt_sendercfg), including its update channel
-  General       the receiver.toml options: update channel, PS shortcuts, confirmations, game profiles, silence timeouts, scrolling,
-                the pad / DSU ports and addresses, window start options (rx_settings.GeneralConfig, rx_general)
-  Window        the screen the window appears on (receiver_ui.ini, MainWindow.place_on_screen)
-  Backups       copies of the settings files (settings.json, remap.json, pads.json, ...) from updates (rx_backup): restore (two clicks,
-                then a receiver restart) or make a copy now
-  Security      the HMAC key and the hardening of the receiver folder (rx_security)
+  From the couch   Console mode (rx_qt_console_mode), Waking the computer
+  Pads             Pads and players, Master and shortcuts, Touchpad and mouse, Pad light, Vibration and sound (the last two per pad)
+  Program          Window and start, Updates and backups, Network and security, Sender (the sender's own settings, rx_qt_sendercfg)
 
-"Save": mouse, master, lightbar, Wake-on-LAN, pads and most General options take effect at once (settings.json, no restart). A console
-mode change, a new language or a General option that needs a restart (ports, addresses, window start) saves console.json and asks
-the window owner to restart the receiver (the saved signal) - after the restart
-startup_mode applies as with autostart.
+Under the page a bar counts the unsaved changes and holds "Undo" and "Save". "Save" puts everything in effect at once - settings.json,
+console.json (rx_console.Console.reconfigure) and what the sender keeps - except a new language and the options that count only at a
+start (ports, addresses, window start, the number of pads): for those it asks the window owner to restart the receiver (``saved``).
 
-ConsoleSettings itself holds the dialog, the Console / Mouse / Master / Window tabs and Save; the other tabs are mixins in their own
-modules (rx_qt_console_vpad, _general, _haptics, _light, _safety; rx_qt_console_util has the shared base and helpers).
+ConsoleSettings holds the window, the Master and Touchpad pages, loading, Undo and Save; the other pages are mixins in their own
+modules (rx_qt_console_mode, _vpad, _general, _haptics, _light, _safety; rx_qt_console_util has what they share).
 """
-import queue
-import threading
-from collections.abc import Callable, Iterable
-from dataclasses import replace
-from typing import Any, TypeAlias
+from __future__ import annotations
 
-from rx_i18n import _
+from collections.abc import Callable
+from dataclasses import fields, is_dataclass, replace
+from typing import Any
+
 from PySide6.QtCore import QPoint, QRect, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QHideEvent, QPixmap, QShowEvent
-from PySide6.QtWidgets import (QApplication, QDialog, QGridLayout, QHBoxLayout, QLayout, QPlainTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtGui import QHideEvent, QShowEvent
+from PySide6.QtWidgets import QApplication, QDialog, QHBoxLayout, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
-import rx_audio
 import rx_console
-import rx_i18n
-import rx_vpad
 import rx_hm
+import rx_i18n
 import rx_pairing
 import rx_ptp
 import rx_settings
 import rx_state as S
-from rx_buttons import LABELS
+import rx_vpad
 from rx_config import C
-from rx_console import DEFAULT_APPS, MINIMIZE_TARGETS, STARTUP_MODES, ConsoleConfig
-from rx_display import DPI_VALUES
-from rx_i18n import LANGS
-from rx_qt_icons import icon
-from rx_qt_screenpick import ScreenPicker
-from rx_qt_screens import FIT_MARGIN, parse_size
-from rx_qt_sendercfg import SenderCfgPanel
-from rx_qt_style import set_prop
-from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SideTabs, SliderRow, ToggleRow, button, group, icon_label, input_items,
-                           label, left, note, option, show_notes)
-from rx_settings import (ABSENT, COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, TOUCHPAD_ENGINES,
-                         HapticsConfig, LightbarConfig,
-                         MasterConfig, MouseConfig, SpeakerConfig, UiConfig)
+from rx_console import ConsoleConfig
+from rx_i18n import _
 from rx_qt_console_general import GeneralTab
 from rx_qt_console_haptics import HapticsTab
 from rx_qt_console_light import LightWolTabs
+from rx_qt_console_mode import CAPTURE_TIMEOUT_MS, ConsoleModeTab, res_items
 from rx_qt_console_safety import SafetyTabs
-from rx_qt_console_util import page, wrap
 from rx_qt_console_vpad import VpadTab
+from rx_qt_form import PAGE_W, Choice, Fold, NavTabs, Row, Slider, Toggle, page_body, section
+from rx_qt_glyphs import ICONS, KeyLabel
+from rx_qt_screens import FIT_MARGIN, parse_size
+from rx_qt_sendercfg import SenderCfgPanel
+from rx_qt_style import px, set_prop
+from rx_qt_widgets import Combo, button
+from rx_settings import (COMBO_BUTTONS, MASTER_ACTIONS, MASTER_FEATURES, MOUSE_LIMITS, HapticsConfig, LightbarConfig, MasterConfig,
+                         MouseConfig, SpeakerConfig, UiConfig)
 
-
-AudioListing: TypeAlias = tuple[int, list[str], Exception | None]     # (generation, output names, error) from a listing thread
-
-CAPTURE_TIMEOUT_MS = 15000
-AUDIO_POLL_MS = 30       # how often the window looks for the result of a running audio listing
-NO_AUDIO = "— nie zmieniaj dźwięku —"
-TV_RESOLUTIONS = ((0, 0), (1920, 1080), (2560, 1440), (3840, 2160))
-WINDOW_RESOLUTIONS = ((1280, 720), (1366, 768), (1600, 900), (1920, 1080), (2560, 1440))   # presets for the window size
-STARTUP_LABELS = {"extend": "Rozszerz: oba ekrany aktywne", "internal": "Tylko monitor"}
-MINIMIZE_LABELS = {"receiver": "Okno receivera", "desktop": "Pulpit", "steam": "Steam Big Picture"}
-PREF_SIZE = QSize(1060, 780)  # the settings window size on a big screen (a smaller screen -> a smaller one, with scrolling)
+WINDOW_RESOLUTIONS = ((1280, 720), (1600, 900), (1920, 1080), (2560, 1440))   # presets for the window size
+PREF_SIZE = QSize(1200, 860)  # the settings window size on a big screen (a smaller screen -> a smaller one, with scrolling)
 FRAME_GUESS = QSize(16, 40)   # the Windows frame and title bar, before the window is shown
+CHANGES_MS = 300              # how often the bar counts the unsaved changes while the settings are open
+MESSAGE_MS = 8000             # how long a message stays in the bar before the count is back
+ACTION_TEXT = {"pause": ("[PS] + … pauzuje grę", "Wysyła Esc."), "close_game": ("[PS] + … zamyka grę", "Przytrzymaj około 1 s."),
+               "swap": ("[PS] + … zamienia graczy 1 i 2", "Gdy grają dwa pady."),
+               "sleep": ("[PS] + … usypia komputer", "Przytrzymaj około 1 s."),
+               "shutdown": ("[PS] + … wyłącza komputer", "Przytrzymaj około 1 s. Masz 10 s na anulowanie.")}
+FEATURE_TEXT = {"console": ("Tryb konsoli", "Przełączanie obrazu i dźwięku."), "minimize": ("Chowanie gry", "Podwójny klik touchpada."),
+                "keyboard": ("Klawiatura ekranowa", "Pisanie padem."),
+                "actions": ("Skróty [PS] + przycisk", "Pauza, zamknięcie gry, uśpienie."),
+                "ps_hold": ("Przytrzymanie [PS]", "Game Bar albo Big Picture."), "ps_game": ("[PS] w grze i w Steamie", "Menu i nakładka."),
+                "screenshot": ("Zrzut ekranu", "[PS] + [share]."), "profile": ("Zmiana profilu", "[PS] + [lr]."),
+                "mouse": ("Touchpad jako mysz", "[PS] + klik touchpada."), "sens": ("Szybkość kursora", "[PS] + [ud], w trybie myszy."),
+                "vpad": ("Zmiana rodzaju pada w grze", "[PS] + [ud]."), "triggers": ("Efekty spustów", "Opór, klik i drgania."),
+                "haptics": ("Wibracje HD z gry", "Dokładna haptyka DualSense."), "speaker": ("Głośnik pada", "Dźwięk gry w padzie.")}
 
 
-class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs, QDialog):
-    """The settings dialog: tabs built by the _*_tab methods, the Test / Cancel / Save row and the status line."""
-    saved = Signal()            # console.json saved - the window owner restarts the receiver
+def differences(a: Any, b: Any) -> int:
+    """How many single values differ between two settings objects (dataclasses, dictionaries, plain values)."""
+    if is_dataclass(a) and type(a) is type(b):
+        return sum(differences(getattr(a, f.name), getattr(b, f.name)) for f in fields(a))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return sum(differences(a[k], b[k]) if k in a and k in b else 1 for k in {**a, **b})
+    return int(a != b)
+
+
+def changes_text(n: int) -> str:
+    """The bar's text for ``n`` unsaved changes (Polish has three plural forms)."""
+    if not n:
+        return _("Brak niezapisanych zmian")
+    few = n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14)
+    return (_("{n} zmiana do zapisania") if n == 1 else _("{n} zmiany do zapisania") if few else _("{n} zmian do zapisania")).format(n=n)
+
+
+class ConsoleSettings(ConsoleModeTab, SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs, QDialog):
+    """The settings: the pages built by the _*_page methods and the bar with the count of changes, Undo and Save."""
+    saved = Signal()            # saved, and something counts only after a restart - the window owner restarts the receiver
     elevate = Signal()          # Pads: restart the receiver as administrator (HIDMaestro)
     restart = Signal()          # Pads: restart the receiver to load another HIDMaestro version (a newer one, or the rollback)
-    applied = Signal()          # mouse / master saved and in effect (no restart) - the window refreshes the pad cards
-    dismissed = Signal()        # Cancel in the embedded form: the window goes back to the pad view
+    applied = Signal()          # saved and in effect (no restart) - the window refreshes the pad cards
+    dismissed = Signal()        # the embedded form wants to be left: the window goes back to the pad view
     captured = Signal(str)      # the button name from the network thread (Qt queues it to the window thread)
 
     def __init__(self, parent: QWidget | None = None, embedded: bool = False, lazy: bool = False) -> None:
-        """Create the dialog: the capture timer (a pad button pick times out), the captured signal hookup and the tabs.
+        """Create the window: the capture timer (a pad button pick times out), the captured signal hookup and the pages.
 
         ``embedded``: a page of the main window (PC mode) instead of a window of its own - no frame, no placement.
-        ``lazy``: only the empty shell now; the tabs are built one per build_next() call (the window does that while idle),
+        ``lazy``: only the empty shell now; the pages are built one per build_next() call (the window does that while idle),
         finish() builds whatever is left. The form is complete - and usable - only after that.
         """
         super().__init__(parent)
@@ -112,102 +109,103 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.setWindowTitle(_("Ustawienia"))
         if embedded:
             self.setWindowFlags(Qt.WindowType.Widget)
+            self.setMinimumWidth(px(420))       # fixed: the window must not change its smallest size with a text in here
         else:
             self.setMinimumWidth(720)
             self.resize(PREF_SIZE)
         self._frame: QSize | None = None    # the window frame (title bar), known after the first showing
-        # the main window's receiver_ui.ini: remembers which pad / "Default settings" entry the per-pad tabs showed last
+        # the main window's receiver_ui.ini: remembers which pad / "All pads" entry the per-pad pages showed last
         ui = getattr(parent, "settings", None)
         self._ui: QSettings | None = ui if isinstance(ui, QSettings) else None
-        self.toggle_button = ConsoleConfig().toggle_button
+        self._init_console()
         self.captured.connect(self._on_captured)
         self._cap_timer = QTimer(self, singleShot=True, interval=CAPTURE_TIMEOUT_MS)
         self._cap_timer.timeout.connect(self._stop_capture)
         # a child timer, not singleShot: open_settings may delete this window before the test is over
         self._test_timer = QTimer(self, singleShot=True, interval=int((rx_console.TEST_S + 5) * 1000))
-        self._test_timer.timeout.connect(lambda: self.test_btn.setEnabled(True))
-        self._audio_gen = 0         # the newest audio listing; an older one that finishes late is dropped
-        self._audio_err = False     # the status line shows the audio listing error (only that one is cleared by a later listing)
-        self._audio_results: queue.SimpleQueue[AudioListing] = queue.SimpleQueue()     # from the listing threads (refresh_async)
-        self._audio_timer = QTimer(self, interval=AUDIO_POLL_MS)
-        self._audio_timer.timeout.connect(self._poll_outputs)
+        self._test_timer.timeout.connect(self._test_over)
+        self._base: tuple[Any, ...] | None = None        # the values as loaded or saved: what the changes are counted from
+        self._after_save = False                         # nothing was changed since Save
+        self._message_timer = QTimer(self, singleShot=True, interval=MESSAGE_MS)
+        self._message_timer.timeout.connect(lambda: self._status(""))
+        self._changes_timer = QTimer(self, interval=CHANGES_MS)
+        self._changes_timer.timeout.connect(self._count_changes)
         self._build()
         if not lazy:
             self.finish()
 
     # ---------- building ----------
     def _build(self) -> None:
-        """The layout and the tab widget; the pages and the bottom row are queued as steps (build_next / finish).
+        """The layout and the category column; the pages and the bottom bar are queued as steps (build_next / finish).
 
-        Building all twelve tabs is about 1300 widgets and takes a noticeable moment; as steps the window can make them
-        while nothing happens, a tab at a time, so the first opening is instant. The steps keep the old creation order
-        (tabs, then the Test / Cancel / Save row), which is also the keyboard focus order.
+        Building all pages takes a noticeable moment; as steps the window can make them while nothing happens, a page at a time, so
+        the first opening is instant. The steps keep the order of the categories, which is also the keyboard focus order.
         """
-        self._root_lay = lay = QVBoxLayout(self)
-        lay.setContentsMargins(*((0, 0, 0, 0) if self.embedded else (18, 12, 18, 12)))
-        lay.setSpacing(8)
-        self.tabs = SideTabs()
-        lay.addWidget(self.tabs, 1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.tabs = NavTabs()
+        lay.addWidget(self.tabs)
         self._steps: list[Callable[[], object]] = [
-            lambda: self.tabs.addTab(page(self._console_tab()), icon("tv"), _("Tryb konsoli")),
-            lambda: self.tabs.addTab(page(self._mouse_tab()), icon("mouse"), _("Mysz")),
-            lambda: self.tabs.addTab(page(self._master_tab()), icon("crown"), _("Master")),
-            lambda: self.tabs.addTab(page(self._light_tab()), icon("lightbar"), _("Lightbar")),
-            lambda: self.tabs.addTab(page(self._haptics_tab()), icon("rumble"), _("Haptyka i głośnik")),
-            self._wol_step,
-            lambda: self.tabs.addTab(page(self._vpad_tab()), icon("ps"), _("Pady")),
-            self._sender_step,
-            self._general_step,
-            lambda: self.tabs.addTab(page(self._window_tab()), icon("window"), _("Okno")),
-            lambda: self.tabs.addTab(page(self._backup_tab()), icon("backup"), _("Kopie")),
-            lambda: self.tabs.addTab(page(self._security_tab()), icon("shield"), _("Bezpieczeństwo")),
-            self._button_row,
+            self._shared_controls,
+            lambda: self._page("console", self._console_page(), _("Tryb konsoli"), _("Z kanapy")),
+            lambda: self._page("wake", self._wake_page(), _("Budzenie komputera")),
+            lambda: self._page("pads", self._pads_page(), _("Pady i gracze"), _("Pady")),
+            lambda: self._page("master", self._master_page(), _("Master i skróty")),
+            lambda: self._page("touch", self._touch_page(), _("Touchpad i mysz")),
+            lambda: self._page("light", self._light_page(), _("Światło pada")),
+            lambda: self._page("feel", self._feel_page(), _("Wibracje i dźwięk pada")),
+            lambda: self._page("win", self._window_page(), _("Okno i start"), _("Program")),
+            lambda: self._page("upd", self._updates_page(), _("Aktualizacje i kopie")),
+            lambda: self._page("net", self._network_page(), _("Sieć i bezpieczeństwo")),
+            lambda: self._page("sender", self.sender_cfg.page(), _("Nadajnik")),
+            self._bottom_bar,
         ]
 
-    def _wol_step(self) -> None:
-        """The Wake-on-LAN tab (kept: Save jumps to it on an address error)."""
-        self.wol_page = page(self._wol_tab())
-        self.tabs.addTab(self.wol_page, icon("wake"), _("Wake-on-LAN"))
-
-    def _sender_step(self) -> None:
-        """The Sender tab (its panel is kept: reload / save talk to it)."""
+    def _shared_controls(self) -> None:
+        """Controls that one section of the settings has on several pages."""
+        self._general_controls()
         self.sender_cfg = SenderCfgPanel()
-        self.tabs.addTab(page(self.sender_cfg.sections()), icon("phone"), _("Nadajnik"))
 
-    def _general_step(self) -> None:
-        """The General tab (kept: Save jumps to it on a parse error)."""
-        self.general_page = page(self._general_tab())
-        self.tabs.addTab(self.general_page, icon("gear"), _("Ogólne"))
+    def _page(self, key: str, page: QWidget, name: str, group: str = "") -> None:
+        """Add a category; ``group`` starts a new group. The pages are kept as ``<key>_page`` (Save and links jump to them)."""
+        if group:
+            self.tabs.add_group(group)
+        setattr(self, f"{key}_page", page)
+        self.tabs.add(page, ICONS[key], name)
 
-    def _button_row(self) -> None:
-        """The bottom row: Test (console tab only), the hint / status line, Cancel and Save."""
-        self.status = label("", wrap=True)      # in the button row - a separate line left an empty strip above Save
-        self.test_btn = button(_("Przetestuj"))
-        self.test_btn.setIcon(icon("tv"))
-        self.test_btn.setToolTip(_("Włącza tryb konsoli na kilka sekund z wartościami z tego okna, potem wraca do trybu rozszerzonego"))
-        self.test_btn.clicked.connect(self._test)
-        self.cancel_btn = cancel = button(_("Anuluj"))
-        cancel.clicked.connect(self._cancel)
+    def _bottom_bar(self) -> None:
+        """The bar under the page: how many changes wait (or a message), Undo and Save."""
+        foot = QWidget()
+        foot.setObjectName("formfoot")
+        foot.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        inner = QWidget()
+        inner.setMaximumWidth(px(PAGE_W))
+        self.count_note, self.status = KeyLabel(changes_text(0), "save"), KeyLabel("", "save")
+        self.status.hide()
+        for note in (self.count_note, self.status):
+            note.setMinimumWidth(px(60))                   # a long message wraps: it must not make the window wider
+        self.undo_btn = button(_("Cofnij zmiany"))
+        self.undo_btn.clicked.connect(self._undo)
         self.save_btn = button(_("Zapisz"), primary=True)
         self.save_btn.clicked.connect(self._save)
-        # the options' explanations are tooltips; this line says so, and gives way to a status message
-        self.hint = label(_("Opisy opcji: najedź na wiersz, aby zobaczyć wyjaśnienie."), "dim")
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        row.addWidget(self.test_btn)
-        row.addWidget(self.hint)
+        row = QHBoxLayout(inner)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(px(8))
+        row.addWidget(self.count_note, 1)
         row.addWidget(self.status, 1)
-        row.addWidget(cancel)
+        row.addSpacing(px(12))
+        row.addWidget(self.undo_btn)
         row.addWidget(self.save_btn)
-        self._root_lay.addLayout(row)
-        self.tabs.currentChanged.connect(lambda i: self.test_btn.setVisible(i == 0))
+        outer = QHBoxLayout(foot)
+        outer.setContentsMargins(px(32), px(14), px(32), px(14))
+        outer.addWidget(inner, 1000)
+        outer.addStretch(1)
+        self.tabs.side.addWidget(foot)
 
     def build_next(self) -> bool:
-        """Build the next queued part (a tab or the button row); True while more remain."""
+        """Build the next queued part (a page or the bar); True while more remain."""
         if self._steps:
             self._steps.pop(0)()
-            if not self._steps:
-                self._done()
         return bool(self._steps)
 
     def finish(self) -> None:
@@ -216,123 +214,34 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             pass
 
     def built(self) -> bool:
-        """Whether every tab and the button row exist."""
+        """Whether every page and the bar exist."""
         return not self._steps
 
-    def _done(self) -> None:
-        """The last part was built: the window form turns its descriptions into lines."""
-        if not self.embedded:
-            show_notes(self)        # a pad cannot hover: the window form keeps the descriptions as lines
-            self.hint.setText("")   # ... so nothing has to be hovered over
-
-    def _console_tab(self) -> list[QWidget | QLayout]:
-        """The Console mode tab.
-
-        The toggle button pick, the double click interval, auto-OFF, auto-ON, the TV / audio, and the program list that
-        blocks switching in a game.
-        """
-        self.pick = button("", small=True)
-        self.pick.clicked.connect(self._toggle_capture)
-        self.pick_icon = label("")
-        self.pick_name = label("", "val")
-        self.pick_name.setProperty("cvalue", True)         # the Console layout shows it as the value of the pick button's row
-        pick = QHBoxLayout()
-        pick.setSpacing(8)
-        pick.addWidget(self.pick_icon)
-        pick.addWidget(self.pick_name, 1)
-        pick.addWidget(self.pick)
-        self.dbl = NumberInput(rx_console.MIN_DOUBLE_CLICK_MS, 2000, 50, "ms", presets=(300, 400, 600))
-        self.timeout = NumberInput(5, 3600, 5, "s", presets=(30, 60, 300))
-        self.auto_on = ToggleRow(_("Włącz po połączeniu pada master (bez mastera: pierwszego pada)"))
-        self.auto_on.setIcon(icon("crown"))
-        switching = group(_("PRZEŁĄCZANIE"),
-                          note(_("Podwójne kliknięcie wybranego przycisku pada przełącza ekran i dźwięk między monitorem "
-                                  "a telewizorem. Brak sygnału z pada przez ustawiony czas wraca do trybu rozszerzonego (oba ekrany).")),
-                          option(_("Przycisk pada (podwójne kliknięcie)"), wrap(pick)),
-                          option(_("Odstęp między kliknięciami"), self.dbl),
-                               option(_("Auto-OFF po braku sygnału z pada"), self.timeout),
-                          self.auto_on,
-                          note(_("Wyłączasz go tym samym podwójnym kliknięciem; zostaje wyłączony do następnego połączenia mastera.")))
-
-        self.tv_res = Combo(_res_items(TV_RESOLUTIONS))
-        self.tv_scale = Combo([(v, f"{v} %" if v else _("— bez zmiany —")) for v in (0, *DPI_VALUES)])
-        self.tv, self.pc = Combo(), Combo()
-        refresh = button(_("Odśwież listę urządzeń"), small=True)
-        refresh.clicked.connect(lambda: self.refresh_async())     # clicked passes `checked` - not as a device
-        self.startup = Combo([(m, _(STARTUP_LABELS[m])) for m in STARTUP_MODES])
-        self.tv_screen = ScreenPicker()
-        tv = group(_("TELEWIZOR I DŹWIĘK"),
-                   option(_("Ekran trybu konsoli (po włączeniu zostaje tylko on)"), self.tv_screen, stacked=True),
-                   option(_("Rozdzielczość TV po włączeniu"), self.tv_res), option(_("Skalowanie TV"), self.tv_scale),
-                   option(_("Dźwięk po włączeniu (TV)"), self.tv),
-                   option(_("Dźwięk po wyłączeniu (komputer)"), self.pc),
-                   left(refresh),
-                   option(_("Ekran przy starcie receivera"), self.startup))
-
-        self.minimize = ToggleRow(_("Minimalizacja gry z pada"))
-        self.minimize.setIcon(icon("tv"))
-        self.min_target = Combo([(t, _(MINIMIZE_LABELS[t])) for t in MINIMIZE_TARGETS])
-        self.minimize.toggled.connect(self.min_target.setEnabled)
-        minimize = group(_("MINIMALIZACJA GRY"),
-                         note(_("Przy włączonym trybie konsoli podwójne kliknięcie touchpada (pady bez touchpada: "
-                                 "Share / View) minimalizuje grę i pokazuje wybrany ekran; to samo ponownie wraca do gry. "
-                                 "Kto może: Ustawienia → Master.")),
-                         self.minimize,
-                         option(_("Zamiast gry pokaż"), self.min_target))
-
-        self.keyboard = ToggleRow(_("Klawiatura ekranowa w polach tekstowych"))
-        keyboard = group(_("KLAWIATURA EKRANOWA"),
-                         note(_("Przy włączonym trybie konsoli klawiatura sterowana padem pojawia się, gdy fokus trafi do pola "
-                                 "tekstowego (pulpit, przeglądarka), i znika, gdy je opuści.")),
-                         self.keyboard)
-
-        self.apps = QPlainTextEdit()
-        self.apps.setFixedHeight(120)
-        apps_reset = button(_("Przywróć domyślną listę"), small=True)
-        apps_reset.setProperty("cedits", True)             # the Console layout: pressing it leaves unsaved changes
-        apps_reset.clicked.connect(lambda: self.apps.setPlainText("\n".join(DEFAULT_APPS)))
-        games = group(_("BLOKADA W GRZE"),
-                      note(_("Przełączanie działa tylko, gdy na pierwszym planie jest jeden z tych programów (jeden w linii) - "
-                              "w grze podwójne kliknięcie nic nie robi, a włączenie po połączeniu mastera czeka na wyjście z gry. "
-                              "Pusta lista = bez blokady.")),
-                      option(_("Dozwolone programy (pulpit, Steam, launchery)"), self.apps, stacked=True),
-                      left(apps_reset))
-        self.console_view = Combo([("console", _("Console (duże elementy, sterowanie padem)")), ("pc", _("PC (mysz)")),
-                                   ("keep", _("Bez zmiany układu"))])
-        view = group(_("WIDOK OKNA"),
-                     note(_("Jaki widok przyjmuje okno, gdy tryb konsoli (TV) się włącza. Po wyłączeniu wraca do poprzedniego. "
-                             "Widok można zmienić w każdej chwili: plakietką PC / Console (mysz) albo zakładką System.")),
-                     option(_("Przy włączeniu trybu konsoli"), self.console_view))
-        restart_note = label(_("Zmiana trybu konsoli lub języka uruchamia receiver od nowa (pady na chwilę znikną). Niezapisane "
-                       "zmiany profilu (Zapisz w oknie głównym) zostaną utracone."), "dim", wrap=True)
-        return [switching, view, tv, minimize, keyboard, games, restart_note]
-
-    def _mouse_tab(self) -> list[QWidget | QLayout]:
-        """The Mouse tab: cursor sensitivity and the click stabilisation sliders (ranges shared with settings.json)."""
+    def _touch_page(self) -> QWidget:
+        """The touchpad as a mouse: who serves it, the cursor and the scrolling, and the fixes for a click (folded)."""
         lim = MOUSE_LIMITS                  # the same ranges as settings.json - saving does not clip values
-        self.sens = SliderRow(_("Czułość kursora"), *lim["sens"], 0.05, "x")
-        self.freeze = SliderRow(_("Kursor stoi po wciśnięciu i puszczeniu kliku"), *lim["click_freeze_ms"], 10, "ms")
-        self.rewind = SliderRow(_("Cofnij ruch sprzed kliknięcia (docisk palca przesuwa kursor)"), *lim["click_rewind_ms"], 5, "ms")
-        self.drag = SliderRow(_("Przeciąganie z wciśniętym klikiem zaczyna się po (jednostki touchpada)"), *lim["drag_threshold"], 5)
-        dflt = button(_("Domyślne"), small=True)
-        dflt.setProperty("cedits", True)
-        dflt.clicked.connect(lambda: self._load_mouse(MouseConfig(sens=C.MOUSE_SENS)))
-        self.tp_engine = Combo([(k, _(v)) for k, v in TOUCHPAD_ENGINES.items()])
+        self.tp_engine = Choice([("receiver", _("Ten program")), ("driver", "Windows")])
         self.tp_engine.changed.connect(lambda _v: self._touchpad_state())
-        self.tp_note = label("", wrap=True)
+        self.sens = Slider(_("Szybkość kursora"), _("Zmienisz ją też na padzie: [PS] + [ud]."), *lim["sens"], 0.05, "×")
+        self.freeze = Slider(_("Zatrzymaj kursor przy kliknięciu"), _("Kursor stoi chwilę po wciśnięciu i puszczeniu."),
+                             *lim["click_freeze_ms"], 10, "ms")
+        self.rewind = Slider(_("Cofnij ruch tuż przed kliknięciem"), _("Docisk palca lekko przesuwa kursor. To go cofa."),
+                             *lim["click_rewind_ms"], 5, "ms")
+        self.drag = Slider(_("Przeciąganie zaczyna się po ruchu o"), _("Większa wartość: mniej przypadkowych przeciągnięć."),
+                           *lim["drag_threshold"], 5)
+        self.tp_note = KeyLabel("", "lead")
         set_prop(self.tp_note, "level", "warn")
-        self.tp_info = label(_("Kursor, stuknięcia, przewijanie i gesty obsługuje Windows: Ustawienia → Bluetooth i urządzenia "
-                               "→ Touchpad. Poniższe suwaki i PS + ↑ / ↓ dotyczą tylko obsługi receivera."), "dim", wrap=True)
-        engine = group(_("OBSŁUGA TOUCHPADA"), option(_("Touchpad w trybie myszy obsługuje"), self.tp_engine),
-                       self.tp_note, self.tp_info)
-        cursor = group(_("KURSOR"),
-                       note(_("Touchpad jako mysz (PS + klik touchpada przełącza). Zmiany działają od razu po zapisie.")),
-                       self.sens)
-        click = group(_("KLIKNIĘCIE"), self.freeze, self.rewind, self.drag,
-                      note(_("0 ms wyłącza daną poprawkę. Gdy kursor wciąż ucieka przy kliknięciu - zwiększ oba czasy; "
-                              "gdy przeciąganie (np. okna) rusza za późno - zmniejsz ostatni suwak.")))
-        self._own_mouse_widgets: tuple[QWidget, ...] = (cursor, click, dflt)
-        return [engine, cursor, click, left(dflt)]
+        self._own_mouse_widgets: tuple[QWidget, ...] = (self.sens, self.g_scroll, self.g_natural, self.freeze, self.rewind, self.drag)
+        return page_body(_("Touchpad i mysz"), _("Touchpad pada może ruszać kursorem. Włączasz to przez [PS] + klik touchpada."),
+                         self.tp_note,
+                         section(_("Kursor i przewijanie"),
+                                 Row(_("Kto obsługuje touchpad"),
+                                     _("Windows ma własne gesty i ustawienia touchpada. Suwaki z tej strony wtedy nie działają."),
+                                     self.tp_engine),
+                                 self.sens, self.g_scroll,
+                                 Row(_("Kierunek przewijania"), _("Lewa strzałka to palce, prawa to treść na ekranie."), self.g_natural,
+                                     stacked=True)),
+                         Fold(_("Zaawansowane"), self.freeze, self.rewind, self.drag, hint=_("gdy kursor ucieka przy klikaniu")))
 
     def _touchpad_state(self) -> None:
         """Warn about what does not work and grey what has no effect.
@@ -348,36 +257,16 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         if not why and driver:
             why, text = rx_ptp.error, _("Sterownik HIDMaestro jest niedostępny - touchpad obsługuje receiver. Powód: {why}")
         self.tp_engine.setEnabled(not why or driver)
-        self.tp_note.setText("⚠  " + text.format(why=why) if why else "")
+        self.tp_note.setText(text.format(why=why) if why else "")
         self.tp_note.setVisible(bool(why))
-        self.tp_info.setVisible(driver and not why)
         for w in self._own_mouse_widgets:
             w.setEnabled(not (driver and not why))
-
-    def _window_tab(self) -> list[QWidget | QLayout]:
-        """The Window tab: the screen to open on, window / full screen, and the language."""
-        self.screen_box = Combo()
-        self.win_mode = Combo([("maximized", _("Okno na cały ekran roboczy"), "window"),
-                               ("size", _("Okno o wybranej rozdzielczości"), "window"),
-                               ("full", _("Pełny ekran (F11)"), "fullscreen")])
-        self.win_mode.changed.connect(lambda _v: self._window_state())
-        self.win_res = Combo(_res_items(WINDOW_RESOLUTIONS))
-        self.lang = Combo(list(LANGS.items()))
-        window = group(_("OKNO"),
-                       option(_("Ekran, na którym pojawia się okno DualSense bridge"), self.screen_box),
-                       note(_("Okno otwiera się (z ikony w zasobniku, przy starcie) na środku wybranego ekranu. Gdy tego "
-                               "ekranu nie ma (np. monitor wyłączony w trybie konsoli), okno zostaje na dostępnym ekranie.")),
-                       option(_("Wygląd okna"), self.win_mode),
-                       option(_("Rozdzielczość okna"), self.win_res))
-        lang = group(_("JĘZYK"), option(_("Język"), self.lang),
-                     note(_("Zmiana języka działa po restarcie receivera.")))
-        return [window, lang]
 
     def _load_window(self, owner: Any) -> None:
         """Fill the window mode and resolution from the main window (a size dragged by hand stays on the list)."""
         size = owner.window_size() if hasattr(owner, "window_size") else QSize(*WINDOW_RESOLUTIONS[0])
         res = (size.width(), size.height())
-        self.win_res.set_items(_res_items((*WINDOW_RESOLUTIONS, *(() if res in WINDOW_RESOLUTIONS else (res,)))))
+        self.win_res.set_items(res_items((*WINDOW_RESOLUTIONS, *(() if res in WINDOW_RESOLUTIONS else (res,)))))
         self.win_res.set_data("{}x{}".format(*res))
         if getattr(owner, "fullscreen", lambda: False)():
             self.win_mode.set_data("full")
@@ -396,79 +285,45 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
 
     def _load_screens(self) -> None:
         """Fill the screen choice with the connected screens (and the stored one if it is not connected now)."""
-        from PySide6.QtGui import QGuiApplication
         from rx_qt_screens import screens
         owner = self.owner()
         cur = owner.screen_choice() if hasattr(owner, "screen_choice") else ""
-        items: list[tuple[Any, ...]] = [("", _("Tam, gdzie okno było ostatnio"))]       # (key, label[, icon])
+        items: list[tuple[Any, ...]] = [("", _("Tam, gdzie ostatnio"))]       # (key, label[, icon])
         for n, (key, sc) in enumerate(screens(), 1):
-            g = sc.geometry()
-            model = " ".join(x for x in (sc.manufacturer(), sc.model()) if x).strip()
-            prim = _("  · główny") if sc is QGuiApplication.primaryScreen() else ""
-            items.append((key, _("Ekran {n}: {name}  ({w}×{h}){prim}").format(
-                n=n, name=model or sc.name() or key, w=g.width(), h=g.height(), prim=prim), "window"))
+            at = next((x for x in self.screens if x.here and x.box[:2] == (sc.geometry().x(), sc.geometry().y())), None)
+            items.append((key, at.name if at is not None else f"{sc.model() or sc.name() or key} ({n})"))
         if cur and cur not in [it[0] for it in items]:
-            items.append((cur, _("{key} (teraz niepodłączony)").format(key=cur), "window"))
+            items.append((cur, _("{key} (teraz niepodłączony)").format(key=cur)))
         self.screen_box.set_items(items)
         self.screen_box.set_data(cur)
 
-    def _master_tab(self) -> list[QWidget | QLayout]:
-        """The Master tab: the master pad, claiming with PS + R3, the master-only features.
-
-        The behaviour without a master and the PS + button actions.
-        """
+    def _master_page(self) -> QWidget:
+        """The master pad, what the PS button does, and who may use what."""
         self.master_pad = Combo()
         self._master_touched = False
         self.master_pad.changed.connect(lambda _v: setattr(self, "_master_touched", True))
-        self.claim = ToggleRow(_("Przejęcie na padzie: PS + R3 przez {s} s").format(s=_claim_s()))
-        self.claim.setIcon(icon("r3"))
-        who = group(_("PAD MASTER"),
-                    note(_("Master to jeden pad z dodatkowymi uprawnieniami (np. gdy grają dzieci). Szybka zmiana: korona na karcie "
-                            "pada w oknie głównym albo przytrzymanie PS + R3 na padzie, gdy master nie jest połączony.")),
-                    option(_("Pad master"), self.master_pad),
-                    self.claim)
-
-        self.features = {}
-        boxes = []
-        for k, (text, ic) in MASTER_FEATURES.items():
-            cb = ToggleRow(_(text))
-            cb.setIcon(icon(ic))
-            self.features[k] = cb
-            boxes.append(cb)
-        self.absent = Combo([(k, _(v)) for k, v in ABSENT.items()])
-        rights = group(_("TYLKO MASTER MOŻE"), *boxes, option(_("Gdy master nie jest podłączony"), self.absent))
-
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(8)
-        self.actions = {}
-        for r, (k, (text, hold)) in enumerate(MASTER_ACTIONS.items()):
-            combo = Combo([("", "—"), *input_items(COMBO_BUTTONS)])
-            combo.setFixedWidth(96)
-            what = label(_(text) + (_("  (przytrzymaj)") if hold else ""), wrap=True)
-            combo.setProperty("ccaption", what.text())     # the Console layout's row: the action, without the texts around it
-            plus = label("+")
-            for lb in (plus, what):
-                lb.setProperty("cskip", True)
-            self.actions[k] = combo
-            grid.addWidget(icon_label("ps"), r, 0)
-            grid.addWidget(plus, r, 1)
-            grid.addWidget(combo, r, 2)
-            grid.addWidget(what, r, 3)
-        grid.setColumnStretch(3, 1)
-        actions = group(_("AKCJE: PS + PRZYCISK"), grid,
-                        note(_("Przycisk z kombinacji nie trafia do gry. Akcje z dopiskiem \"przytrzymaj\" wymagają trzymania ok. 1 s "
-                                "(krótka wibracja = trzymaj dalej). Wyłączenie PC daje 10 s na \"shutdown /a\".")))
-        return [who, rights, actions]
+        self.absent = Choice([("all", _("Mogą wszystko")), ("nobody", _("Tylko grać"))])
+        self.claim = Toggle(_("Przejęcie roli na padzie"),
+                            _("Przytrzymaj [PS] + [r3] przez {s} s, gdy master jest wyłączony.").format(s=_claim_s()))
+        keys: list[str] = [b for b in ("options", "triangle", "square", "circle", "cross", "l1", "r1") if b in COMBO_BUTTONS]
+        keys += [b for b in COMBO_BUTTONS if b not in keys]
+        self.actions = {k: Choice([("", _("Nie używaj")), *((b, f"[{b}]") for b in keys)], pad=8) for k in MASTER_ACTIONS}
+        self.features = {k: Choice([(False, _("Każdy pad")), (True, _("Tylko master"))]) for k in MASTER_FEATURES}
+        return page_body(_("Master i skróty"), _("Master to jeden pad z dodatkowymi prawami, na przykład gdy grają dzieci."),
+                         section(_("Pad master"),
+                                 Row(_("Który pad jest masterem"), _("Możesz też kliknąć koronę na karcie pada."), self.master_pad),
+                                 Row(_("Gdy master jest wyłączony"), _("Co mogą wtedy pozostałe pady."), self.absent), self.claim),
+                         section(_("Przycisk [PS]"),
+                                 Row(_("Przytrzymanie [PS]"), _("Otwiera wybrane okno."), self.g_ps_hold),
+                                 Row(_("[PS] + [share]"), _("Zapisuje obraz z gry."), self.g_ps_share),
+                                 *(Row(_(ACTION_TEXT[k][0]), _(ACTION_TEXT[k][1]), self.actions[k]) for k in ACTION_TEXT), self.g_confirm),
+                         section(_("Kto może tego używać"),
+                                 *(Row(_(name), _(desc), self.features[k]) for k, (name, desc) in FEATURE_TEXT.items())),
+                         Fold(_("Zaawansowane"), self.g_ps_mod,
+                              Row(_("Kiedy [PS] liczy się jako przytrzymany"), _("Po tym czasie otwiera się wybrane okno."),
+                                  self.g_ps_hold_s)))
 
     # ---------- data ----------
-    def _cancel(self) -> None:
-        """Cancel: close the window, or (embedded) ask the main window to go back to the pad view."""
-        if self.embedded:
-            self.dismissed.emit()
-        else:
-            self.close()
-
     def present(self) -> None:
         """Show the window; a freshly opened one holds the running configuration's values (not a previous, cancelled edit).
 
@@ -513,7 +368,6 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
     def reload(self) -> None:
         """Reload every tab from the running configuration (used when the window opens)."""
         self.save_btn.setEnabled(not self.restarting)
-        self._load_screens()
         self._load_backups()
         self._load_mouse(rx_settings.cur.mouse)
         self.tp_engine.set_data(rx_settings.cur.mouse.engine)
@@ -526,107 +380,21 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         self.sender_cfg.load(rx_settings.cur.sender)
         self._safety_state()
         self._safety_timer.start()
-        cfg = rx_console.ctl.cfg if rx_console.ctl else ConsoleConfig()
-        self.set_button(cfg.toggle_button)
-        self.dbl.setValue(cfg.double_click_ms)
-        self.timeout.setValue(cfg.timeout_s)
-        self.startup.set_data(cfg.startup_mode)
-        self.tv_screen.load(cfg.tv_screen)
-        self.auto_on.setChecked(cfg.auto_on_master)
-        self.minimize.setChecked(cfg.minimize)
-        self.min_target.set_data(cfg.minimize_target)
-        self.min_target.setEnabled(cfg.minimize)
-        self.keyboard.setChecked(cfg.keyboard)
-        res = (cfg.tv_width, cfg.tv_height) if cfg.tv_width and cfg.tv_height else (0, 0)
-        extra = () if res in TV_RESOLUTIONS else (res,)     # typed by hand in console.json - stays on the list
-        self.tv_res.set_items(_res_items((*TV_RESOLUTIONS, *extra)))
-        self.tv_res.set_data("{}x{}".format(*res))
-        self.tv_scale.set_data(cfg.tv_scale)
-        self.apps.setPlainText("\n".join(cfg.allowed_apps))
-        owner = self.owner()
-        self._load_window(owner)
+        self._load_console(rx_console.ctl.cfg if rx_console.ctl else ConsoleConfig())
+        self._load_screens()                 # after the console mode page: it numbers the screens
+        self._load_window(self.owner())
         self.load_ui(rx_settings.cur.ui)
-        self.pick.setEnabled(rx_console.ctl is not None)
-        self.refresh_async(cfg.audio_tv, cfg.audio_pc)
         self._status("")
+        self._rebase()
+        self._after_save = False
+        self._changes_timer.start()
+        self._screens_timer.start()
 
     def load_ui(self, ui: UiConfig) -> None:
         """Fill the window preferences that the Console layout also changes on its own page (saved there at once)."""
         self.lang.set_data(ui.lang)
         self._load_pads_view(ui)
         self.console_view.set_data(ui.console_view)
-
-    def refresh(self, tv: str | None = None, pc: str | None = None) -> None:
-        """Read the active audio outputs.
-
-        A device chosen earlier that is absent now (e.g. the TV is off) stays on the list as "unavailable", so that saving
-        does not lose it.
-        """
-        tv = self.tv.currentData() if tv is None else tv
-        pc = self.pc.currentData() if pc is None else pc
-        self._audio_gen += 1                # a listing still running in the background is now stale
-        self._audio_timer.stop()
-        try:
-            names = [name for _, name in rx_audio.list_outputs()]
-            err = None
-        except Exception as e:      # noqa: BLE001 - any audio backend failure is shown, not fatal
-            names, err = [], e
-        self._show_outputs(tv, pc, names, err)
-
-    def refresh_async(self, tv: str | None = None, pc: str | None = None) -> None:
-        """refresh() without blocking the window: the COM enumeration (can take a while, e.g. a TV that is waking up) runs in a thread.
-
-        The thread only fills a queue that a timer of this window empties. It must not emit a signal of the window: the window
-        may be deleted (settings opened in the other form, the receiver exits) in the middle of the emit, and what that raises
-        varies (RuntimeError, TypeError).
-
-        `tv` / `pc` (the saved devices when the window opens) are put on the lists at once: a save before the result arrives
-        reads the lists, and an empty one would clear the setting. The result then fills in the rest around whatever is
-        chosen by that time.
-        """
-        for combo, saved in ((self.tv, tv), (self.pc, pc)):
-            if saved is not None:
-                combo.set_items([("", _(NO_AUDIO)), *([(saved, saved)] if saved else [])])
-                combo.set_data(saved)
-        self._audio_gen += 1
-        gen, results = self._audio_gen, self._audio_results
-
-        def run() -> None:
-            try:
-                names, err = [name for _, name in rx_audio.list_outputs()], None
-            except Exception as e:      # noqa: BLE001 - reported in the window like in refresh()
-                names, err = [], e
-            results.put((gen, names, err))
-
-        threading.Thread(target=run, name="audio outputs", daemon=True).start()
-        self._audio_timer.start()
-
-    def _poll_outputs(self) -> None:
-        """Take what the audio listing threads left; the timer runs until the newest listing is in."""
-        while not self._audio_results.empty():          # only this thread takes, so get() cannot block
-            self._outputs_ready(self._audio_results.get())
-
-    def _outputs_ready(self, result: AudioListing) -> None:
-        """An audio listing thread finished: show the result, unless a newer listing was started meanwhile."""
-        gen, names, err = result
-        if gen == self._audio_gen:
-            self._audio_timer.stop()
-            self._show_outputs(self.tv.currentData(), self.pc.currentData(), names, err)
-
-    def _show_outputs(self, tv: str | None, pc: str | None, names: list[str], err: Exception | None) -> None:
-        """Fill both audio combos (or show the error); a device chosen earlier but absent stays as "unavailable"."""
-        if err is None:
-            if self._audio_err:                # a listing that finishes late must not wipe an unrelated message (a save error)
-                self._status("")
-        else:
-            self._status(_("Nie można odczytać urządzeń audio: {err} (pip install pycaw)").format(err=repr(err)), "bad")
-        self._audio_err = err is not None
-        for combo, current in ((self.tv, tv), (self.pc, pc)):
-            items = [("", _(NO_AUDIO)), *((n, n) for n in names)]
-            if current and current not in names:
-                items.append((current, _("{name} (niedostępne)").format(name=current)))
-            combo.set_items(items)
-            combo.set_data(current or "")
 
     def _load_mouse(self, m: MouseConfig) -> None:
         """Fill the Mouse tab from a MouseConfig (the engine is loaded separately: "Default" keeps it)."""
@@ -637,7 +405,7 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
 
     def _load_master(self, m: MasterConfig) -> None:
         """Fill the Master tab from a MasterConfig; the pad list holds the identified pads and the configured one."""
-        items: list[tuple[Any, ...]] = [("", _("— brak mastera (każdy pad może wszystko) —"))]     # (key, label[, icon])
+        items: list[tuple[Any, ...]] = [("", _("Brak"))]     # (key, label[, icon])
         known = {""}
         for i in range(C.NUM_PADS):
             key = S.profile_key(i)
@@ -645,9 +413,9 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             if key in known or not ((S.pad_id[i] and (S.alive[i] or S.want[i].is_set())) or key == m.pad):
                 continue
             known.add(key)
-            items.append((key, _("Pad {n}  ·  {key}").format(n=i + 1, key=key), "crown" if key == m.pad else None))
+            items.append((key, _("Pad {n}").format(n=i + 1)))
         if m.pad not in known:
-            items.append((m.pad, _("{key}  (niepodłączony)").format(key=m.pad), "crown"))
+            items.append((m.pad, _("{key} (niepodłączony)").format(key=m.pad[-5:])))
         self.master_pad.set_items(items)
         self.master_pad.set_data(m.pad)
         self._master_touched = False          # the master list touched in this window (the changed signal - from the user only)
@@ -681,66 +449,6 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
                                     HapticsConfig(pads=dict(self._haptics)), SpeakerConfig(pads=dict(self._speaker)),
                                     self.sender_cfg.collect(), self._collect_general())
 
-    def collect(self) -> ConsoleConfig:
-        """-> the ConsoleConfig described by the Console mode tab."""
-        return ConsoleConfig(toggle_button=self.toggle_button, double_click_ms=self.dbl.value(),
-                             audio_tv=self.tv.currentData() or "", audio_pc=self.pc.currentData() or "",
-                             timeout_s=self.timeout.value(), startup_mode=self.startup.currentData(),
-                             tv_screen=self.tv_screen.value(),
-                             **dict(zip(("tv_width", "tv_height"), map(int, self.tv_res.currentData().split("x")), strict=True)),
-                             tv_scale=self.tv_scale.currentData(), auto_on_master=self.auto_on.isChecked(),
-                             minimize=self.minimize.isChecked(), minimize_target=self.min_target.currentData(),
-                             keyboard=self.keyboard.isChecked(),
-                             allowed_apps=tuple(dict.fromkeys(x.strip().lower() for x in self.apps.toPlainText().splitlines()
-                                                              if x.strip())))
-
-    # ---------- pad button ----------
-    def set_button(self, name: str) -> None:
-        """Show the chosen toggle button (name and icon) and leave the capture state."""
-        self.toggle_button = name
-        self.pick_name.setText(_(LABELS.get(name, name)))
-        self.pick_icon.setPixmap(_hidpi(name, 26))
-        self.pick.setText(_("Wybierz na padzie"))
-        set_prop(self.pick, "armed", False)
-
-    def _toggle_capture(self) -> None:
-        """Start waiting for a pad button press (with a timeout), or cancel the wait."""
-        if self._cap_timer.isActive():
-            self._stop_capture()
-            return
-        if rx_console.ctl is None:                           # console mode not started (no settings loaded yet)
-            return
-        rx_console.ctl.arm_capture(self.captured.emit)       # called from the network thread; emit is safe between threads
-        self._cap_timer.start()
-        self.pick.setText(_("Naciśnij przycisk na padzie… (klik = anuluj)"))
-        set_prop(self.pick, "armed", True)
-
-    def _stop_capture(self) -> None:
-        """Stop waiting for a pad button and restore the button caption."""
-        self._cap_timer.stop()
-        if rx_console.ctl:
-            rx_console.ctl.cancel_capture()
-        self.set_button(self.toggle_button)
-
-    def _on_captured(self, name: str) -> None:
-        """A pad button arrived from the network thread: take it as the toggle button (only while still waiting)."""
-        if self._cap_timer.isActive():                       # a late signal after cancelling changes nothing
-            self._cap_timer.stop()
-            self.set_button(name)
-            self.setProperty("cdirty", True)                 # the Console layout warns about unsaved changes (rx_qt_cdlg)
-
-    # ---------- actions ----------
-    def _test(self) -> None:
-        """The Test button: switch the console mode on for a few seconds with the values in the window."""
-        if rx_console.ctl is None:
-            self._status(_("Tryb konsoli nie działa w tym uruchomieniu."), "bad")
-            return
-        rx_console.ctl.test(self.collect())
-        self._status(_("Test: TV i dźwięk TV na {s} s, potem powrót do trybu rozszerzonego.").format(
-            s=f"{rx_console.TEST_S:.0f}"), "ok")
-        self.test_btn.setEnabled(False)
-        self._test_timer.start()
-
     def _save(self) -> None:
         """Validate and save everything.
 
@@ -754,47 +462,88 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             if general.in_port == general.dsu_port:          # one of the two servers could not start
                 raise ValueError(_("Port pada i port serwera DSU muszą być różne."))
         except ValueError as e:
-            self.tabs.setCurrentIndex(self.tabs.indexOf(self.general_page))
+            self.tabs.setCurrentIndex(self.tabs.indexOf(self.net_page))
+            self.net_fold.set_open(True)
             self._status(str(e), "bad")
             return
         try:
             new = self.collect_settings()
         except ValueError as e:
-            self.tabs.setCurrentIndex(self.tabs.indexOf(self.wol_page))
+            self.tabs.setCurrentIndex(self.tabs.indexOf(self.wake_page))
+            self.wol_fold.set_open(True)
             self._status(str(e), "bad")
             return
         used = [b for b in new.master.actions.values() if b]
         if len(used) != len(set(used)):
-            self.tabs.setCurrentIndex(2)
+            self.tabs.setCurrentIndex(self.tabs.indexOf(self.master_page))
             self._status(_("Ten sam przycisk przypisano do dwóch akcji mastera."), "bad")
             return
+        cfg = self.collect()
         try:
             rx_settings.save(new, C.SETTINGS_PATH)
         except OSError as e:
             self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.SETTINGS_PATH, err=e), "bad")
             return
-        lang_changed = new.ui.lang != rx_i18n.lang         # the running one: a restart that did not come is asked for again
-        # a socket address / port, a window start option or the slot count
-        restart_changed = self._restart_changed(new.general) or self._slots_changed(new.vpad)
+        try:
+            if rx_console.ctl is None or cfg != rx_console.ctl.cfg:
+                rx_console.save(cfg, C.CONSOLE_PATH)
+        except OSError as e:
+            self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.CONSOLE_PATH, err=e), "bad")
+            return
+        # the language, a socket address / port, a window start option or the number of pads; compared with the running one: a restart
+        # that did not come is asked for again
+        again = new.ui.lang != rx_i18n.lang or self._restart_changed(new.general) or self._slots_changed(new.vpad)
         rx_settings.apply(new)
+        if rx_console.ctl is not None and cfg != rx_console.ctl.cfg:
+            rx_console.ctl.reconfigure(cfg)
         self._master_touched = False         # saved: a master claimed on the pad from now on is the current one again
         self.sender_cfg.send_dropped()
         self._apply_window(self.owner())
         self.applied.emit()
-        cfg = self.collect()
-        running = rx_console.ctl.cfg if rx_console.ctl else None
-        if cfg == running and not lang_changed and not restart_changed:    # nothing that needs a restart changed
-            self._stop_capture()
-            self._status(_("✓ Zapisano - działa od razu."), "ok")
-            return
-        try:
-            rx_console.save(cfg, C.CONSOLE_PATH)
-        except OSError as e:
-            self._status(_("Nie udało się zapisać {path}: {err}").format(path=C.CONSOLE_PATH, err=e), "bad")
-            return
         self._stop_capture()
         self._status("")                     # an earlier failed Save no longer holds
-        self.saved.emit()
+        self._rebase()
+        self._after_save = True
+        self._count_changes()
+        if again:
+            self.saved.emit()
+
+    # ---------- the count of changes ----------
+    def open_lists(self) -> None:
+        """For the Console layout: what opens with a button here is listed there right away."""
+        self._show_apps(True)
+        self._show_backups(True)
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        """Everything Save would write, as comparable values; a field that cannot be read (a bad address) stands for itself."""
+        try:
+            settings: Any = self.collect_settings()
+        except ValueError as e:
+            settings = str(e)
+        return settings, self.collect(), self.screen_box.currentData(), self.win_mode.currentData(), self.win_res.currentData(), \
+            len(self.sender_cfg.dropped)
+
+    def _rebase(self) -> None:
+        """The values on the pages are the saved ones."""
+        self._base = self._snapshot()
+
+    def changes(self) -> int:
+        """How many values differ from the saved ones."""
+        return 0 if self._base is None else sum(differences(a, b) for a, b in zip(self._base, self._snapshot(), strict=True))
+
+    def _count_changes(self) -> None:
+        """Bring the bar up to date."""
+        n = self.changes()
+        if n:
+            self._after_save = False
+        self.count_note.setText(_("Zapisano") if self._after_save else changes_text(n))
+
+    def _undo(self) -> None:
+        """Back to the saved values."""
+        self._stop_capture()
+        self.reload()
+        self._count_changes()
+        self.setProperty("cdirty", False)
 
     def _apply_window(self, owner: Any) -> None:
         """Save: hand the screen, the size and full screen to the main window."""
@@ -815,10 +564,15 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
         return self.window() if self.embedded else self.parentWidget()
 
     def _status(self, text: str, level: str = "") -> None:
-        """Show a status message with a level style."""
+        """Show a message in the bar for a while, with a level style ("" = back to the count of changes)."""
         self.status.setText(text)
-        self.hint.setVisible(not text)
         set_prop(self.status, "level", level)
+        self.status.setVisible(bool(text))
+        self.count_note.setVisible(not text)
+        if text and level != "bad":
+            self._message_timer.start()
+        else:
+            self._message_timer.stop()           # an error stays until something else is said
 
     def showEvent(self, e: QShowEvent) -> None:
         """Shown again without a reload (the window came back from the tray): the timers hideEvent stopped go on."""
@@ -827,7 +581,8 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             self.sender_cfg.start()
             self._vpad_state()                # restarts its timer while a download or an install runs
             self._safety_state()
-            self._safety_timer.start()
+            for timer in (self._safety_timer, self._changes_timer, self._screens_timer):
+                timer.start()
 
     def hideEvent(self, e: QHideEvent) -> None:
         """On hiding: stop a pad button capture, the refresh timers (HIDMaestro, Security, Sender) and a running pairing."""
@@ -838,25 +593,15 @@ class ConsoleSettings(SafetyTabs, VpadTab, GeneralTab, HapticsTab, LightWolTabs,
             return
         if self._cap_timer.isActive():
             self._stop_capture()
-        self._hm_timer.stop()
-        self._safety_timer.stop()
+        for timer in (self._hm_timer, self._safety_timer, self._changes_timer, self._screens_timer):
+            timer.stop()
         self.sender_cfg.stop()
         if rx_pairing.active():           # a pairing must not keep the pads blocked after the window is gone
             self._pair_stop()
 
-def _res_items(resolutions: Iterable[tuple[int, int]]) -> list[tuple[str, str]]:
-    """Combo items ("WxH" value, "W × H" text) for the TV resolutions; (0, 0) means unchanged."""
-    return [("{}x{}".format(*r), f"{r[0]} × {r[1]}" if r[0] else _("— bez zmiany —")) for r in resolutions]
 
 def _claim_s() -> str:
     """The master claim hold time in seconds as text (imported lazily)."""
     import rx_master
     return f"{rx_master.CLAIM_S:g}"
 
-
-def _hidpi(name: str, size: int) -> QPixmap:
-    """A pad icon pixmap rendered for a 2x device pixel ratio."""
-    from rx_qt_icons import pixmap
-    pm = pixmap(name, size * 2)
-    pm.setDevicePixelRatio(2)
-    return pm

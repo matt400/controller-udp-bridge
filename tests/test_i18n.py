@@ -15,7 +15,12 @@ from rx_qt_gstick import CAL_TEXT, STATE_TEXT as GS_STATE
 from rx_qt_access import CHOICES as ACCESS_CHOICES
 from rx_shortcuts import HOLD_ACTION, SHARE_ACTION
 from rx_qt_selftest import REFUSAL_TEXT, STEP_TEXT
-from rx_qt_console import MINIMIZE_LABELS
+from rx_qt_console import ACTION_TEXT, FEATURE_TEXT
+from rx_qt_console_general import CHANNEL_TEXT, HOLD_TEXT, SHARE_TEXT
+from rx_qt_console_light import COLOURS
+from rx_qt_console_mode import MINIMIZE_LABELS, PAD_LOST_LABELS
+from rx_qt_cpages import SETTINGS_PAGES
+from rx_qt_glyphs import KEY_NAMES, KEY_RE
 
 keys = set()
 for f in glob.glob(os.path.join(RX, "*.py")):
@@ -34,7 +39,8 @@ keys |= set(LIGHT_MODES.values()) | set(LOG_LEVELS.values()) | set(SENDER_TEXT.v
 keys |= {*STATE_TEXT.values(), *OP_TEXT.values(), *DONE_TEXT.values(), *RESULT_TEXT.values(), "Operacja", "gotowe",
          "nie udało się", "błąd odczytu stanu", *BT_ACTION.values(), *(t for _m, t in ADAPTER_MODES),
          *ADAPTER_TIPS.values(), *CTRL_KIND.values()}
-keys |= {"Po zmianach", "Wejście", "Rozszerz: oba ekrany aktywne", "Tylko monitor", "— nie zmieniaj dźwięku —",
+keys |= {"Po zmianach", "Wejście", *PAD_LOST_LABELS.values(), *(t for pair in (*ACTION_TEXT.values(), *FEATURE_TEXT.values()) for t in pair),
+         *HOLD_TEXT.values(), *SHARE_TEXT.values(), *CHANNEL_TEXT.values(), *COLOURS.values(), *(t for _i, t in SETTINGS_PAGES), *KEY_NAMES.values(),
          "Zapisano - {file}", "Usunięto - {file}", "Pad master", "Touchpad jako mysz", "Touchpad jako dotyk w grze",
          "Tryb konsoli", "Wyłącz", "Uruchom ponownie", "Ekran", "Pełny ekran", "Wibracja"}
 missing = sorted(k for k in keys if k not in rx_i18n.EN)
@@ -42,6 +48,8 @@ assert not missing, "missing EN translation:\n" + "\n".join(missing)
 fields = re.compile(r"\{(\w*)")
 bad = [k for k in keys if sorted(fields.findall(k)) != sorted(fields.findall(rx_i18n.EN[k]))]
 assert not bad, f"different {{..}} fields in the translation: {bad}"
+bad = [k for k in keys if sorted(KEY_RE.findall(k)) != sorted(KEY_RE.findall(rx_i18n.EN[k]))]
+assert not bad, f"different [pad buttons] in the translation: {bad}"
 print(f"OK   {len(keys)} texts have an English version with the same fields")
 rx_i18n.set_lang("en")
 assert rx_i18n._("Zapisz") == "Save" and rx_i18n._("Pad {n}").format(n=2) == "Pad 2" and rx_i18n._("nieznany") == "nieznany"

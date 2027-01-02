@@ -127,7 +127,8 @@ for i, name in enumerate(pages.SETTINGS_PAGES):
 check(not cut, f"every explanation fits its card on a 1280 px screen {cut}")
 dlg = win.settings_model()
 dlg.sec_now.setText("• one\n• two\n• three")
-infos = [r.text for r in rx_qt_cdlg.rows(win, pages.SETTINGS_PAGES.index("Bezpieczeństwo")) if r.kind == "info"]
+dlg.sec_now.show()                       # hidden while there is nothing to say
+infos = [r.text for r in rx_qt_cdlg.rows(win, [icon for icon, _name in pages.SETTINGS_PAGES].index("net")) if r.kind == "info"]
 check(infos[:3] == ["• one", "• two", "• three"], f"each finding is a row of its own {infos}")
 lst = rx_qt_cshell.RowList()
 lst.resize(600, rx_qt_cshell.px(62))

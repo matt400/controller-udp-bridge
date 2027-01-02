@@ -66,18 +66,20 @@ ok("update: the bar 'Dostępna aktualizacja: N zmian - tytuł' and 'Nadajnik ma 
 # ---------- settings tabs ----------
 win.open_settings(); pump(100)
 dlg = win.settings_dlg
-assert [dlg.tabs.tabText(i) for i in range(dlg.tabs.count())] == ["Tryb konsoli", "Mysz", "Master", "Lightbar", "Haptyka i głośnik", "Wake-on-LAN", "Pady", "Nadajnik", "Ogólne", "Okno", "Kopie", "Bezpieczeństwo"]
-assert dlg.toggle_button == "r2" and "R2" in dlg.pick_name.text() and not dlg.pick_icon.pixmap().isNull()
+assert [dlg.tabs.tabText(i) for i in range(dlg.tabs.count())] == [
+    "Tryb konsoli", "Budzenie komputera", "Pady i gracze", "Master i skróty", "Touchpad i mysz", "Światło pada", "Wibracje i dźwięk pada",
+    "Okno i start", "Aktualizacje i kopie", "Sieć i bezpieczeństwo", "Nadajnik"]
+show_page = lambda page: dlg.tabs.setCurrentIndex(dlg.tabs.indexOf(page))
+assert dlg.toggle_button == "r2" and dlg.pick.value() == "r2"
 assert dlg.auto_on.isChecked(), "default: console mode when the master connects"
-assert not dlg.tabs.tabIcon(2).isNull(), "tabs with icons"
 # pairing block of the Security tab: refused while the sender is offline; the sequence as icons, progress dims them
 import rx_pairing, pairing as Pa
 dlg._pair_state()
-assert not dlg.pair_btn.isEnabled() and "offline" in dlg.pair_text.text() and dlg.pair_seq.isHidden(), dlg.pair_text.text()
+assert not dlg.pair_btn.isEnabled() and "offline" in dlg.pair_row.desc.text() and dlg.pair_steps.isHidden(), dlg.pair_row.desc.text()
 seq = Pa.SAS_BITS[:Pa.SAS_LEN]
 rx_pairing._last = rx_pairing.Status(rx_pairing.FAILED, code=Pa.PAIR_WRONG)
 dlg._pair_state()
-assert "Zły przycisk" in dlg.pair_text.text()
+assert "Zły przycisk" in dlg.pair_row.desc.text()
 
 
 class _Run:
@@ -86,7 +88,7 @@ class _Run:
 
 rx_pairing._cur = _Run()
 dlg._pair_state()
-assert dlg.pair_btn.isHidden() and not dlg.pair_cancel.isHidden() and not dlg.pair_seq.isHidden()
+assert not dlg.pair_btn.isEnabled() and not dlg.pair_cancel.isHidden() and not dlg.pair_seq.isHidden()
 assert "2 z 6" in dlg.pair_text.text() and dlg.pair_seq_row.count() == Pa.SAS_LEN + 1      # 6 icons + the stretch
 # another kind of pad: its own labels; with a PlayStation pad as well, icons + named labels
 from proto import PK_XBOX
@@ -122,7 +124,7 @@ assert "192.168.1.20" in dlg.pair_text.text() and "192.168.1.21" in dlg.pair_tex
 assert dlg.pair_text.property("level") == "warn", dlg.pair_text.property("level")
 rx_pairing._last, rx_pairing._cur = rx_pairing.Status(rx_pairing.FAILED, code=rx_pairing.CHALLENGE_WRONG), None
 dlg._pair_state()
-assert "sekwencji receivera" in dlg.pair_text.text(), dlg.pair_text.text()
+assert "sekwencji receivera" in dlg.pair_row.desc.text(), dlg.pair_row.desc.text()
 rx_pairing._cur = _Run()
 S.alive[:], S.pad_kind[0] = alive0, None
 rx_pairing._cur, rx_pairing._last = None, rx_pairing.Status()
@@ -140,7 +142,7 @@ N.send_peer = sent_pair.append
 N.send_to = lambda pkt, addr: sent_pair.append(pkt)
 S.alive[0] = True                                   # a pad sends through the sender (no "no_pad" refusal)
 win.pair_now.click(); pump()
-assert dlg.isVisible() and dlg.tabs.tabText(dlg.tabs.currentIndex()) == "Bezpieczeństwo" and rx_pairing.active() and sent_pair
+assert dlg.isVisible() and dlg.tabs.page(dlg.tabs.currentIndex()) is dlg.net_page and rx_pairing.active() and sent_pair
 win.slow_tick(); pump()
 assert not win.pair_bar.isVisible(), "hidden while pairing runs"
 dlg._pair_stop()
@@ -149,11 +151,11 @@ win.slow_tick(); pump()
 assert not win.pair_bar.isVisible(), "a key: no bar"
 C.KEY, S.peer, S.last_pkt = TEST_KEY, None, 0.0     # back to "paired" (rxenv)
 N.send_peer = prev_send_peer
-ok("pairing bar on the main screen: shown without a key, 'Pair now' opens Security and starts pairing")
-dlg.tabs.setCurrentIndex(1); pump()
-assert not dlg.test_btn.isVisible(), "Test only on the console mode tab"
+ok("pairing bar on the main screen: shown without a key, 'Pair now' opens the Network page and starts pairing")
+show_page(dlg.touch_page); pump()
+assert not dlg.test_btn.isVisible(), "Try only on the console mode page"
 dlg.sens.slider.setValue(dlg.sens.slider.maximum()); dlg.freeze.set(250); dlg.rewind.set(0); dlg.drag.set(100)
-dlg.tabs.setCurrentIndex(2); pump()
+show_page(dlg.master_page); pump()
 dlg.grab().save(os.path.join(os.path.dirname(__file__), "gui_settings_master.png"))
 pads = [dlg.master_pad.itemData(i) for i in range(dlg.master_pad.count())]
 assert pads == ["", A, B], pads
@@ -162,9 +164,9 @@ dlg.features["ps_game"].setChecked(True); dlg.features["console"].setChecked(Fal
 dlg.absent.set_data("nobody"); dlg.claim.setChecked(False)
 dlg.actions["swap"].set_data("")                          # square by default too - the window rejects the same button for two actions
 dlg.actions["sleep"].set_data("square")
-icons = [dlg.actions["sleep"].itemIcon(i).isNull() for i in range(1, dlg.actions["sleep"].count())]
-assert not any(icons), "the action button list is icons"
-assert dlg.actions["sleep"].toolTip() == "Kwadrat", dlg.actions["sleep"].toolTip()
+sleep = dlg.actions["sleep"]
+assert all(b.raw == f"[{k}]" and b.accessibleName() for k, b in sleep.buttons.items() if k), "the buttons are drawn, with a name for a screen reader"
+assert sleep.value() == "square" and sleep.buttons["square"].accessibleName() == "Kwadrat", sleep.buttons["square"].accessibleName()
 
 S.restart = False; closed = []
 QApplication.instance().quit = lambda: closed.append(True)
@@ -174,24 +176,24 @@ assert m.pad == B and m.when_absent == "nobody" and not m.claim_hold and "ps_gam
 assert m.actions["sleep"] == "square" and mo.sens == 5.0 and mo.click_freeze_ms == 250 and mo.click_rewind_ms == 0 and mo.drag_threshold == 100
 assert M.sens == [5.0] * C.NUM_PADS, "sensitivity works at once"
 assert S.restart is False and not closed, "mouse / master without a restart (console mode unchanged)"
-assert "Zapisano" in dlg.status.text()
+assert dlg.count_note.text() == "Zapisano", dlg.count_note.text()
 saved = json.load(open(C.SETTINGS_PATH))
 assert saved["mouse"]["click_freeze_ms"] == 250 and saved["master"]["only_master"] == [k for k in rx_settings.MASTER_FEATURES if k in m.only_master]
 ok("saving mouse and master: works at once, without a restart, settings.json")
 
 # ---------- Settings -> Pads: DLL path, fixed order; restart as administrator ----------
 import rx_winapi
-dlg.tabs.setCurrentIndex(6); pump()
+show_page(dlg.pads_page); dlg.vpad_fold.set_open(True); pump()
 assert dlg.vpad_fixed.isChecked() and dlg.vpad_dll.text() == "" and dlg.vpad_mirror.isChecked()
 assert dlg.vpad_dll.placeholderText() == "automatycznie" and dlg.vpad_auto.isChecked()
 real_admin = rx_winapi.is_admin
 rx_winapi.is_admin = lambda: False
 dlg._vpad_state(); pump()
-assert dlg.vpad_admin.isVisible() and "administratora" in dlg.vpad_now.text(), dlg.vpad_now.text()
+assert dlg.vpad_admin.isVisible() and "administratora" in dlg.vpad_now.desc.text(), dlg.vpad_now.desc.text()
 dlg.grab().save(os.path.join(os.path.dirname(__file__), "gui_settings_pads.png"))
 rx_winapi.is_admin = lambda: True
 dlg._vpad_state(); pump()
-assert not dlg.vpad_admin.isVisible() and "administratora" not in dlg.vpad_now.text(), "as administrator: no restart button"
+assert not dlg.vpad_admin.isVisible() and "administratora" not in dlg.vpad_now.desc.text(), "as administrator: no restart button"
 rx_winapi.is_admin = lambda: False
 asked = []
 win.restart = lambda admin=False: asked.append(admin)
@@ -223,16 +225,15 @@ ok("Settings -> Pads: DLL / order saved at once, restart as administrator when i
 # ---------- the same button in two actions ----------
 dlg.actions["pause"].set_data("square"); dlg.tabs.setCurrentIndex(0)
 dlg.save_btn.click(); pump()
-assert dlg.tabs.currentIndex() == 2 and dlg.status.property("level") == "bad"
+assert dlg.tabs.page(dlg.tabs.currentIndex()) is dlg.master_page and dlg.status.property("level") == "bad"
 assert rx_settings.cur.master.actions["pause"] != "square", "bad settings were not applied"
 dlg.actions["pause"].set_data("options")
 ok("two actions on one button: a message, nothing saved")
 
-# ---------- a console mode change still restarts ----------
+# ---------- a console mode change is in effect at once ----------
 dlg.set_button("cross"); dlg.save_btn.click(); pump()
-assert S.restart is True and closed and json.load(open(C.CONSOLE_PATH))["toggle_button"] == "cross"
-S.restart = False
-ok("console mode change: save + restart as before")
+assert S.restart is False and not closed and json.load(open(C.CONSOLE_PATH))["toggle_button"] == "cross" == ctl.cfg.toggle_button
+ok("console mode change: saved and running, no restart")
 
 # ---------- icons in the remapping ----------
 win.on_part("r2"); pump()
@@ -251,7 +252,7 @@ ok("the settings page fits in the main window, Save visible")
 scr = [dlg.screen_box.itemData(i) for i in range(dlg.screen_box.count())]
 names = [k for k, _ in rx_qt_screens.screens()]
 assert scr == ["", *names], (scr, names)
-dlg.screen_box.set_data(names[0]); dlg.tabs.setCurrentIndex(8)
+dlg.screen_box.set_data(names[0])
 dlg.save_btn.click(); pump()
 assert win.screen_choice() == names[0] and win.settings.value("screen") == names[0], "chosen screen stored"
 win.move(-5000, -5000); win.place_on_screen()
@@ -350,10 +351,10 @@ dlg.hide(); dlg.present(); pump()
 dlg.apps.setPlainText("Steam.exe\n  Moja Gra.exe \n\nsteam.exe")
 S.restart = False; closed.clear()
 dlg.save_btn.click(); pump()
-assert S.restart is True and json.load(open(C.CONSOLE_PATH))["allowed_apps"] == ["steam.exe", "moja gra.exe"], \
-    "program list: lower case, no empty ones or repeats, names with a space; a change = restart"
+assert S.restart is False and json.load(open(C.CONSOLE_PATH))["allowed_apps"] == ["steam.exe", "moja gra.exe"], \
+    "program list: lower case, no empty ones or repeats, names with a space; no restart"
 S.restart = False; closed.clear()
-rx_console.ctl.cfg = rx_console.load(C.CONSOLE_PATH)       # as after a restart
+assert ctl.cfg.allowed_apps == ("steam.exe", "moja gra.exe"), ctl.cfg
 dlg.hide(); dlg.present(); pump()
 dlg.lang.set_data("en"); dlg.save_btn.click(); pump()
 assert S.restart is True and json.load(open(C.SETTINGS_PATH))["ui"]["lang"] == "en", "a language change = save + restart"
@@ -477,7 +478,7 @@ import rx_backup
 rx_qt_console_safety.RESTORE_RESTART_MS = 50
 with open(C.SETTINGS_PATH, "w") as f: f.write('{"mouse": {"sens": 2.0}}')
 dlg = win.settings_dlg; dlg.hide(); dlg.present(); pump()
-dlg.tabs.setCurrentIndex(9); pump()
+show_page(dlg.upd_page); pump()
 n0 = len(rx_backup.list_backups())
 dlg._backup_now(); pump()
 rows = [dlg.backup_rows.itemAt(k).widget() for k in range(dlg.backup_rows.count())]

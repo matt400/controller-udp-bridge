@@ -136,34 +136,21 @@ check(rx_settings.load(path).ui.console_view == "keep", "console_view survives a
 json.dump({"ui": {"console_view": "nonsense"}}, open(path, "w"))
 check(rx_settings.load(path).ui.console_view == "console", "a bad console_view falls back to the default")
 
-# ---------- the "View and window" page: value rows change the preferences ----------
-import rx_qt_cpages as pg
-C.SETTINGS_PATH = os.path.join(TMP, "cv_ui_settings.json")
-rows = pg._window_rows(win)
-check(rows[0].kind == "value" and rows[0].adj is not None, "the window page has ‹ value › rows")
-rows[0].adj(1)
-check(rx_settings.cur.ui.console_view == "pc", "› changes console_view to the next choice")
-pg._window_rows(win)[0].adj(-1)
-check(rx_settings.cur.ui.console_view == "console", "‹ goes back")
-pg._window_rows(win)[1].adj(1)
-check(rx_settings.cur.ui.pads_mode == "fixed" and any(r.text for r in pg._window_rows(win) if r.value.isdigit()), "fixed pad strip shows the count row")
-pg._window_rows(win)[1].adj(1)
-check(os.path.exists(C.SETTINGS_PATH), "the change is saved to settings.json")
-
 # ---------- quick presses: each one starts from the value the previous one set ----------
-ui(pads_mode="fixed", pads_count=2)
 win.set_ui_mode("console", animate=False)
 sh.open_tabs()
 sh.set_tab(pages.TABS.index("settings"))
+sh.cat_list.sel = [icon for icon, _name in pages.SETTINGS_PAGES].index("light")
+sh._show_cat()
 sh.pad_input("cross")
 for _k in range(len(sh.row_list.rows)):
-    if sh.row_list.current().text != "Liczba padów":
+    if sh.row_list.current().text != "Ostrzegaj poniżej":
         sh.pad_input("dpad_down")
 for _k in range(3):
     sh.pad_input("dpad_right")
-check(rx_settings.cur.ui.pads_count == 5 and sh.row_list.current().value == "5",
-      f"three quick presses are three steps, shown at once: {rx_settings.cur.ui.pads_count} / {sh.row_list.current().value}")
-ui(pads_mode="dynamic")
+low = win.settings_model().low_pct
+check(low.value() == 30 and sh.row_list.current().value == "30 %",
+      f"three quick presses are three steps, shown at once: {low.value()} / {sh.row_list.current().value}")
 win.set_ui_mode("pc", animate=False)
 
 # ---------- no pad: the home bar says so ----------

@@ -5,17 +5,17 @@
 - **Wirtualne pady przez HIDMaestro** - DualSense, DualShock 4 albo pad Xbox 360, z przyciskami, gałkami, spustami,
   touchpadem, żyroskopem, wibracjami z gry i kolorem lightbara, a do tego wszystko, co dodaje DualSense: efekty spustów
   adaptacyjnych, diody graczy i dioda mute ustawiane przez grę, przycisk mute jako przycisk, haptyka HD z gry i głośnik pada
-  (opcjonalnie, pad złożony). HIDMaestro to jedyny backend: wymaga uprawnień administratora i .NET 10 (Ustawienia → Pady
+  (opcjonalnie, pad złożony). HIDMaestro to jedyny backend: wymaga uprawnień administratora i .NET 10 (Ustawienia → Pady i gracze
   kopiują polecenie instalacji). Pobiera się sam z GitHuba - wersja przypięta w `receiver/hm_pin.json` (stały link, sprawdzany
   SHA-256 każdego pliku), więc wydanie, które autor opublikuje później, nie instaluje się samo; przypięcie przesuwa się razem
   z aktualizacją receivera (tylko DLL i jej zależności z zipa wydania, przez HTTP Range), a receiver uruchamia się jako
-  administrator (UAC; zadanie autostartu z najwyższymi uprawnieniami). Własna `HIDMaestro.Core.dll` (Ustawienia → Pady)
+  administrator (UAC; zadanie autostartu z najwyższymi uprawnieniami). Własna `HIDMaestro.Core.dll` (Ustawienia → Pady i gracze)
   działa od razu, gdy żadna HIDMaestro nie jest jeszcze wczytana, a w przeciwnym razie po restarcie receivera (przycisk jest w zakładce Pady); trzymaj ją w folderze, który mogą zmienić tylko administratorzy (folder
-  receivera), inaczej Ustawienia → Bezpieczeństwo ostrzega: DLL jest wczytywana jako administrator i nie ma przypiętej sumy. Karta pada (ikona touchpada) pokazuje, jakim padem jest slot.
+  receivera), inaczej Ustawienia → Sieć i bezpieczeństwo ostrzega: DLL jest wczytywana jako administrator i nie ma przypiętej sumy. Karta pada (ikona touchpada) pokazuje, jakim padem jest slot.
 
   Gdy HIDMaestro nie może działać (jeszcze się pobiera, brak .NET 10, brak uprawnień administratora, błąd sterownika) albo
   odmawia utworzenia pada, wirtualnego pada nie ma i nie ma zapasu: karta pada pokazuje „Brak wirtualnego pada” z powodem,
-  Ustawienia → Pady go podają, a dziennik dostaje błąd. Pad próbuje ponownie przy następnym połączeniu albo od razu po
+  Ustawienia → Pady i gracze go podają, a dziennik dostaje błąd. Pad próbuje ponownie przy następnym połączeniu albo od razu po
   pobraniu HIDMaestro lub instalacji .NET 10. W tym czasie okno ustawień wyszarza to, co wymaga HIDMaestro - haptykę z gry
   i głośnik (przyciski testów dalej działają) oraz touchpad ze sterownika - i mówi dlaczego.
 - **DualShock 4, Xbox i inne pady** obok DualSense (nadajnik v18+). Nadajnik rozpoznaje pad po USB id (DualSense, DualShock 4,
@@ -25,7 +25,7 @@
   przyciski X / Y z Xboxa trafiają na kwadrat / trójkąt wg położenia; krzyżak lub spusty będące przyciskami (Switch Pro) stają się hatem
   i pełnymi spustami. Nadajnik mówi receiverowi, czym jest pad (pakiet `padkind`), a wirtualny pad za nim idzie - **DualSense → DualSense**,
   **DualShock 4 → DS4**, **Xbox / inny → Xbox 360** (wszystkie trzy przez HIDMaestro), więc gra pokazuje właściwe ikony przycisków. Pad
-  Xbox 360 trafia do XInput przez towarzyszący sterownik XUSB z HIDMaestro, który oddaje też wibracje z XInput. Ustawienia → Pady → „Rodzaj
+  Xbox 360 trafia do XInput przez towarzyszący sterownik XUSB z HIDMaestro, który oddaje też wibracje z XInput. Ustawienia → Pady i gracze → „Rodzaj
   pada w grze” wyłącza to (zawsze DualSense). Gra, która czyta tylko pady XInput (np. A Way Out), sama nie widzi wirtualnego
   DualSense'a; zakładka **Wibracje** jej profilu gry → „Gra widzi pada jako: Xbox 360” robi z wirtualnego pada pada Xbox 360, kiedy ta
   gra jest na wierzchu (zostaje przy alt-tab, wraca po zamknięciu gry), więc gra czyta pada - z remapem - bez Steam Input. Ta sama opcja może też
@@ -39,21 +39,21 @@
   jądra (evdev), nigdy przez raport HID DualSense.
 - **Serwer DSU (Cemuhook)** z ruchem i dotykiem dla emulatorów (Cemu, Yuzu/Ryujinx, Dolphin) na tym komputerze;
   emulator na innym urządzeniu wymaga `dsu_bind = "0.0.0.0"`.
-- **Kto obsługuje touchpad** (Ustawienia → Mysz): receiver (domyślnie, opis niżej) albo **sterownik HIDMaestro**,
+- **Kto obsługuje touchpad** (Ustawienia → Touchpad i mysz): receiver (domyślnie, opis niżej) albo **sterownik HIDMaestro**,
   który tworzy precyzyjny touchpad Windows - szybkość kursora, stuknięcia, przewijanie i gesty pochodzą wtedy
-  z ustawień Windows → Touchpad, a suwaki zakładki Mysz nie działają. Gdy touchpada sterownika nie da się
-  utworzyć, obsługuje go receiver, a zakładka mówi dlaczego. O nowszym HIDMaestro na GitHubie informuje pasek pod nagłówkiem;
+  z ustawień Windows → Touchpad, a suwaki tej strony nie działają. Gdy touchpada sterownika nie da się
+  utworzyć, obsługuje go receiver, a strona mówi dlaczego. O nowszym HIDMaestro na GitHubie informuje pasek pod nagłówkiem;
   instaluje się dopiero, gdy projekt przesunie przypiętą wersję.
 - **Touchpad jako mysz:** kursor, tap = lewy przycisk, przewijanie dwoma palcami, tap dwoma palcami = prawy przycisk.
   Przełączanie: PS + klik touchpada. Fizyczny klik nie przesuwa kursora: ruch z ostatnich ~80 ms przed kliknięciem
   jest cofany, przez ~150 ms po wciśnięciu i puszczeniu kursor stoi, a przeciąganie z wciśniętym klikiem zaczyna się
-  dopiero po wyraźnym ruchu palca. Czułość i te czasy: Ustawienia → Mysz (działa od razu).
+  dopiero po wyraźnym ruchu palca. Czułość i te czasy: Ustawienia → Touchpad i mysz (działa od razu).
   Kursor (touchpad i żyroskop) idzie przez wirtualną mysz HID z HIDMaestro, więc działa też na oknie UAC i w oknach,
   które ignorują symulowane wejście (np. aplikacja EA); dopóki HIDMaestro nie działa, pad nie steruje kursorem.
 - **Jedno okno do wszystkiego** (PySide6, ikona w zasobniku):
   - u góry pasek z kafelkiem na każdy pad: jego rysunek, bateria i opóźnienie pad → gra; do czterech padów dostaje pełne
     kafelki, więcej - kompaktowe (a gdy się nie mieszczą, pasek się przewija). Które kafelki widać, ustawiasz w
-    Ustawienia → Pady: **dynamicznie** - podłączone pady i, przygaszone, znane, które nie są podłączone, albo **stała liczba** - zawsze pierwsze N slotów
+    Ustawienia → Pady i gracze: **dynamicznie** - podłączone pady i, przygaszone, znane, które nie są podłączone, albo **stała liczba** - zawsze pierwsze N slotów
     (podłączony pad spoza nich też się pojawia). Każdy kafelek ma linię z używanym profilem i sposobem jego wyboru (**auto** = profil
     gry na pierwszym planie, **ręcznie** = wybrany przez Ciebie do zmiany okna) oraz kropkę stanu: zielona = działa na padzie,
     bursztynowa (pulsuje) = nadajnik jeszcze nie odpowiedział, więc remap działa, a efekty spustów i lightbar czekają, szara = pad
@@ -100,7 +100,7 @@
   - **efekty spustów** (adaptive triggers) L2 / R2 w profilu: **opór** (siła 1-8, od którego miejsca skoku),
     **klik** jak spust broni (punkt 20-70 % skoku i siła) albo **drgania** (od którego miejsca, siła,
     częstotliwość). Gra przez wirtualnego DS4 tego nie wyśle, więc ustawia to nadajnik raportem HID. Profil gry
-    może je nadpisać albo zostawić „jak w profilu pada”; w Ustawienia → Master można je zastrzec tylko dla mastera;
+    może je nadpisać albo zostawić „jak w profilu pada”; w Ustawienia → Master i skróty można je zastrzec tylko dla mastera;
   - **efekty spustów z gry**: gra z obsługą DualSense ustawia je na wirtualnym DualSense (HIDMaestro), a receiver
     przekazuje je do pada bez zmian (każdy tryb, jaki wyśle gra). Na spuście z efektem w profilu wygrywa profil.
     Działają w każdym programie (także
@@ -139,7 +139,7 @@
   - **pełny ekran = tryb TV:** większy interfejs (czytelny z kanapy) i sterowanie oknem padem, gdy okno jest
     aktywne: D-pad - poruszanie się, ✕ - wybór, ○ - wstecz / wyjście z pełnego ekranu, L1 / R1 - poprzedni / następny
     pad, PS trzymane - zwykłe skróty;
-  - **układ Console** (plakietka PC / Console w menu bocznym, **Ustawienia → Tryb konsoli → Widok okna**, powrót:
+  - **układ Console** (plakietka PC / Console w menu bocznym, **Ustawienia → Tryb konsoli → Wygląd tego okna**, powrót:
     **PS + Options przez 1,5 s**; System → „Wyłącz tryb konsoli (TV)” kończy tryb TV): duże elementy na kanapę, sterowane padem (mysz i klawiatura też działają). Ekran główny = pad prawie na cały
     ekran. Zmiana przycisku ma dwa kroki: D-pad albo lewa gałka chodzi po przyciskach pada i ✕ wybiera jeden, potem tak samo wskazujesz,
     jak ma działać, z podglądem na padzie: ✕ zatwierdza, ○ anuluje, □ = bez zmian, △ = wyłączony, L1 = naciśnij przycisk, który ma go
@@ -148,7 +148,7 @@
     opis pod listą; ✕ na polu tekstowym otwiera klawiaturę ekranową, fizyczna też działa); **Options** zapisuje. Długie strony pokazują ścieżkę
     (kategoria › sekcja, wiersz n / N) i pasek przewijania; stopka podpowiada tylko przyciski, na które reaguje zaznaczony wiersz,
     a przy niezapisanej zmianie mówi o tym i prosi o powtórzenie klawisza zakładki, zanim ją odrzuci.
-    Parowanie z nadajnikiem (Ustawienia → Bezpieczeństwo → Sparuj) i kalibracje w wierszach pada (zakładka Pady: pomiar
+    Parowanie z nadajnikiem (Ustawienia → Sieć i bezpieczeństwo → Sparuj) i kalibracje w wierszach pada (zakładka Pady: pomiar
     dryfu gałek, kalibracja żyroskopu; strefy martwe stosują się od razu) zajmują cały ekran jako karta z instrukcją,
     sekwencją do wciśnięcia albo paskiem postępu; ○ (albo Esc / kliknięcie) przerywa kalibrację (zaczętą kalibrację żyroskopu nadajnik może jeszcze dokończyć i zapisać), a parowanie przerywa się
     myszą albo Esc, bo przyciski pada są jego odpowiedzią.
@@ -252,14 +252,18 @@
 
   | | Ekran (`SetDisplayConfig`, awaryjnie `DisplaySwitch.exe`) | Dźwięk | Powiadomienie |
   |---|---|---|---|
-  | ON | tylko ekran wybrany w Ustawieniach (`tv_screen`; automatycznie = `/external`), na TV 2560×1440 i skalowanie 200 % (`tv_width`, `tv_height`, `tv_scale`) | `audio_tv` | „Tryb konsoli włączony” |
-  | OFF | oba ekrany (`/extend`) | `audio_pc` | „Tryb konsoli wyłączony” |
-  | brak pakietów z pada przez `timeout_s` | jak OFF | jak OFF | jak OFF |
-  | wyłączenie / uśpienie PC (akcja mastera, Start, Big Picture) | jak OFF, przed wyłączeniem | jak OFF | brak |
-  | start receivera (autostart przy logowaniu) | `startup_mode`: `extend` (oba ekrany) albo `internal` | `audio_pc` | brak |
+  | ON | tylko ekran wybrany w Ustawieniach (`tv_screen`; bez wyboru = `/external`), na TV 2560×1440 i skalowanie 200 % (`tv_width`, `tv_height`, `tv_scale`) | `on_sound` | „Tryb konsoli włączony” |
+  | OFF (podwójne R2, ikona w zasobniku, zakładka System) | `off_picture` (domyślnie układ sprzed trybu) | `off_sound` (domyślnie wyjście sprzed trybu) | „Tryb konsoli wyłączony” |
+  | pad się rozłącza, także sam z bezczynności (`pad_lost` = `stay`, domyślnie) | bez zmian | bez zmian | brak |
+  | brak pakietów z pada przez `timeout_s` przy `pad_lost` = `off` | jak OFF | jak OFF | jak OFF |
+  | to samo przy `pad_lost` = `own` | `lost_picture` | `lost_sound` | jak OFF |
+  | wyłączenie / uśpienie PC (akcja mastera, Start, Big Picture) | jak przy starcie receivera, przed wyłączeniem | jak przy starcie receivera | brak |
+  | start receivera (autostart przy logowaniu) | `startup_mode` (domyślnie bez zmian) | `startup_sound` | brak |
 
-  Przy starcie domyślnie oba ekrany są aktywne, więc nie zostajesz bez obrazu. Zwykłe zamknięcie receivera przy
-  włączonym trybie konsoli wraca do extend, tak samo wyłączenie Windows (Windows zapamiętuje układ ekranów - bez tego
+  Ekranów i wyjść dźwięku może być dowolnie dużo: Ustawienia → Tryb konsoli numeruje podłączone (przycisk pokazuje numery na samych
+  ekranach), a dla każdej sytuacji wybierasz, które ekrany pokazują obraz i skąd gra dźwięk. Mała mapa przy każdej sytuacji
+  pokazuje wynik.
+  Zwykłe zamknięcie receivera przy włączonym trybie konsoli działa jak OFF. Wyłączenie Windows ustawia obraz jak przy starcie (Windows zapamiętuje układ ekranów - bez tego
   po starcie obraz, także ekran logowania, byłby tylko na TV). Błąd polecenia ekranu, dźwięku albo powiadomienia trafia do logu i nie
   przerywa działania.
 - **Minimalizacja gry z pada** (tylko w trybie konsoli): podwójne kliknięcie touchpada (pady bez touchpada - Xbox
@@ -268,8 +272,8 @@
   wraca do gry. Działa jak Alt+Tab, ale do znanego okna: cel przejmuje pierwszy plan, gra w pełnym ekranie (exclusive)
   minimalizuje się sama po utracie fokusu, każda inna jest minimalizowana wprost. W trybie myszy touchpada minimalizuje
   tylko wtedy, gdy na pierwszym planie jest gra (drugie kliknięcie jest połykane); na pulpicie podwójne kliknięcie
-  zostaje kliknięciem myszy, więc powrót do gry stamtąd to pasek zadań / Alt+Tab. Domyślnie tylko pad master (Ustawienia → Master → "Minimalizacja
-  gry"); jeśli Steam Big Picture przejmie pierwszy plan po minimalizacji (gra uruchomiona z niego), cel jest pokazywany
+  zostaje kliknięciem myszy, więc powrót do gry stamtąd to pasek zadań / Alt+Tab. Domyślnie tylko pad master (Ustawienia → Master i skróty → „Chowanie
+  gry”); jeśli Steam Big Picture przejmie pierwszy plan po minimalizacji (gra uruchomiona z niego), cel jest pokazywany
   ponownie; jeśli gra wysypuje się po utracie fokusu, uruchom ją w oknie bez ramki.
 - **Klawiatura ekranowa** (tylko w trybie konsoli; pulpit i przeglądarka): gdy fokus klawiatury trafi do pola
   tekstowego (wykrywane przez Windows UI Automation: wyszukiwarki, pasek adresu, formularze na stronach; nie terminal,
@@ -296,7 +300,7 @@
 
   Znaki idą jako Unicode (polskie litery bez zmiany układu klawiatury); nic nie jest wysyłane, gdy fokus przeszedł
   w międzyczasie do innego pola lub okna. Wpisany tekst nigdy nie trafia do logu ani na ekran (pola haseł też).
-  Domyślnie tylko pad master (Ustawienia → Master → "Klawiatura ekranowa"), nigdy bez sparowania; wyłączana w
+  Domyślnie tylko pad master (Ustawienia → Master i skróty → "Klawiatura ekranowa"), nigdy bez sparowania; wyłączana w
   Ustawienia → Tryb konsoli (`keyboard` w `console.json`). `osk_debug = true` w `receiver.toml` loguje werdykt dla
   każdej kontrolki z fokusem.
 - **Pad master** (np. gdy grają dzieci): wybrane funkcje działają tylko na jednym padzie - tryb konsoli, akcje
@@ -318,32 +322,39 @@
   ani R3. Gdy master nie jest podłączony: każdy może (domyślnie) albo nikt.
   Zamiana zmienia tylko to, który pad steruje którym wirtualnym - nic nie jest przepinane, więc gra zachowuje przypisanie
   graczy. Rumble, lightbar i efekty spustów idą za graczem. Kończy się sama, gdy pad się połączy lub rozłączy.
-- **Ustawienia** (ikona w zasobniku → Ustawienia, albo przycisk w oknie), zakładki w kolumnie po lewej:
-  - **Tryb konsoli:** przycisk pada wybierasz naciśnięciem go na padzie, czasy to pola liczbowe, urządzenia audio to
-    listy aktywnych wyjść Windows, „Przetestuj” włącza tryb na 10 s z wartościami z okna. Zmiana trybu konsoli zapisuje
-    `console.json` i restartuje receiver (niezapisane zmiany profilu remapowania przepadają);
-  - **Mysz:** czułość i stabilizacja kliknięcia touchpada;
-  - **Master:** pad master, co wolno tylko jemu, przyciski akcji. Mysz i master działają od razu, bez restartu
-    (`settings.json`);
-  - **Lightbar:** kolor per pad / domyślny, tryb, miganie, próg niskiej baterii (od razu). Lista padów jest na samej górze zakładki z checkboxem **Ustawienia domyślne**: włączony = edytujesz to, co dostają pady bez własnego ustawienia, wyłączony = edytujesz wybrany pad (pierwsza zmiana robi kopię domyślnych; przycisk obok listy kasuje własne ustawienie pada);
-  - **Haptyka i głośnik:** haptyka gry i głośnik pada per pad (ten sam pasek wyboru pada na górze) - włączenie, siła / głośność, korektor głośnika, test (siła, głośność i korektor od razu, włączenie po ponownym połączeniu pada);
-  - **Wake-on-LAN:** włączenie, przycisk do pary z PS, czas przytrzymania, MAC i broadcast (puste = automatycznie);
-  - **Pady:** które karty padów pokazuje okno - dynamicznie (podłączone i znane) albo stała liczba slotów (1-8, działa
-    od razu); liczba slotów (1-8, domyślnie 4, po restarcie; `pads` w `receiver.toml` / `--pads` mają pierwszeństwo; DSU obsługuje
-    pady 1-4, a gry XInput widzą najwyżej 4 pady Xbox) - oraz HIDMaestro (pobieranie,
-    własna DLL, .NET 10, co działa teraz i dlaczego nie), rodzaj pada w grze i stała kolejność graczy;
-  - **Okno:** ekran, na którym pojawia się okno (zawsze na środku; gdy ekranu nie ma - na dostępnym), okno na cały ekran, okno o wybranej
-    rozdzielczości albo pełny ekran (też F11 i przycisk w menu bocznym), język: polski / English (zmiana po restarcie). Po przełączeniu ekranów
-    (tryb konsoli, rozdzielczość / skalowanie TV) okno wraca na środek i mieści się na ekranie (zmniejszone na TV,
-    na monitorze wraca do swojego rozmiaru). Połączenie pada wyciąga okno na wierzch - ale nie w trakcie gry (ta sama
-    lista programów co w Trybie konsoli);
-  - **Kopie:** kopie plików ustawień (`settings.json`, `console.json`, `remap.json`, `padcal.json`, `gyrostick.json`, `pads.json`) zrobione przy aktualizacji (5 ostatnich, w
-    `receiver/backups/`) albo ręcznie. „Przywróć” (dwa kliknięcia) najpierw zapisuje kopię bieżących plików - więc
-    też da się to cofnąć - a potem uruchamia receiver od nowa;
-  - **Bezpieczeństwo:** co poprawić (brak klucza HMAC, DSU dostępne z sieci, folder receivera albo Pythona
-    zapisywalny bez uprawnień administratora), **Kopiuj nowy klucz** (losowy klucz do schowka) i **Zabezpiecz
-    folder** ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md)).
-- **Lightbar** (Ustawienia → Lightbar), osobno dla każdego pada (MAC) albo domyślnie dla wszystkich:
+- **Ustawienia** (ikona w zasobniku → Ustawienia, albo przycisk w oknie): kategorie w trzech grupach po lewej; każda opcja ma opis pod
+  nazwą, a rzadko używane czekają zwinięte pod „Zaawansowane”. Pasek na dole liczy niezapisane zmiany, **Cofnij zmiany** przywraca
+  zapisane wartości. Prawie wszystko działa zaraz po zapisaniu; restartu wymagają tylko język, porty i adresy, start okna oraz
+  liczba padów (program sam o niego prosi). Układ Console pokazuje te same opcje jako duże wiersze, bez zwiniętych.
+  - Z kanapy
+    - **Tryb konsoli:** na którym ekranie grasz, cztery sytuacje (włączasz / wyłączasz tryb, pad się rozłączy, startuje komputer)
+      z obrazem, dźwiękiem i mapą wyniku, przycisk na padzie, programy, przy których wolno przełączać, klawiatura ekranowa.
+      „Wypróbuj” włącza tryb na 10 s z wartościami z okna;
+    - **Budzenie komputera:** Wake-on-LAN z pada: włączenie, przycisk do pary z PS, czas przytrzymania; zwinięte: MAC i broadcast
+      (puste = automatycznie);
+  - Pady
+    - **Pady i gracze:** ile padów może grać (1-8, domyślnie 4, po restarcie; `pads` w `receiver.toml` / `--pads` mają pierwszeństwo;
+      DSU obsługuje pady 1-4, a gry XInput widzą najwyżej 4 pady Xbox), stałe miejsca graczy, profile zmieniane razem z grą, rodzaj
+      pada w grze, pasek padów w oknie; zwinięte: czasy oczekiwania i HIDMaestro (pobieranie, własna DLL, .NET 10, co działa teraz
+      i dlaczego nie);
+    - **Master i skróty:** pad master, co wolno tylko jemu, co robi PS i PS + przycisk;
+    - **Touchpad i mysz:** kto obsługuje touchpad, szybkość kursora i przewijania; zwinięte: stabilizacja kliknięcia;
+    - **Światło pada** oraz **Wibracje i dźwięk pada:** dla wszystkich padów albo dla jednego - przyciski na górze wybierają, czyje
+      ustawienia edytujesz; pierwsza zmiana daje padowi własne ustawienia, „Usuń własne” je kasuje;
+  - Program
+    - **Okno i start:** język: polski / English, ekran, na którym pojawia się okno (zawsze na środku; gdy ekranu nie ma - na
+      dostępnym), cały ekran z paskiem zadań, wybrany rozmiar albo pełny ekran (też F11 i przycisk w menu bocznym), co widać po
+      starcie. Po przełączeniu ekranów (tryb konsoli, rozdzielczość / skalowanie TV) okno wraca na środek i mieści się na ekranie.
+      Połączenie pada wyciąga okno na wierzch - ale nie w trakcie gry (ta sama lista programów co w Trybie konsoli);
+    - **Aktualizacje i kopie:** kanał aktualizacji komputera i nadajnika; kopie plików ustawień (`settings.json`, `console.json`,
+      `remap.json`, `padcal.json`, `gyrostick.json`, `pads.json`) zrobione przy aktualizacji (5 ostatnich, w `receiver/backups/`) albo
+      ręcznie. „Przywróć” (dwa kliknięcia) najpierw zapisuje kopię bieżących plików - więc też da się to cofnąć - a potem uruchamia
+      receiver od nowa;
+    - **Sieć i bezpieczeństwo:** parowanie z nadajnikiem, **Zabezpiecz** dla folderu programu, a na górze to, co trzeba poprawić
+      (brak klucza HMAC, DSU dostępne z sieci, folder receivera albo Pythona zapisywalny bez uprawnień administratora); zwinięte:
+      porty, adresy, **Kopiuj nowy klucz** ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md));
+    - **Nadajnik:** ustawienia samego nadajnika (niżej).
+- **Lightbar** (Ustawienia → Światło pada), osobno dla każdego pada (MAC) albo domyślnie dla wszystkich:
   - **gra ma pierwszeństwo tylko w grze** - poza grą (pulpit, Steam / Big Picture, launchery - ta sama lista programów
     co w Trybie konsoli) zawsze świeci własny kolor, nawet gdy Steam ustawi swój; w grze kolor gry zastępuje własny.
     Opcja **„Gra może zmienić kolor”** wyłączona = zawsze kolor z ustawień. Pierwszy kolor z PC trafia do dziennika;
@@ -354,12 +365,12 @@
   - potwierdzenia skrótów (złoty błysk mastera, profil, mysz) zawsze na wierzchu;
   - **próg niskiej baterii** jest wspólny z ostrzeżeniem na karcie pada i powiadomieniem (`low_batt` z toml to tylko
     wartość startowa).
-- **Intensywność** (Ustawienia → Haptyka i głośnik, per pad albo domyślnie): na 100 % pad dostaje to, co wysyła gra.
+- **Intensywność** (Ustawienia → Wibracje i dźwięk pada, per pad albo domyślnie): na 100 % pad dostaje to, co wysyła gra.
   **Intensywność wibracji** (rumble i haptyka gry) skaluje sygnał na PC, a **intensywność efektów spustów** (efekty z profilu
   i z gry) zmniejsza moc w samym padzie; od 100 % do 12,5 % w 8 krokach albo wyłączone. Te wartości oraz siła haptyki i głośność głośnika to ustawienia
   główne: zakładka **Wibracje** profilu pada lub gry może dać każdej z nich „własną wartość”, która działa, gdy ten profil jest
   w użyciu (profil gry najpierw dziedziczy z profilu pada). Po wyjściu z gry wracają wartości główne.
-- **Haptyka gry (HD haptics)** (Ustawienia → Haptyka i głośnik), opcja do włączenia, osobno dla każdego pada (MAC) albo domyślnie;
+- **Haptyka gry (HD haptics)** (Ustawienia → Wibracje i dźwięk pada), opcja do włączenia, osobno dla każdego pada (MAC) albo domyślnie;
   wymaga wirtualnego DualSense i nadajnika v13+:
   - gra sterująca cewkami DualSense oddaje przebieg jako dźwięk na kanałach 3-4 urządzenia audio USB. Po włączeniu wirtualny
     pad powstaje z profilu `dualsense-composite` HIDMaestro (ma takie urządzenie); receiver filtruje przebieg do 3 kHz / 8 bit
@@ -372,7 +383,7 @@
     konsoli go nie pokazuje). Włączenie i wyłączenie działa po ponownym połączeniu pada; gdy pada composite nie da się
     utworzyć, pad działa jak dotąd, a dziennik zdarzeń podaje powód (bez nowej próby przez 10 minut albo do zmiany ustawienia);
   - nadajnik musi ogłaszać haptykę (v13+, zaktualizuj go z okna); „Haptyka” jest też funkcją tylko dla mastera.
-- **Głośnik pada** (Ustawienia → Haptyka i głośnik), opcja do włączenia, osobno dla każdego pada (MAC) albo
+- **Głośnik pada** (Ustawienia → Wibracje i dźwięk pada), opcja do włączenia, osobno dla każdego pada (MAC) albo
   domyślnie; wymaga wirtualnego DualSense, nadajnika v14+ i libopus na nadajniku (`libopus0` / `opus`):
   - dźwięk gry z wyjścia „Wireless Controller” (kanały 1-2) jest miksowany do mono i przepróbkowywany 48 → 45 kHz (pad gra
     każdą ramkę przez okres raportu 10,667 ms, więc dźwięk zachowuje wysokość i tempo); nadajnik koduje go Opusem
@@ -399,7 +410,7 @@
     numer ze sterownika. Jądro przełącza też własny stan mute przy każdym naciśnięciu, więc program, który chce pokazać na diodzie
     coś innego, ustawia ją po tym, jak naciśnięcie do niego dotrze;
   - **mikrofon** pada nie jest obsługiwany (jego dźwięk nie jest wysyłany na PC).
-- **Wake-on-LAN z pada** (Ustawienia → Wake-on-LAN): gdy komputer nie odpowiada (wyłączony / uśpiony), **PS + Options
+- **Wake-on-LAN z pada** (Ustawienia → Budzenie komputera): gdy komputer nie odpowiada (wyłączony / uśpiony), **PS + Options
   przytrzymane ~1 s** (przycisk i czas do wyboru) - nadajnik wysyła magic packet. Przy działającym komputerze ta sama
   kombinacja idzie do receivera jak zwykle (np. pauza mastera), więc nic nie koliduje; samo długie PS się nie nadaje
   (tak włącza się pada). Pad potwierdza białym błyskiem i wibracją, błąd (np. nieznany MAC) - czerwonym.
@@ -425,12 +436,12 @@
   pokazuje „wibracja: sterownik + HID” albo powód jej braku (brak uprawnień / brak w jądrze / nie znaleziono pada /
   inna wersja nadajnika). Przycisk wibracji na karcie pada sprawdza, czy wibracja dochodzi do pada.
 - **Stała kolejność graczy:** nadajnik pamięta, który pad (MAC) był w którym slocie (`slots.json`), a receiver podłącza
-  wirtualne pady w kolejności slotów. Gdy pad 2 połączy się pierwszy, czeka na pad 1 (domyślnie 1 s, Ustawienia → Pady): pady włączone razem powstają
+  wirtualne pady w kolejności slotów. Gdy pad 2 połączy się pierwszy, czeka na pad 1 (domyślnie 1 s, Ustawienia → Pady i gracze): pady włączone razem powstają
   po kolei bez dodatkowego urządzenia, więc Steam Input nie widzi niczego nietypowego. Dopiero gdy pad 1 jest spóźniony,
   slot 1 dostaje **pad zastępczy** (neutralny wirtualny pad), który pad 1 potem przejmuje bez ponownego podłączania, a
-  znika on razem z ostatnim padem z wyższego slotu. Tryb „czekaj” (Ustawienia → Pady → Sposób) czeka do 6 s i nigdy nie
+  znika on razem z ostatnim padem z wyższego slotu. Tryb „czekaj” (Ustawienia → Pady i gracze → Gdy gracz 2 włączy się pierwszy) czeka do 6 s i nigdy nie
   tworzy zastępczego, ale pad 2 może wtedy zostać graczem 1. Wyłączenie:
-  Ustawienia → Pady → „Stała kolejność graczy”. HIDMaestro tworzy też pady ze stałą tożsamością slotu (te same
+  Ustawienia → Pady i gracze → „Stałe miejsca graczy”. HIDMaestro tworzy też pady ze stałą tożsamością slotu (te same
   ścieżki urządzeń po każdym podłączeniu).
 - **Ustawienia nadajnika z okna:** Ustawienia → Nadajnik zmienia ustawienia z `sender.toml` (limit padów, martwe strefy,
   częstotliwość pakietów, panel dotykowy, wibracje, bufory haptyki i głośnika, Opus, opóźnienia systemu) z opisem każdego.

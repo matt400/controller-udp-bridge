@@ -237,9 +237,6 @@ def refused(*_a, **_k):
 real = rx_settings.update, P.set_drift
 rx_settings.update, P.set_drift = refused, refused
 win.note_text = None
-pages._set_ui(win, pads_mode="fixed")
-check(win.note_text == ("disk full", "bad"), "a window preference that could not be saved")
-win.note_text = None
 pages._clear_drift(win, 0)
 check(win.note_text == ("disk full", "bad"), "a drift correction that could not be removed")
 rx_settings.update, P.set_drift = real

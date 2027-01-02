@@ -15,7 +15,7 @@ C.CONSOLE_PATH = os.path.join(TMP, "console.json")
 import rx_audio, rx_console, rx_events as ev, rx_hm, rx_qt
 from proto import T_IDENT
 from rx_console import Console, ConsoleConfig
-from chk import ok
+from chk import ok, qwait_for
 pump = lambda ms=40: QTest.qWait(ms)
 A = "aa:aa:aa:aa:aa:01"
 
@@ -59,15 +59,16 @@ ok("log: a burst is appended in order, one row per entry")
 # ---------- settings window: audio listing in a thread, stale results dropped ----------
 win.open_settings() if hasattr(win, "open_settings") else None
 dlg = win.settings_dlg
+outs = dlg.scenes["off"].sound
 if dlg is not None:
-    dlg.reload(); pump(200)
-    assert "Speakers" in [dlg.tv.itemText(i) for i in range(dlg.tv.count())], "the async listing should fill the combo"
+    dlg.reload(); qwait_for(lambda: not dlg._audio_timer.isActive())
+    assert "Speakers" in [outs.itemText(i) for i in range(outs.count())], "the async listing should fill the combo"
     rx_audio.list_outputs = lambda: [("2", "Soundbar")]
     dlg.refresh_async(); pump(200)
-    names = [dlg.tv.itemText(i) for i in range(dlg.tv.count())]
+    names = [outs.itemText(i) for i in range(outs.count())]
     assert "Soundbar" in names and "Speakers" not in names, names
-    dlg._outputs_ready((dlg._audio_gen - 1, ["Old"], None)); pump()
-    assert "Old" not in [dlg.tv.itemText(i) for i in range(dlg.tv.count())], "a stale listing must be dropped"
+    dlg._audio_results.put((dlg._audio_gen - 1, [("old", "Old")], None)); dlg._poll_outputs()
+    assert "Old" not in [outs.itemText(i) for i in range(outs.count())], "a stale listing must be dropped"
     ok("settings: async audio listing + stale drop")
 
 # ---------- .NET runtimes: one probe per TTL, reset() forces a new one ----------

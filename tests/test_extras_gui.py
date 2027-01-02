@@ -67,15 +67,14 @@ ok("log: header icon, level, sender events, line limit, copying, clearing (2 cli
 # ---------- Settings: Lightbar ----------
 win.open_settings(); pump(100)
 dlg = win.settings_dlg
-dlg.tabs.setCurrentIndex(3); pump()
-assert dlg.tabs.tabText(3) == "Lightbar" and dlg.tabs.tabText(4) == "Haptyka i głośnik" and dlg.tabs.tabText(5) == "Wake-on-LAN" and not dlg.tabs.tabIcon(4).isNull()
+show_page = lambda page: dlg.tabs.setCurrentIndex(dlg.tabs.indexOf(page))
+show_page(dlg.light_page); pump()
 sc = dlg.light_scope
-assert [sc.pads.itemData(i) for i in range(sc.pads.count())] == [A], "list without a default entry"
-assert sc.use_default.isChecked() and not sc.pads.isEnabled() and not sc.drop.isVisible(), "start: you edit the defaults"
+assert list(sc.pads.buttons) == ["*", A] and sc.key() == "*" and not sc.drop.isVisible(), "start: you edit the settings of all pads"
 dlg.light_mode.set_data("battery"); dlg.light_mode.changed.emit("battery")
 assert not dlg.light_color.isEnabled(), "fixed colour disabled in battery mode"
-sc.use_default.setChecked(False); pump()
-assert sc.pads.isEnabled() and dlg._light_key == A and not sc.drop.isVisible()
+sc.pads.buttons[A].click(); pump()
+assert dlg._light_key == A and not sc.drop.isVisible()
 assert dlg.light_mode.isEnabled() and dlg.light_mode.currentData() == "battery", "a pad without an entry shows the defaults, fields enabled"
 assert A not in dlg._lights, "just picking a pad creates no entry"
 dlg.light_mode.set_data("solid"); dlg.light_mode.changed.emit("solid")
@@ -91,12 +90,11 @@ assert json.load(open(C.SETTINGS_PATH))["lightbar"]["pads"][A]["color"] == "#ff8
 assert rx_qt.ST.low_pct() == 25, "the same threshold for the pad card"
 dlg.close(); win.open_settings(); pump()
 sc = dlg.light_scope
-assert sc.key() == A and not sc.use_default.isChecked() and dlg.light_mode.currentData() == "solid", \
+assert sc.key() == A and dlg.light_mode.currentData() == "solid", \
     "after the window is opened again the last chosen pad with its own setting stays"
-dlg.tabs.setCurrentIndex(3)
-sc.use_default.setChecked(True); pump()
-assert dlg._light_key == "*" and A in dlg._lights and not sc.pads.isEnabled(), "switching to the defaults does not delete the pad entry"
-sc.use_default.setChecked(False); pump()
+sc.pads.buttons["*"].click(); pump()
+assert dlg._light_key == "*" and A in dlg._lights, "switching to the defaults does not delete the pad entry"
+sc.pads.buttons[A].click(); pump()
 sc.drop.click(); pump()
 assert A not in dlg._lights and dlg.light_mode.currentData() == "battery" and not sc.drop.isVisible(), "button: the pad goes back to the defaults"
 dlg.save_btn.click(); pump()
@@ -108,24 +106,22 @@ import rx_haptics
 import proto
 from proto import CAP_HAPTICS
 dlg.close(); win.open_settings(); pump()
-dlg.tabs.setCurrentIndex(4); pump()
+show_page(dlg.feel_page); pump()
 hs = dlg.hap_scope
-assert [hs.pads.itemData(i) for i in range(hs.pads.count())] == [A], "list without a default entry"
-assert not dlg.hap_on.isChecked() and dlg.hap_gain.value() == 100 and hs.use_default.isChecked(), "off by default"
+assert not dlg.hap_on.isChecked() and dlg.hap_gain.value() == 100 and hs.key() == "*", "off by default"
 dlg.hap_on.setChecked(True); dlg.hap_gain.slider.setValue((60 - dlg.hap_gain.lo) // dlg.hap_gain.step)
-hs.use_default.setChecked(False); pump()
+hs.pads.buttons[A].click(); pump()
 assert dlg._haptics_key == A and A not in dlg._haptics and dlg.hap_on.isEnabled(), "a pad without an entry: fields enabled, no entry"
 assert dlg.hap_on.isChecked() and dlg.hap_gain.value() == 60, "a pad without an entry shows the defaults"
 dlg.hap_on.setChecked(False); dlg.hap_gain.slider.setValue((120 - dlg.hap_gain.lo) // dlg.hap_gain.step)
 S.alive[0], S.pad_id[0], S.sender_info[0] = True, A, (12, 3, 0)
 dlg._haptics_enable()
-assert dlg.hap_test.isEnabled() and "raport HID" in dlg.hap_note.text(), "no CAP_HAPTICS: a note"
+assert dlg.hap_test.isEnabled() and "raport HID" in dlg.hap_row.desc.text(), "no CAP_HAPTICS: a note"
 S.sender_info[0] = (proto.SENDER_VERSION, 3 | CAP_HAPTICS, 0)
 dlg._haptics_enable()
-assert not dlg.hap_note.text() and not dlg.hap_note.isVisibleTo(dlg), "an empty note takes no space"
-assert dlg.spk_note.isVisibleTo(dlg) == bool(dlg.spk_note.text()), "the speaker note only with a text"
+assert dlg.hap_row.desc.text() == "Pad zawibruje przez chwilę.", dlg.hap_row.desc.text()
 dlg.vib_level.slider.setValue(5); dlg.trig_level.slider.setValue(0); pump()
-assert dlg.vib_level.val.text() == "62,5 %" and dlg.trig_level.val.text() == "wył."
+assert dlg.vib_level.val.text() == "62,5 %" and dlg.trig_level.val.text() == "0 %"
 dlg.grab().save(os.path.join(SHOTS, "gui_haptics.png"))
 dlg.save_btn.click(); pump()
 h = R.cur.haptics
@@ -143,16 +139,16 @@ S.alive[0] = False; dlg._safety_timer.timeout.emit()
 assert not dlg.hap_test.isEnabled() and not dlg.spk_test.isEnabled(), "... and one that leaves disables it"
 S.alive[0] = True
 dlg.close(); win.open_settings(); pump()
-assert dlg.hap_scope.key() == A and not dlg.hap_scope.use_default.isChecked() and dlg.hap_gain.value() == 120, \
+assert dlg.hap_scope.key() == A and dlg.hap_gain.value() == 120, \
     "after the window is opened again the last chosen pad with its own setting stays"
 ok("Settings -> Haptics: default + per pad, strength, note without CAP_HAPTICS, test, save without a restart")
 
 # ---------- Settings: speaker equalizer ----------
 import rx_eq
 dlg.close(); win.open_settings(); pump()
-dlg.tabs.setCurrentIndex(4); pump()
+show_page(dlg.feel_page); pump()
 hs = dlg.hap_scope
-hs.use_default.setChecked(True); pump()
+hs.pads.buttons["*"].click(); pump()
 assert dlg._haptics_key == "*" and dlg.eq_preset.currentData() == "flat" and dlg._eq_values() == rx_eq.FLAT and len(dlg.eq_rows) == 5, \
     "flat by default"
 dlg.eq_preset.set_data("voice"); dlg.eq_preset.changed.emit("voice"); pump()
@@ -166,7 +162,7 @@ dlg.grab().save(os.path.join(SHOTS, "gui_speaker_eq.png"))
 dlg.save_btn.click(); pump()
 assert R.cur.speaker.get("*").eq == (3, -2, 3, 5, 1), "saving the default equalizer without a restart"
 assert json.load(open(C.SETTINGS_PATH))["speaker"]["pads"]["*"]["eq"] == [3, -2, 3, 5, 1], "korektor w settings.json"
-hs.use_default.setChecked(False); pump()
+hs.pads.buttons[A].click(); pump()
 assert dlg._haptics_key == A and A in dlg._speaker and dlg._eq_values() == rx_eq.FLAT, "a pad with its own entry has its own (flat) equalizer"
 dlg.eq_preset.set_data("bass"); dlg.eq_preset.changed.emit("bass"); pump()
 dlg.save_btn.click(); pump()
@@ -182,23 +178,23 @@ ok("Settings -> Speaker: 5-band equalizer, presets and Custom, default + per pad
 # ---------- Settings: Wake-on-LAN ----------
 S.sender_wol = ("11:22:33:44:55:66", "192.168.1.255")
 dlg.close(); win.open_settings(); pump()
-dlg.tabs.setCurrentIndex(5); pump()
-assert "11:22:33:44:55:66" in dlg.wol_mac.placeholderText() and "11:22:33:44:55:66" in dlg.wol_seen.text()
-assert dlg.wol_on.isChecked() and dlg.wol_btn.currentData() == "options" and dlg.wol_hold.value() == 1000
+show_page(dlg.wake_page); pump()
+assert "11:22:33:44:55:66" in dlg.wol_mac.placeholderText()
+assert dlg.wol_on.isChecked() and dlg.wol_btn.currentData() == "options" and dlg.wol_hold.value() == 1
 dlg.wol_mac.setText("zly-mac"); dlg.tabs.setCurrentIndex(0)
 dlg.save_btn.click(); pump()
-assert dlg.tabs.currentIndex() == 5 and dlg.status.property("level") == "bad" and R.cur.wol.mac == ""
+assert dlg.tabs.page(dlg.tabs.currentIndex()) is dlg.wake_page and dlg.wol_fold.is_open() and dlg.status.property("level") == "bad" and R.cur.wol.mac == ""
 dlg.wol_mac.setText("AA-BB-CC-DD-EE-FF"); dlg.wol_bcast.setText("192.168.1.255")
-dlg.wol_btn.set_data("triangle"); dlg.wol_hold.setValue(1500)
+dlg.wol_btn.set_data("triangle"); dlg.wol_hold.setValue(1.5)
 dlg.grab().save(os.path.join(SHOTS, "gui_wol.png"))
 sent.clear(); S.peer = ("192.168.1.50", 5005)
 dlg.save_btn.click(); pump()
 assert R.cur.wol == R.WolConfig(True, "aa:bb:cc:dd:ee:ff", "192.168.1.255", "triangle", 1500), R.cur.wol
 from proto import T_SCFG
 assert sum(1 for x in sent if x[0] == T_SCFG) == 3, "saving sends the settings to the sender"
-S.sender_wol = None
+S.sender_wol = ("", "")
 dlg.close(); win.open_settings(); pump()
-assert "starsza" in dlg.wol_seen.text() and dlg.wol_mac.text() == "aa:bb:cc:dd:ee:ff"
+assert "nie zna" in dlg.wol_mac_row.desc.text() and dlg.wol_mac.text() == "aa:bb:cc:dd:ee:ff"
 dlg.close()
 ok("Settings -> Wake-on-LAN: detected MAC in the hint, address validation, save and scfg to the sender")
 win.grab().save(os.path.join(SHOTS, "gui_main_extras.png"))

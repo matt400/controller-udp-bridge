@@ -243,6 +243,8 @@ tests/*.png
 # console mode settings (the user's audio device names)
 console.json
 console.json.tmp
+console_prev.json
+console_prev.json.tmp
 # settings from the window (mouse, master pad) and the fixed pad-to-slot assignment of the sender
 settings.json
 !.claude/settings.json

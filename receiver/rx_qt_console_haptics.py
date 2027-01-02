@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from rx_i18n import _
-from PySide6.QtWidgets import QLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
 import rx_vpad
 import rx_eq
@@ -17,10 +17,11 @@ import rx_speaker
 import rx_state as S
 from rx_config import C
 from rx_qt_padscope import PadScope
+from rx_qt_form import Fold, Row, Slider, Toggle, page_body, section
+from rx_qt_glyphs import KeyLabel
 from rx_qt_style import set_prop
 from rx_qt_number import NumberInput
-from rx_qt_widgets import (Combo, SliderRow, ToggleRow, button, group, label, note, option)
-from rx_editor import level_text
+from rx_qt_widgets import Combo, button
 from rx_settings import (DEFAULT_PAD, HAPTICS_GAIN, INTENSITY, SPEAKER_GAIN, HapticsConfig, PadHaptics,
                          PadSpeaker, SpeakerConfig)
 
@@ -29,72 +30,55 @@ from rx_qt_console_util import TabBase
 SCOPE_HAPTICS = "scope_haptics"     # receiver_ui.ini key: the entry picked last on the tab
 
 
+def _percent(level: float) -> str:
+    """An intensity level 0-8 in percent of what the game sends (12.5 % a level)."""
+    return f"{level * 12.5:g} %".replace(".", _(","))
+
+
 class HapticsTab(TabBase):
     """The Haptics and speaker tab of the settings window (per pad, with the speaker equalizer)."""
 
-    def _haptics_tab(self) -> list[QWidget | QLayout]:
-        """The Haptics tab: game HD haptics and the pad's speaker per pad (opt-in), the strength / volume and the test buttons."""
+    def _feel_page(self) -> QWidget:
+        """Vibration, HD haptics, the pad's speaker and its equalizer, per pad or for all."""
         self._haptics: dict[str, PadHaptics] = {}
         self._haptics_key, self._haptics_loading = self._saved_scope(SCOPE_HAPTICS), False
         self._speaker: dict[str, PadSpeaker] = {}
         self.hap_scope = PadScope()
         self.hap_scope.changed.connect(self._haptics_scope_changed)
         self.hap_scope.reset.connect(self._reset_haptics_pad)
-        self.vib_level = SliderRow(_("Intensywność wibracji (rumble i haptyka)"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
-        self.trig_level = SliderRow(_("Intensywność efektów spustów"), *INTENSITY, 1, fmt=lambda v: level_text(round(v)))
-        for row in (self.vib_level, self.trig_level):
-            row.changed.connect(self._haptics_edited)
-        self.hap_on = ToggleRow(_("Haptyka gry (HD haptics) na tym padzie"))
-        self.hap_on.toggled.connect(self._haptics_edited)
-        self.hap_gain = SliderRow(_("Siła"), *HAPTICS_GAIN, 5, "%")
-        self.hap_gain.changed.connect(self._haptics_edited)
-        self.hap_test = button(_("Test haptyki"))
+        self.vib_level = Slider(_("Siła wibracji"), _("100 % to tyle, ile wysyła gra. 0 % wyłącza."), *INTENSITY, 1, fmt=_percent)
+        self.trig_level = Slider(_("Siła efektów spustów"), _("Opór i klik w [l2] i [r2]."), *INTENSITY, 1, fmt=_percent)
+        self.hap_on = Toggle(_("Wibracje HD"), _("Dokładna haptyka w grach z obsługą DualSense. Od następnego połączenia pada."))
+        self.hap_gain = Slider(_("Siła wibracji HD"), _("Działa przy włączonych wibracjach HD."), *HAPTICS_GAIN, 10, "%")
+        self.hap_test = button(_("Zawibruj"))
         self.hap_test.clicked.connect(self._test_haptics)
-        self.hap_note = label("", "dim", wrap=True)
-        self.hap_note.hide()                # shown only with a text: an empty label still takes a row of space
-        self.hap_hm_note = label("", wrap=True)
+        self.hap_row = Row(_("Sprawdź wibracje"), _("Pad zawibruje przez chwilę."), self.hap_test)
+        self.hap_hm_note = KeyLabel("", "lead")
         set_prop(self.hap_hm_note, "level", "warn")
-        self.spk_on = ToggleRow(_("Głośnik pada (dźwięk gry) na tym padzie"))
-        self.spk_on.toggled.connect(self._haptics_edited)
-        self.spk_gain = NumberInput(*SPEAKER_GAIN, 5, "%", presets=(50, 100, 150))
-        self.spk_gain.changed.connect(self._haptics_edited)
-        self.spk_test = button(_("Test głośnika"))
+        self.spk_on = Toggle(_("Dźwięk gry w padzie"), _("Od następnego połączenia pada."))
+        self.spk_gain = NumberInput(*SPEAKER_GAIN, 10, "%", plain=True)
+        self.spk_test = button(_("Zagraj"))
         self.spk_test.clicked.connect(self._test_speaker)
-        self.spk_note = label("", "dim", wrap=True)
-        self.spk_note.hide()
-        self.eq_preset = Combo([("flat", _("Płaski")), ("voice", _("Głos")), ("bass", _("Bas")), ("custom", _("Własny"))])
+        self.spk_row = Row(_("Sprawdź głośnik"), _("Pad zagra krótki dźwięk."), self.spk_test)
+        self.eq_preset = Combo([("flat", _("Płaski")), ("voice", _("Głos")), ("bass", _("Bas")), ("custom", _("Własne"))])
         self.eq_preset.changed.connect(self._eq_preset_picked)
-        self.eq_rows = [SliderRow(rx_eq.band_name(hz), *rx_eq.GAIN_DB, 1, fmt=rx_eq.db_text) for hz, _kind in rx_eq.BANDS]
-        for row in self.eq_rows:
-            row.changed.connect(self._eq_moved)
-        power = group(_("INTENSYWNOŚĆ"),
-                      note(_("100% = tak, jak wysyła gra; każdy krok w dół to 12,5% mniej. Wibracje obejmują rumble i haptykę gry. "
-                              "Profile gier mogą to zmienić na czas gry (edytor profilu -> Wibracje).")),
-                      self.vib_level, self.trig_level)
-        box = group(_("HAPTYKA GRY"),
-                    note(_("Gry z haptyką DualSense (dźwięk z kanałów 3-4) wysyłają ją do pada przez nadajnik. Wymaga "
-                            "wirtualnego pada USB (profil composite) i nadajnika w wersji z haptyką. Jest wyłączona domyślnie: "
-                            "pierwsze włączenie instaluje sterownik jądra (usbip-win2), a Windows dodaje urządzenie dźwiękowe "
-                            "„Wireless Controller” (domyślne wyjście dźwięku zostaje bez zmian).")),
-                    self.hap_on,
-                    self.hap_gain,
-                    option(_("Próba"), self.hap_test),
-                    self.hap_note,
-                    note(_("Zmiana włączenia działa po ponownym połączeniu pada; siła - od razu.")))
-        speaker = group(_("GŁOŚNIK PADA"),
-                        note(_("Dźwięk gry z wyjścia „Wireless Controller” (kanały 1-2) gra na głośniku pada przez nadajnik "
-                                "(Bluetooth, kodek Opus). Potrzebuje tego samego wirtualnego pada USB co haptyka, nadajnika w wersji "
-                                "z głośnikiem i biblioteki libopus na nadajniku. Jest wyłączony domyślnie. Ustawienia pada wyżej "
-                                "(własne lub domyślne) dotyczą też głośnika.")),
-                        self.spk_on,
-                        option(_("Głośność"), self.spk_gain), option(_("Próba"), self.spk_test),
-                        self.spk_note,
-                        option(_("Korektor (equalizer)"), self.eq_preset),
-                        *self.eq_rows,
-                        note(_("Korektor działa na dźwięk gry przed wysłaniem na głośnik pada i ma to samo ustawienie "
-                                "własne / domyślne co pad. Test głośnika gra z pokazanymi ustawieniami.")),
-                        note(_("Zmiana włączenia działa po ponownym połączeniu pada; głośność - od razu.")))
-        return [group("", self.hap_scope), self.hap_hm_note, power, box, speaker]
+        names = (_("Bas"), _("Niski środek"), _("Środek"), _("Wysoki środek"), _("Góra"))
+        self.eq_rows = [Slider(f"{name}, {rx_eq.band_name(hz)}", "", *rx_eq.GAIN_DB, 1, fmt=rx_eq.db_text)
+                        for name, (hz, _kind) in zip(names, rx_eq.BANDS, strict=True)]
+        for sl in self.eq_rows:
+            sl.changed.connect(self._eq_moved)
+        for row in (self.vib_level, self.trig_level, self.hap_gain, self.spk_gain):
+            row.changed.connect(self._haptics_edited)
+        for sw in (self.hap_on, self.spk_on):
+            sw.toggled.connect(self._haptics_edited)
+        return page_body(_("Wibracje i dźwięk pada"), _("Domyślnie pad dostaje dokładnie to, co wysyła gra."), self.hap_scope,
+                         self.hap_hm_note,
+                         section(_("Wibracje"), self.vib_level, self.trig_level, self.hap_on, self.hap_gain, self.hap_row),
+                         section(_("Głośnik w padzie"), self.spk_on,
+                                 Row(_("Głośność"), _("Powyżej 100 % dźwięk może być zniekształcony."), self.spk_gain), self.spk_row),
+                         Fold(_("Korektor głośnika"),
+                              Row(_("Gotowe ustawienie"), _("Suwaki niżej zmieniają je na własne."), self.eq_preset), *self.eq_rows,
+                              hint=_("barwa dźwięku")))
 
     def _haptics_scope_changed(self, key: str) -> None:
         """The user flipped "Default settings" or picked another pad on the Haptics tab: remember it and show that entry."""
@@ -157,14 +141,15 @@ class HapticsTab(TabBase):
     def _haptics_enable(self) -> None:
         """Enable the test buttons only for a connected pad; say when the pad cannot play haptics / the speaker."""
         slot = self._haptics_pad_slot()
+        pick = _("Wybierz u góry podłączony pad.")
         self.hap_test.setEnabled(slot is not None)
         self.spk_test.setEnabled(slot is not None)
         old = slot is not None and not rx_haptics.sender_haptics(slot)
-        self.hap_note.setText(rx_haptics.no_haptics_text() if old else "")
-        self.hap_note.setVisible(old)
+        self.hap_row.describe(rx_haptics.no_haptics_text() if old else _("Pad zawibruje przez chwilę.") if slot is not None else pick,
+                              "warn" if old else "")
         old = slot is not None and not rx_speaker.sender_speaker(slot)
-        self.spk_note.setText(rx_speaker.no_speaker_text() if old else "")
-        self.spk_note.setVisible(old)
+        self.spk_row.describe(rx_speaker.no_speaker_text() if old else _("Pad zagra krótki dźwięk.") if slot is not None else pick,
+                              "warn" if old else "")
 
     def _haptics_edited(self, *_args: Any) -> None:
         """Record the edited fields under the current entry: for a pad without one this is the copy of the defaults plus the change."""

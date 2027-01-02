@@ -33,7 +33,7 @@ state("no DLL")
 check(not any(w.isEnabled() for w in game_widgets()), "HIDMaestro does not work: haptics / speaker settings are grey")
 check("no DLL" in d.hap_hm_note.text() and not d.hap_hm_note.isHidden(), "the Haptics tab says why")
 check(not d.vpad_limits.isHidden() and "żadnego pada" in d.vpad_limits.text(), "the Pads tab says games see no pad")
-check("no DLL" in d.vpad_now.text() and d.vpad_now.property("level") == "warn", f"the Pads tab names the reason: {d.vpad_now.text()!r}")
+check("no DLL" in d.vpad_now.desc.text() and d.vpad_now.desc.property("level") == "warn", f"the Pads tab names the reason: {d.vpad_now.desc.text()!r}")
 check(d.vpad_auto.isEnabled() and d.vpad_dll.isEnabled(), "the HIDMaestro fields stay usable (they can fix it)")
 
 # ---------- who handles the touchpad ----------
@@ -45,7 +45,7 @@ d.tp_engine.set_data("driver")
 d._touchpad_state()
 check(d.tp_engine.isEnabled() and d.sens.isEnabled(), "a stored driver choice stays changeable, the receiver still handles it")
 state()
-check(d.tp_note.isHidden() and not d.tp_info.isHidden() and not d.sens.isEnabled(), "driver available: Windows handles it, sliders grey")
+check(d.tp_note.isHidden() and not d.sens.isEnabled(), "driver available: Windows handles it, sliders grey")
 check(d.collect_settings().mouse.engine == "driver", "the choice is saved")
 rx_ptp.error = "boom"
 d._touchpad_state()
@@ -70,7 +70,7 @@ missing, calls, retried = [True], [], []
 rx_hm.pythonnet_missing = lambda: missing[0]
 try:
     state()
-    check(not d.vpad_deps.isHidden() and d.vpad_deps.isEnabled(), "pythonnet missing: the install button is offered")
+    check(not d.vpad_deps_row.isHidden() and d.vpad_deps.isEnabled(), "pythonnet missing: the install button is offered")
     def fake_pip(root=rx_update.ROOT):
         calls.append(root)
         missing[0] = False
@@ -83,7 +83,7 @@ try:
         time.sleep(0.01)
     state()
     check(calls == [rx_update.ROOT] and retried == [1], "one pip run with the repository root, then the pads retry")
-    check(d.vpad_deps.isHidden() and "✓" in d.vpad_now.text(), f"installed: the button goes, a confirmation: {d.vpad_now.text()!r}")
+    check(d.vpad_deps_row.isHidden() and "✓" in d.vpad_now.desc.text(), f"installed: the button goes, a confirmation: {d.vpad_now.desc.text()!r}")
     missing[0], d._deps_msg = True, ""
     rx_update.install_requirements = lambda root=rx_update.ROOT: "pip: ERROR: boom"
     d.vpad_deps.click()
@@ -92,7 +92,7 @@ try:
             break
         time.sleep(0.01)
     state()
-    check("pip: ERROR: boom" in d.vpad_now.text() and not d.vpad_deps.isHidden(), "pip failed: its message, the button stays")
+    check("pip: ERROR: boom" in d.vpad_now.desc.text() and not d.vpad_deps_row.isHidden(), "pip failed: its message, the button stays")
 finally:
     rx_hm.pythonnet_missing, rx_update.install_requirements, rx_vpad.retry_failed = real
     d._deps_msg = ""

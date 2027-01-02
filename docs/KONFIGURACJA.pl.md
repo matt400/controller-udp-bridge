@@ -12,12 +12,12 @@ domyślnymi** (np. `pad_min_dt = 0.004` -> `0.001`); własne ustawienia, komenta
 `sender.toml.bak`. Każdy klucz jest migrowany tylko raz (lista w `sender.toml.migrated`), więc wartość ustawiona później
 nigdy nie jest nadpisywana. Ręcznie: `python3 sender/sender_migrate.py sender/sender.toml`.
 
-Większość opcji odbiornika można też zmienić w oknie, bez edycji pliku: **Ustawienia → Ogólne** (kanał aktualizacji, skróty
-PS i potwierdzenia, profile gier, limity ciszy, przewijanie, porty i adresy pada oraz DSU, opcje startu okna). Własne ustawienia
-nadajnika, razem z jego kanałem aktualizacji, są w **Ustawienia → Nadajnik**. Co okno zapisze, trafia do `settings.json` i ma
+Większość opcji odbiornika można też zmienić w oknie, bez edycji pliku: **Ustawienia** (kanał aktualizacji, skróty PS
+i potwierdzenia, profile gier, limity ciszy, przewijanie, porty i adresy pada oraz DSU, opcje startu okna - każda na swojej
+stronie). Własne ustawienia nadajnika są w **Ustawienia → Nadajnik**, oba kanały aktualizacji w **Aktualizacje i kopie**. Co okno zapisze, trafia do `settings.json` i ma
 pierwszeństwo przed `receiver.toml` (do pierwszego zapisu okno pokazuje wartości z tomla). Porty, adresy i opcje startu okna
 działają po restarcie odbiornika (Zapisz restartuje go za Ciebie), reszta od razu. `key` i `allow` nie ma w oknie (klucz
-paruje się w Ustawienia → Bezpieczeństwo).
+paruje się w Ustawienia → Sieć i bezpieczeństwo).
 
 Najczęściej zmieniane:
 
@@ -63,11 +63,15 @@ Tryb konsoli ma własny plik `receiver/console.json` (obok skryptu). Brak pliku 
 |---|---|---|
 | `toggle_button` | `r2` | przycisk pada: `r2`, `l2`, `ps`, `share`, `options`, `cross`, `circle`, `triangle`, `square`, `l1`, `r1`, `l3`, `r3`, `dpad_*` |
 | `double_click_ms` | 400 | maksymalny odstęp między dwoma naciśnięciami (200-2000) |
-| `audio_tv` | "" | nazwa urządzenia audio TV (jak na liście w Ustawieniach; pusty = dźwięk bez zmian) |
-| `audio_pc` | "" | nazwa urządzenia audio komputera |
-| `timeout_s` | 60 | brak pakietów z pada przez tyle sekund = automatyczne OFF (5-3600) |
-| `startup_mode` | `extend` | ekran przy starcie receivera: `extend` albo `internal` |
-| `tv_screen` | "" | ekran w trybie konsoli (ścieżka urządzenia, wybierany w Ustawieniach; puste = drugi ekran) |
+| `tv_screen` | "" | ekran, na którym grasz (ścieżka urządzenia, wybierany w Ustawieniach; puste = „tylko drugi ekran” Windows) |
+| `audio_tv` | "" | wyjście dźwięku tego ekranu; puste = znalezione po nazwie ekranu |
+| `on_sound` | `tv` | dźwięk przy włączonym trybie: `tv` (ekran, na którym grasz), `keep` (bez zmian) albo nazwa innego wyjścia |
+| `off_picture`, `off_screens` | `prev`, [] | obraz po wyłączeniu trybu: `prev` (układ sprzed trybu) albo `pick` (ekrany z listy `off_screens`, jeden lub więcej) |
+| `off_sound` | `prev` | dźwięk po wyłączeniu trybu: `prev` (wyjście sprzed trybu), `tv`, `keep` albo nazwa wyjścia |
+| `pad_lost` | `stay` | co się dzieje, gdy pad się rozłączy przy włączonym trybie: `stay` = nic się nie zmienia, `off` = jak przy wyłączeniu trybu, `own` = tryb wyłącza się z trzema kluczami niżej |
+| `lost_picture`, `lost_screens`, `lost_sound` | `pick`, [], `prev` | obraz i dźwięk przy `pad_lost` = `own` (wartości jak przy wyłączeniu; pusta lista = wszystkie ekrany) |
+| `timeout_s` | 60 | przy `pad_lost` innym niż `stay`: brak pakietów z pada przez tyle sekund = rozłączony (5-3600) |
+| `startup_mode`, `startup_screens`, `startup_sound` | `prev`, [], `keep` | obraz i dźwięk przy starcie receivera (`prev` = to, co pokazuje Windows, a gdy tryb był włączony przy ostatnim zamknięciu, układ sprzed niego) |
 | `auto_on_master` | true | połączenie pada master włącza tryb konsoli |
 | `allowed_apps` | pulpit, Steam, launchery | przełączanie trybu tylko przy tych programach na pierwszym planie; pusta lista = bez blokady |
 | `minimize` | true | przy włączonym trybie podwójne kliknięcie touchpada (bez touchpada: Share / View) minimalizuje / przywraca grę |
@@ -80,7 +84,7 @@ Mysz touchpada, pad master, lightbar, haptyka gry, Wake-on-LAN, ustawienia dzien
 (okno → Ustawienia, działa od razu). Wirtualne pady (`vpad`, zawsze HIDMaestro; klucz `backend` ze starszej wersji jest pomijany),
 `fixed_slots` = stała kolejność graczy, `slot_mode` = sposób: `placeholder` (domyślnie; pad 2 czeka ~1 s na pad 1, potem neutralny pad zajmuje pusty niższy slot) | `hold` (czeka do 6 s, bez pada zastępczego), `slot_grace_ms` = czekanie przed padem zastępczym w ms (0-5000, domyślnie 1000), `mirror` = wirtualny pad taki jak fizyczny (DualShock 4 → DS4, Xbox / inny → Xbox 360; `false` = zawsze DualSense), `hm_auto` = pobieranie wersji HIDMaestro
 przypiętej w `receiver/hm_pin.json` z GitHuba (do `receiver/hidmaestro/vX.Y.Z/`; nowa wersja działa po restarcie, gdy starsza jest
-już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania; gdy HIDMaestro jest już w użyciu, działa po restarcie). Preferencje okna (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (domyślnie) | `pc` | `keep` (układ okna po włączeniu trybu konsoli; `console` = duży układ sterowany padem, `pc` = układ myszy, `keep` = bez zmiany), `pads_mode` = `dynamic` (pasek padów pokazuje
+już w użyciu; poprzednia wersja zostaje na dysku, a wersja, która się nie załaduje, trafia do `receiver/hidmaestro/state.json` jako zła - po restarcie ładuje się poprzednia, usuń plik, żeby spróbować jeszcze raz; w Ustawienia → Pady i gracze jest do tego przycisk restartu), `hm_dll` = własna `HIDMaestro.Core.dll` albo jej folder (wtedy bez pobierania; gdy HIDMaestro jest już w użyciu, działa po restarcie). Preferencje okna (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (domyślnie) | `pc` | `keep` (układ okna po włączeniu trybu konsoli; `console` = duży układ sterowany padem, `pc` = układ myszy, `keep` = bez zmiany), `pads_mode` = `dynamic` (pasek padów pokazuje
 podłączone pady i, przygaszone, znane, które nie są podłączone) | `fixed`, `pads_count` = ile padów zawsze pokazuje `fixed` (1-8). Liczbę slotów ustawia `slot_count` w `vpad` (1-8, domyślnie 4,
 czytane przy starcie); `pads` w `receiver.toml` albo `--pads` mają pierwszeństwo. Nadajnik zapisuje ustawienia Wake-on-LAN z okna w `sender/wol.json`.
 Nadajnik zapisuje stały przydział pad → slot w `sender/slots.json` (`slots_file = ""` wyłącza).
@@ -104,13 +108,13 @@ Zmiany wymagają klucza HMAC po obu stronach i protokołu v3; bez nich nadajnik 
 ## Zalecana konfiguracja (na co dzień)
 
 Z czym powinien działać PC, na którym grasz codziennie:
-- **Sparowany klucz**, `key` puste po obu stronach (Ustawienia → Bezpieczeństwo → Sparuj z nadajnikiem). Ręczny klucz
+- **Sparowany klucz**, `key` puste po obu stronach (Ustawienia → Sieć i bezpieczeństwo → Sparuj). Ręczny klucz
   tylko losowy (`python3 -c "import secrets; print(secrets.token_hex(24))"`); słaby jest zgłaszany przy starcie.
-- **`in_bind` = adres PC w sieci nadajnika** (Ustawienia → Bezpieczeństwo podają go, gdy nadajnik się połączy), a nie
+- **`in_bind` = adres PC w sieci nadajnika** (Ustawienia → Sieć i bezpieczeństwo podają go, gdy nadajnik się połączy), a nie
   `0.0.0.0`: pakiety z VPN albo publicznego Wi-Fi nie dotrą do receivera.
 - **Reguła zapory Windows dla UDP `in_port` tylko w profilu prywatnym** (i sieć ustawiona jako prywatna), zamiast
   zezwalania programowi wszędzie, gdy Windows zapyta.
-- **`update_channel = "stable"`** po obu stronach (odbiornika w Ustawienia → Ogólne, nadajnika w Ustawienia → Nadajnik), gdy
+- **`update_channel = "stable"`** po obu stronach (odbiornika i nadajnika: Ustawienia → Aktualizacje i kopie), gdy
   repozytorium publikuje podpisane wydania; do tego czasu `main` to
   świadomy wybór ([BEZPIECZENSTWO.pl.md](BEZPIECZENSTWO.pl.md#aktualizacje)).
 - `dsu_bind = "127.0.0.1"` (domyślnie), chyba że emulator działa na innym urządzeniu; wtedy `dsu_allow` z jego adresem.
@@ -138,7 +142,7 @@ pasek z informacją (przycisk **Aktualizuj** jest w pasku ikon), gdy:
 - nadajnik ma inną wersję niż receiver - „Nadajnik ma inną wersję (…) niż receiver (…)”. Wymaga klonów git po obu stronach (na nadajniku klon z README w `/opt` i
 `install-service.sh` z tego folderu) oraz Git for Windows.
 Ustawienia i profile (`console.json`, `settings.json`, `remap.json`, `sender.toml`, `slots.json`) zostają nietknięte,
-a po pobraniu nowej wersji receiver i tak robi ich kopię (Ustawienia → Kopie) - na wypadek, gdyby nowa wersja przy
+a po pobraniu nowej wersji receiver i tak robi ich kopię (Ustawienia → Aktualizacje i kopie) - na wypadek, gdyby nowa wersja przy
 starcie coś w nich zmieniła.
 
 Klon z adresu https publicznego repozytorium aktualizuje się bez logowania. Klucz jest potrzebny tylko dla prywatnego

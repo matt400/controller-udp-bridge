@@ -46,8 +46,8 @@ sh.end_assign(); step()
 # ---------- picking the console mode button in the settings ----------
 import rx_qt_cdlg, rx_qt_cpages as pages
 sh.open_tabs(); sh.set_tab(pages.TABS.index("settings"))
-sh.cat_list.sel = 1 + pages.SETTINGS_PAGES.index("Tryb konsoli"); sh._show_cat()
-sh.focus, sh.row_list.sel = "rows", next(i for i, r in enumerate(sh.row_list.rows) if r.kind == "pick")
+sh.cat_list.sel = 0; sh._show_cat()
+sh.focus, sh.row_list.sel = "rows", next(i for i, r in enumerate(sh.row_list.rows) if r.text == "Przycisk na padzie")
 form = rx_qt_cdlg.model(win)
 step(); step(CROSS)
 check(rx_console.ctl.capturing(), "cross on the row waits for a button")

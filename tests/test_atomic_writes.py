@@ -103,7 +103,7 @@ finally:
 check(rx_console._choice is rx_settings._choice and rx_console._bool is rx_settings._bool, "one set of validators")
 cfg, fixed = ConsoleConfig.from_dict({"version": ConsoleConfig().version, "toggle_button": ["r2"], "startup_mode": {"x": 1},
                                       "double_click_ms": "250", "auto_on_master": "", "tv_scale": [200]})
-check(fixed and cfg.toggle_button == "r2" and cfg.startup_mode == "extend" and cfg.double_click_ms == 400
+check(fixed and cfg.toggle_button == "r2" and cfg.startup_mode == "prev" and cfg.double_click_ms == 400
       and cfg.auto_on_master is True and cfg.tv_scale == 200, "wrong types in console.json -> default values")
 check(ConsoleConfig.from_dict({"double_click_ms": 250.0})[0].double_click_ms == 250, "a number from JSON as int")
 

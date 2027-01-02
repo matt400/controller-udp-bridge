@@ -1,4 +1,4 @@
-"""Settings window: the General tab - fields show the running options, Save applies the live ones at once, asks for a restart for
+"""Settings window: the options of the General section, on the pages they belong to - fields show the running options, Save applies the live ones at once, asks for a restart for
 the sockets and window options, and a bad address stays in the tab.
     python3 tests/test_general_settings_gui.py receiver"""
 import sys, os, json
@@ -8,7 +8,7 @@ from rxenv import *
 from PySide6.QtTest import QTest
 import rx_audio, rx_console, rx_general, rx_qt, rx_settings, rx_shortcuts, rx_update
 from rx_console import Console, ConsoleConfig
-from chk import check
+from chk import check, fails
 
 C.cfg["tray"] = False
 C.CONSOLE_PATH = os.path.join(TMP, "console.json")
@@ -30,17 +30,15 @@ dlg.saved.disconnect(); dlg.saved.connect(lambda: restarts.append("saved"))
 
 # ---------- the tab shows what is running ----------
 g = rx_settings.cur.general
-check(dlg.tabs.tabText(dlg.tabs.indexOf(dlg.general_page)) == "Ogólne", "the General tab exists")
 check(dlg.g_channel.currentData() == g.update_channel == "stable" and dlg.g_in_port.value() == g.in_port
       and dlg.g_in_bind.text() == g.in_bind and dlg.g_ps_hold_s.value() == g.ps_hold_s and dlg.g_confirm.isChecked() == g.confirm,
       "the fields show the running options")
 check(dlg._collect_general() == g, "reading the untouched tab gives back the same section")
 share = dlg.g_ps_share
-check(share.itemText(share.findData("capture")) == rx_shortcuts.SHARE_ACTION["capture"],
-      "PS + Share through Game Bar takes a screenshot (Win+Alt+PrtScr): named the same as in the shortcut list, not a recording")
+check(all("Zrzut ekranu" in t and "Game Bar" in t for t in (share.itemText(share.findData("capture")), rx_shortcuts.SHARE_ACTION["capture"])),
+      "PS + Share through Game Bar takes a screenshot (Win+Alt+PrtScr): called that here and in the shortcut list, not a recording")
 
 # ---------- live options: no restart ----------
-dlg.tabs.setCurrentIndex(dlg.tabs.indexOf(dlg.general_page)); pump()
 dlg.g_channel.set_data("main")
 dlg.g_ps_hold_s.setValue(2.0)
 dlg.g_stale.setValue(2.5)
@@ -48,7 +46,7 @@ dlg.g_dsu_allow.setText("192.168.1.30, 192.168.1.31")
 dlg.g_dsu_clients.setValue(2)
 dlg.g_low_notify.setChecked(False)
 dlg.save_btn.click()                      # the status line is read right away: a timer of the window may rewrite it later
-status = dlg.status.text()
+status = dlg.count_note.text()
 pump()
 check(restarts == [], f"live options only: no restart asked ({restarts})")
 check(rx_settings.cur.general.update_channel == "main" and rx_update.channel() == "main", "the update channel counts at once")
@@ -67,7 +65,7 @@ dlg.g_dsu_bind.setText("nie-adres")
 dlg.save_btn.click()
 status = dlg.status.text()
 pump()
-check(dlg.tabs.currentIndex() == dlg.tabs.indexOf(dlg.general_page) and "IPv4" in status, status)
+check(dlg.tabs.page(dlg.tabs.currentIndex()) is dlg.net_page and dlg.net_fold.is_open() and "IPv4" in status, status)
 check(json.load(open(C.SETTINGS_PATH)) == before and restarts == [], "a bad address: nothing saved, no restart")
 
 # ---------- options that need a restart ----------
@@ -81,4 +79,5 @@ check(old_port == C.IN_PORT and C.cfg["gui_topmost"] is False, "the running rece
 check(json.load(open(C.SETTINGS_PATH))["general"]["in_port"] == 6000, "but the port is saved")
 
 rx_settings._listeners.clear()
-print("GENERAL SETTINGS GUI OK")
+print("FAILED" if fails else "GENERAL SETTINGS GUI OK")
+sys.exit(1 if fails else 0)

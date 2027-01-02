@@ -76,14 +76,16 @@ PS, SHARE = 316, 314
 # ---------- config: no file, bad values, damaged file ----------
 cfg = rx_console.load(PATH)
 check(cfg == ConsoleConfig() and os.path.exists(PATH), "no file -> defaults and console.json created")
-check(json.load(open(PATH)) == {"toggle_button": "r2", "double_click_ms": 400, "audio_tv": "", "audio_pc": "",
-                                "timeout_s": 60, "startup_mode": "extend", "tv_screen": "", "tv_width": 2560, "tv_height": 1440,
+check(json.load(open(PATH)) == {"toggle_button": "r2", "double_click_ms": 400, "audio_tv": "",
+                                "timeout_s": 60, "startup_mode": "prev", "startup_screens": [], "tv_screen": "", "pad_lost": "stay", "on_sound": "tv",
+                                "off_picture": "prev", "off_screens": [], "off_sound": "prev", "lost_picture": "pick", "lost_screens": [],
+                                "lost_sound": "prev", "startup_sound": "keep", "tv_width": 2560, "tv_height": 1440,
                                 "tv_scale": 200, "auto_on_master": True, "allowed_apps": list(rx_console.DEFAULT_APPS),
-                                "minimize": True, "minimize_target": "receiver", "keyboard": True, "version": 3}, "default values in the file (R2, TV 1440p / 200 %)")
+                                "minimize": True, "minimize_target": "receiver", "keyboard": True, "version": 4}, "default values in the file (R2, TV 1440p / 200 %)")
 json.dump({"toggle_button": "ps", "double_click_ms": 300, "audio_tv": "", "audio_pc": "", "timeout_s": 60,
            "startup_mode": "extend"}, open(PATH, "w"))
 cfg = rx_console.load(PATH)
-check(cfg.toggle_button == "r2" and cfg.double_click_ms == 300 and json.load(open(PATH))["version"] == 3,
+check(cfg.toggle_button == "r2" and cfg.double_click_ms == 300 and json.load(open(PATH))["version"] == 4,
       f"old file (no version) with PS -> R2, the rest stays: {cfg}")
 json.dump({"toggle_button": "mute", "version": 2}, open(PATH, "w"))
 check(rx_console.load(PATH).toggle_button == "r2", "version 2 with mute (removed) -> R2")
@@ -94,8 +96,20 @@ check(rx_console.load(PATH).toggle_button == "ps", "PS chosen on purpose in a ne
 json.dump({"toggle_button": "share", "double_click_ms": 250, "audio_tv": " LG TV ", "audio_pc": "Głośniki",
            "timeout_s": 90, "startup_mode": "internal"}, open(PATH, "w"))
 cfg = rx_console.load(PATH)
-check(cfg == ConsoleConfig("share", 250, "LG TV", "Głośniki", 90, "internal"), f"a valid file loaded: {cfg}")
-json.dump({"toggle_button": "nie-ma", "double_click_ms": "szybko", "timeout_s": True, "startup_mode": "tv", "audio_tv": 5}, open(PATH, "w"))
+check(cfg == ConsoleConfig("share", 250, "LG TV", 90, off_sound="Głośniki", lost_sound="Głośniki", startup_sound="Głośniki"),
+      f"an older file: its computer output becomes the sound of the other situations: {cfg}")
+real_monitors, rx_console._monitors = rx_console._monitors, lambda: [rx_console.rx_display.Monitor("TV", "LG TV", True, 1920, 0),
+                                                                     rx_console.rx_display.Monitor("MAIN", "DELL", True)]
+json.dump({"version": 3, "tv_screen": "TV", "audio_tv": "", "audio_pc": "", "startup_mode": "internal", "off_picture": "tv",
+           "lost_picture": "extend", "on_sound": "USB"}, open(PATH, "w"))
+cfg = rx_console.load(PATH)
+check((cfg.startup_mode, cfg.startup_screens, cfg.off_picture, cfg.off_screens, cfg.lost_picture) == ("pick", ("MAIN",), "pick", ("TV",), "prev"),
+      f"the layouts of version 3: the monitor = the main screen, the TV = the picked one, both = the layout from before: {cfg}")
+check((cfg.on_sound, cfg.off_sound) == ("USB", "keep"), f"an output that was not picked means no change: {cfg}")
+json.dump({"version": 3, "audio_tv": ""}, open(PATH, "w"))
+check(rx_console.load(PATH).on_sound == "keep", "... for the TV too")
+rx_console._monitors = real_monitors
+json.dump({"toggle_button": "nie-ma", "double_click_ms": "szybko", "timeout_s": True, "startup_mode": "bok", "startup_screens": "A", "audio_tv": 5, "off_picture": "pc", "off_sound": "", "version": 4}, open(PATH, "w"))
 cfg = rx_console.load(PATH)
 check(cfg == ConsoleConfig(), "only bad values -> defaults")
 json.dump({"toggle_button": "cross", "double_click_ms": 99999, "timeout_s": 120}, open(PATH, "w"))
@@ -111,8 +125,8 @@ cfg = rx_console.load(PATH)
 check(cfg == ConsoleConfig() and os.path.exists(PATH + ".bad") and json.load(open(PATH)), "damaged file -> defaults, the old one as .bad")
 open(PATH, "w").write("[1, 2]")
 check(rx_console.load(PATH) == ConsoleConfig(), "file with a list instead of an object -> defaults")
-rx_console.save(ConsoleConfig("l2", 300, "A", "B", 45, "extend"), PATH)
-check(rx_console.load(PATH) == ConsoleConfig("l2", 300, "A", "B", 45, "extend") and not os.path.exists(PATH + ".tmp"), "write and read, no temporary files")
+rx_console.save(ConsoleConfig("l2", 300, "A", 45, "pick", startup_screens=("A", "B")), PATH)
+check(rx_console.load(PATH) == ConsoleConfig("l2", 300, "A", 45, "pick", startup_screens=("A", "B")) and not os.path.exists(PATH + ".tmp"), "write and read, no temporary files")
 ok("config: defaults, fixes, damaged file, atomic write")
 
 # ---------- button detection ----------
@@ -123,7 +137,7 @@ check(det("r2")(0, 0, 0, 0, 200) and not det("r2")(0, 0, 0, 0, 10) and det("l2")
 ok("detector: buttons, d-pad, triggers")
 
 # ---------- double click toggles ON/OFF (through the real PI.handle) ----------
-c = new_console(audio_tv="LG TV", audio_pc="Głośniki", double_click_ms=400)
+c = new_console(audio_tv="LG TV", off_sound="Głośniki", double_click_ms=400)
 click(); clock.advance(0.05); click()
 check(turned(c), "PS double click -> ON")
 check(calls == [("display", "tv"), ("tv", 2560, 1440, 200), ("audio", "LG TV"), ("toast", "Tryb konsoli włączony", "")],
@@ -133,7 +147,7 @@ calls.clear()
 click(); clock.advance(0.05); click()
 check(turned(c, False), "second double click -> OFF")
 check(calls == [("display", "extend"), ("audio", "Głośniki"), ("toast", "Tryb konsoli wyłączony", "")], f"OFF: screen, PC sound, toast: {calls}")
-ok("double click: ON (TV + audio_tv + toast), OFF (extend + audio_pc + toast)")
+ok("double click: ON (TV + audio_tv + toast), OFF (every screen + off_sound + toast)")
 
 calls.clear()
 click(); clock.advance(0.5); click(); clock.advance(0.5); click()
@@ -167,7 +181,7 @@ ok("the receive loop is not blocked (commands in a separate thread)")
 c.close(restart=True)
 
 # ---------- auto-OFF after silence ----------
-c = new_console(audio_tv="LG TV", audio_pc="Głośniki", timeout_s=5)
+c = new_console(audio_tv="LG TV", off_sound="Głośniki", timeout_s=5, pad_lost="off")
 c._apply(True); calls.clear()
 now = clock.monotonic()
 for i in range(C.NUM_PADS):
@@ -191,20 +205,22 @@ check(c.on and not calls, "a mode turned on by hand does not turn off at once (c
 c.close(restart=True)
 ok("auto-OFF: after timeout_s of silence, not earlier")
 
-# ---------- start: extend / internal, PC sound ----------
-for mode in ("extend", "internal"):
-    calls.clear(); cc = Console(ConsoleConfig(audio_pc="Głośniki", startup_mode=mode)); cc.start()
-    check(wait_for(lambda: ("audio", "Głośniki") in calls) and calls == [("display", mode), ("audio", "Głośniki")] and not cc.on,
-          f"start {mode}: {calls}")
-    cc.close(restart=True)
-calls.clear(); cc = Console(ConsoleConfig(startup_mode="extend")); cc.start(); wait_for(lambda: calls)
-idle(cc); check(calls == [("display", "extend")], f"empty audio_pc -> sound unchanged: {calls}"); cc.close(restart=True)
-ok("start: DisplaySwitch /extend or /internal + audio_pc")
+# ---------- start: nothing, chosen screens, the sound ----------
+rx_console.Console._forget()          # the way back of the controllers above, closed as for a restart
+calls.clear(); cc = Console(ConsoleConfig(startup_sound="Głośniki")); cc.start(); idle(cc)
+check(calls == [("audio", "Głośniki")] and not cc.on, f"start: the picture stays as it is, the sound is set: {calls}"); cc.close(restart=True)
+calls.clear(); cc = Console(ConsoleConfig()); cc.start(); idle(cc)
+check(calls == [], f"start with the defaults: nothing changes: {calls}"); cc.close(restart=True)
+real_light, rx_console._light = rx_console._light, lambda screens: calls.append(("light", screens))
+cc = Console(ConsoleConfig(startup_mode="pick", startup_screens=("A", "B"))); cc.start(); idle(cc)
+check(calls == [("light", ("A", "B"))], f"start with chosen screens: {calls}"); cc.close(restart=True)
+rx_console._light = real_light
+ok("start: no change, or the chosen screens and sound")
 
 # ---------- command errors do not crash the script ----------
 def boom(*a, **k): raise OSError("no such command")
 rx_console._display, rx_console._audio, rx_console._toast, rx_console._tv_mode = boom, boom, boom, boom
-c = new_console(audio_tv="X", audio_pc="Y"); calls.clear()
+c = new_console(audio_tv="X", off_sound="Y"); calls.clear()
 c._jobs.put(c._toggle)
 check(turned(c), "every command raises, and the mode switches anyway")
 c._jobs.put(c._toggle)
@@ -261,8 +277,8 @@ ok("button choice: the first newly pressed, one-shot, without switching the mode
 
 # ---------- Test: ON with the given config, then OFF by itself ----------
 rx_console.TEST_S = 0.4
-c = new_console(audio_tv="stare TV", audio_pc="stare PC"); calls.clear()
-c.test(ConsoleConfig(audio_tv="nowe TV", audio_pc="nowe PC"))
+c = new_console(audio_tv="stare TV", off_sound="stare PC"); calls.clear()
+c.test(ConsoleConfig(audio_tv="nowe TV", off_sound="nowe PC"))
 check(turned(c) and ("audio", "nowe TV") in calls, "test: ON with the values from the window")
 clock.advance(0.3); tick(c)
 check(c.on and ("audio", "nowe PC") not in calls, "test: still ON before TEST_S")
@@ -273,11 +289,11 @@ c.close(restart=True)
 ok("Test: ON and automatic return, with the settings from the window")
 
 # ---------- closing: ON -> back to the monitor (no toast); a restart does not switch ----------
-c = new_console(audio_pc="Głośniki"); c._apply(True); calls.clear()
+c = new_console(off_sound="Głośniki"); c._apply(True); calls.clear()
 c.close(restart=False)
 check(("display", "extend") in calls and ("audio", "Głośniki") in calls and not any(x[0] == "toast" for x in calls) and not c.on,
       f"exit with the mode on -> extend, no toast: {calls}")
-c = new_console(audio_pc="Głośniki"); c._apply(True); calls.clear()
+c = new_console(off_sound="Głośniki"); c._apply(True); calls.clear()
 c.close(restart=True)
 check(not calls, "on a restart the screen is left to the new process start")
 ok("closing: ON goes back to extend, a restart does not repeat switches")
@@ -503,7 +519,7 @@ rx_settings.apply(replace(rx_settings.cur, master=replace(rx_settings.cur.master
 ok("game in the foreground: R2 blocked, auto-ON waits until the game exits, list from the settings")
 
 # ---------- PC shutdown / sleep with console mode on ----------
-c = new_console(audio_pc="Speakers"); calls.clear()
+c = new_console(startup_sound="Speakers"); calls.clear()
 check(rx_console.power_off("x") is False and not calls, "mode off: nothing switches")
 c._jobs.put(lambda: c._apply(True, toast=False)); turned(c); calls.clear()
 check(rx_console.power_off("wyłączanie komputera") is True, "mode on -> True")
@@ -533,6 +549,10 @@ devs = [("1", "Speakers (Realtek)"), ("2", "LG TV (NVIDIA High Definition Audio)
 check(rx_audio.find("speakers (realtek)", devs) == "1", "exact name, case-insensitive")
 check(rx_audio.find("LG TV", devs) == "2", "the only device containing the text")
 check(rx_audio.find("(", devs) is None and rx_audio.find("nie ma", devs) is None, "ambiguous / missing -> None")
+check(rx_audio.find("LG TV (2- NVIDIA High Definition Audio)", devs) == "2", "the adapter number Windows adds does not lose the device")
+twins = [("a", "TV (HDMI)"), ("b", "TV (HDMI)"), ("c", "Speakers")]
+check(rx_audio.choices(twins) == [("a", "TV (HDMI) [1]"), ("b", "TV (HDMI) [2]"), ("Speakers", "Speakers")], "two outputs with one name can be told apart")
+check(rx_audio.find("b", twins) == "b", "... and the picked one is found by its id")
 ok("rx_audio.find")
 
 print("FAIL" if fails else "PASS", "console:", len(fails), "failures" if fails else "all OK")

@@ -8,14 +8,20 @@ A single double click of a pad button (R2 by default) switches the screen and so
             (the desktop, Steam / Big Picture, launchers); in a game a double R2 does nothing (no blink), and auto-ON
             waits until the game is no longer in the foreground
 
-  ON   the screen is the TV only (tv_screen picked in Settings; empty or not connected = DisplaySwitch /external),
-       the TV at tv_width x tv_height and tv_scale % scaling (rx_display),
-       the sound audio_tv, the toast "Console mode on"
-  OFF  the screen extend (DisplaySwitch /extend: both screens), the sound audio_pc, the toast "Console mode off"
-  auto-OFF  no packets from the pad for timeout_s -> OFF by itself (both screens active, you are not left without a picture)
-  start     startup_mode: extend (both screens) or internal (the monitor only) + the sound audio_pc
+  ON   the picture on one screen only, the one you play on (tv_screen picked in Settings; empty or not connected = DisplaySwitch
+       /external) at tv_width x tv_height and tv_scale % scaling (rx_display), the sound on_sound, the toast "Console mode on"
+  OFF  the picture off_picture and the sound off_sound, the toast "Console mode off"
+  pad lost  no packets from the pad for timeout_s -> pad_lost: "stay" (nothing changes: a film goes on when the idle pad switches itself
+            off), "off" (as OFF) or "own" (OFF with lost_picture and lost_sound)
+  start     the picture startup_mode and the sound startup_sound
   PC shutdown / sleep  (a master action or Windows: Start, Big Picture, shutdown) with the mode on -> first
-            OFF (extend): Windows remembers the screen layout, so without this the picture would be on the TV only after startup
+            OFF with the picture and sound of "start": Windows remembers the screen layout, so without this the picture would be on
+            the TV only after startup
+
+A picture is "prev" (the screens lit before the mode went on; at a start: no change) or "pick" (the screens listed next to it). What
+was lit, and which output played, is kept in console_prev.json while the mode is on, so a receiver that restarts or dies meanwhile
+still knows the way back. A sound is "tv" (the output of the screen you play on), "prev" (the output from before), "keep"
+(unchanged) or the name of an output.
 
 Settings: console.json next to the script (a missing file / a bad value -> the defaults, the file is created). Edited in the window:
 rx_qt_console.py. The pad buttons still reach the game - the double click detection only observes them.
@@ -36,7 +42,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from typing import Any, Final, TypeAlias
 
 import rx_audio
@@ -55,7 +61,9 @@ from rx_settings import _bool, _choice, _num
 
 Detector: TypeAlias = Callable[[int, int, int, int, int], bool]   # (mask, hx, hy, lt, rt) -> is the input pressed
 
-STARTUP_MODES: Final = ("extend", "internal")
+PICTURES: Final = ("prev", "pick")        # the screens from before the mode / the picked ones
+SOUNDS: Final = ("tv", "prev", "keep")     # the play screen's output / the one from before / unchanged; other text = the output itself
+PAD_LOST: Final = ("stay", "off", "own")  # the pad went silent with the mode on: change nothing / as OFF / OFF, its own way
 MINIMIZE_TARGETS: Final = ("receiver", "desktop", "steam")   # rx_minimize: what replaces the minimised game on screen
 # programs where switching the console mode is allowed (the desktop, Steam / Big Picture, launchers, this receiver)
 DEFAULT_APPS: Final = ("explorer.exe", "steam.exe", "steamwebhelper.exe", "python.exe", "pythonw.exe",
@@ -63,7 +71,7 @@ DEFAULT_APPS: Final = ("explorer.exe", "steam.exe", "steamwebhelper.exe", "pytho
                 "applicationframehost.exe", "textinputhost.exe", "lockapp.exe", "systemsettings.exe",
                 "playnite.fullscreenapp.exe", "playnite.desktopapp.exe", "epicgameslauncher.exe", "galaxyclient.exe",
                 "eadesktop.exe", "upc.exe")
-CONFIG_VERSION: Final = 3
+CONFIG_VERSION: Final = 4
 # below this two presses are not humanly possible (a value this low left over from an accidental wheel scroll over the
 # Settings field made the double click never register); an older, lower value in console.json is reset to the default
 MIN_DOUBLE_CLICK_MS: Final = 200
@@ -77,7 +85,7 @@ APP_NAME: Final = "DualSense bridge"
 # of the way back still counts as two presses; with a fixed low release threshold such taps would merge into one)
 TRIG_HI: Final = 128
 RESTART_ENV: Final = CONSOLE_ENV      # a restart from the window: "1" / "0" = the console mode before the restart (stays the same)
-DISPLAY_ARG: Final = {"extend": "/extend", "internal": "/internal", "tv": "/external"}
+DISPLAY_ARG: Final = {"extend": "/extend", "clone": "/clone", "tv": "/external"}
 VERIFY_AFTER_S: Final = (3.0, 10.0, 25.0)   # after switching on: check whether the picture is on the TV only (and retry). After startup
                                # Windows (logon, waking the TV over HDMI) restores the remembered "extend" layout -
                                # the mode would be "on" while the picture stays on both screens
@@ -95,11 +103,49 @@ def _apps(v: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys(x.strip().lower() for x in v if x.strip()))
 
 
+def _sound(v: Any) -> str:
+    """Accept a sound choice: one of SOUNDS or the name of an output."""
+    if not (text := _text(v)):
+        raise ValueError("expected tv, prev, keep or an output name")
+    return text
+
+
 def _text(v: Any) -> str:
     """Accept text, stripped."""
     if not isinstance(v, str):
         raise ValueError("expected text")
     return v.strip()
+
+
+def _screen_ids(v: Any) -> tuple[str, ...]:
+    """Accept a list of monitor ids, without empties and repeats."""
+    if not isinstance(v, (list, tuple)) or not all(isinstance(x, str) for x in v):
+        raise ValueError("expected a list of screens")
+    return tuple(dict.fromkeys(x for x in v if x))
+
+
+def _from_v3(raw: dict[str, Any]) -> None:
+    """Carry the settings of a version 3 file over: one computer output and the layouts "extend" / "internal" / "tv" by name.
+
+    "extend" was the way back from the TV, which "prev" does better. "internal" becomes the main screen, when Windows can say which
+    one that is now.
+    """
+    pc = raw.pop("audio_pc", "") or "keep"
+    if "audio_tv" in raw and not raw["audio_tv"]:
+        raw.setdefault("on_sound", "keep")                    # an output that was not picked meant "leave the sound alone"
+    for key, default in (("off_sound", pc), ("lost_sound", pc), ("startup_sound", pc)):
+        raw[key] = pc if raw.get(key, "pc") == "pc" else raw.get(key, default)
+    monitor = raw.pop("pc_screen", "")
+    for key, screens in (("startup_mode", "startup_screens"), ("off_picture", "off_screens"), ("lost_picture", "lost_screens")):
+        if (old := raw.get(key)) not in ("extend", "internal", "tv"):
+            continue
+        one = raw.get("tv_screen") if old == "tv" else monitor or _main_screen() if old == "internal" else ""
+        raw[key], raw[screens] = ("pick", [one]) if one else ("prev", [])
+
+
+def _main_screen() -> str:
+    """The id of Windows' main screen (the one at 0, 0), "" when it cannot be told."""
+    return next((m.id for m in _monitors() or () if m.active and not m.x and not m.y), "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,10 +155,9 @@ class ConsoleConfig:
     toggle_button: str = "r2"       # a pad button (a name as in remapping: "r2", "share", "cross", "dpad_up"...);
                                     # not "ps": a double PS also opens Steam Big Picture
     double_click_ms: int = 400      # the window between two presses
-    audio_tv: str = ""              # the TV audio device name; empty = leave the sound alone
-    audio_pc: str = ""              # the PC audio device name; empty = leave the sound alone
-    timeout_s: int = 60             # pad silence longer than this = auto-OFF
-    startup_mode: str = "extend"    # extend | internal
+    audio_tv: str = ""              # the output of the screen you play on; empty = the one named like that screen
+    timeout_s: int = 60             # pad silence longer than this = the pad is lost
+    startup_mode: str = "prev"      # the picture when the receiver starts: one of PICTURES
     tv_width: int = 2560            # the TV resolution after switching on (0 = unchanged)
     tv_height: int = 1440
     tv_scale: int = 200             # the TV scaling in % (0 = unchanged)
@@ -122,6 +167,16 @@ class ConsoleConfig:
     minimize_target: str = "receiver"   # what comes to the front instead of the game: receiver | desktop | steam (rx_minimize)
     keyboard: bool = True           # with the mode on: the on-screen keyboard follows the focus into text fields (rx_osk_focus)
     tv_screen: str = ""             # the device path of the screen used with the mode on; empty = Windows' "second screen only"
+    pad_lost: str = "stay"          # what a lost pad does to the mode: one of PAD_LOST
+    on_sound: str = "tv"            # the sound with the mode on (the sounds: one of SOUNDS or an output name)
+    off_picture: str = "prev"       # after the mode is switched off (the pictures: one of PICTURES, with the screens for "pick")
+    off_screens: tuple[str, ...] = ()
+    off_sound: str = "prev"
+    lost_picture: str = "pick"      # after the pad is lost, with pad_lost = own
+    lost_screens: tuple[str, ...] = ()
+    lost_sound: str = "prev"
+    startup_screens: tuple[str, ...] = ()
+    startup_sound: str = "keep"     # when the receiver starts
     version: int = CONFIG_VERSION   # the file version (migrations)
 
     @classmethod
@@ -136,6 +191,7 @@ class ConsoleConfig:
             if raw.get("toggle_button") == "mute" or (old is None and raw.get("toggle_button") == "ps"):
                 print(f"Console: toggle button {raw['toggle_button']} -> r2")
                 raw["toggle_button"] = "r2"
+            _from_v3(raw)
         values: dict[str, Any] = {}
         for f in fields(cls):
             if f.name not in raw:
@@ -153,10 +209,19 @@ _VALIDATORS: Final = {
     "toggle_button": _choice(INPUTS),
     "double_click_ms": _num(MIN_DOUBLE_CLICK_MS, 2000),
     "audio_tv": _text,
-    "audio_pc": _text,
+    "pad_lost": _choice(PAD_LOST),
     "timeout_s": _num(5, 3600),
-    "startup_mode": _choice(STARTUP_MODES),
+    "startup_mode": _choice(PICTURES),
+    "startup_screens": _screen_ids,
+    "startup_sound": _sound,
     "tv_screen": _text,
+    "on_sound": _sound,
+    "off_picture": _choice(PICTURES),
+    "off_screens": _screen_ids,
+    "off_sound": _sound,
+    "lost_picture": _choice(PICTURES),
+    "lost_screens": _screen_ids,
+    "lost_sound": _sound,
     "tv_width": _num(0, 15360),
     "tv_height": _num(0, 8640),
     "tv_scale": lambda v: int(_choice((0, *rx_display.DPI_VALUES))(v)),
@@ -207,7 +272,7 @@ def detector(name: str) -> Detector:
 
 # ---------------- system commands (each separate so that tests can replace them) ----------------
 def _display(mode: str) -> None:
-    """Set the screen topology (extend / internal / tv) through SetDisplayConfig, falling back to DisplaySwitch.exe."""
+    """Set the screen topology (extend / clone / tv) through SetDisplayConfig, falling back to DisplaySwitch.exe."""
     try:
         rx_display.set_topology(mode)
         return
@@ -218,16 +283,105 @@ def _display(mode: str) -> None:
                    creationflags=W.NO_WINDOW)
 
 
-def _tv_display(screen: str) -> None:
-    """Show the picture on the picked screen only; without a pick, or when that fails, Windows' "second screen only"."""
+def _tv_display(screen: str) -> bool:
+    """Show the picture on the picked screen only; without a pick, or when that fails, Windows' "second screen only".
+
+    Returns whether the picture is on the TV. False = a stand-in for the picked screen, or there is no second screen at all:
+    what is on then can be the monitor, and the TV's resolution and scaling must not be forced on it.
+    """
     if screen:
         try:
-            rx_display.show_only(screen)
-            return
+            rx_display.show((screen,))
+            return True
         except (LookupError, OSError, AttributeError) as e:
             print(f"Console: cannot use the picked screen ({e!r}) - using the second screen")
             ev.warn(_("Tryb konsoli: wybrany ekran jest niedostępny - przełączam na drugi ekran"))
+    elif (found := _monitors()) is not None and len(found) == 1:
+        print("Console: only one screen connected - the TV is off or unplugged, the picture stays where it is")
+        ev.warn(_("Tryb konsoli: nie wykryto telewizora - obraz zostaje na obecnym ekranie"))
+        return False
     _display("tv")
+    return not screen
+
+
+def _light(screens: tuple[str, ...]) -> None:
+    """Light the picked screens that are connected; none of them = every screen (never none the user can see)."""
+    found = _monitors()
+    here = screens if found is None else tuple(i for i in screens if any(m.id == i for m in found))
+    if here:
+        try:
+            rx_display.show(here)
+            return
+        except (LookupError, OSError, AttributeError) as e:
+            print(f"Console: cannot light the picked screens ({e!r}) - using all of them")
+    ev.warn(_("Tryb konsoli: wybrane ekrany są niedostępne - włączam wszystkie"))
+    _display("extend")
+
+
+@dataclass(frozen=True, slots=True)
+class Before:
+    """How the computer was before the mode went on (console_prev.json)."""
+
+    screens: tuple[str, ...] = ()
+    clone: bool = False              # the screens mirrored one picture
+    sound: str = ""                  # the id of the default output
+
+    def light(self) -> None:
+        """Put the picture back; an unknown layout = every screen."""
+        if self.clone:
+            _display("clone")
+        elif self.screens:
+            _light(self.screens)
+        else:
+            _display("extend")
+
+
+def _before_path() -> str:
+    """Where the way back is kept: next to console.json."""
+    return os.path.join(os.path.dirname(C.CONSOLE_PATH), "console_prev.json")
+
+
+def remembered() -> Before | None:
+    """The layout from before the mode, None when the mode is off (or nothing could be read)."""
+    try:
+        raw = read_json_object(_before_path())
+        return Before(_screen_ids(raw.get("screens", ())), bool(raw.get("clone")), _text(raw.get("sound", "")))
+    except (OSError, ValueError):
+        return None
+
+
+def _look_around(cfg: ConsoleConfig) -> Before:
+    """Read what is lit and which output plays now; a picture on the play screen alone is no way back, so it is left out."""
+    screens: tuple[str, ...] = ()
+    clone, sound = False, ""
+    with contextlib.suppress(OSError, AttributeError):
+        screens, clone = rx_display.layout()
+        if screens == (cfg.tv_screen,) or (not cfg.tv_screen and len(screens) == 1 and len(_monitors() or ()) > 1
+                                           and screens != (_main_screen(),)):
+            screens = ()
+    try:
+        sound = rx_audio.default_output_ids().get("eMultimedia", "")
+    except Exception as e:  # noqa: BLE001 - no pycaw / any COM failure: the sound then simply has no way back
+        print(f"Console: cannot read the current audio output: {e!r}")
+    return Before(screens, clone, sound)
+
+
+def sound_output(cfg: ConsoleConfig, sound: str, before: Before | None = None) -> str:
+    """The output a sound choice means (a name, or an id), "" = leave the sound alone.
+
+    The play screen's own output is found by the screen's name: Windows calls it e.g. "LG TV (NVIDIA High Definition Audio)".
+    """
+    if sound == "tv":
+        return cfg.audio_tv or play_screen_name(cfg, _monitors() or [])
+    if sound == "prev":
+        return before.sound if before is not None else ""
+    return "" if sound == "keep" else sound
+
+
+def play_screen_name(cfg: ConsoleConfig, monitors: list[rx_display.Monitor]) -> str:
+    """The name of the screen you play on; without a pick the only active one (asked after the switch)."""
+    active = [m for m in monitors if m.active]
+    return next((m.name for m in monitors if m.id == cfg.tv_screen), active[0].name if not cfg.tv_screen and len(active) == 1 else "")
 
 
 def _monitors() -> list[rx_display.Monitor] | None:
@@ -315,6 +469,7 @@ class Console:
         self._jobs: queue.SimpleQueue[Any] = queue.SimpleQueue()
         self._since = time.monotonic()      # when the mode last changed (auto-OFF counts from the later of: a packet, a change)
         self._revert: tuple[float, ConsoleConfig] | None = None                 # (when, cfg) - back to OFF after "Test"
+        self._no_tv = False                 # the mode went on without the TV (asleep, unplugged): _check_tv finishes the switch
         self._verify: list[float] = []                   # when to check that the mode, once on, really shows the picture on the TV only
         self._detect = detector(cfg.toggle_button)
         self._trigger = cfg.toggle_button in ("l2", "r2")
@@ -516,9 +671,16 @@ class Console:
             self._check_tv()
         if self._revert and now >= self._revert[0]:
             self._apply(False, self._revert[1], _("koniec testu"))
-        elif self.on and self._revert is None and now - max(self._since, max(S.last_seen, default=0.0)) > self.cfg.timeout_s:
+        elif self.on and self._revert is None and self._pad_lost(now):
             print(f"Console: no packets from the pad for {self.cfg.timeout_s}s - auto-OFF")
-            self._apply(False, why=_("Brak sygnału z pada przez {s} s").format(s=self.cfg.timeout_s))
+            cfg = self.cfg
+            if cfg.pad_lost == "own":
+                cfg = replace(cfg, off_picture=cfg.lost_picture, off_screens=cfg.lost_screens, off_sound=cfg.lost_sound)
+            self._apply(False, cfg, why=_("Brak sygnału z pada przez {s} s").format(s=self.cfg.timeout_s))
+
+    def _pad_lost(self, now: float) -> bool:
+        """Whether the pads have been silent for timeout_s and that is to switch the mode off (pad_lost)."""
+        return self.cfg.pad_lost != "stay" and now - max(self._since, max(S.last_seen, default=0.0)) > self.cfg.timeout_s
 
     def _startup(self) -> None:
         """The first job: restore the mode after a restart, else set the startup screen mode and the PC sound."""
@@ -526,10 +688,19 @@ class Console:
             self._apply(True, why=_("po restarcie receivera"), toast=False)
             self._restore_on = False
             return
-        _step("display", _display, self.cfg.startup_mode)
-        if self.cfg.audio_pc:
-            _step("audio", _audio, self.cfg.audio_pc)
+        before = remembered()            # the receiver died with the mode on: the picture is still on the play screen only
+        if self.cfg.startup_mode == "pick":
+            _step("display", _light, self.cfg.startup_screens)
+        elif before is not None:
+            _step("display", before.light)
+        if audio := sound_output(self.cfg, self._sound_at_start(), before):
+            _step("audio", _audio, audio)
+        _step("way back", self._forget)
         print(f"Console: startup mode {self.cfg.startup_mode}")
+
+    def _sound_at_start(self) -> str:
+        """The sound of "start"; "unchanged" is measured from before the mode, so the way back never leaves the sound on the TV."""
+        return "prev" if self.cfg.startup_sound == "keep" else self.cfg.startup_sound
 
     def _toggle(self) -> None:
         """A double click: switch the mode over (cancelling a pending auto-ON)."""
@@ -551,20 +722,48 @@ class Console:
         if not on:
             self._revert = None
         self._verify = [self._since + d for d in VERIFY_AFTER_S] if on else []
+        before = remembered()
         if on:
-            _step("display", _tv_display, cfg.tv_screen)
+            if before is None:           # a restart with the mode on, or a second ON: the way back is known already
+                before = _look_around(cfg)
+                _step("way back", lambda now=before: write_json(_before_path(), asdict(now)))
+            self._show_tv(cfg, cfg.tv_screen)
+        elif cfg.off_picture == "pick":
+            _step("display", _light, cfg.off_screens)
         else:
-            _step("display", _display, "extend")
-        if on and ((cfg.tv_width and cfg.tv_height) or cfg.tv_scale):
-            _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
-        if audio := cfg.audio_tv if on else cfg.audio_pc:
+            _step("display", (before or Before()).light)
+        if audio := sound_output(cfg, cfg.on_sound if on else cfg.off_sound, before):
             _step("audio", _audio, audio)
+        if not on:
+            _step("way back", self._forget)
         print(f"Console: {'ON' if on else 'OFF'}" + (f" ({why})" if why else ""))
         ev.info((_("Tryb konsoli włączony") if on else _("Tryb konsoli wyłączony")) + (f" ({why})" if why else ""))
         if toast:
             _step("toast", _toast, _("Tryb konsoli włączony") if on else _("Tryb konsoli wyłączony"), why)
         if on_mode is not None:
             _step("window layout", on_mode, on)
+
+    @staticmethod
+    def _forget() -> None:
+        """The mode is off: what was before it no longer matters."""
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(_before_path())
+
+    def _show_tv(self, cfg: ConsoleConfig, screen: str) -> None:
+        """Put the picture on the TV and, when the TV is there, set its resolution and scaling."""
+        shown: list[bool] = []
+        _step("display", lambda: shown.append(_tv_display(screen)))
+        self._no_tv = shown == [False]       # a failed switch is not "no TV": what is active is checked by _check_tv
+        if shown == [True] and ((cfg.tv_width and cfg.tv_height) or cfg.tv_scale):
+            _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
+
+    def _tv_arrived(self, cfg: ConsoleConfig) -> None:
+        """The TV missing at switch-on is connected now: finish the switch, the sound included (its output was absent too)."""
+        print("Console: ON, the TV is connected now - switching to it")
+        ev.warn(_("Tryb konsoli: telewizor jest już dostępny - przełączam"))
+        self._show_tv(cfg, cfg.tv_screen)
+        if audio := sound_output(cfg, cfg.on_sound):
+            _step("audio", _audio, audio)
 
     def _check_tv(self) -> None:
         """The mode is on but the picture is on more screens, or not on the picked one -> switch again.
@@ -574,7 +773,13 @@ class Console:
         """
         cfg = self._revert[1] if self._revert else self.cfg
         n = _screens()
-        found = _monitors() if cfg.tv_screen else None
+        found = _monitors() if cfg.tv_screen or self._no_tv else None
+        if self._no_tv and found is not None:
+            if any(m.id == cfg.tv_screen for m in found) if cfg.tv_screen else len(found) > 1:
+                self._tv_arrived(cfg)
+                return
+            if not cfg.tv_screen:
+                return                       # still one screen only; the later checks go on
         missing = found is not None and all(m.id != cfg.tv_screen for m in found)
         if n is not None and n <= 1 and missing:
             return
@@ -587,12 +792,18 @@ class Console:
         else:
             print("Console: ON, but the picture is not on the picked screen - switching to it again")
             ev.warn(_("Tryb konsoli: obraz nie jest na wybranym ekranie - ponowne przełączenie"))
-        _step("display", _tv_display, "" if missing else cfg.tv_screen)
-        if (cfg.tv_width and cfg.tv_height) or cfg.tv_scale:
-            _step("TV resolution / scaling", _tv_mode, cfg.tv_width, cfg.tv_height, cfg.tv_scale)
+        if missing:
+            _step("display", _display, "tv")     # the stand-in screen keeps its own resolution
+        else:
+            self._show_tv(cfg, cfg.tv_screen)
 
     def _test(self, cfg: ConsoleConfig) -> None:
-        """Switch ON with cfg and schedule the return to OFF after TEST_S."""
+        """Switch ON with cfg and schedule the return to OFF after TEST_S.
+
+        A Test never ends on the TV only, whatever OFF is set to: it is started at the computer, whose monitor would stay black.
+        """
+        if cfg.off_picture == "pick" and cfg.off_screens == (cfg.tv_screen,):
+            cfg = replace(cfg, off_picture="prev")
         self._apply(True, cfg, test=True)
         self._revert = (time.monotonic() + TEST_S, cfg)
 
@@ -611,7 +822,9 @@ class Console:
         def job() -> None:
             try:
                 if self.on:
-                    self._apply(False, why=why, toast=False)
+                    cfg = replace(self.cfg, off_picture=self.cfg.startup_mode, off_screens=self.cfg.startup_screens,
+                                  off_sound=self._sound_at_start())
+                    self._apply(False, cfg, why=why, toast=False)
             finally:
                 done.set()
         self._jobs.put(job)
@@ -622,6 +835,16 @@ class Console:
         return True
 
     # ---------- for the settings window ----------
+    def reconfigure(self, cfg: ConsoleConfig) -> None:
+        """Take saved settings over while running; with the mode on, a change of what "on" means is applied at once."""
+        old, self.cfg = self.cfg, cfg
+        if cfg.toggle_button != old.toggle_button:
+            self._detect, self._trigger = detector(cfg.toggle_button), cfg.toggle_button in ("l2", "r2")
+            self._down, self._last_click = [False] * C.NUM_PADS, [0.0] * C.NUM_PADS
+        shown = ("tv_screen", "tv_width", "tv_height", "tv_scale", "audio_tv", "on_sound")
+        if any(getattr(old, k) != getattr(cfg, k) for k in shown):
+            self._jobs.put(lambda: self._apply(True, toast=False) if self.on and self._revert is None else None)
+
     def test(self, cfg: ConsoleConfig) -> None:
         """ON with the given (not yet saved) settings, after TEST_S seconds OFF with the same ones."""
         self._jobs.put(lambda: self._test(cfg))
@@ -634,7 +857,7 @@ class Console:
     def close(self, restart: bool = False) -> None:
         """Closing the receiver.
 
-        On a plain exit with the console mode on we return to extend (after a restart the start itself sets the screen by
+        On a plain exit with the console mode on we switch it off (after a restart the start itself sets the screen by
         startup_mode, so we do not switch twice).
         """
         if self.on and not restart:
@@ -653,7 +876,7 @@ def init() -> None:
     ctl = Console(load(C.CONSOLE_PATH))
     ctl.start()
     print(f"Console mode: double-click {ctl.cfg.toggle_button} within {ctl.cfg.double_click_ms} ms, "
-          f"auto-OFF after {ctl.cfg.timeout_s}s ({C.CONSOLE_PATH})")
+          f"pad lost after {ctl.cfg.timeout_s}s: {ctl.cfg.pad_lost} ({C.CONSOLE_PATH})")
 
 
 def on_state(i: int, mask: int, hx: int, hy: int, lt: int, rt: int) -> None:

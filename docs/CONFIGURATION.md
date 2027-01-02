@@ -12,12 +12,13 @@ When defaults change, the sender fixes lines with **old default values** in `sen
 `sender.toml.bak`. Each key is migrated only once (the list is kept in `sender.toml.migrated`), so a value you set later is never
 rewritten. Manually: `python3 sender/sender_migrate.py sender/sender.toml`.
 
-Most receiver options can also be changed in the window, without editing the file: **Settings → General** (update channel,
-PS shortcuts and confirmations, game profiles, silence timeouts, scrolling, the pad / DSU ports and addresses, window start
-options). The sender's own settings, including its update channel, are in **Settings → Sender**. What the window saves goes to
+Most receiver options can also be changed in the window, without editing the file: **Settings** (update channel, PS shortcuts
+and confirmations, game profiles, silence timeouts, scrolling, the pad / DSU ports and addresses, window start options -
+each on the page it belongs to). The sender's own settings are in **Settings → Sender**, both update channels in **Updates and
+backups**. What the window saves goes to
 `settings.json` and wins over `receiver.toml` (the toml values are what the window shows until the first save). Ports,
 addresses and window start options count after a receiver restart (Save restarts it for you); the rest applies at once.
-`key` and `allow` are not in the window (the key is paired in Settings → Security).
+`key` and `allow` are not in the window (the key is paired in Settings → Network and security).
 
 Most often changed:
 
@@ -63,11 +64,15 @@ defaults (the file is created and fixed, a corrupted one is kept as `console.jso
 |---|---|---|
 | `toggle_button` | `r2` | pad button: `r2`, `l2`, `ps`, `share`, `options`, `cross`, `circle`, `triangle`, `square`, `l1`, `r1`, `l3`, `r3`, `dpad_*` |
 | `double_click_ms` | 400 | maximum interval between the two presses (200-2000) |
-| `audio_tv` | "" | TV audio device name (as listed in Settings; empty = sound unchanged) |
-| `audio_pc` | "" | PC audio device name |
-| `timeout_s` | 60 | no packets from the pad for this many seconds = automatic OFF (5-3600) |
-| `startup_mode` | `extend` | display at receiver start: `extend` or `internal` |
-| `tv_screen` | "" | screen used with the mode on (device path, pick it in Settings; empty = the second screen) |
+| `tv_screen` | "" | the screen you play on (device path, pick it in Settings; empty = Windows' "second screen only") |
+| `audio_tv` | "" | the sound output of that screen; empty = found by the screen's name |
+| `on_sound` | `tv` | sound with the mode on: `tv` (the screen you play on), `keep` (unchanged) or the name of another output |
+| `off_picture`, `off_screens` | `prev`, [] | picture after turning the mode off: `prev` (the layout from before the mode) or `pick` (the screens listed in `off_screens`, one or more) |
+| `off_sound` | `prev` | sound after turning the mode off: `prev` (the output from before the mode), `tv`, `keep` or the name of an output |
+| `pad_lost` | `stay` | what happens when the pad disconnects with the mode on: `stay` = nothing changes, `off` = as when you turn the mode off, `own` = the mode turns off with the three keys below |
+| `lost_picture`, `lost_screens`, `lost_sound` | `pick`, [], `prev` | picture and sound for `pad_lost` = `own` (values as for turning off; an empty list = every screen) |
+| `timeout_s` | 60 | with `pad_lost` other than `stay`: no packets from the pad for this many seconds = disconnected (5-3600) |
+| `startup_mode`, `startup_screens`, `startup_sound` | `prev`, [], `keep` | picture and sound at receiver start (`prev` = what Windows shows, brought back when the mode was on at the last shutdown) |
 | `auto_on_master` | true | connecting the master pad turns console mode on |
 | `allowed_apps` | desktop, Steam, launchers | mode switching only with these programs in the foreground; empty list = no restriction |
 | `minimize` | true | with the mode on, a double touchpad click (no touchpad: Share / View) minimises / restores the game |
@@ -80,7 +85,7 @@ Touchpad mouse, master pad, lightbar, game haptics, Wake-on-LAN, event log setti
 (window → Settings, takes effect immediately). Virtual pads (`vpad`, always HIDMaestro; a `backend` key from an older version is ignored),
 `fixed_slots` = fixed player order, `slot_mode` = how it is kept: `placeholder` (default; pad 2 waits ~1 s for pad 1, then a neutral pad holds the empty lower slot) | `hold` (waits up to 6 s, never a placeholder), `slot_grace_ms` = the placeholder wait in ms (0-5000, default 1000), `mirror` = the virtual pad follows the physical one (DualShock 4 → DS4, Xbox / other → Xbox 360; `false` = always a DualSense), `hm_auto` = download the
 HIDMaestro version pinned in `receiver/hm_pin.json` from GitHub (to `receiver/hidmaestro/vX.Y.Z/`; a new version takes effect after a restart when
-an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download; with a HIDMaestro already in use it counts after a restart). Window preferences (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (default) | `pc` | `keep` (the layout the window takes when the console mode turns on; `console` = big pad-driven layout, `pc` = mouse layout, `keep` = never changes it), `pads_mode` = `dynamic` (the pad strip shows
+an older one is already in use; the previous version stays on disk, and a version that fails to load is written to `receiver/hidmaestro/state.json` as bad - after a restart the previous one loads, delete the file to try again; Settings → Pads and players has a restart button for it), `hm_dll` = a custom `HIDMaestro.Core.dll` or its folder (then no download; with a HIDMaestro already in use it counts after a restart). Window preferences (`ui`): `lang` = `pl` | `en`, `console_view` = `console` (default) | `pc` | `keep` (the layout the window takes when the console mode turns on; `console` = big pad-driven layout, `pc` = mouse layout, `keep` = never changes it), `pads_mode` = `dynamic` (the pad strip shows
 the connected pads and, dimmed, the known ones that are not connected) | `fixed`, `pads_count` = how many pads `fixed` always shows (1-8). The number of slots is `slot_count` in `vpad` (1-8, 4 by default,
 read at the start); `pads` in `receiver.toml` or `--pads` override it. The
 sender stores the Wake-on-LAN settings from the window in `sender/wol.json`.
@@ -105,13 +110,13 @@ Changes need the HMAC key on both sides and protocol v3; without them the sender
 ## Recommended setup (daily driver)
 
 What a PC you play on every day should run with:
-- **A paired key**, `key` empty on both sides (Settings → Security → Pair with the sender). A hand-typed key only if it is
+- **A paired key**, `key` empty on both sides (Settings → Network and security → Pair). A hand-typed key only if it is
   random (`python3 -c "import secrets; print(secrets.token_hex(24))"`); a weak one is reported at startup.
-- **`in_bind` = the PC's address on the sender's network** (Settings → Security names it once the sender is connected),
+- **`in_bind` = the PC's address on the sender's network** (Settings → Network and security names it once the sender is connected),
   not `0.0.0.0`: packets from a VPN or public Wi-Fi never reach the receiver.
 - **Windows firewall rule for UDP `in_port` on the Private profile only** (and the network set to Private), instead of
   allowing the program everywhere when Windows asks.
-- **`update_channel = "stable"`** on both sides (the receiver's in Settings → General, the sender's in Settings → Sender) once
+- **`update_channel = "stable"`** on both sides (the receiver's in and the sender's: Settings → Updates and backups) once
   the repository publishes signed releases; until then `main` is the conscious choice ([SECURITY.md](SECURITY.md#updates)).
 - `dsu_bind = "127.0.0.1"` (the default) unless an emulator runs on another device; then `dsu_allow` with its address.
 - `stale_s` at the default 1.0 on Wi-Fi.
@@ -140,7 +145,7 @@ notice appears at the top of the window (the **Update** button is in the icon ra
   (…)". This requires git clones on both sides (on the sender the README's clone in `/opt` and
   `install-service.sh` from that folder) and Git for Windows.
 Settings and profiles (`console.json`, `settings.json`, `remap.json`, `sender.toml`, `slots.json`) are left untouched,
-and after downloading a new version the receiver still makes a backup of them (Settings → Backups) - in case the new
+and after downloading a new version the receiver still makes a backup of them (Settings → Updates and backups) - in case the new
 version changes something in them at startup.
 
 A clone from the public repository's https address updates without logging in. A key is only needed for a private
