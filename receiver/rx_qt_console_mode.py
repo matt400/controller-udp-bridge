@@ -22,7 +22,7 @@ from rx_console import DEFAULT_APPS, MINIMIZE_TARGETS, PAD_LOST, ConsoleConfig
 from rx_display import DPI_VALUES, Monitor
 from rx_i18n import _
 from rx_qt_console_util import TabBase
-from rx_qt_form import Choice, Fold, Row, Toggle, page_body, section, stack
+from rx_qt_form import Beside, Choice, Fold, Row, Toggle, page_body, section, stack
 from rx_qt_glyphs import ICONS, KEYS, KeyLabel, line_icon
 from rx_qt_number import NumberInput
 from rx_qt_scenes import (NUMBERS_MS, Look, MapView, ModeList, SceneCard, Screen, ScreenCards, connected, look, number, output_screen,
@@ -103,18 +103,16 @@ class ConsoleModeTab(TabBase):
         self.identify.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.identify.clicked.connect(self._identify)
         self.map = MapView(290, 93, 16)
-        left = QVBoxLayout()
+        text = QWidget()
+        left = QVBoxLayout(text)
+        left.setContentsMargins(0, 0, 0, 0)
         left.setSpacing(0)
         left.addWidget(KeyLabel(_("1. Na którym ekranie grasz"), "h2", leading=1.45))
         left.addWidget(self.screens_note)
         left.addSpacing(px(12))
         left.addWidget(self.identify, 0, Qt.AlignmentFlag.AlignLeft)
         top = QWidget()
-        row = QHBoxLayout(top)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(px(24))
-        row.addLayout(left, 1)
-        row.addWidget(self.map, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.setLayout(Beside(text, self.map, False))
         self.cards = ScreenCards()
         self.cards.picked.connect(self._pick_screen)
         box = stack(12, top, self.cards)

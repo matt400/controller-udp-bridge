@@ -63,6 +63,35 @@ check(dlg.changes() == 1, "one put back by hand is no change")
 dlg.undo_btn.click(); pump()
 check(dlg.sens.value() == was and dlg.changes() == 0 and dlg.count_note.text() == changes_text(0), "Undo puts the rest back")
 
+# ---------- the page follows the window: full width up to a limit, then in the middle; only icons of the categories when narrow ----------
+def edges(w: QWidget) -> tuple[int, int]:
+    """The left and the right edge of a widget inside the form."""
+    left = w.mapTo(dlg, w.rect().topLeft()).x()
+    return left, left + w.width()
+
+
+size = win.size()
+widths = {}
+for wide in (800, 1100, 1400, 1920, 2560):
+    win.resize(wide, 900); pump(60)
+    for i in range(dlg.tabs.count()):
+        dlg.tabs.setCurrentIndex(i); pump(20)
+        page = dlg.tabs.page(i)
+        left, right = edges(page.inner)
+        area = edges(page)
+        check(page.horizontalScrollBar().maximum() == 0, f"{wide} px, {dlg.tabs.tabText(i)}: nothing is cut")
+        check(abs((left - area[0]) - (area[1] - right)) <= 1, f"{wide} px, {dlg.tabs.tabText(i)}: in the middle: {left, right} of {area}")
+        check(edges(dlg.save_btn)[1] == right, f"{wide} px, {dlg.tabs.tabText(i)}: Save ends where the page does")
+    widths[wide] = right - left
+check(widths[1100] < widths[1400] < widths[1920] == widths[2560], f"the page grows with the window up to a limit: {widths}")
+win.resize(800, 900); pump(60)
+nav = dlg.tabs._buttons[0]
+check(nav.text() == "" and nav.toolTip() == nav.accessibleName() == dlg.tabs.tabText(0) != "", "narrow: icons, the names in the tooltips")
+win.resize(1400, 900); pump(60)
+check(nav.text() == dlg.tabs.tabText(0) and nav.toolTip() == "", "wide again: the names are back")
+win.resize(size); pump(60)
+dlg.tabs.setCurrentIndex(0); pump()
+
 # ---------- keyboard: Tab walks the page and stays in it ----------
 dlg.tabs.setCurrentIndex(0); pump()
 seen: list[QWidget] = []
