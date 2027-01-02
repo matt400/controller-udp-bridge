@@ -23,8 +23,11 @@ from rx_qt_glyphs import KEY_GRID, KEY_RE, KeyLabel, line_icon, paint_art, paint
 from rx_qt_style import px, set_prop
 from rx_qt_widgets import Segmented, SliderRow, Switch, ToggleRow, _OptionLayout, _Slider, label, set_desc
 
-PAGE_W: Final = 940              # the content of a page is never wider [px at scale 1]
+PAGE_W: Final = 1200             # the content of a page grows with the window up to this, then stays in the middle [px at scale 1]
+PAGE_SIDE: Final = 32            # the least room at both sides of it
 NAV_W: Final = 260
+NAV_ICONS_W: Final = 76         # the category column with icons only
+NAV_FULL_AT: Final = 880        # a narrower form shows only the icons, so the options keep enough room
 CONTROL_H: Final = 44
 ROW_PAD: Final = 12
 
@@ -168,6 +171,12 @@ class _RowLayout(_OptionLayout):
     MARGINS = (0, ROW_PAD, 0, ROW_PAD)
     GAP = 24
     CAPTION_W = 300
+
+
+class Beside(_RowLayout):
+    """A text with something at its right; under it when both do not fit."""
+
+    MARGINS = (0, 0, 0, 0)
 
 
 # ---------------- rows ----------------
@@ -567,8 +576,13 @@ def page_body(title: str, lead: str, *sections: QWidget, action: QWidget | None 
     return _Page(inner)
 
 
+def page_margin(width: int) -> int:
+    """The room at each side that keeps the content in the middle of ``width`` and not wider than PAGE_W."""
+    return max(px(PAGE_SIDE), (width - px(PAGE_W)) // 2)
+
+
 class _Page(QScrollArea):
-    """Scrolls a page vertically; the content stays at the left and never gets wider than PAGE_W."""
+    """Scrolls a page vertically; the content fills the window up to PAGE_W and stays in the middle of a wider one."""
 
     def __init__(self, inner: QWidget) -> None:
         """Hold ``inner``."""
@@ -584,9 +598,27 @@ class _Page(QScrollArea):
         self.setWidget(host)
 
     def resizeEvent(self, e: QResizeEvent) -> None:
-        """Keep the content's width."""
-        side = px(32)
-        self._row.setContentsMargins(side, px(24), max(side, self.viewport().width() - side - px(PAGE_W)), 0)
+        """Fit the content to the new width; measured without the scroll bar, so pages with and without one line up."""
+        side = page_margin(self.width())
+        self._row.setContentsMargins(side, px(24), max(0, side - (self.width() - self.viewport().width())), 0)
+        super().resizeEvent(e)
+
+
+class PageBar(QWidget):
+    """A bar under the pages; its content keeps to the same column as theirs."""
+
+    def __init__(self, inner: QWidget) -> None:
+        """Hold ``inner``."""
+        super().__init__()
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self._row = QHBoxLayout(self)
+        self._row.setContentsMargins(px(PAGE_SIDE), px(14), px(PAGE_SIDE), px(14))
+        self._row.addWidget(inner)
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """Follow the pages' column."""
+        side = page_margin(self.width())
+        self._row.setContentsMargins(side, px(14), side, px(14))
         super().resizeEvent(e)
 
 
@@ -600,6 +632,9 @@ class NavTabs(QWidget):
         super().__init__()
         self.setObjectName("form")
         self._buttons: list[QPushButton] = []
+        self._names: list[str] = []
+        self._heads: list[QWidget] = []
+        self._compact = False
         self._group = QButtonGroup(self)
         self._stack = QStackedWidget()
         nav = QWidget()
@@ -640,10 +675,13 @@ class NavTabs(QWidget):
         head = label(name, "navgroup")
         head.setContentsMargins(px(12), 0, 0, px(4))
         self._nav.insertWidget(at, head)
+        self._heads.append(head)
+        head.setVisible(not self._compact)
 
     def add(self, page: QWidget, path: str, text: str) -> int:
         """Append a category with its line icon -> its index."""
-        b = QPushButton(text)
+        b = QPushButton()
+        b.setAccessibleName(text)
         b.setIcon(line_icon(path, (T.LIGHT, T.WHITE)))
         b.setIconSize(QSize(px(28), px(20)))
         b.setCheckable(True)
@@ -655,6 +693,8 @@ class NavTabs(QWidget):
         b.installEventFilter(self)
         self._group.addButton(b)
         self._buttons.append(b)
+        self._names.append(text)
+        self._name(index)
         self._nav.insertWidget(self._nav.count() - 1, b)
         self._stack.addWidget(page)
         if index:
@@ -690,7 +730,25 @@ class NavTabs(QWidget):
 
     def tabText(self, i: int) -> str:
         """The name of category ``i``."""
-        return str(self._buttons[i].text())
+        return self._names[i]
+
+    def _name(self, i: int) -> None:
+        """Write the category's name on its button, or only in the tooltip while the column shows icons."""
+        self._buttons[i].setText("" if self._compact else self._names[i])
+        self._buttons[i].setToolTip(self._names[i] if self._compact else "")
+
+    def resizeEvent(self, e: QResizeEvent) -> None:
+        """Fold the category column to its icons in a narrow window."""
+        super().resizeEvent(e)
+        compact = self.width() < px(NAV_FULL_AT)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        self._area.setFixedWidth(px(NAV_ICONS_W if compact else NAV_W))
+        for head in self._heads:
+            head.setVisible(not compact)
+        for i in range(len(self._buttons)):
+            self._name(i)
 
     def eventFilter(self, obj: QObject, e: QEvent) -> bool:
         """A category that gets the focus is scrolled into view."""

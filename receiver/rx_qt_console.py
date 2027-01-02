@@ -41,7 +41,7 @@ from rx_qt_console_light import LightWolTabs
 from rx_qt_console_mode import CAPTURE_TIMEOUT_MS, ConsoleModeTab, res_items
 from rx_qt_console_safety import SafetyTabs
 from rx_qt_console_vpad import VpadTab
-from rx_qt_form import PAGE_W, Choice, Fold, NavTabs, Row, Slider, Toggle, page_body, section
+from rx_qt_form import Choice, Fold, NavTabs, PageBar, Row, Slider, Toggle, page_body, section
 from rx_qt_glyphs import ICONS, KeyLabel
 from rx_qt_screens import FIT_MARGIN, parse_size
 from rx_qt_sendercfg import SenderCfgPanel
@@ -109,7 +109,7 @@ class ConsoleSettings(ConsoleModeTab, SafetyTabs, VpadTab, GeneralTab, HapticsTa
         self.setWindowTitle(_("Ustawienia"))
         if embedded:
             self.setWindowFlags(Qt.WindowType.Widget)
-            self.setMinimumWidth(px(420))       # fixed: the window must not change its smallest size with a text in here
+            self.setMinimumWidth(px(540))       # fixed: the window must not change its smallest size with a text in here
         else:
             self.setMinimumWidth(720)
             self.resize(PREF_SIZE)
@@ -175,11 +175,7 @@ class ConsoleSettings(ConsoleModeTab, SafetyTabs, VpadTab, GeneralTab, HapticsTa
 
     def _bottom_bar(self) -> None:
         """The bar under the page: how many changes wait (or a message), Undo and Save."""
-        foot = QWidget()
-        foot.setObjectName("formfoot")
-        foot.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         inner = QWidget()
-        inner.setMaximumWidth(px(PAGE_W))
         self.count_note, self.status = KeyLabel(changes_text(0), "save"), KeyLabel("", "save")
         self.status.hide()
         for note in (self.count_note, self.status):
@@ -196,10 +192,8 @@ class ConsoleSettings(ConsoleModeTab, SafetyTabs, VpadTab, GeneralTab, HapticsTa
         row.addSpacing(px(12))
         row.addWidget(self.undo_btn)
         row.addWidget(self.save_btn)
-        outer = QHBoxLayout(foot)
-        outer.setContentsMargins(px(32), px(14), px(32), px(14))
-        outer.addWidget(inner, 1000)
-        outer.addStretch(1)
+        foot = PageBar(inner)
+        foot.setObjectName("formfoot")
         self.tabs.side.addWidget(foot)
 
     def build_next(self) -> bool:
